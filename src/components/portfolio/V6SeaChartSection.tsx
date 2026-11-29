@@ -1435,35 +1435,41 @@ export function V6SeaChartSection({
             ref={shipPosRef}
             className="absolute top-0 left-0 z-30 will-change-transform"
           >
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handlePokeSunny(e.currentTarget);
-              }}
-              title="Tap Thousand Sunny for a Coup de Burst splash!"
-              aria-label="Thousand Sunny sailing on sea chart — tap for Coup de Burst"
-              className="group relative flex cursor-pointer flex-col items-center focus:outline-none"
+            <sakuga-tooltip
+              wrap="true"
+              placement="top"
+              text="Coup de Burst!"
+              className="inline-flex"
             >
-              <div
-                ref={shipRockRef}
-                style={{ transformOrigin: "50% 82%" }}
-                className="will-change-transform"
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handlePokeSunny(e.currentTarget);
+                }}
+                aria-label="Thousand Sunny sailing on sea chart — tap for Coup de Burst"
+                className="group relative flex cursor-pointer flex-col items-center focus:outline-none"
               >
                 <div
-                  key={burstTick}
-                  className={burstTick > 0 ? "animate-g5-boing" : ""}
+                  ref={shipRockRef}
+                  style={{ transformOrigin: "50% 82%" }}
+                  className="will-change-transform"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/images/thousand-sunny.png"
-                    alt="Thousand Sunny sailing smoothly on the ocean chart"
-                    draggable={false}
-                    className="h-[136px] w-[112px] select-none object-contain drop-shadow-[0_12px_14px_rgba(3,12,26,0.55)] transition-transform duration-200 group-hover:scale-105 sm:h-[160px] sm:w-[132px]"
-                  />
+                  <div
+                    key={burstTick}
+                    className={burstTick > 0 ? "animate-g5-boing" : ""}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/images/thousand-sunny.png"
+                      alt="Thousand Sunny sailing smoothly on the ocean chart"
+                      draggable={false}
+                      className="h-[136px] w-[112px] select-none object-contain drop-shadow-[0_12px_14px_rgba(3,12,26,0.55)] transition-transform duration-200 group-hover:scale-105 sm:h-[160px] sm:w-[132px]"
+                    />
+                  </div>
                 </div>
-              </div>
-            </button>
+              </button>
+            </sakuga-tooltip>
           </div>
         </div>
       </div>

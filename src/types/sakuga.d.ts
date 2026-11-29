@@ -110,6 +110,8 @@ declare global {
           HTMLAttributes<HTMLElement> & {
             text?: string;
             label?: string;
+            wrap?: boolean | string;
+            placement?: "top" | "bottom";
           },
           HTMLElement
         >;

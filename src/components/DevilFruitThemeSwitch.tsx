@@ -279,27 +279,28 @@ export function DevilFruitThemeSwitch({
   };
 
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={isDark}
-      aria-label={
-        isDark
-          ? "Yami Yami Dark Mode active — switch to Gomu Gomu Light Mode"
-          : "Gomu Gomu Light Mode active — switch to Yami Yami Dark Mode"
-      }
-      title={
-        isDark
-          ? "Yami Yami no Mi (Blackbeard Dark Mode) — click for Gomu Gomu Dawn"
-          : "Gomu Gomu no Mi (Luffy Light Mode) — click for Yami Yami Eclipse"
-      }
-      onClick={handleToggle}
-      className={`df-switch group relative inline-flex h-[42px] w-[88px] shrink-0 cursor-pointer items-center rounded-full border-[2.5px] border-border-ink p-1 select-none shadow-[3px_3px_0_var(--color-shadow-cel)] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-punch ${
-        isDark
-          ? "bg-gradient-to-r from-[#090412] via-[#1D0B38] to-[#3B0F6E]"
-          : "bg-gradient-to-r from-[#EDE9FE] via-[#FFF7ED] to-[#FEF3C7]"
-      } ${className}`}
+    <sakuga-tooltip
+      wrap="true"
+      placement="bottom"
+      text={isDark ? "Gomu Light Mode" : "Yami Dark Mode"}
+      className="inline-flex shrink-0"
     >
+      <button
+        type="button"
+        role="switch"
+        aria-checked={isDark}
+        aria-label={
+          isDark
+            ? "Yami Yami Dark Mode active — switch to Gomu Gomu Light Mode"
+            : "Gomu Gomu Light Mode active — switch to Yami Yami Dark Mode"
+        }
+        onClick={handleToggle}
+        className={`df-switch group relative inline-flex h-[42px] w-[88px] shrink-0 cursor-pointer items-center rounded-full border-[2.5px] border-border-ink p-1 select-none shadow-[3px_3px_0_var(--color-shadow-cel)] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-punch ${
+          isDark
+            ? "bg-gradient-to-r from-[#090412] via-[#1D0B38] to-[#3B0F6E]"
+            : "bg-gradient-to-r from-[#EDE9FE] via-[#FFF7ED] to-[#FEF3C7]"
+        } ${className}`}
+      >
       {/* CLIPPED INTERIOR PILL STAGE: Ambient Character Details + Luffy/Blackbeard Switch Micro-Animations */}
       <span
         aria-hidden="true"
@@ -492,6 +493,7 @@ export function DevilFruitThemeSwitch({
           <YamiYamiFruitIcon className="h-[42px] w-[38px] drop-shadow-[0_2px_0_rgba(8,5,14,0.6)]" />
         </span>
       </span>
-    </button>
+      </button>
+    </sakuga-tooltip>
   );
 }

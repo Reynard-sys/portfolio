@@ -57,6 +57,9 @@ interface AfterimageSample {
   scaleY: number;
 }
 
+const CLIMAX_TRIGGER_PROGRESS = 0.52;
+const MAX_PRE_IMPACT_PROGRESS = 0.7;
+
 /**
  * GEAR 5 GRAND SLAM LOADING INTRO
  * -------------------------------
@@ -73,6 +76,7 @@ export function GrandSlamIntro({
   onSkip,
 }: IntroStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const solidBackdropRef = useRef<HTMLDivElement | null>(null);
   const progressElRef = useRef<SakugaProgressElement | null>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fxCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -85,18 +89,32 @@ export function GrandSlamIntro({
   const sfxRef = useRef<HTMLDivElement | null>(null);
   const sheetsRef = useRef<LoadedLuffySheets>({});
 
+  const [sheetsReady, setSheetsReady] = useState(false);
   const [climaxStarted, setClimaxStarted] = useState(false);
+  const [barStopped, setBarStopped] = useState(false);
+  const [barLifted, setBarLifted] = useState(false);
   const [hatRemoved, setHatRemoved] = useState(false);
   const [impactFlash, setImpactFlash] = useState(false);
   const [sfxLabel, setSfxLabel] = useState("");
   const wheelAngleRef = useRef(0);
+  const stoppedProgressRef = useRef<number | null>(null);
   const finishedRef = useRef(false);
+
+  const visualProgress = reducedMotion
+    ? progress
+    : stoppedProgressRef.current !== null
+      ? stoppedProgressRef.current
+      : Math.min(progress, MAX_PRE_IMPACT_PROGRESS);
+  const reachedClimaxThreshold = progress >= CLIMAX_TRIGGER_PROGRESS;
 
   // Eagerly decode all 4 Luffy sprite sheets on mount so climax starts with 0ms frame hitch
   useEffect(() => {
     let alive = true;
     loadLuffySpriteSheets().then((loaded) => {
-      if (alive) sheetsRef.current = loaded;
+      if (alive) {
+        sheetsRef.current = loaded;
+        setSheetsReady(true);
+      }
     });
     return () => {
       alive = false;
@@ -104,20 +122,34 @@ export function GrandSlamIntro({
   }, []);
 
   useEffect(() => {
-    const el = progressElRef.current;
-    if (el && typeof el.set === "function") {
-      el.set(progress);
+    if (stoppedProgressRef.current !== null) return;
+    const syncProgress = () => {
+      if (stoppedProgressRef.current !== null) return;
+      const el = progressElRef.current;
+      if (el && typeof el.set === "function") {
+        el.set(visualProgress);
+      }
+    };
+    syncProgress();
+    if (typeof customElements !== "undefined" && !customElements.get("sakuga-progress")) {
+      let alive = true;
+      customElements.whenDefined("sakuga-progress").then(() => {
+        if (alive) syncProgress();
+      });
+      return () => {
+        alive = false;
+      };
     }
-  }, [progress]);
+  }, [visualProgress]);
 
   useEffect(() => {
-    if (climaxStarted || reducedMotion) return;
+    if (barStopped || reducedMotion) return;
     let raf = 0;
     let last = performance.now();
     const spin = (now: number) => {
       const dt = Math.min(0.04, (now - last) / 1000);
       last = now;
-      const degPerSec = 52 + Math.pow(progress, 1.3) * 230;
+      const degPerSec = 52 + Math.pow(visualProgress, 1.3) * 230;
       wheelAngleRef.current = (wheelAngleRef.current + degPerSec * dt) % 360;
       if (wheelWrapRef.current) {
         wheelWrapRef.current.style.transform = `rotate(${wheelAngleRef.current.toFixed(1)}deg)`;
@@ -126,15 +158,17 @@ export function GrandSlamIntro({
     };
     raf = requestAnimationFrame(spin);
     return () => cancelAnimationFrame(raf);
-  }, [climaxStarted, progress, reducedMotion]);
+  }, [barStopped, visualProgress, reducedMotion]);
 
   useEffect(() => {
-    if (!complete || climaxStarted) return;
-    const el = progressElRef.current;
-    if (el && typeof el.set === "function") {
-      el.set(1, true);
-    }
+    if (climaxStarted) return;
+
     if (reducedMotion) {
+      if (!complete) return;
+      const el = progressElRef.current;
+      if (el && typeof el.set === "function") {
+        el.set(1, true);
+      }
       const id = window.setTimeout(() => {
         if (!finishedRef.current) {
           finishedRef.current = true;
@@ -143,9 +177,10 @@ export function GrandSlamIntro({
       }, 280);
       return () => window.clearTimeout(id);
     }
-    const id = window.setTimeout(() => setClimaxStarted(true), 220);
-    return () => window.clearTimeout(id);
-  }, [complete, climaxStarted, reducedMotion, onFinish]);
+
+    if (!reachedClimaxThreshold || !sheetsReady) return;
+    setClimaxStarted(true);
+  }, [complete, climaxStarted, reachedClimaxThreshold, reducedMotion, sheetsReady, onFinish]);
 
   // Paint solid Dawn/Eclipse backdrop on bgCanvas before climax
   useEffect(() => {
@@ -178,7 +213,6 @@ export function GrandSlamIntro({
 
     const fx = window.SakugaFX;
     const barEl = progressElRef.current;
-    barEl?.setDetached?.(true);
 
     const innerBar = barEl?.shadowRoot?.querySelector(".bar");
     const measuredBarRect =
@@ -308,6 +342,13 @@ export function GrandSlamIntro({
       bgCtx.restore();
     };
 
+    // Paint an opaque frame onto bgCanvas synchronously BEFORE hiding the SSR solid backdrop,
+    // guaranteeing zero 1-frame transparent flash when transitioning into the climax wipe.
+    drawCloudShockwaveBackdrop(w * 0.5, h * 0.42, 0);
+    if (solidBackdropRef.current) {
+      solidBackdropRef.current.style.display = "none";
+    }
+
     const step = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - prevNow) / 1000));
       prevNow = now;
@@ -366,6 +407,14 @@ export function GrandSlamIntro({
           const sqK = (k - 0.44) / 0.17;
           if (!firedBoing) {
             firedBoing = true;
+            const liveBarV = Number(
+              barEl?.shadowRoot?.querySelector<HTMLElement>(".prog")?.style.getPropertyValue("--v")
+            );
+            const frozenProgress =
+              Number.isFinite(liveBarV) && liveBarV > 0 ? clamp(liveBarV, 0.55, 0.7) : 0.63;
+            stoppedProgressRef.current = frozenProgress;
+            barEl?.set?.(frozenProgress, true);
+            setBarStopped(true);
             setSfxLabel("BOING!!");
             fx?.ring?.(cx + 24, exactBarY, { rx: 105, ry: 30, life: 0.48, w: 6 });
             fx?.puff?.(cx - 56, exactBarY, { size: 16, n: 5, vx: -62, vy: -28, life: 0.65 });
@@ -574,6 +623,20 @@ export function GrandSlamIntro({
 
         if (!firedTornado) {
           firedTornado = true;
+          const barBox = barEl?.shadowRoot?.querySelector(".bar")?.getBoundingClientRect();
+          if (barBox) {
+            const leadX =
+              barBox.left + 4 + (barBox.width - 8) * (stoppedProgressRef.current ?? 0.63);
+            fx?.puff?.(leadX, barBox.top + barBox.height * 0.3, {
+              size: 15,
+              n: 5,
+              vx: 18,
+              vy: -36,
+              life: 0.6,
+            });
+          }
+          barEl?.setDetached?.(true);
+          setBarLifted(true);
           setSfxLabel("GOMU GOMU NO...");
           fx?.donut?.(batterX, batterY - 26, { r: 34, vx: 10, vy: -52, life: 0.9 });
           fx?.ticks?.(cx, cy - 115, { dir: -Math.PI / 2, n: 5, r: 12, len: 24, life: 0.45 });
@@ -1013,10 +1076,18 @@ export function GrandSlamIntro({
       aria-modal="true"
       aria-label="Loading Reynard John Rabanal portfolio"
     >
+      {/* SSR-opaque backdrop so the underlying portfolio NEVER flashes before JS hydration */}
+      <div
+        ref={solidBackdropRef}
+        className="pointer-events-none fixed inset-0 z-0 bg-canvas"
+        style={{ backgroundColor: "var(--color-bg-canvas, #fcfbf8)" }}
+        aria-hidden="true"
+      />
+
       {/* Expanding Hagoromo Cloud Shockwave Backdrop Canvas */}
       <canvas
         ref={bgCanvasRef}
-        className="pointer-events-none fixed inset-0 z-0 h-screen w-screen"
+        className="pointer-events-none fixed inset-0 z-[1] h-screen w-screen"
         aria-hidden="true"
       />
 
@@ -1044,16 +1115,18 @@ export function GrandSlamIntro({
       )}
 
       {/* Top HUD */}
-      {!climaxStarted && (
-        <div className="pointer-events-auto absolute top-5 right-5 left-5 z-20 flex items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-2 rounded-xl border-[2.5px] border-border-ink bg-surface px-3.5 py-1.5 font-mono text-xs font-bold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)]">
-            <span className="h-2.5 w-2.5 rounded-full bg-accent" />
-            {isDark ? "REYNARD RABANAL · ECLIPSE" : "REYNARD RABANAL · SETTING SAIL"}
+      {!barStopped && (
+        <div className="pointer-events-auto absolute top-4 right-4 left-4 z-20 flex items-center justify-between gap-2 sm:top-5 sm:right-5 sm:left-5 sm:gap-3">
+          <span className="inline-flex min-w-0 items-center gap-2 rounded-xl border-[2.5px] border-border-ink bg-surface px-2.5 py-1.5 font-mono text-[11px] font-bold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] sm:px-3.5 sm:text-xs">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent" />
+            <span className="truncate">
+              {isDark ? "REYNARD RABANAL · ECLIPSE" : "REYNARD RABANAL · SETTING SAIL"}
+            </span>
           </span>
           <button
             type="button"
             onClick={onSkip}
-            className="rubber-pill cursor-pointer rounded-xl border-[2.5px] border-border-ink bg-surface px-3.5 py-1.5 font-mono text-xs font-bold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] hover:bg-surface-alt"
+            className="rubber-pill shrink-0 cursor-pointer rounded-xl border-[2.5px] border-border-ink bg-surface px-3 py-1.5 font-mono text-[11px] font-bold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] hover:bg-surface-alt sm:px-3.5 sm:text-xs"
           >
             Skip Intro →
           </button>
@@ -1092,7 +1165,7 @@ export function GrandSlamIntro({
 
         <div
           ref={barWrapRef}
-          className="relative z-20 -mt-4 flex w-[min(86vw,380px)] flex-col items-center will-change-transform"
+          className="relative z-20 -mt-4 flex min-h-[62px] w-[min(86vw,380px)] flex-col items-center will-change-transform"
           style={
             {
               "--sk-progress-width": "360px",
@@ -1107,13 +1180,15 @@ export function GrandSlamIntro({
             label="Loading Grand Line portfolio assets"
             done-label="100% · BOING!"
             no-check="true"
-            hide-pct={climaxStarted ? "true" : undefined}
+            hide-pct={barLifted ? "true" : undefined}
           />
-          {!climaxStarted && (
-            <p className="mt-3 font-mono text-xs font-semibold tracking-wide text-muted">
-              {statusLabel}
-            </p>
-          )}
+          <p
+            className={`mt-3 font-mono text-xs font-semibold tracking-wide text-muted ${
+              barStopped ? "invisible" : ""
+            }`}
+          >
+            {statusLabel}
+          </p>
         </div>
       </div>
 

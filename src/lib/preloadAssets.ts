@@ -61,6 +61,7 @@ function waitForSakuga(timeoutMs = 1800): Promise<void> {
     Promise.all([
       customElements.whenDefined("sakuga-progress"),
       customElements.whenDefined("sakuga-button"),
+      customElements.whenDefined("sakuga-tooltip"),
     ]).then(() => undefined),
     new Promise<void>((resolve) => window.setTimeout(resolve, timeoutMs)),
   ]);

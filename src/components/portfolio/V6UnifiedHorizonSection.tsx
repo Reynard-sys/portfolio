@@ -358,21 +358,27 @@ export function V6UnifiedHorizonSection({
                               <TrendingUp className="h-3.5 w-3.5" />
                               Suggest &amp; Raise (+50M)
                             </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                setPinnedTargetId(plan.id);
-                                fireGear5Pop(e.currentTarget, { sfxText: "TARGET SET!" });
-                              }}
-                              className={`rubber-pill rounded-xl border-2 border-border-ink px-2.5 py-1.5 font-mono text-[10.5px] font-extrabold ${
-                                isPinned
-                                  ? "bg-[#DC2626] text-white"
-                                  : "bg-surface-alt text-ink hover:bg-surface"
-                              }`}
-                              title="Pin as Top Priority Target"
+                            <sakuga-tooltip
+                              wrap="true"
+                              placement="top"
+                              text={isPinned ? "Pinned Top Target" : "Pin Top Target"}
+                              className="inline-flex shrink-0"
                             >
-                              {isPinned ? "Top ★" : "Pin"}
-                            </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  setPinnedTargetId(plan.id);
+                                  fireGear5Pop(e.currentTarget, { sfxText: "TARGET SET!" });
+                                }}
+                                className={`rubber-pill rounded-xl border-2 border-border-ink px-2.5 py-1.5 font-mono text-[10.5px] font-extrabold ${
+                                  isPinned
+                                    ? "bg-[#DC2626] text-white"
+                                    : "bg-surface-alt text-ink hover:bg-surface"
+                                }`}
+                              >
+                                {isPinned ? "Top ★" : "Pin"}
+                              </button>
+                            </sakuga-tooltip>
                           </div>
                         </div>
                       </div>

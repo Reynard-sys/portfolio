@@ -83,6 +83,7 @@ export interface MockupGearSpec {
   level: GearLevel;
   code: string;
   shortCode: string;
+  shortTip: string;
   name: string;
   callout: string;
   tagline: string;
@@ -891,6 +892,7 @@ export const MOCKUP_GEARS: MockupGearSpec[] = [
     level: 0,
     code: "BASE",
     shortCode: "BASE",
+    shortTip: "Base Plain",
     name: "Plain Mode · Calm Baseline",
     callout: "MUGIWARA!!",
     tagline: "Most normal, restrained baseline — clean motion with zero excessive animations.",
@@ -913,6 +915,7 @@ export const MOCKUP_GEARS: MockupGearSpec[] = [
     level: 2,
     code: "GEAR 2",
     shortCode: "G2",
+    shortTip: "Super Speed",
     name: "Jet Velocity · Instant Soru",
     callout: "GEAR SECOND!",
     tagline: "0ms instant Voyage Map teleportation, Soru speed-warp lines & crimson hover afterimages!",
@@ -935,6 +938,7 @@ export const MOCKUP_GEARS: MockupGearSpec[] = [
     level: 3,
     code: "GEAR 3",
     shortCode: "G3",
+    shortTip: "Giant Inflate",
     name: "Giant · Bone Balloon Mode",
     callout: "HONE FUUSEN!",
     tagline: "Inflates typography & blows up hovered cards/buttons like a giant rubber balloon!",
@@ -957,6 +961,7 @@ export const MOCKUP_GEARS: MockupGearSpec[] = [
     level: 4,
     code: "GEAR 4",
     shortCode: "G4",
+    shortTip: "Spring Bounce",
     name: "Boundman · Crimson Haki Armor",
     callout: "BOUNDMAN!!",
     tagline: "Obsidian + fiery crimson-red Haki flame trim with coiled Kong Gun spring recoil!",
@@ -979,6 +984,7 @@ export const MOCKUP_GEARS: MockupGearSpec[] = [
     level: 5,
     code: "GEAR 5",
     shortCode: "G5",
+    shortTip: "Drums of Liberation",
     name: "Sun God Nika · Drums of Liberation",
     callout: "SHI SHI SHI!",
     tagline: "Replaces the Drums toggle — awakens whole-site DOOM·DUT·DA·DA rhythm & Toon-Force!",

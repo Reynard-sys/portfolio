@@ -168,7 +168,7 @@ class SakugaProgress extends fx.Base {
       white-space: nowrap;
       will-change: transform;
     }
-    :host([hide-pct]) .pct { display: none; }
+    :host([hide-pct]) .pct { visibility: hidden; }
   `;
 
   get value() { return this.goal; }
@@ -427,14 +427,32 @@ class SakugaProgress extends fx.Base {
     const p = this.p, spd = this.spd;
 
     if (!this.doneAt && this.vis && !this.detached) {
-      // Trail Gear 5 clouds, smoke donuts & speedlines
-      if (p > 0.05 && spd > 0.02) {
-        this.acc += dt * (4.5 + spd * 54);
+      // Trail Gear 5 clouds, smoke donuts & speedlines (retain boiling cloud puffs even if progress stops!)
+      if (p > 0.05) {
+        const moving = spd > 0.02;
+        this.acc += dt * (moving ? 4.5 + spd * 54 : 3.6);
         while (this.acc > 1) {
           this.acc -= 1;
           const S = 10 + 24 * Math.sqrt(p);
           const roll = Math.random();
-          if (roll < 0.44) {
+          if (!moving) {
+            if (roll < 0.72) {
+              puff(lead + rnd(-S * 0.9, S * 0.65), top - S * rnd(0.2, 1.05), {
+                size: rnd(3.5, 6) + p * 2.8,
+                n: 3,
+                vx: rnd(-26, 26),
+                vy: -rnd(18, 44),
+                life: rnd(0.45, 0.78),
+              });
+            } else if (p > 0.25) {
+              donut(lead + rnd(-S * 0.55, S * 0.35), top - S * rnd(0.45, 1.15), {
+                r: rnd(8, 12),
+                vx: rnd(-18, 18),
+                vy: -rnd(24, 46),
+                life: 0.78,
+              });
+            }
+          } else if (roll < 0.44) {
             puff(lead - S * rnd(0.85, 1.5), top - S * rnd(0.05, 0.85), {
               size: rnd(3.5, 6) + p * 3.2,
               n: 3,
@@ -458,15 +476,16 @@ class SakugaProgress extends fx.Base {
               life: 0.28,
             });
           }
-          if (Math.random() < 0.18) {
+          if (moving && Math.random() < 0.18) {
             ticks(lead + S * 1.05, top - S * 1.35, { dir: -0.7, n: 3, r: 4, len: 9, life: 0.35 });
           }
         }
       }
 
       // Conqueror's Haki / Gear 5 Awakening lightning crackles once past 35%!
-      if (p > 0.35 && spd > 0.03) {
-        this.boltAcc += dt * (2.6 + p * 4.5);
+      if (p > 0.35) {
+        const moving = spd > 0.03;
+        this.boltAcc += dt * (moving ? 2.6 + p * 4.5 : 1.5);
         while (this.boltAcc > 1) {
           this.boltAcc -= 1;
           const S = 10 + 24 * Math.sqrt(p);

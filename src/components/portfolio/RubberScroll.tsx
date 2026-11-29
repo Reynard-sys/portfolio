@@ -1,7 +1,17 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowDown, Eye, Flame, Shield, Volume2, VolumeX, Zap } from "lucide-react";
+import {
+  ArrowDown,
+  Compass,
+  Eye,
+  Flame,
+  Shield,
+  Volume2,
+  VolumeX,
+  X,
+  Zap,
+} from "lucide-react";
 import { MOCKUP_GEARS, type GearLevel, type HakiKind } from "./portfolioData";
 import { scrollToSection } from "./sakugaHelpers";
 
@@ -43,9 +53,21 @@ export function Gear5ScrollStage({
   const [fastScroll, setFastScroll] = useState(false);
   const [activeChapter, setActiveChapter] = useState(0);
   const [bounceHint, setBounceHint] = useState<string | null>(null);
+  const [mobileDockOpen, setMobileDockOpen] = useState(false);
 
   const isGear5 = gearMode === 5;
   const isGear2 = gearMode === 2;
+  const activeGearSpec =
+    MOCKUP_GEARS.find((g) => g.level === gearMode) ?? MOCKUP_GEARS[0];
+
+  useEffect(() => {
+    if (!mobileDockOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileDockOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileDockOpen]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -297,36 +319,48 @@ export function Gear5ScrollStage({
                     GEARS
                   </span>
                   {isGear5 && onToggleDrumSound && (
-                    <button
-                      type="button"
-                      onClick={onToggleDrumSound}
-                      aria-label={drumSound ? "Mute Gear 5 drums audio" : "Play Gear 5 drums audio"}
-                      title={drumSound ? "Mute Drums audio" : "Play Gear 5 Drums audio"}
-                      className="inline-flex items-center gap-0.5 rounded bg-surface-alt px-1.5 py-0.5 text-[8px] font-extrabold text-accent hover:bg-accent hover:text-on-accent"
+                    <sakuga-tooltip
+                      wrap="true"
+                      placement="top"
+                      text={drumSound ? "Mute Drums" : "Play Drums"}
+                      className="inline-flex"
                     >
-                      {drumSound ? <Volume2 className="h-2.5 w-2.5" /> : <VolumeX className="h-2.5 w-2.5" />}
-                      {drumSound ? "SFX" : "MUTE"}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={onToggleDrumSound}
+                        aria-label={drumSound ? "Mute Gear 5 drums audio" : "Play Gear 5 drums audio"}
+                        className="inline-flex items-center gap-0.5 rounded bg-surface-alt px-1.5 py-0.5 text-[8px] font-extrabold text-accent hover:bg-accent hover:text-on-accent"
+                      >
+                        {drumSound ? <Volume2 className="h-2.5 w-2.5" /> : <VolumeX className="h-2.5 w-2.5" />}
+                        {drumSound ? "SFX" : "MUTE"}
+                      </button>
+                    </sakuga-tooltip>
                   )}
                 </div>
                 <div className="grid grid-cols-5 gap-1">
                   {MOCKUP_GEARS.map((g) => {
                     const active = g.level === gearMode;
                     return (
-                      <button
+                      <sakuga-tooltip
                         key={g.level}
-                        type="button"
-                        onClick={(e) => onSelectGear(g.level, e.currentTarget)}
-                        title={`${g.code}: ${g.name}`}
-                        className={`rounded-lg border px-1 py-1 text-center font-mono text-[9px] font-extrabold transition-all ${
-                          active
-                            ? "border-border-ink text-white shadow-[2px_2px_0_var(--color-stroke-ink)]"
-                            : "border-border-subtle bg-surface-alt text-ink hover:border-border-ink"
-                        }`}
-                        style={active ? { backgroundColor: g.accentHex } : undefined}
+                        wrap="true"
+                        placement="top"
+                        text={g.shortTip}
+                        className="block w-full"
                       >
-                        {g.level === 0 ? "B" : g.shortCode}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={(e) => onSelectGear(g.level, e.currentTarget)}
+                          className={`w-full rounded-lg border px-1 py-1 text-center font-mono text-[9px] font-extrabold transition-all ${
+                            active
+                              ? "border-border-ink text-white shadow-[2px_2px_0_var(--color-stroke-ink)]"
+                              : "border-border-subtle bg-surface-alt text-ink hover:border-border-ink"
+                          }`}
+                          style={active ? { backgroundColor: g.accentHex } : undefined}
+                        >
+                          {g.level === 0 ? "B" : g.shortCode}
+                        </button>
+                      </sakuga-tooltip>
                     );
                   })}
                 </div>
@@ -358,21 +392,21 @@ export function Gear5ScrollStage({
                       {
                         id: "observation",
                         label: "Obs",
-                        title: "Observation Haki: X-Ray Invert Cursor",
+                        tip: "X-Ray Cursor",
                         icon: Eye,
                         activeClass: "border-[#D91B7A] bg-[#D91B7A] text-white",
                       },
                       {
                         id: "armament",
                         label: "Arm",
-                        title: "Armament Haki: Busoshoku Hardened Specs",
+                        tip: "Armament Hardened Specs",
                         icon: Shield,
                         activeClass: "border-[#FBBF24] bg-[#07050C] text-[#FDE047]",
                       },
                       {
                         id: "conqueror",
                         label: "Conq",
-                        title: "Conqueror's Haki: Flagship Spotlight",
+                        tip: "Flagship Spotlight",
                         icon: Zap,
                         activeClass: "border-[#DC2626] bg-[#DC2626] text-white",
                       },
@@ -381,24 +415,30 @@ export function Gear5ScrollStage({
                     const checked = activeHaki === h.id;
                     const Icon = h.icon;
                     return (
-                      <button
+                      <sakuga-tooltip
                         key={h.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={checked}
-                        title={h.title}
-                        onClick={(e) =>
-                          onSelectHaki(checked ? null : h.id, e.currentTarget)
-                        }
-                        className={`flex flex-col items-center justify-center gap-0.5 rounded-lg border py-1.5 font-mono text-[8.5px] font-extrabold transition-colors ${
-                          checked
-                            ? `${h.activeClass} shadow-[2px_2px_0_var(--color-stroke-ink)]`
-                            : "border-border-subtle bg-surface-alt text-ink hover:border-border-ink"
-                        }`}
+                        wrap="true"
+                        placement="top"
+                        text={h.tip}
+                        className="block w-full"
                       >
-                        <Icon className="h-3 w-3" />
-                        <span>{h.label}</span>
-                      </button>
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={checked}
+                          onClick={(e) =>
+                            onSelectHaki(checked ? null : h.id, e.currentTarget)
+                          }
+                          className={`flex w-full flex-col items-center justify-center gap-0.5 rounded-lg border py-1.5 font-mono text-[8.5px] font-extrabold transition-colors ${
+                            checked
+                              ? `${h.activeClass} shadow-[2px_2px_0_var(--color-stroke-ink)]`
+                              : "border-border-subtle bg-surface-alt text-ink hover:border-border-ink"
+                          }`}
+                        >
+                          <Icon className="h-3 w-3" />
+                          <span>{h.label}</span>
+                        </button>
+                      </sakuga-tooltip>
                     );
                   })}
                 </div>
@@ -406,6 +446,295 @@ export function Gear5ScrollStage({
             )}
           </div>
         </aside>
+      )}
+
+      {/* Mobile & Tablet Floating Voyage Dock Trigger + Bottom Sheet (hidden on xl desktop) */}
+      {(chapters.length > 0 || onSelectGear || onSelectHaki) && (
+        <>
+          <button
+            type="button"
+            aria-expanded={mobileDockOpen}
+            aria-controls="mobile-voyage-dock"
+            aria-label={
+              mobileDockOpen
+                ? "Close Voyage Map, Gears, and Haki dock"
+                : "Open Voyage Map, Gears, and Haki dock"
+            }
+            onClick={() => setMobileDockOpen((prev) => !prev)}
+            style={{ bottom: "max(1rem, env(safe-area-inset-bottom))" }}
+            className="rubber-pill fixed right-4 z-40 inline-flex min-h-[46px] items-center gap-2 rounded-full border-[2.5px] border-border-ink bg-surface/95 px-3.5 py-2 font-mono text-[11px] font-extrabold tracking-wider text-ink uppercase shadow-[4px_5px_0_var(--color-shadow-cel)] backdrop-blur-sm xl:hidden"
+          >
+            {mobileDockOpen ? (
+              <X className="h-4 w-4 text-punch" />
+            ) : (
+              <Compass className="h-4 w-4 text-accent" />
+            )}
+            <span>VOYAGE</span>
+
+            {gearMode !== 0 && (
+              <span
+                className="rounded-md px-1.5 py-0.5 text-[10px] leading-none font-extrabold text-white"
+                style={{ backgroundColor: activeGearSpec.accentHex }}
+              >
+                {activeGearSpec.shortCode}
+              </span>
+            )}
+
+            {activeHaki && (
+              <span
+                className={`inline-flex h-5 w-5 items-center justify-center rounded-md border ${
+                  activeHaki === "observation"
+                    ? "border-[#D91B7A] bg-[#D91B7A] text-white"
+                    : activeHaki === "armament"
+                    ? "border-[#FBBF24] bg-[#07050C] text-[#FDE047]"
+                    : "border-[#DC2626] bg-[#DC2626] text-white"
+                }`}
+              >
+                {activeHaki === "observation" ? (
+                  <Eye className="h-3 w-3" />
+                ) : activeHaki === "armament" ? (
+                  <Shield className="h-3 w-3" />
+                ) : (
+                  <Zap className="h-3 w-3" />
+                )}
+              </span>
+            )}
+
+            <span className="text-accent tabular-nums">{Math.round(scrollPct)}%</span>
+          </button>
+
+          {mobileDockOpen && (
+            <>
+              <div
+                aria-hidden="true"
+                onClick={() => setMobileDockOpen(false)}
+                className="fixed inset-0 z-[70] bg-[var(--color-scrim)] backdrop-blur-[2px] xl:hidden"
+              />
+
+              <div
+                id="mobile-voyage-dock"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Voyage Map, Gear Shifter, and Haki Radio"
+                style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+                className="fixed inset-x-3 z-[75] mx-auto max-h-[82dvh] max-w-md overflow-y-auto rounded-2xl border-[3px] border-border-ink bg-surface p-3.5 shadow-[6px_7px_0_var(--color-shadow-cel)] xl:hidden"
+              >
+                {/* Sheet Header */}
+                <div className="mb-3 flex items-center justify-between gap-2 border-b border-border-subtle pb-2.5">
+                  <div className="flex items-center gap-2 font-mono text-xs font-extrabold tracking-wider text-ink uppercase">
+                    <Compass className="h-4 w-4 text-accent" />
+                    <span>VOYAGE DOCK</span>
+                    {isGear2 && (
+                      <span className="rounded bg-[#E11D48] px-1.5 py-0.5 text-[9px] text-white">
+                        5× JET
+                      </span>
+                    )}
+                    <span className="text-accent tabular-nums">{Math.round(scrollPct)}%</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMobileDockOpen(false)}
+                    aria-label="Close Voyage Dock"
+                    className="grid h-9 w-9 place-items-center rounded-xl border-2 border-border-ink bg-surface-alt text-ink active:scale-95"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* 1. Voyage Map Chapters */}
+                {chapters.length > 0 && (
+                  <div>
+                    <div className="mb-2 flex items-center justify-between font-mono text-[10px] font-extrabold tracking-wider text-muted uppercase">
+                      <span>VOYAGE MAP</span>
+                      <span className="text-[10px] text-ink">
+                        {chapters[activeChapter]?.short ?? chapters[activeChapter]?.label}
+                      </span>
+                    </div>
+                    <div className="mb-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-alt">
+                      <div
+                        className="h-full rounded-full bg-accent transition-all duration-150"
+                        style={{ width: `${scrollPct}%` }}
+                      />
+                    </div>
+                    <nav aria-label="Mobile voyage map sections" className="grid grid-cols-2 gap-1.5">
+                      {chapters.map((ch, idx) => {
+                        const isCurrent = activeChapter === idx;
+                        return (
+                          <button
+                            key={ch.id}
+                            type="button"
+                            onClick={() => {
+                              setMobileDockOpen(false);
+                              scrollToSection(ch.id, gearMode);
+                            }}
+                            className={`flex min-h-[38px] items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left font-mono text-[11px] font-extrabold transition-colors active:scale-[0.98] ${
+                              isCurrent
+                                ? "border-border-ink bg-accent text-on-accent shadow-[2px_2px_0_var(--color-stroke-ink)]"
+                                : "border-border-subtle bg-surface-alt text-ink"
+                            }`}
+                          >
+                            <span className="truncate">{ch.short ?? ch.label}</span>
+                            <span
+                              className={`h-2 w-2 shrink-0 rounded-full border ${
+                                isCurrent
+                                  ? "border-on-accent bg-punch"
+                                  : "border-border-ink bg-surface"
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
+                    </nav>
+                  </div>
+                )}
+
+                {/* 2. Global Gear Shifter */}
+                {onSelectGear && (
+                  <div className="mt-3 border-t border-border-subtle pt-3">
+                    <div className="mb-2 flex items-center justify-between gap-2 font-mono text-[10px] font-extrabold tracking-wider text-muted uppercase">
+                      <span className="inline-flex items-center gap-1">
+                        <Flame className="h-3.5 w-3.5 text-punch" />
+                        GEARS
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {isGear5 && onToggleDrumSound && (
+                          <button
+                            type="button"
+                            onClick={onToggleDrumSound}
+                            aria-label={
+                              drumSound
+                                ? "Mute Gear 5 drums audio"
+                                : "Play Gear 5 drums audio"
+                            }
+                            className="inline-flex min-h-[26px] items-center gap-1 rounded-lg border border-border-ink bg-surface-alt px-2 py-0.5 text-[10px] font-extrabold text-accent active:scale-95"
+                          >
+                            {drumSound ? (
+                              <Volume2 className="h-3 w-3" />
+                            ) : (
+                              <VolumeX className="h-3 w-3" />
+                            )}
+                            {drumSound ? "SFX ON" : "MUTED"}
+                          </button>
+                        )}
+                        <span
+                          className="rounded-md px-1.5 py-0.5 text-[10px] font-extrabold text-white"
+                          style={{ backgroundColor: activeGearSpec.accentHex }}
+                        >
+                          {activeGearSpec.code}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {MOCKUP_GEARS.map((g) => {
+                        const active = g.level === gearMode;
+                        return (
+                          <button
+                            key={g.level}
+                            type="button"
+                            onClick={(e) => onSelectGear(g.level, e.currentTarget)}
+                            className={`flex min-h-[42px] items-center justify-center rounded-xl border-2 px-1 py-1.5 font-mono text-xs font-extrabold transition-all active:scale-95 ${
+                              active
+                                ? "border-border-ink text-white shadow-[2px_2px_0_var(--color-stroke-ink)]"
+                                : "border-border-subtle bg-surface-alt text-ink"
+                            }`}
+                            style={active ? { backgroundColor: g.accentHex } : undefined}
+                          >
+                            {g.level === 0 ? "Base" : g.shortCode}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <p className="mt-2 font-mono text-[10px] font-semibold text-muted">
+                      {activeGearSpec.shortTip}
+                    </p>
+                  </div>
+                )}
+
+                {/* 3. Exclusive Haki Radio Switcher */}
+                {onSelectHaki && (
+                  <div className="mt-3 border-t border-border-subtle pt-3">
+                    <div className="mb-2 flex items-center justify-between font-mono text-[10px] font-extrabold tracking-wider text-muted uppercase">
+                      <span>HAKI RADIO</span>
+                      {activeHaki && (
+                        <button
+                          type="button"
+                          onClick={(e) => onSelectHaki(null, e.currentTarget)}
+                          className="rounded-md border border-punch/40 bg-surface-alt px-2 py-0.5 text-[10px] font-extrabold text-punch active:scale-95"
+                        >
+                          TURN OFF
+                        </button>
+                      )}
+                    </div>
+                    <div
+                      role="radiogroup"
+                      aria-label="Mobile global Haki mode"
+                      className="grid grid-cols-3 gap-1.5"
+                    >
+                      {(
+                        [
+                          {
+                            id: "observation",
+                            label: "Observation",
+                            sub: "X-Ray Specs",
+                            icon: Eye,
+                            activeClass: "border-[#D91B7A] bg-[#D91B7A] text-white",
+                          },
+                          {
+                            id: "armament",
+                            label: "Armament",
+                            sub: "Hardened",
+                            icon: Shield,
+                            activeClass: "border-[#FBBF24] bg-[#07050C] text-[#FDE047]",
+                          },
+                          {
+                            id: "conqueror",
+                            label: "Conqueror",
+                            sub: "Spotlight",
+                            icon: Zap,
+                            activeClass: "border-[#DC2626] bg-[#DC2626] text-white",
+                          },
+                        ] as const
+                      ).map((h) => {
+                        const checked = activeHaki === h.id;
+                        const Icon = h.icon;
+                        return (
+                          <button
+                            key={h.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={checked}
+                            onClick={(e) =>
+                              onSelectHaki(checked ? null : h.id, e.currentTarget)
+                            }
+                            className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-1.5 py-2 font-mono transition-all active:scale-95 ${
+                              checked
+                                ? `${h.activeClass} shadow-[2px_2px_0_var(--color-stroke-ink)]`
+                                : "border-border-subtle bg-surface-alt text-ink"
+                            }`}
+                          >
+                            <Icon className="h-3.5 w-3.5" />
+                            <span className="text-[10px] leading-tight font-extrabold">
+                              {h.label}
+                            </span>
+                            <span
+                              className={`text-[9px] leading-tight font-semibold ${
+                                checked ? "opacity-90" : "text-muted"
+                              }`}
+                            >
+                              {h.sub}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </>
       )}
 
       {children}

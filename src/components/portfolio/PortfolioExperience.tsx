@@ -491,7 +491,7 @@ export function PortfolioExperience() {
         />
       </main>
 
-      <footer className="border-t-[3px] border-border-ink bg-canvas py-10">
+      <footer className="border-t-[3px] border-border-ink bg-canvas pt-10 pb-24 xl:pb-10">
         <div className="mx-auto flex max-w-[1360px] flex-col items-start justify-between gap-4 px-4 text-sm text-muted sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <p className="font-display font-extrabold text-ink">
             Reynard John B. Rabanal · BSIT PUP Sta. Mesa

@@ -119,6 +119,13 @@ body {
   overflow-x: clip;
 }
 
+@layer base {
+  sakuga-tooltip[wrap] {
+    display: inline-flex;
+    vertical-align: middle;
+  }
+}
+
 ::selection {
   background-color: var(--color-accent-primary);
   color: var(--color-on-accent-primary);

@@ -1,8 +1,10 @@
-// Sakuga Tooltip: a help button whose hint springs out of it like a speech bubble, with puffs either side, a ring off the button and a
-// hollow カチッ.
+// Sakuga Tooltip: a help button (or wrapped control via wrap="true") whose hint springs out of it like a speech bubble,
+// with puffs either side, a ring off the control and a hollow カチッ.
 //
-// One file, no dependencies. Load it with a script tag and use <sakuga-tooltip text="Helpful hint!"></sakuga-tooltip>.
-// It shows on hover, on focus and on tap, and Escape closes it. Whatever you put inside it replaces the "?" on the button.
+// One file, no dependencies. Load it with a script tag and use:
+//   <sakuga-tooltip text="Helpful hint!"></sakuga-tooltip>
+//   <sakuga-tooltip wrap="true" placement="bottom" text="G2 Super Speed"><button>G2</button></sakuga-tooltip>
+// It shows on hover, on keyboard focus and on tap (help mode), and Escape closes it.
 (() => {
 function component(fx) {
 const { Spring, later, at, esc, puff, ticks, ring, sfx, squashy, hollow } = fx;
@@ -10,30 +12,225 @@ let count = 0;
 
 class SakugaTooltip extends fx.Base {
   static delegates = true;
-  static observedAttributes = ['text', 'label'];
+  static observedAttributes = ['text', 'label', 'placement', 'wrap'];
   static css = `
     :host { margin-top: 60px; }
-    .tip { position: absolute; left: 50%; bottom: calc(100% + 16px); width: max-content; max-width: 220px; min-width: 120px; padding: 11px 14px; border: var(--sk-bw) solid var(--sk-ink); border-radius: 13px; background: var(--sk-card); box-shadow: var(--sk-sh); font-size: 16px; font-weight: 800; text-align: center; translate: -50% 0; transform-origin: 50% 120%; transform: scale(0); will-change: transform; pointer-events: none; }
-    .tip::after { content: ""; position: absolute; left: 50%; top: 100%; margin-left: -9px; border: 9px solid transparent; border-top: 12px solid var(--sk-ink); }
-    .tip::before { content: ""; position: absolute; left: 50%; top: calc(100% - 4.5px); margin-left: -6px; border: 6px solid transparent; border-top: 8.5px solid var(--sk-card); z-index: 1; }
-    .help { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: var(--sk-bw) solid var(--sk-ink); border-radius: 50%; background: var(--sk-card); box-shadow: 4px 5px 0 var(--sk-soft); font-weight: 900; cursor: pointer; }`;
+    :host([wrap]) { margin-top: 0; display: inline-flex; align-items: center; justify-content: center; }
+    :host([data-open="true"]) { z-index: 999; }
+    .tip {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 16px);
+      z-index: 1000;
+      width: max-content;
+      max-width: 220px;
+      min-width: 120px;
+      padding: 11px 14px;
+      border: var(--sk-bw) solid var(--sk-ink);
+      border-radius: 13px;
+      background: var(--sk-card);
+      color: var(--sk-ink);
+      box-shadow: var(--sk-sh);
+      font-size: 16px;
+      font-weight: 800;
+      line-height: 1.25;
+      text-align: center;
+      translate: calc(-50% + var(--sk-shift-x, 0px)) 0;
+      transform-origin: calc(50% + var(--sk-arrow-x, 0px)) 120%;
+      transform: scale(0);
+      will-change: transform;
+      pointer-events: none;
+    }
+    :host([wrap]) .tip {
+      bottom: calc(100% + 12px);
+      min-width: 0;
+      max-width: 210px;
+      padding: 6px 11px;
+      border-radius: 11px;
+      box-shadow: 4px 5px 0 var(--sk-soft);
+      font-size: 12.5px;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+    .tip::after {
+      content: "";
+      position: absolute;
+      left: calc(50% + var(--sk-arrow-x, 0px));
+      top: 100%;
+      margin-left: -8px;
+      border: 8px solid transparent;
+      border-top: 10px solid var(--sk-ink);
+    }
+    .tip::before {
+      content: "";
+      position: absolute;
+      left: calc(50% + var(--sk-arrow-x, 0px));
+      top: calc(100% - 4px);
+      margin-left: -5.5px;
+      border: 5.5px solid transparent;
+      border-top: 7.5px solid var(--sk-card);
+      z-index: 1;
+    }
+    .tip[data-side="bottom"] {
+      top: calc(100% + 14px);
+      bottom: auto;
+      transform-origin: calc(50% + var(--sk-arrow-x, 0px)) -20%;
+    }
+    :host([wrap]) .tip[data-side="bottom"] {
+      top: calc(100% + 12px);
+      bottom: auto;
+    }
+    .tip[data-side="bottom"]::after {
+      top: auto;
+      bottom: 100%;
+      border-top: 8px solid transparent;
+      border-bottom: 10px solid var(--sk-ink);
+    }
+    .tip[data-side="bottom"]::before {
+      top: auto;
+      bottom: calc(100% - 4px);
+      border-top: 5.5px solid transparent;
+      border-bottom: 7.5px solid var(--sk-card);
+    }
+    .help {
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      padding: 0;
+      border: var(--sk-bw) solid var(--sk-ink);
+      border-radius: 50%;
+      background: var(--sk-card);
+      box-shadow: 4px 5px 0 var(--sk-soft);
+      font-weight: 900;
+      cursor: pointer;
+    }`;
   get open() { return !!this.isOpen; }
-  attributeChangedCallback(name, _, v) { if (!this.b) return; if (name === 'text') this.tip.textContent = v || ''; else this.b.setAttribute('aria-label', v || 'Help'); }
-  render() { const id = 'sk-tip-' + ++count; return `<div class="tip" role="tooltip" id="${id}" part="tip">${esc(this.getAttribute('text') || 'Helpful hint!')}</div><button class="help" type="button" part="button" aria-describedby="${id}" aria-label="${esc(this.getAttribute('label') || 'Help')}"><slot>?</slot></button>`; }
+  get isWrap() { return this.hasAttribute('wrap') && this.getAttribute('wrap') !== 'false'; }
+  attributeChangedCallback(name, _, v) {
+    if (!this.tip) return;
+    if (name === 'text') {
+      this.tip.textContent = v || '';
+      if (this.isOpen) this.positionTip();
+    } else if (name === 'label' && this.helpBtn) {
+      this.helpBtn.setAttribute('aria-label', v || 'Help');
+    } else if (name === 'placement' && this.isOpen) {
+      this.positionTip();
+    }
+  }
+  render() {
+    const id = 'sk-tip-' + ++count;
+    const text = esc(this.getAttribute('text') || 'Helpful hint!');
+    if (this.isWrap) {
+      return `<div class="tip" role="tooltip" id="${id}" part="tip">${text}</div><slot></slot>`;
+    }
+    return `<div class="tip" role="tooltip" id="${id}" part="tip">${text}</div><button class="help" type="button" part="button" aria-describedby="${id}" aria-label="${esc(this.getAttribute('label') || 'Help')}"><slot>?</slot></button>`;
+  }
   setup() {
-    const b = this.b = this.$('.help'); this.tip = this.$('.tip'); this.s = new Spring(0, 460, 15); this.bs = squashy(b, { low: 0.78, wide: 0.3 }); this.isOpen = false;
-    b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.show(true); }); b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') this.show(false); });
-    b.addEventListener('focus', () => this.show(true)); b.addEventListener('blur', () => this.show(false)); b.addEventListener('click', () => this.show(!this.isOpen || this.root.activeElement === b));
-    b.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.show(false); });
+    this.tip = this.$('.tip');
+    this.helpBtn = this.$('.help');
+    this.b = this.helpBtn || this;
+    this.s = new Spring(0, 460, 15);
+    this.bs = this.helpBtn ? squashy(this.helpBtn, { low: 0.78, wide: 0.3 }) : null;
+    this.isOpen = false;
+    this.side = this.getAttribute('placement') === 'bottom' ? 'bottom' : 'top';
+    this.pointerDownMouse = false;
+
+    if (this.helpBtn) {
+      const b = this.helpBtn;
+      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.show(true); });
+      b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') this.show(false); });
+      b.addEventListener('focus', () => this.show(true));
+      b.addEventListener('blur', () => this.show(false));
+      b.addEventListener('click', () => this.show(!this.isOpen || this.root.activeElement === b));
+      b.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.show(false); });
+    } else {
+      this.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.show(true); });
+      this.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') this.show(false); });
+      this.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') this.pointerDownMouse = true; });
+      this.addEventListener('focusin', (e) => {
+        if (this.pointerDownMouse) { this.pointerDownMouse = false; return; }
+        const target = e.target;
+        if (target && typeof target.matches === 'function' && target.matches(':focus-visible')) this.show(true);
+      });
+      this.addEventListener('focusout', () => { this.pointerDownMouse = false; this.show(false); });
+      this.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.show(false); });
+    }
+  }
+  positionTip() {
+    if (!this.tip) return;
+    const r = this.getBoundingClientRect();
+    const tw = this.tip.offsetWidth || 110;
+    const th = this.tip.offsetHeight || 34;
+    let side = this.getAttribute('placement') === 'bottom' ? 'bottom' : 'top';
+    if (side === 'top' && r.top - th - 20 < 8) side = 'bottom';
+    else if (side === 'bottom' && r.bottom + th + 20 > innerHeight - 8) side = 'top';
+    this.side = side;
+    this.tip.dataset.side = side;
+
+    const pad = 12;
+    const cx = r.left + r.width / 2;
+    let shiftX = 0;
+    if (cx + tw / 2 > innerWidth - pad) shiftX = (innerWidth - pad) - (cx + tw / 2);
+    if (cx - tw / 2 + shiftX < pad) shiftX = pad - (cx - tw / 2);
+    const maxArrow = Math.max(0, tw / 2 - 16);
+    const arrowX = Math.max(-maxArrow, Math.min(maxArrow, -shiftX));
+    this.tip.style.setProperty('--sk-shift-x', `${shiftX.toFixed(1)}px`);
+    this.tip.style.setProperty('--sk-arrow-x', `${arrowX.toFixed(1)}px`);
   }
   show(on = true) {
-    if (on === this.isOpen) return; this.isOpen = on; this.s.to = on ? 1 : 0; this.s.d = on ? 15 : 34; if (!on) return; this.bs.s.v += 2;
-    later(120, () => { if (!this.isOpen) return; const c = at(this.tip), q = at(this.b);
-      puff(c.x - c.w / 2 - 8, c.y - 12, { size: 8, n: 4, vx: -14, vy: -10, life: 0.8 }); puff(c.x + c.w / 2 + 10, c.y + 12, { size: 8, n: 4, vx: 14, vy: -6, life: 0.8 }); puff(c.x - c.w / 2 - 4, c.y + 22, { size: 5, n: 3, vx: -10, life: 0.6 });
-      ticks(c.x + c.w / 2 - 2, c.y - c.h / 2 - 6, { dir: -1.0, n: 3, r: 5, len: 16, fan: 0.36, life: 0.5 }); ring(q.x, q.y - q.h / 2 - 3, { rx: 22, ry: 5, life: 0.5, w: 3 }); sfx('kachi', c.x + 6, c.y - 46, { size: 96, rot: -0.08, life: 0.8, ...hollow() }); });
+    if (on && !(this.getAttribute('text') || '').trim()) return;
+    if (on === this.isOpen) return;
+    this.isOpen = on;
+    if (on) {
+      this.setAttribute('data-open', 'true');
+      this.positionTip();
+    } else {
+      this.removeAttribute('data-open');
+    }
+    this.s.to = on ? 1 : 0;
+    this.s.d = on ? 15 : 34;
+    if (!on) return;
+    if (this.bs) this.bs.s.v += 2;
+    const compact = this.isWrap;
+    later(120, () => {
+      if (!this.isOpen) return;
+      const c = at(this.tip), q = at(this.b);
+      const isBottom = this.side === 'bottom';
+      const pSize = compact ? 6.5 : 8;
+      puff(c.x - c.w / 2 - 6, c.y - (isBottom ? -8 : 10), { size: pSize, n: 4, vx: -14, vy: isBottom ? 10 : -10, life: 0.72 });
+      puff(c.x + c.w / 2 + 8, c.y + (isBottom ? -8 : 10), { size: pSize, n: 4, vx: 14, vy: isBottom ? 6 : -6, life: 0.72 });
+      if (!compact) puff(c.x - c.w / 2 - 4, c.y + 22, { size: 5, n: 3, vx: -10, life: 0.6 });
+      ticks(
+        c.x + c.w / 2 - 2,
+        isBottom ? c.y + c.h / 2 + 6 : c.y - c.h / 2 - 6,
+        { dir: isBottom ? 1.0 : -1.0, n: 3, r: 4, len: compact ? 13 : 16, fan: 0.36, life: 0.45 }
+      );
+      ring(
+        q.x,
+        isBottom ? q.y + q.h / 2 + 3 : q.y - q.h / 2 - 3,
+        { rx: Math.min(26, Math.max(16, q.w * 0.42)), ry: 4.5, life: 0.48, w: 2.8 }
+      );
+      const sfxSize = compact ? 68 : 96;
+      const sfxX = Math.max(scrollX + 44, Math.min(scrollX + innerWidth - 44, c.x + 6));
+      const rawSfxY = isBottom ? c.y + c.h / 2 + 24 : c.y - c.h / 2 - 24;
+      const sfxY = Math.max(scrollY + 26, Math.min(scrollY + innerHeight - 26, rawSfxY));
+      sfx('kachi', sfxX, sfxY, { size: sfxSize, rot: isBottom ? 0.06 : -0.08, life: 0.72, ...hollow() });
+    });
   }
   hide() { this.show(false); }
-  frame(dt) { this.bs.step(dt); const y = Math.max(0, this.s.step(dt)); this.tip.style.transform = `scale(${y}) rotate(${(1 - y) * -10}deg)`; }
+  frame(dt) {
+    if (this.bs) this.bs.step(dt);
+    if (fx.calm) {
+      this.s.x = this.s.to;
+      this.s.v = 0;
+      this.tip.style.transform = `scale(${this.s.to})`;
+      return;
+    }
+    const y = Math.max(0, this.s.step(dt));
+    const tilt = this.side === 'bottom' ? (1 - y) * 8 : (1 - y) * -10;
+    this.tip.style.transform = `scale(${y}) rotate(${tilt}deg)`;
+  }
 }
 fx.define('sakuga-tooltip', SakugaTooltip);
 }

@@ -111,38 +111,50 @@ export function Gear5HeaderControl({
 
   return (
     <div className="inline-flex items-center gap-1">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={isGear5}
-        onClick={(e) => onToggleGear5(e.currentTarget)}
-        className={`rubber-pill inline-flex min-h-[38px] items-center gap-1.5 rounded-full border-2 px-3 py-1 font-mono text-xs font-extrabold transition-colors ${
-          isGear5
-            ? "border-border-ink bg-accent text-on-accent shadow-[3px_3px_0_var(--color-shadow-cel)]"
-            : "border-border-ink bg-surface text-ink shadow-[2px_2px_0_var(--color-shadow-cel)] hover:bg-surface-alt"
-        }`}
-        title="Gear 5 (Sun God Nika) replaces the Drums toggle — makes the whole site dance!"
+      <sakuga-tooltip
+        wrap="true"
+        placement="bottom"
+        text={isGear5 ? "Exit Gear 5" : "Gear 5 Drums"}
+        className="inline-flex"
       >
-        <Drum className={`h-3.5 w-3.5 ${isGear5 ? "animate-g5-boing" : "text-punch"}`} />
-        <span className="hidden sm:inline">
-          {isGear5 ? `GEAR 5 · ${beatWord}!` : "GEAR 5"}
-        </span>
-      </button>
-
-      {isGear5 && (
         <button
           type="button"
-          onClick={onToggleSound}
-          aria-label={soundOn ? "Mute Gear 5 drums audio" : "Play Gear 5 drums beat audio"}
-          title={soundOn ? "Mute beat audio" : "Enable gentle DOOM-DUT-DA-DA beat audio"}
-          className="rubber-pill grid h-[38px] w-[38px] place-items-center rounded-full border-2 border-border-ink bg-surface text-ink hover:bg-surface-alt"
+          role="switch"
+          aria-checked={isGear5}
+          onClick={(e) => onToggleGear5(e.currentTarget)}
+          className={`rubber-pill inline-flex min-h-[38px] items-center gap-1.5 rounded-full border-2 px-3 py-1 font-mono text-xs font-extrabold transition-colors ${
+            isGear5
+              ? "border-border-ink bg-accent text-on-accent shadow-[3px_3px_0_var(--color-shadow-cel)]"
+              : "border-border-ink bg-surface text-ink shadow-[2px_2px_0_var(--color-shadow-cel)] hover:bg-surface-alt"
+          }`}
         >
-          {soundOn ? (
-            <Volume2 className="h-3.5 w-3.5 text-punch" />
-          ) : (
-            <VolumeX className="h-3.5 w-3.5 text-muted" />
-          )}
+          <Drum className={`h-3.5 w-3.5 ${isGear5 ? "animate-g5-boing" : "text-punch"}`} />
+          <span className="hidden sm:inline">
+            {isGear5 ? `GEAR 5 · ${beatWord}!` : "GEAR 5"}
+          </span>
         </button>
+      </sakuga-tooltip>
+
+      {isGear5 && (
+        <sakuga-tooltip
+          wrap="true"
+          placement="bottom"
+          text={soundOn ? "Mute Drums" : "Play Drums"}
+          className="inline-flex"
+        >
+          <button
+            type="button"
+            onClick={onToggleSound}
+            aria-label={soundOn ? "Mute Gear 5 drums audio" : "Play Gear 5 drums beat audio"}
+            className="rubber-pill grid h-[38px] w-[38px] place-items-center rounded-full border-2 border-border-ink bg-surface text-ink hover:bg-surface-alt"
+          >
+            {soundOn ? (
+              <Volume2 className="h-3.5 w-3.5 text-punch" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5 text-muted" />
+            )}
+          </button>
+        </sakuga-tooltip>
       )}
     </div>
   );
@@ -261,7 +273,7 @@ export function FunctionalHakiBelt({
     label: string;
     icon: typeof Eye;
     activeClass: string;
-    title: string;
+    tip: string;
   }> = [
     {
       id: "observation",
@@ -269,7 +281,7 @@ export function FunctionalHakiBelt({
       icon: Eye,
       activeClass:
         "border-[#D91B7A] bg-[#D91B7A] text-white shadow-[3px_3px_0_var(--color-stroke-ink)]",
-      title: "Observation Haki: Dead-center Light/Dark Invert X-Ray lens across site",
+      tip: "X-Ray Cursor",
     },
     {
       id: "armament",
@@ -277,7 +289,7 @@ export function FunctionalHakiBelt({
       icon: Shield,
       activeClass:
         "border-[#FBBF24] bg-[#07050C] text-[#FDE047] shadow-[3px_3px_0_#F59E0B]",
-      title: "Armament Haki: Harden cards into metallic Busoshoku steel + copyable specs",
+      tip: "Armament Hardened Specs",
     },
     {
       id: "conqueror",
@@ -285,7 +297,7 @@ export function FunctionalHakiBelt({
       icon: Zap,
       activeClass:
         "border-[#DC2626] bg-[#DC2626] text-white shadow-[3px_3px_0_#1B1136]",
-      title: "Conqueror's Haki: Knock out non-flagships & spotlight top Emperor builds",
+      tip: "Flagship Spotlight",
     },
   ];
 
@@ -300,43 +312,55 @@ export function FunctionalHakiBelt({
           const checked = activeHaki === opt.id;
           const Icon = opt.icon;
           return (
-            <button
+            <sakuga-tooltip
               key={opt.id}
-              type="button"
-              role="radio"
-              aria-checked={checked}
-              onClick={(e) => onSelectHaki(checked ? null : opt.id, e.currentTarget)}
-              className={`rubber-pill inline-flex min-h-[38px] items-center gap-1.5 rounded-full border-2 px-3.5 py-1.5 font-mono text-xs font-extrabold transition-colors ${
-                checked
-                  ? opt.activeClass
-                  : "border-border-ink bg-surface text-ink hover:bg-surface-alt"
-              }`}
-              title={opt.title}
+              wrap="true"
+              placement="top"
+              text={opt.tip}
+              className="inline-flex"
             >
-              <span
-                aria-hidden="true"
-                className={`h-2.5 w-2.5 rounded-full border-2 ${
+              <button
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                onClick={(e) => onSelectHaki(checked ? null : opt.id, e.currentTarget)}
+                className={`rubber-pill inline-flex min-h-[38px] items-center gap-1.5 rounded-full border-2 px-3.5 py-1.5 font-mono text-xs font-extrabold transition-colors ${
                   checked
-                    ? "border-white bg-white"
-                    : "border-current bg-transparent"
+                    ? opt.activeClass
+                    : "border-border-ink bg-surface text-ink hover:bg-surface-alt"
                 }`}
-              />
-              <Icon className="h-3.5 w-3.5" />
-              <span>{opt.label}</span>
-            </button>
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2.5 w-2.5 rounded-full border-2 ${
+                    checked
+                      ? "border-white bg-white"
+                      : "border-current bg-transparent"
+                  }`}
+                />
+                <Icon className="h-3.5 w-3.5" />
+                <span>{opt.label}</span>
+              </button>
+            </sakuga-tooltip>
           );
         })}
 
         {activeHaki && (
-          <button
-            type="button"
-            onClick={(e) => onSelectHaki(null, e.currentTarget)}
-            className="rubber-pill inline-flex min-h-[38px] items-center gap-1 rounded-full border-2 border-border-subtle bg-surface-alt px-3 py-1.5 font-mono text-[11px] font-extrabold text-muted hover:border-border-ink hover:text-ink"
-            title="Turn off active Haki"
+          <sakuga-tooltip
+            wrap="true"
+            placement="top"
+            text="Disable Haki"
+            className="inline-flex"
           >
-            <X className="h-3 w-3" />
-            Off
-          </button>
+            <button
+              type="button"
+              onClick={(e) => onSelectHaki(null, e.currentTarget)}
+              className="rubber-pill inline-flex min-h-[38px] items-center gap-1 rounded-full border-2 border-border-subtle bg-surface-alt px-3 py-1.5 font-mono text-[11px] font-extrabold text-muted hover:border-border-ink hover:text-ink"
+            >
+              <X className="h-3 w-3" />
+              Off
+            </button>
+          </sakuga-tooltip>
         )}
       </div>
     </div>
@@ -728,7 +752,7 @@ export function FusedBigNewsDenDenContactSection({
               <div className="relative z-10 mt-6 grid grid-cols-1 items-center gap-6 md:grid-cols-12">
                 {/* Mockup 1 Interactive Ringing Den Den Mushi + 1-Click Copy Email */}
                 <div
-                  className={`flex min-w-0 flex-col items-center overflow-hidden rounded-2xl border-2 p-4 text-center md:col-span-5 ${
+                  className={`flex min-w-0 flex-col items-center overflow-visible rounded-2xl border-2 p-4 text-center md:col-span-5 ${
                     armamentOn
                       ? "border-white/25 bg-black/50"
                       : "border-border-ink bg-surface-alt"
@@ -739,25 +763,32 @@ export function FusedBigNewsDenDenContactSection({
                     {snailRinging ? "PURU PURU... GACHA!" : "DEN DEN MUSHI"}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      setSnailRinging(true);
-                      fireGear5Pop(e.currentTarget, {
-                        sfxText: "PURU PURU PURU!",
-                        withDonut: true,
-                      });
-                      window.setTimeout(() => setSnailRinging(false), 1400);
-                    }}
-                    className="mt-2 cursor-pointer transition-transform hover:scale-105"
-                    title="Click to ring the Straw Hat Den Den Mushi!"
+                  <sakuga-tooltip
+                    wrap="true"
+                    placement="top"
+                    text="Ring Den Den"
+                    className="mt-2 inline-flex"
                   >
-                    <StrawHatDenDenMushi
-                      className="h-32 w-40"
-                      isDark={isDark || armamentOn}
-                      ringing={snailRinging || drumsOn}
-                    />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        setSnailRinging(true);
+                        fireGear5Pop(e.currentTarget, {
+                          sfxText: "PURU PURU PURU!",
+                          withDonut: true,
+                        });
+                        window.setTimeout(() => setSnailRinging(false), 1400);
+                      }}
+                      className="cursor-pointer transition-transform hover:scale-105"
+                      aria-label="Ring the Straw Hat Den Den Mushi"
+                    >
+                      <StrawHatDenDenMushi
+                        className="h-32 w-40"
+                        isDark={isDark || armamentOn}
+                        ringing={snailRinging || drumsOn}
+                      />
+                    </button>
+                  </sakuga-tooltip>
 
                   <p
                     className={`mt-1 text-xs font-medium ${
@@ -899,46 +930,52 @@ export function QuickCopyEmailPill({
   const [copied, setCopied] = useState(false);
 
   return (
-    <button
-      type="button"
-      title={`Copy ${MOCKUP_NOW_STATUS.email}`}
-      onClick={(e) => {
-        try {
-          navigator.clipboard?.writeText(MOCKUP_NOW_STATUS.email);
-        } catch {
-          // ignore
-        }
-        setCopied(true);
-        fireGear5Pop(e.currentTarget, {
-          sfxText: "COUP DE BURST!",
-          withDonut: true,
-        });
-        window.setTimeout(() => setCopied(false), 1800);
-      }}
-      className={`rubber-pill inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border-2 font-mono font-extrabold transition-colors ${
-        compact ? "px-3 py-1 text-[11px]" : "px-3.5 py-1.5 text-xs"
-      } ${
-        armamentOn
-          ? "border-[#FBBF24] bg-black/80 text-[#FDE047] shadow-[3px_3px_0_#A855F7] hover:bg-[#F59E0B] hover:text-black"
-          : "border-border-ink bg-surface text-ink shadow-[3px_3px_0_var(--color-shadow-cel)] hover:bg-surface-alt"
-      }`}
+    <sakuga-tooltip
+      wrap="true"
+      placement="top"
+      text={copied ? "Email Copied!" : "Copy Email"}
+      className="inline-flex max-w-full min-w-0"
     >
-      {copied ? (
-        <>
-          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--color-feedback-succ)]" />
-          <span className="truncate">Copied Email!</span>
-        </>
-      ) : (
-        <>
-          <Copy
-            className={`h-3.5 w-3.5 shrink-0 ${
-              armamentOn ? "text-[#FBBF24]" : "text-accent"
-            }`}
-          />
-          <span className="truncate">{MOCKUP_NOW_STATUS.email}</span>
-        </>
-      )}
-    </button>
+      <button
+        type="button"
+        onClick={(e) => {
+          try {
+            navigator.clipboard?.writeText(MOCKUP_NOW_STATUS.email);
+          } catch {
+            // ignore
+          }
+          setCopied(true);
+          fireGear5Pop(e.currentTarget, {
+            sfxText: "COUP DE BURST!",
+            withDonut: true,
+          });
+          window.setTimeout(() => setCopied(false), 1800);
+        }}
+        className={`rubber-pill inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border-2 font-mono font-extrabold transition-colors ${
+          compact ? "px-3 py-1 text-[11px]" : "px-3.5 py-1.5 text-xs"
+        } ${
+          armamentOn
+            ? "border-[#FBBF24] bg-black/80 text-[#FDE047] shadow-[3px_3px_0_#A855F7] hover:bg-[#F59E0B] hover:text-black"
+            : "border-border-ink bg-surface text-ink shadow-[3px_3px_0_var(--color-shadow-cel)] hover:bg-surface-alt"
+        }`}
+      >
+        {copied ? (
+          <>
+            <Check className="h-3.5 w-3.5 shrink-0 text-[var(--color-feedback-succ)]" />
+            <span className="truncate">Copied Email!</span>
+          </>
+        ) : (
+          <>
+            <Copy
+              className={`h-3.5 w-3.5 shrink-0 ${
+                armamentOn ? "text-[#FBBF24]" : "text-accent"
+              }`}
+            />
+            <span className="truncate">{MOCKUP_NOW_STATUS.email}</span>
+          </>
+        )}
+      </button>
+    </sakuga-tooltip>
   );
 }
 
