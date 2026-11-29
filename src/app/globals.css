@@ -1,0 +1,1847 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-display: var(--font-bricolage), system-ui, sans-serif;
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --font-sfx: var(--font-dela), sans-serif;
+
+  --color-canvas: var(--color-bg-canvas);
+  --color-surface: var(--color-bg-surface);
+  --color-surface-alt: var(--color-bg-surface-alt);
+  --color-ink: var(--color-text-primary);
+  --color-muted: var(--color-text-muted);
+  --color-accent: var(--color-accent-primary);
+  --color-on-accent: var(--color-on-accent-primary);
+  --color-punch: var(--color-accent-secondary);
+  --color-border-ink: var(--color-stroke-ink);
+  --color-border-subtle: var(--color-stroke-subtle);
+}
+
+:root,
+[data-theme="gear5"] {
+  --color-bg-canvas: #fcfbf8;
+  --color-bg-surface: #ffffff;
+  --color-bg-surface-alt: #f3eeff;
+  --color-text-primary: #1b1136;
+  --color-text-muted: #594a82;
+  --color-accent-primary: #6d28d9;
+  --color-accent-hover: #5b21b6;
+  --color-on-accent-primary: #ffffff;
+  --color-accent-secondary: #d91b7a;
+  --color-stroke-ink: #1b1136;
+  --color-stroke-subtle: #ddd4f8;
+  --color-shadow-cel: #c4b5fd;
+  --color-feedback-error: #c81e1e;
+  --color-feedback-succ: #15803d;
+  --color-feedback-warn: #b45309;
+  --color-scrim: rgba(27, 17, 54, 0.56);
+
+  /* Sakuga VFX tokens (Light: Gear 5) */
+  --sk-card: #ffffff;
+  --sk-ink: #1b1136;
+  --sk-dim: #594a82;
+  --sk-soft: #c4b5fd;
+  --sk-pri: #6d28d9;
+  --sk-pri-ink: #1b1136;
+  --sk-acc: #d91b7a;
+  --sk-track: #ddd4f8;
+  --sk-r: 16px;
+  --sk-bw: 3px;
+  --sk-sh: 6px 7px 0 #c4b5fd;
+  --sk-btn-sh: 6px 7px 0 #c4b5fd;
+  --sk-btn-line: #1b1136;
+  --sk-alt-sh: 4px 5px 0 #c4b5fd;
+  --sk-alt-line: #594a82;
+  --sk-tick: #1b1136;
+  --sk-fill: #d91b7a;
+  --sk-on-pri: #ffffff;
+
+  /* Emil Kowalski custom easings */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+[data-theme="blackbeard"] {
+  --color-bg-canvas: #08050e;
+  --color-bg-surface: #120c1f;
+  --color-bg-surface-alt: #1c1230;
+  --color-text-primary: #f5f2ff;
+  --color-text-muted: #b4a7d6;
+  --color-accent-primary: #a855f7;
+  --color-accent-hover: #c084fc;
+  --color-on-accent-primary: #08050e;
+  --color-accent-secondary: #f59e0b;
+  --color-stroke-ink: #a855f7;
+  --color-stroke-subtle: #2e1e4d;
+  --color-shadow-cel: #4c1d95;
+  --color-feedback-error: #f87171;
+  --color-feedback-succ: #4ade80;
+  --color-feedback-warn: #fbbf24;
+  --color-scrim: rgba(4, 2, 10, 0.78);
+
+  /* Sakuga VFX tokens (Dark: Blackbeard) */
+  --sk-card: #120c1f;
+  --sk-ink: #f5f2ff;
+  --sk-dim: #b4a7d6;
+  --sk-soft: #4c1d95;
+  --sk-pri: #a855f7;
+  --sk-pri-ink: #f5f2ff;
+  --sk-acc: #f59e0b;
+  --sk-track: #2e1e4d;
+  --sk-r: 14px;
+  --sk-bw: 3px;
+  --sk-sh: 6px 7px 0 #4c1d95;
+  --sk-btn-sh: 6px 7px 0 #4c1d95;
+  --sk-btn-line: #a855f7;
+  --sk-alt-sh: 4px 5px 0 #4c1d95;
+  --sk-alt-line: #b4a7d6;
+  --sk-tick: #f5f2ff;
+  --sk-fill: #f59e0b;
+  --sk-on-pri: #08050e;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  overflow-x: clip;
+  scrollbar-color: var(--color-accent-primary) var(--color-bg-surface-alt);
+}
+
+body {
+  background-color: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  caret-color: var(--color-accent-secondary);
+  transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out);
+  overflow-x: clip;
+}
+
+::selection {
+  background-color: var(--color-accent-primary);
+  color: var(--color-on-accent-primary);
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--color-accent-secondary);
+  outline-offset: 3px;
+}
+
+a {
+  text-underline-offset: 4px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Manga cel-shaded elevation surfaces */
+.manga-panel {
+  background-color: var(--color-bg-surface);
+  border: 2.5px solid var(--color-stroke-ink);
+  border-radius: 22px;
+  box-shadow: 6px 7px 0 var(--color-shadow-cel);
+  transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out),
+    background-color 220ms var(--ease-out), border-color 220ms var(--ease-out);
+}
+
+.manga-panel-interactive:hover {
+  transform: translate3d(-3px, -3px, 0);
+  box-shadow: 9px 10px 0 var(--color-shadow-cel);
+}
+
+.manga-panel-interactive:active {
+  transform: translate3d(3px, 3px, 0);
+  box-shadow: 2px 2px 0 var(--color-shadow-cel);
+}
+
+.manga-panel-quiet {
+  background-color: var(--color-bg-surface-alt);
+  border: 1.5px solid var(--color-stroke-subtle);
+  border-radius: 22px;
+  transition: background-color 220ms var(--ease-out),
+    border-color 220ms var(--ease-out);
+}
+
+/* =========================================================
+   GEAR 5 BOUNCE & ONE PIECE MOCKUP MOTION UTILITIES
+   ========================================================= */
+:root {
+  --ease-boing: cubic-bezier(0.34, 1.75, 0.64, 1);
+  --ease-rubber: cubic-bezier(0.22, 1.65, 0.36, 1);
+  --ease-snap: cubic-bezier(0.18, 1.45, 0.32, 1);
+}
+
+@keyframes g5-boing-pop {
+  0% { transform: scale3d(1, 1, 1); }
+  22% { transform: scale3d(1.16, 0.82, 1) translateY(4px); }
+  48% { transform: scale3d(0.91, 1.14, 1) translateY(-9px); }
+  70% { transform: scale3d(1.06, 0.95, 1) translateY(2px); }
+  86% { transform: scale3d(0.98, 1.03, 1) translateY(-2px); }
+  100% { transform: scale3d(1, 1, 1); }
+}
+
+@keyframes g5-drum-ripple {
+  0% { transform: scale3d(1, 1, 1) rotate(0deg); }
+  20% { transform: scale3d(1.08, 0.88, 1) rotate(-1.5deg); }
+  45% { transform: scale3d(0.94, 1.09, 1) translateY(-10px) rotate(1.5deg); }
+  72% { transform: scale3d(1.03, 0.97, 1) translateY(2px) rotate(-0.5deg); }
+  100% { transform: scale3d(1, 1, 1) rotate(0deg); }
+}
+
+@keyframes g5-cloud-float {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(0, -10px, 0) scale(1.025, 0.98); }
+}
+
+@keyframes g5-drum-ring {
+  0% { transform: scale(0.92); opacity: 0.7; }
+  65% { transform: scale(1.16); opacity: 0.12; }
+  100% { transform: scale(1.22); opacity: 0; }
+}
+
+@keyframes g5-poster-swing {
+  0% { transform: rotate(0deg) scale(1); }
+  20% { transform: rotate(-3.2deg) scale(1.03, 0.97); }
+  48% { transform: rotate(2.4deg) scale(0.98, 1.03); }
+  72% { transform: rotate(-1.1deg) scale(1.01, 0.99); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+@keyframes g5-impact-flash {
+  0%, 100% { filter: none; }
+  15%, 55% { filter: invert(1) contrast(1.4); }
+}
+
+@keyframes g5-eye-wiggle {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  25% { transform: rotate(-8deg) translateY(-3px); }
+  55% { transform: rotate(8deg) translateY(-2px); }
+  80% { transform: rotate(-4deg) translateY(0); }
+}
+
+.rubber-card {
+  transition: transform 420ms var(--ease-boing), box-shadow 360ms var(--ease-boing),
+    border-color 220ms var(--ease-out), background-color 220ms var(--ease-out);
+  transform-origin: center bottom;
+}
+
+.rubber-card:hover {
+  transform: translate3d(-4px, -7px, 0) scale3d(1.025, 1.015, 1) rotate(-0.6deg);
+  box-shadow: 10px 12px 0 var(--color-shadow-cel);
+}
+
+.rubber-card:active {
+  transform: translate3d(3px, 4px, 0) scale3d(1.06, 0.9, 1);
+  box-shadow: 2px 2px 0 var(--color-shadow-cel);
+  transition-duration: 110ms;
+}
+
+.rubber-pill {
+  transition: transform 380ms var(--ease-boing), box-shadow 260ms var(--ease-out);
+}
+
+.rubber-pill:hover {
+  transform: translateY(-4px) scale(1.08, 0.94);
+}
+
+.rubber-pill:active {
+  transform: translateY(2px) scale(1.12, 0.86);
+}
+
+.animate-g5-boing {
+  animation: g5-boing-pop 580ms var(--ease-boing) both;
+}
+
+.animate-g5-drum {
+  animation: g5-drum-ripple 620ms var(--ease-boing) both;
+}
+
+.animate-g5-float {
+  animation: g5-cloud-float 4.2s ease-in-out infinite;
+}
+
+.animate-g5-ring {
+  animation: g5-drum-ring 2.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.animate-g5-impact {
+  animation: g5-impact-flash 190ms steps(2, end);
+}
+
+.animate-g5-wiggle {
+  animation: g5-eye-wiggle 440ms var(--ease-boing);
+}
+
+.poster-swing {
+  transform-origin: 50% 6%;
+  transition: transform 480ms var(--ease-boing), box-shadow 340ms var(--ease-boing);
+}
+
+.poster-swing:hover {
+  animation: g5-poster-swing 680ms var(--ease-boing);
+  box-shadow: 11px 12px 0 var(--color-shadow-cel);
+}
+
+.manga-halftone {
+  background-image: radial-gradient(
+    var(--color-shadow-cel) 1.5px,
+    transparent 1.5px
+  );
+  background-size: 14px 14px;
+}
+
+.manga-speedlines {
+  background-image: repeating-conic-gradient(
+    from 0deg at 72% 44%,
+    transparent 0deg 6deg,
+    color-mix(in srgb, var(--color-shadow-cel) 26%, transparent) 6deg 8.5deg,
+    transparent 8.5deg 16deg
+  );
+}
+
+.manga-panel-skew {
+  border: 3px solid var(--color-stroke-ink);
+  box-shadow: 8px 9px 0 var(--color-shadow-cel);
+  background-color: var(--color-bg-surface);
+}
+
+/* =========================================================
+   ROUND 2: SITE-WIDE DRUMS OF LIBERATION + TRUE ANIME HAKI
+   ========================================================= */
+@keyframes g5-site-drum-bounce {
+  0%, 100% { transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
+  14% { transform: translate3d(0, 3px, 0) scale3d(1.032, 0.96, 1); }
+  30% { transform: translate3d(0, -6px, 0) scale3d(0.98, 1.028, 1); }
+  46% { transform: translate3d(0, 1px, 0) scale3d(1.012, 0.988, 1); }
+  62% { transform: translate3d(0, -3px, 0) scale3d(0.994, 1.01, 1); }
+  80% { transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
+}
+
+@keyframes g5-site-drum-sway {
+  0%, 100% { transform: rotate(-1.5deg) translateY(0); }
+  25% { transform: rotate(1.8deg) translateY(-5px) scale(1.02, 0.98); }
+  50% { transform: rotate(-1.2deg) translateY(2px) scale(0.98, 1.02); }
+  75% { transform: rotate(1.4deg) translateY(-4px); }
+}
+
+/* Whole-site Drums of Liberation when active (Gear 5 OR data-drums="on") — EVERYTHING dances in staggered rhythm! */
+[data-drums="on"] .drum-sync,
+[data-gear="5"] .drum-sync,
+[data-drums="on"] section h1,
+[data-gear="5"] section h1,
+[data-drums="on"] section h2,
+[data-gear="5"] section h2,
+[data-drums="on"] section h3,
+[data-gear="5"] section h3,
+[data-drums="on"] header a,
+[data-gear="5"] header a,
+[data-drums="on"] .manga-panel,
+[data-gear="5"] .manga-panel,
+[data-drums="on"] .manga-panel-quiet,
+[data-gear="5"] .manga-panel-quiet,
+[data-drums="on"] .manga-panel-skew,
+[data-gear="5"] .manga-panel-skew,
+[data-drums="on"] .rubber-card,
+[data-gear="5"] .rubber-card,
+[data-drums="on"] .poneglyph-slab,
+[data-gear="5"] .poneglyph-slab,
+[data-drums="on"] .bento-tile,
+[data-gear="5"] .bento-tile,
+[data-drums="on"] .logbook-row,
+[data-gear="5"] .logbook-row,
+[data-drums="on"] sakuga-button,
+[data-gear="5"] sakuga-button,
+[data-drums="on"] sakuga-tabs,
+[data-gear="5"] sakuga-tabs,
+[data-drums="on"] .drum-item,
+[data-gear="5"] .drum-item {
+  animation: g5-site-drum-bounce 1.24s cubic-bezier(0.34, 1.65, 0.64, 1) infinite;
+}
+
+[data-drums="on"] .drum-sync-delay-1,
+[data-gear="5"] .drum-sync-delay-1,
+[data-drums="on"] .grid > :nth-child(4n + 2) .rubber-card,
+[data-gear="5"] .grid > :nth-child(4n + 2) .rubber-card,
+[data-drums="on"] .grid > :nth-child(4n + 2) .poneglyph-slab,
+[data-gear="5"] .grid > :nth-child(4n + 2) .poneglyph-slab,
+[data-drums="on"] .grid > :nth-child(4n + 2) .bento-tile,
+[data-gear="5"] .grid > :nth-child(4n + 2) .bento-tile,
+[data-drums="on"] .grid > :nth-child(4n + 2) .logbook-row,
+[data-gear="5"] .grid > :nth-child(4n + 2) .logbook-row,
+[data-drums="on"] section h2,
+[data-gear="5"] section h2 {
+  animation: g5-site-drum-bounce 1.24s cubic-bezier(0.34, 1.65, 0.64, 1) 0.15s infinite;
+}
+
+[data-drums="on"] .drum-sync-delay-2,
+[data-gear="5"] .drum-sync-delay-2,
+[data-drums="on"] .grid > :nth-child(4n + 3) .rubber-card,
+[data-gear="5"] .grid > :nth-child(4n + 3) .rubber-card,
+[data-drums="on"] .grid > :nth-child(4n + 3) .poneglyph-slab,
+[data-gear="5"] .grid > :nth-child(4n + 3) .poneglyph-slab,
+[data-drums="on"] .grid > :nth-child(4n + 3) .bento-tile,
+[data-gear="5"] .grid > :nth-child(4n + 3) .bento-tile,
+[data-drums="on"] .grid > :nth-child(4n + 3) .logbook-row,
+[data-gear="5"] .grid > :nth-child(4n + 3) .logbook-row,
+[data-drums="on"] section h3,
+[data-gear="5"] section h3 {
+  animation: g5-site-drum-bounce 1.24s cubic-bezier(0.34, 1.65, 0.64, 1) 0.31s infinite;
+}
+
+[data-drums="on"] .drum-sync-delay-3,
+[data-gear="5"] .drum-sync-delay-3,
+[data-drums="on"] .grid > :nth-child(4n + 4) .rubber-card,
+[data-gear="5"] .grid > :nth-child(4n + 4) .rubber-card,
+[data-drums="on"] .grid > :nth-child(4n + 4) .poneglyph-slab,
+[data-gear="5"] .grid > :nth-child(4n + 4) .poneglyph-slab,
+[data-drums="on"] .grid > :nth-child(4n + 4) .bento-tile,
+[data-gear="5"] .grid > :nth-child(4n + 4) .bento-tile,
+[data-drums="on"] .grid > :nth-child(4n + 4) .logbook-row,
+[data-gear="5"] .grid > :nth-child(4n + 4) .logbook-row {
+  animation: g5-site-drum-bounce 1.24s cubic-bezier(0.34, 1.65, 0.64, 1) 0.46s infinite;
+}
+
+[data-drums="on"] .drum-sway,
+[data-gear="5"] .drum-sway,
+[data-drums="on"] .poster-swing,
+[data-gear="5"] .poster-swing,
+[data-drums="on"] .rubber-pill,
+[data-gear="5"] .rubber-pill {
+  animation: g5-site-drum-sway 1.24s cubic-bezier(0.34, 1.6, 0.64, 1) infinite;
+}
+
+/* Pause individual card bounce while directly hovered so clicking/reading feels crisp */
+[data-drums="on"] .rubber-card:hover,
+[data-gear="5"] .rubber-card:hover,
+[data-drums="on"] .poster-swing:hover,
+[data-gear="5"] .poster-swing:hover,
+[data-drums="on"] .poneglyph-slab:hover,
+[data-gear="5"] .poneglyph-slab:hover,
+[data-drums="on"] .bento-tile:hover,
+[data-gear="5"] .bento-tile:hover,
+[data-drums="on"] .rubber-pill:hover,
+[data-gear="5"] .rubber-pill:hover {
+  animation-play-state: paused;
+}
+
+/* =========================================================
+   V5: AUTHENTIC ONE PIECE CALLOUT LETTERING (Dela Gothic One)
+   Straw Hat Gold & Crimson Manga Ink Palette!
+   ========================================================= */
+.op-sfx-stamp {
+  font-family: var(--font-dela), sans-serif;
+  color: #fbbf24;
+  text-shadow:
+    3px 3px 0 #dc2626,
+    -1.5px -1.5px 0 #1b1136,
+    1.5px -1.5px 0 #1b1136,
+    -1.5px 1.5px 0 #1b1136,
+    1.5px 1.5px 0 #1b1136;
+  letter-spacing: 0.03em;
+}
+
+[data-theme="blackbeard"] .op-sfx-stamp {
+  color: #f59e0b;
+  text-shadow:
+    3px 3px 0 #7c3aed,
+    -1.5px -1.5px 0 #08050e,
+    1.5px -1.5px 0 #08050e,
+    -1.5px 1.5px 0 #08050e,
+    1.5px 1.5px 0 #08050e;
+}
+
+/* =========================================================
+   VERSION 5: BASE (PLAIN) & UPGRADED GEARS 2–5 GLOBAL MODES
+   ========================================================= */
+/* BASE MODE (data-gear="0"): Most normal, plain & restrained — no excessive rubber animations! */
+[data-gear="0"] .rubber-card,
+[data-gear="0"] .bento-tile,
+[data-gear="0"] .poneglyph-slab,
+[data-gear="0"] .logbook-row {
+  transition: transform 150ms var(--ease-out), box-shadow 150ms var(--ease-out),
+    border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+
+[data-gear="0"] .rubber-card:hover,
+[data-gear="0"] .bento-tile:hover,
+[data-gear="0"] .poneglyph-slab:hover {
+  transform: translate3d(0, -2px, 0);
+  box-shadow: 7px 8px 0 var(--color-shadow-cel);
+}
+
+[data-gear="0"] .rubber-card:active,
+[data-gear="0"] .bento-tile:active {
+  transform: translate3d(1px, 1px, 0);
+  box-shadow: 4px 5px 0 var(--color-shadow-cel);
+}
+
+[data-gear="0"] .rubber-pill {
+  transition: transform 130ms var(--ease-out), background-color 130ms var(--ease-out),
+    border-color 130ms var(--ease-out);
+}
+
+[data-gear="0"] .rubber-pill:hover {
+  transform: translate3d(0, -1px, 0);
+}
+
+[data-gear="0"] .rubber-pill:active {
+  transform: translate3d(0, 1px, 0);
+}
+
+[data-gear="0"] .poster-swing:hover {
+  animation: none;
+  transform: translate3d(0, -2px, 0);
+  box-shadow: 10px 11px 0 var(--color-shadow-cel);
+}
+
+[data-gear="0"] .g5-reveal-up,
+[data-gear="0"] .g5-reveal-left,
+[data-gear="0"] .g5-reveal-right,
+[data-gear="0"] .g5-reveal-pop {
+  animation: g0-subtle-bounce 340ms cubic-bezier(0.22, 1.32, 0.36, 1) both;
+}
+
+@keyframes g0-subtle-bounce {
+  0% { opacity: 0; transform: translate3d(0, 16px, 0) scale3d(0.985, 1.02, 1); }
+  62% { opacity: 1; transform: translate3d(0, -3px, 0) scale3d(1.01, 0.99, 1); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
+}
+
+/* GEAR 2 (JET VELOCITY · INSTANT SORU): 0ms/instant snap + crimson afterimage speed trails! */
+@keyframes g2-steam-drift {
+  0% { transform: translate3d(0, 12px, 0) scale(0.85); opacity: 0; }
+  30% { opacity: 0.65; }
+  100% { transform: translate3d(0, -56px, 0) scale(1.3); opacity: 0; }
+}
+
+@keyframes g2-soru-hover-dash {
+  0% {
+    transform: translate3d(-16px, 0, 0) skewX(-6deg) scale3d(1.06, 0.96, 1);
+    box-shadow:
+      -22px 0 0 -3px rgba(225, 29, 72, 0.42),
+      -42px 0 0 -6px rgba(251, 113, 133, 0.22),
+      10px 8px 0 rgba(225, 29, 72, 0.75);
+  }
+  42% {
+    transform: translate3d(4px, -6px, 0) skewX(2.5deg) scale3d(1.02, 1.01, 1);
+    box-shadow:
+      -10px 2px 0 -2px rgba(225, 29, 72, 0.32),
+      10px 9px 0 rgba(225, 29, 72, 0.7);
+  }
+  100% {
+    transform: translate3d(-4px, -6px, 0) skewX(-2deg) scale3d(1.02, 1.01, 1);
+    box-shadow:
+      -12px 0 0 -3px rgba(225, 29, 72, 0.34),
+      -24px 0 0 -5px rgba(251, 113, 133, 0.18),
+      10px 9px 0 rgba(225, 29, 72, 0.72);
+  }
+}
+
+@keyframes g2-soru-pill-zip {
+  0% { transform: translate3d(-10px, 0, 0) skewX(-8deg) scaleX(1.1); }
+  55% { transform: translate3d(3px, -3px, 0) skewX(2deg); }
+  100% { transform: translate3d(-2px, -3px, 0) skewX(-3deg); }
+}
+
+[data-gear="2"] .rubber-card,
+[data-gear="2"] .rubber-pill,
+[data-gear="2"] .bento-tile,
+[data-gear="2"] .poneglyph-slab,
+[data-gear="2"] .poster-swing,
+[data-gear="2"] .logbook-row {
+  transition-duration: 24ms !important;
+  transition-timing-function: linear !important;
+}
+
+[data-gear="2"] .gear-reactive-frame {
+  border-color: #e11d48 !important;
+  box-shadow:
+    0 0 0 2px rgba(251, 113, 133, 0.35),
+    6px 6px 0 rgba(225, 29, 72, 0.6) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-gear="2"] .rubber-card:hover,
+  [data-gear="2"] .bento-tile:hover,
+  [data-gear="2"] .poneglyph-slab:hover,
+  [data-gear="2"] .poster-swing:hover {
+    animation: g2-soru-hover-dash 135ms cubic-bezier(0.12, 1, 0.25, 1) forwards !important;
+  }
+
+  [data-gear="2"] .rubber-pill:hover {
+    animation: g2-soru-pill-zip 110ms cubic-bezier(0.12, 1, 0.25, 1) forwards !important;
+    box-shadow:
+      -9px 0 0 -2px rgba(225, 29, 72, 0.4),
+      4px 4px 0 rgba(225, 29, 72, 0.7) !important;
+  }
+}
+
+[data-gear="2"] .g5-edge-speedlines-left {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px 10px,
+    rgba(225, 29, 72, 0.55) 10px 14px,
+    transparent 14px 26px
+  );
+}
+
+[data-gear="2"] .g5-edge-speedlines-right {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px 12px,
+    rgba(251, 113, 133, 0.58) 12px 16px,
+    transparent 16px 28px
+  );
+}
+
+[data-jet-dash="on"] .g5-edge-speedlines-left,
+[data-jet-dash="on"] .g5-edge-speedlines-right {
+  opacity: 1 !important;
+}
+
+.g2-steam-wisp {
+  animation: g2-steam-drift 1.4s ease-out infinite;
+}
+
+/* GEAR 3 (GIANT · BONE BALLOON): Much larger scale + dramatic multi-puff balloon inflation on hover! */
+@keyframes g3-balloon-inflate {
+  0% {
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+    border-radius: 22px;
+  }
+  18% {
+    transform: scale3d(1.09, 1.04, 1) translate3d(0, -3px, 0);
+    border-radius: 26px;
+  }
+  32% {
+    transform: scale3d(1.06, 1.07, 1) translate3d(0, -5px, 0);
+  }
+  56% {
+    transform: scale3d(1.2, 1.14, 1) translate3d(0, -12px, 0);
+    border-radius: 32px;
+  }
+  74% {
+    transform: scale3d(1.13, 1.19, 1) translate3d(0, -14px, 0);
+    border-radius: 30px;
+  }
+  88% {
+    transform: scale3d(1.17, 1.15, 1) translate3d(0, -12px, 0);
+  }
+  100% {
+    transform: scale3d(1.15, 1.15, 1) translate3d(0, -12px, 0);
+    border-radius: 30px;
+  }
+}
+
+@keyframes g3-pill-balloon {
+  0% { transform: scale3d(1, 1, 1); }
+  30% { transform: scale3d(1.18, 1.1, 1) translateY(-2px); }
+  62% { transform: scale3d(1.32, 1.24, 1) translateY(-6px); }
+  82% { transform: scale3d(1.22, 1.28, 1) translateY(-5px); }
+  100% { transform: scale3d(1.26, 1.24, 1) translateY(-5px); }
+}
+
+[data-gear="3"] .gear-scalable-copy {
+  font-size: 1.26rem;
+  line-height: 1.62;
+}
+[data-gear="3"] section h1 {
+  transform: scale(1.05);
+  transform-origin: left center;
+}
+[data-gear="3"] section h2 {
+  letter-spacing: -0.025em;
+  transform: scale(1.09);
+  transform-origin: left center;
+}
+[data-gear="3"] section h3 {
+  font-size: 1.48rem;
+  line-height: 1.2;
+}
+[data-gear="3"] .gear-reactive-frame {
+  border-width: 4.5px !important;
+  border-color: #d97706 !important;
+  box-shadow: 12px 14px 0 var(--color-shadow-cel) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* GEAR 3: Elevate EVERY ancestor stacking context containing a hovered element
+     (RubberScrollReveal .g5-scroll-elastic, tilt wrappers, carousel slots, grid cells,
+     Sea Chart island nodes) so the hovered item ALWAYS has the highest z-index! */
+  [data-gear="3"] .g5-scroll-elastic:has(:hover),
+  [data-gear="3"] .g5-reveal-up:has(:hover),
+  [data-gear="3"] .g5-reveal-left:has(:hover),
+  [data-gear="3"] .g5-reveal-right:has(:hover),
+  [data-gear="3"] .g5-reveal-pop:has(:hover),
+  [data-gear="3"] .grid > *:has(:hover),
+  [data-gear="3"] .manga-panel:has(.rubber-pill:hover),
+  [data-gear="3"] .manga-panel-skew:has(:hover) {
+    position: relative;
+    z-index: 80 !important;
+  }
+
+  /* Preserve existing relative/absolute positioning (e.g., Sea Chart islands) while raising z-index */
+  [data-gear="3"] .g3-stack-item:has(:hover),
+  [data-gear="3"] .g3-stack-item:hover {
+    z-index: 85 !important;
+  }
+
+  /* Keep any section with an active Gear 3 hovered card above section dividers (z-20)
+     while staying below sticky header (z-40) and modals (z-95+) */
+  [data-gear="3"] section:has(
+      .rubber-card:hover,
+      .bento-tile:hover,
+      .poneglyph-slab:hover,
+      .poster-swing:hover,
+      .logbook-row:hover,
+      .rubber-pill:hover,
+      .sea-island-gear:hover
+    ) {
+    position: relative;
+    z-index: 35 !important;
+  }
+
+  [data-gear="3"] .rubber-card:hover,
+  [data-gear="3"] .bento-tile:hover,
+  [data-gear="3"] .poneglyph-slab:hover,
+  [data-gear="3"] .poster-swing:hover,
+  [data-gear="3"] .logbook-row:hover {
+    position: relative;
+    z-index: 90 !important;
+    animation: g3-balloon-inflate 560ms cubic-bezier(0.34, 1.65, 0.64, 1) forwards !important;
+    box-shadow:
+      0 0 0 4px rgba(217, 119, 6, 0.42),
+      18px 22px 0 var(--color-shadow-cel) !important;
+  }
+
+  [data-gear="3"] .rubber-pill:hover {
+    position: relative;
+    z-index: 90 !important;
+    animation: g3-pill-balloon 420ms cubic-bezier(0.34, 1.65, 0.64, 1) forwards !important;
+    box-shadow: 8px 10px 0 var(--color-shadow-cel) !important;
+  }
+}
+
+[data-gear="3"] .rubber-card:active,
+[data-gear="3"] .bento-tile:active {
+  transform: scale3d(1.24, 0.94, 1) !important;
+}
+
+/* GEAR 4 (BOUNDMAN): Full-Depth Coiled Spring Compression -> Pressure Tremble -> Explosive Launch!
+   Paired with invisible vertical ::after hit-buffers on hover/active so full spring depth NEVER dodges the cursor! */
+@keyframes g4-boundman-coil {
+  0% {
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+    box-shadow:
+      inset 0 0 0 2.5px #dc2626,
+      0 0 0 2px #100814,
+      9px 11px 0 #7f1d1d;
+  }
+  20% {
+    transform: translate3d(0, 14px, 0) scale3d(1.14, 0.74, 1);
+    box-shadow:
+      inset 0 0 0 3.5px #ef4444,
+      0 0 0 2.5px #100814,
+      2px 2px 0 #7f1d1d;
+  }
+  31% {
+    transform: translate3d(-2px, 16px, 0) scale3d(1.16, 0.71, 1);
+    box-shadow:
+      inset 0 0 0 4px #ef4444,
+      0 0 0 3px #100814,
+      1px 1px 0 #7f1d1d;
+  }
+  39% {
+    transform: translate3d(2px, 15px, 0) scale3d(1.15, 0.73, 1);
+  }
+  58% {
+    transform: translate3d(-5px, -18px, 0) scale3d(0.9, 1.15, 1) rotate(-1.3deg);
+    box-shadow:
+      inset 0 0 0 3px #ef4444,
+      0 0 0 2.5px #100814,
+      16px 22px 0 #991b1b;
+  }
+  74% {
+    transform: translate3d(1px, 5px, 0) scale3d(1.07, 0.9, 1) rotate(0.7deg);
+    box-shadow:
+      inset 0 0 0 3px #dc2626,
+      0 0 0 2px #100814,
+      5px 5px 0 #7f1d1d;
+  }
+  88% {
+    transform: translate3d(-3px, -10px, 0) scale3d(0.97, 1.05, 1) rotate(-0.5deg);
+  }
+  100% {
+    transform: translate3d(-3px, -7px, 0) scale3d(1.03, 1.02, 1) rotate(-0.4deg);
+    box-shadow:
+      inset 0 0 0 3px #ef4444,
+      0 0 0 2.5px #100814,
+      13px 16px 0 #991b1b;
+  }
+}
+
+@keyframes g4-pill-spring {
+  0% { transform: scale3d(1, 1, 1); }
+  26% { transform: translate3d(0, 7px, 0) scale3d(1.22, 0.68, 1); }
+  58% { transform: translate3d(0, -10px, 0) scale3d(0.88, 1.18, 1); }
+  78% { transform: translate3d(0, 2px, 0) scale3d(1.08, 0.92, 1); }
+  100% { transform: translate3d(0, -4px, 0) scale3d(1.03, 1.02, 1); }
+}
+
+[data-gear="4"] .gear-reactive-frame {
+  border-width: 3.5px !important;
+  border-color: #100814 !important;
+  box-shadow:
+    inset 0 0 0 2.5px #dc2626,
+    inset 0 0 18px rgba(220, 38, 38, 0.16),
+    0 0 0 2px #dc2626,
+    9px 11px 0 #7f1d1d !important;
+}
+
+[data-theme="blackbeard"][data-gear="4"] .gear-reactive-frame,
+[data-theme="blackbeard"] [data-gear="4"] .gear-reactive-frame {
+  border-color: #ef4444 !important;
+  box-shadow:
+    inset 0 0 0 2.5px #dc2626,
+    inset 0 0 22px rgba(239, 68, 68, 0.22),
+    0 0 0 2px #100814,
+    9px 11px 0 #7f1d1d !important;
+}
+
+[data-gear="4"] .rubber-pill:not(.absolute) {
+  position: relative;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-gear="4"] .rubber-card:hover,
+  [data-gear="4"] .bento-tile:hover,
+  [data-gear="4"] .poneglyph-slab:hover,
+  [data-gear="4"] .poster-swing:hover {
+    position: relative;
+    z-index: 25;
+    transform-origin: center bottom;
+    animation: g4-boundman-coil 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+  }
+
+  /* Invisible vertical hit-cushion keeps card hover locked across full +16px / -18px spring travel */
+  [data-gear="4"] .rubber-card:hover::after,
+  [data-gear="4"] .bento-tile:hover::after,
+  [data-gear="4"] .poneglyph-slab:hover::after,
+  [data-gear="4"] .poster-swing:hover::after {
+    content: "";
+    position: absolute;
+    top: -22px;
+    bottom: -22px;
+    left: -6px;
+    right: -6px;
+    z-index: -1;
+  }
+
+  [data-gear="4"] .rubber-pill:hover {
+    z-index: 30;
+    transform-origin: center bottom;
+    animation: g4-pill-spring 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+  }
+
+  /* Invisible vertical hit-cushion on buttons & navbar links (left/right = 0 so adjacent buttons never overlap!) */
+  [data-gear="4"] .rubber-pill:hover::after,
+  [data-gear="4"] .rubber-pill:active::after {
+    content: "";
+    position: absolute;
+    top: -22px;
+    bottom: -22px;
+    left: 0;
+    right: 0;
+  }
+}
+
+[data-gear="4"] .rubber-card:active:not(:has(button:active, a:active, input:active)),
+[data-gear="4"] .bento-tile:active:not(:has(button:active, a:active, input:active)) {
+  transform: translate3d(0, 12px, 0) scale3d(1.14, 0.76, 1) !important;
+  box-shadow:
+    inset 0 0 0 4px #ef4444,
+    1px 1px 0 #7f1d1d !important;
+  transition-duration: 55ms !important;
+}
+
+[data-gear="4"] .rubber-pill:active {
+  transform: translate3d(0, 10px, 0) scale3d(1.18, 0.72, 1) !important;
+  box-shadow:
+    inset 0 0 0 4px #ef4444,
+    1px 1px 0 #7f1d1d !important;
+  transition-duration: 55ms !important;
+}
+
+/* GEAR 5 (SUN GOD NIKA): Full playful elasticity + Whole-site Drums */
+[data-gear="5"] .rubber-card:hover {
+  transform: translate3d(-4px, -8px, 0) scale3d(1.03, 1.015, 1) rotate(-0.8deg);
+}
+
+/* Conqueror's Haki Functional Knockout (dims non-priority cards so Emperor-tier stands out!) */
+.haki-knocked-out {
+  opacity: 0.34;
+  transform: scale(0.965);
+  filter: saturate(0.35);
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out), filter 220ms var(--ease-out);
+}
+.haki-knocked-out:hover {
+  opacity: 0.88;
+  transform: scale(0.99);
+  filter: saturate(0.9);
+}
+
+/* UPGRADED ARMAMENT HAKI: Glossy Busoshoku Koka Obsidian + Single-Pass Ryuo Shine */
+@keyframes haki-metal-sweep {
+  0% {
+    transform: translate3d(-160%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(340%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes haki-metal-sweep-secondary {
+  0%,
+  10% {
+    transform: translate3d(-180%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(950%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes haki-koka-harden {
+  0% {
+    filter: brightness(1.75) contrast(1.42);
+    transform: scale3d(0.985, 0.985, 1);
+  }
+  42% {
+    filter: brightness(1.24) contrast(1.2);
+    transform: scale3d(1.01, 1.01, 1);
+  }
+  100% {
+    filter: none;
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+@keyframes haki-star-glint {
+  0%,
+  100% {
+    opacity: 0.18;
+    transform: scale(0.62) rotate(0deg);
+  }
+  38% {
+    opacity: 1;
+    transform: scale(1.18) rotate(32deg);
+  }
+  62% {
+    opacity: 0.45;
+    transform: scale(0.82) rotate(48deg);
+  }
+}
+
+@keyframes haki-ryuo-rim-pulse {
+  0%,
+  100% {
+    opacity: 0.52;
+  }
+  50% {
+    opacity: 0.96;
+  }
+}
+
+.haki-armament-surface {
+  background: linear-gradient(
+    138deg,
+    #271b3d 0%,
+    #07050d 24%,
+    #1b122b 46%,
+    #31214a 52%,
+    #050309 66%,
+    #171026 85%,
+    #2e1e48 100%
+  ) !important;
+  border-color: #a855f7 !important;
+  color: #f8f6ff !important;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -3px 0 rgba(245, 158, 11, 0.72),
+    inset 0 0 20px rgba(168, 85, 247, 0.24),
+    0 0 0 2px #090612,
+    8px 9px 0 #4c1d95,
+    0 0 22px rgba(168, 85, 247, 0.28) !important;
+  animation: haki-koka-harden 340ms var(--ease-out);
+}
+
+/* Dark Mode (Blackbeard Eclipse): Shift dramatically from matte purple-ink cards
+   to mirror-lacquered pitch obsidian steel framed in blazing Molten Ryuo Gold & Chrome! */
+[data-theme="blackbeard"] .haki-armament-surface {
+  background: linear-gradient(
+    135deg,
+    #312648 0%,
+    #040308 21%,
+    #1b152b 43%,
+    #453463 50%,
+    #030206 60%,
+    #171124 82%,
+    #3a2b54 100%
+  ) !important;
+  border-color: #fbbf24 !important;
+  color: #ffffff !important;
+  box-shadow:
+    inset 0 2.5px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -3px 0 rgba(232, 121, 249, 0.8),
+    inset 0 0 28px rgba(251, 191, 36, 0.22),
+    0 0 0 2px #05030a,
+    8px 9px 0 #f59e0b,
+    0 0 28px rgba(245, 158, 11, 0.42),
+    0 0 52px rgba(217, 70, 239, 0.26) !important;
+}
+
+/* Backdrop static metallic lacquer facets (sits behind text content) */
+.haki-armament-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+  z-index: 1;
+}
+
+/* Foreground glossy chrome specular sweep & corner rivets (glides over surface & photo) */
+.haki-armament-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+  z-index: 15;
+}
+
+.haki-armament-sheen::before {
+  content: "";
+  position: absolute;
+  top: -24%;
+  bottom: -24%;
+  left: 0;
+  width: 14%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.58) 50%,
+    transparent 100%
+  );
+  animation: haki-metal-sweep-secondary 950ms var(--ease-out) 1 forwards;
+}
+
+.haki-armament-sheen::after {
+  content: "";
+  position: absolute;
+  top: -24%;
+  bottom: -24%;
+  left: 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.14) 20%,
+    rgba(255, 255, 255, 0.52) 47%,
+    rgba(192, 132, 252, 0.32) 64%,
+    rgba(251, 191, 36, 0.26) 78%,
+    transparent 100%
+  );
+  animation: haki-metal-sweep 880ms var(--ease-out) 1 forwards;
+}
+
+/* Dark Mode boosted mirror-chrome & molten-gold specular glare */
+[data-theme="blackbeard"] .haki-armament-sheen::before {
+  width: 16%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.82) 48%,
+    rgba(253, 224, 71, 0.55) 70%,
+    transparent 100%
+  );
+}
+
+[data-theme="blackbeard"] .haki-armament-sheen::after {
+  width: 54%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.22) 18%,
+    rgba(255, 255, 255, 0.72) 46%,
+    rgba(251, 191, 36, 0.44) 64%,
+    rgba(232, 121, 249, 0.36) 79%,
+    transparent 100%
+  );
+}
+
+.haki-armament-rim-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 0 18px rgba(168, 85, 247, 0.24);
+  animation: haki-ryuo-rim-pulse 2.2s ease-in-out infinite;
+}
+
+[data-theme="blackbeard"] .haki-armament-rim-glow {
+  border-color: rgba(253, 224, 71, 0.65);
+  box-shadow:
+    inset 0 0 22px rgba(251, 191, 36, 0.28),
+    inset 0 0 8px rgba(255, 255, 255, 0.28);
+}
+
+.haki-star-glint {
+  animation: haki-star-glint 2.2s ease-in-out infinite;
+}
+
+.haki-star-glint-delay {
+  animation: haki-star-glint 2.2s ease-in-out 0.95s infinite;
+}
+
+/* Hardened portrait window polish — keeps photo recognizable while visibly Busoshoku-coated */
+.haki-armament-photo-frame {
+  border-color: #a855f7 !important;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.45),
+    inset 0 0 24px rgba(10, 6, 20, 0.55),
+    0 0 18px rgba(168, 85, 247, 0.45);
+}
+
+[data-theme="blackbeard"] .haki-armament-photo-frame {
+  border-color: #fbbf24 !important;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.7),
+    inset 0 0 26px rgba(245, 158, 11, 0.25),
+    0 0 24px rgba(251, 191, 36, 0.55);
+}
+
+.haki-armament-photo-img {
+  filter: contrast(1.1) saturate(0.92) brightness(0.97);
+  transition: filter 260ms var(--ease-out);
+}
+
+[data-theme="blackbeard"] .haki-armament-photo-img {
+  filter: contrast(1.14) saturate(0.96) brightness(1.04);
+}
+
+/* CONQUEROR'S HAKI: Crackling Crimson-Red & Black Haoshoku Lightning */
+@keyframes haki-lightning-snap {
+  0%, 100% { opacity: 1; transform: scale(1) rotate(0deg); }
+  20% { opacity: 0.4; transform: scale(1.03) rotate(-1deg); }
+  35% { opacity: 1; transform: scale(0.98) rotate(1.2deg); }
+  55% { opacity: 0.7; transform: scale(1.02) rotate(-0.8deg); }
+  75% { opacity: 1; transform: scale(1) rotate(0.5deg); }
+}
+
+@keyframes haki-conqueror-tremor {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-1.5px, 1px, 0); }
+  50% { transform: translate3d(1.5px, -1px, 0); }
+  75% { transform: translate3d(-1px, -1px, 0); }
+}
+
+.haki-conqueror-surface {
+  border-color: #dc2626 !important;
+  box-shadow:
+    0 0 0 2.5px #dc2626,
+    0 0 0 5px color-mix(in srgb, #dc2626 20%, transparent),
+    7px 8px 0 #dc2626 !important;
+}
+
+.haki-lightning-anim {
+  animation: haki-lightning-snap 0.42s steps(2, end) infinite;
+}
+
+.haki-conqueror-tremor {
+  animation: haki-conqueror-tremor 0.22s linear 2;
+}
+
+/* OBSERVATION HAKI: Upgraded Future Sight Sonar, Eye-Glint & Blueprint Scan */
+@keyframes haki-sonar-ping {
+  0% { transform: scale(0.55); opacity: 0.9; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+@keyframes haki-future-float {
+  0%, 100% { transform: translate3d(4px, -4px, 0); opacity: 0.34; }
+  50% { transform: translate3d(10px, -9px, 0); opacity: 0.62; }
+}
+
+@keyframes haki-obs-scan {
+  0% { transform: translateY(-20%); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(520%); opacity: 0; }
+}
+
+@keyframes haki-obs-glint {
+  0% { transform: scaleX(0.1) scaleY(2.2); opacity: 0; }
+  28% { transform: scaleX(1.06) scaleY(1); opacity: 1; }
+  75% { transform: scaleX(1) scaleY(0.55); opacity: 0.9; }
+  100% { transform: scaleX(1.15) scaleY(0); opacity: 0; }
+}
+
+@keyframes haki-reticle-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.haki-observation-surface {
+  border-color: #d91b7a !important;
+  box-shadow:
+    0 0 0 2px rgba(217, 27, 122, 0.35),
+    7px 8px 0 var(--color-shadow-cel) !important;
+}
+
+.haki-sonar-ring {
+  animation: haki-sonar-ping 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.haki-future-echo {
+  animation: haki-future-float 2.2s ease-in-out infinite;
+}
+
+.haki-obs-scanline {
+  animation: haki-obs-scan 2.8s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+}
+
+.haki-obs-glint-flash {
+  animation: haki-obs-glint 520ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+.haki-obs-reticle-spin {
+  animation: haki-reticle-spin 6s linear infinite;
+}
+
+/* =========================================================
+   ROUND 3: GEAR 5 ELASTIC SCROLL PHYSICS & BOUNCY REVEALS
+   ========================================================= */
+.g5-scroll-stage {
+  --g5-skew: 0deg;
+  --g5-sy: 1;
+  --g5-sx: 1;
+}
+
+.g5-scroll-elastic {
+  transform: skewY(var(--g5-skew)) scale3d(var(--g5-sx), var(--g5-sy), 1);
+  transform-origin: center center;
+  will-change: transform;
+}
+
+@keyframes g5-reveal-bounce-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 44px, 0) scale3d(0.92, 1.12, 1);
+  }
+  48% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 0) scale3d(1.045, 0.94, 1);
+  }
+  74% {
+    transform: translate3d(0, 4px, 0) scale3d(0.985, 1.025, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes g5-reveal-bounce-left {
+  0% {
+    opacity: 0;
+    transform: translate3d(-44px, 12px, 0) scale3d(1.1, 0.9, 1) rotate(-2.5deg);
+  }
+  52% {
+    opacity: 1;
+    transform: translate3d(8px, -4px, 0) scale3d(0.96, 1.04, 1) rotate(1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1) rotate(0deg);
+  }
+}
+
+@keyframes g5-reveal-bounce-right {
+  0% {
+    opacity: 0;
+    transform: translate3d(44px, 12px, 0) scale3d(1.1, 0.9, 1) rotate(2.5deg);
+  }
+  52% {
+    opacity: 1;
+    transform: translate3d(-8px, -4px, 0) scale3d(0.96, 1.04, 1) rotate(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1) rotate(0deg);
+  }
+}
+
+@keyframes g5-reveal-bounce-pop {
+  0% {
+    opacity: 0;
+    transform: scale3d(0.86, 1.14, 1);
+  }
+  46% {
+    opacity: 1;
+    transform: scale3d(1.06, 0.93, 1);
+  }
+  76% {
+    transform: scale3d(0.98, 1.02, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+.g5-reveal-up {
+  animation: g5-reveal-bounce-up 640ms var(--ease-boing) both;
+}
+
+.g5-reveal-left {
+  animation: g5-reveal-bounce-left 620ms var(--ease-boing) both;
+}
+
+.g5-reveal-right {
+  animation: g5-reveal-bounce-right 620ms var(--ease-boing) both;
+}
+
+.g5-reveal-pop {
+  animation: g5-reveal-bounce-pop 560ms var(--ease-boing) both;
+}
+
+.g5-edge-speedlines-left {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px 18px,
+    color-mix(in srgb, var(--color-accent-primary) 26%, transparent) 18px 21px,
+    transparent 21px 44px
+  );
+  mask-image: linear-gradient(to right, black, transparent);
+}
+
+.g5-edge-speedlines-right {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px 22px,
+    color-mix(in srgb, var(--color-accent-secondary) 26%, transparent) 22px 25px,
+    transparent 25px 48px
+  );
+  mask-image: linear-gradient(to left, black, transparent);
+}
+
+/* Poneglyph Carved Stone Texture — Light Crimson Sandstone in Gear 5 Light Mode,
+   Deep Carved Obsidian-Plum in Blackbeard Dark Mode (so Armament Haki hardening is unmistakable!) */
+.poneglyph-slab {
+  background: linear-gradient(155deg, #fff8f7 0%, #fef2f2 58%, #ffe4e6 100%);
+  border: 3px solid #dc2626;
+  box-shadow: 7px 8px 0 var(--color-shadow-cel);
+  color: var(--color-text-primary);
+}
+
+[data-theme="blackbeard"] .poneglyph-slab {
+  background: linear-gradient(155deg, #24132e 0%, #160c22 60%, #2c1533 100%);
+  border-color: #f59e0b;
+  box-shadow: 7px 8px 0 #4c1d95;
+  color: #f5f2ff;
+}
+
+/* =========================================================
+   V6 SEA CHART: SUBTLE OCEAN WAVE SWELL, SUNNY ROCKING & GEAR ISLANDS
+   Composite-only (transform + opacity) for silky 60/120fps!
+   ========================================================= */
+@keyframes sea-surface-swell {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1.015);
+  }
+  25% {
+    transform: translate3d(3px, -2.5px, 0) rotate(0.24deg) scale(1.018);
+  }
+  50% {
+    transform: translate3d(-2.5px, 2px, 0) rotate(-0.22deg) scale(1.015);
+  }
+  75% {
+    transform: translate3d(2px, 1.5px, 0) rotate(0.18deg) scale(1.018);
+  }
+}
+
+@keyframes sea-caustic-drift {
+  0% {
+    transform: translate3d(-2%, -1%, 0) scale(1.03);
+    opacity: 0.24;
+  }
+  50% {
+    transform: translate3d(2%, 1.5%, 0) scale(1.06);
+    opacity: 0.36;
+  }
+  100% {
+    transform: translate3d(-2%, -1%, 0) scale(1.03);
+    opacity: 0.24;
+  }
+}
+
+@keyframes island-shore-ripple {
+  0%, 100% { transform: scale(1); opacity: 0.55; }
+  50% { transform: scale(1.045); opacity: 0.88; }
+}
+
+@keyframes bottle-float-drift {
+  0%, 100% { transform: translate3d(0, 0px, 0) rotate(-4deg); }
+  50% { transform: translate3d(0, -8px, 0) rotate(4deg); }
+}
+
+.sea-wave-stage {
+  animation: sea-surface-swell 5.4s ease-in-out infinite;
+  transform-origin: center center;
+}
+
+.sea-caustic-overlay {
+  animation: sea-caustic-drift 7.5s ease-in-out infinite;
+}
+
+.island-shore-pulse {
+  transform-origin: center center;
+  animation: island-shore-ripple 3.6s ease-in-out infinite;
+}
+
+@keyframes g4-island-spring {
+  0% { transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
+  20% { transform: translate3d(0, 14px, 0) scale3d(1.14, 0.74, 1); }
+  31% { transform: translate3d(-2px, 16px, 0) scale3d(1.16, 0.71, 1); }
+  39% { transform: translate3d(2px, 15px, 0) scale3d(1.15, 0.73, 1); }
+  58% { transform: translate3d(-4px, -18px, 0) scale3d(0.9, 1.15, 1) rotate(-1.3deg); }
+  74% { transform: translate3d(1px, 5px, 0) scale3d(1.07, 0.9, 1) rotate(0.7deg); }
+  88% { transform: translate3d(-2px, -10px, 0) scale3d(0.97, 1.05, 1) rotate(-0.5deg); }
+  100% { transform: translate3d(0, -7px, 0) scale3d(1.03, 1.02, 1) rotate(-0.3deg); }
+}
+
+/* HUGE ISLANDS REACT TO GEARS 2–5! */
+.sea-island-gear {
+  transition: transform 280ms var(--ease-boing), filter 220ms var(--ease-out);
+  transform-origin: center bottom;
+}
+
+[data-gear="0"] .sea-island-gear:hover {
+  transform: translate3d(0, -5px, 0) scale(1.03);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* Gear 2: Instant crimson Soru speed-dash afterimage */
+  [data-gear="2"] .sea-island-gear {
+    transition-duration: 30ms !important;
+  }
+  [data-gear="2"] .sea-island-gear:hover {
+    transform: translate3d(-6px, -6px, 0) skewX(-3deg) scale(1.05);
+    filter: drop-shadow(-14px 2px 0 rgba(225, 29, 72, 0.55))
+      drop-shadow(-26px 4px 0 rgba(251, 113, 133, 0.28));
+  }
+
+  /* Gear 3: Giant Bone Balloon inflation — always on top of other islands & ship! */
+  [data-gear="3"] .sea-island-gear:hover {
+    position: relative;
+    z-index: 90 !important;
+    animation: g3-balloon-inflate 520ms cubic-bezier(0.34, 1.65, 0.64, 1) forwards;
+    filter: drop-shadow(0 0 14px rgba(217, 119, 6, 0.55));
+  }
+
+  /* Gear 4: Pure Boundman coiled spring bounce (no red Haki outline!) */
+  [data-gear="4"] .sea-island-gear:hover {
+    animation: g4-island-spring 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+}
+
+/* Gear 5: Whole-island Drums of Liberation rhythmic bounce! */
+[data-gear="5"] .sea-island-gear {
+  animation: g5-site-drum-bounce 1.24s cubic-bezier(0.34, 1.65, 0.64, 1) infinite;
+}
+[data-gear="5"] .sea-island-gear-alt {
+  animation: g5-site-drum-bounce 1.24s cubic-bezier(0.34, 1.65, 0.64, 1) 0.28s infinite;
+}
+[data-gear="5"] .sea-island-gear:hover,
+[data-gear="5"] .sea-island-gear-alt:hover {
+  animation-play-state: paused;
+  transform: translate3d(0, -10px, 0) scale(1.06) rotate(-1.5deg);
+}
+
+.bottle-bob {
+  animation: bottle-float-drift 3.4s ease-in-out infinite;
+}
+
+/* Integrated Full-Screen Anime Impact Frame (triggered by real actions) */
+@keyframes g5-screen-impact {
+  0% { opacity: 0; }
+  15% { opacity: 1; }
+  65% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+
+.impact-screen-flash {
+  animation: g5-screen-impact 210ms steps(2, end) forwards;
+}
+
+/* Fast, smooth bottom-to-top Busoshoku Koka Armament Haki portrait coating (zero bounce!) */
+.armament-wipe-layer {
+  clip-path: inset(100% 0 0 0);
+  transition: clip-path 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: clip-path;
+}
+
+.armament-wipe-layer.armament-wipe-active {
+  clip-path: inset(0% 0 0 0);
+  transition: clip-path 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes armament-seam-rise {
+  0% {
+    transform: translate3d(0, 100%, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -14%, 0);
+    opacity: 0;
+  }
+}
+
+.armament-seam-wave {
+  animation: armament-seam-rise 290ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .armament-wipe-layer,
+  .armament-wipe-layer.armament-wipe-active {
+    transition: none !important;
+  }
+  .armament-seam-wave {
+    animation: none !important;
+    display: none;
+  }
+}
+
+/* =========================================================
+   DEVIL FRUIT THEME SWITCH (Gomu Gomu no Mi <-> Yami Yami no Mi)
+   Composite-only (transform + opacity) pill micro-animations
+   ========================================================= */
+.df-switch {
+  transition:
+    transform 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out),
+    border-color 240ms var(--ease-out);
+}
+
+.df-switch:active {
+  transform: translate3d(1px, 2px, 0) scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .df-switch:hover {
+    transform: translate3d(-1px, -2px, 0);
+    box-shadow: 4px 5px 0 var(--color-shadow-cel);
+  }
+}
+
+.df-fruit-thumb {
+  transition: transform 340ms cubic-bezier(0.34, 1.48, 0.64, 1);
+  will-change: transform;
+}
+
+.df-thumb-light {
+  transform: translate3d(0px, 0, 0);
+}
+
+.df-thumb-dark {
+  transform: translate3d(41px, 0, 0);
+}
+
+/* Luffy Gomu Gomu elastic squash-and-stretch settle when snapping to Light Mode */
+@keyframes df-thumb-luffy-boing {
+  0% { transform: translate3d(41px, 0, 0) scale3d(1, 1, 1); }
+  22% { transform: translate3d(16px, 0, 0) scale3d(1.26, 0.8, 1); }
+  48% { transform: translate3d(-3px, -2px, 0) scale3d(0.86, 1.18, 1); }
+  70% { transform: translate3d(2px, 0, 0) scale3d(1.09, 0.92, 1); }
+  88% { transform: translate3d(-1px, 0, 0) scale3d(0.97, 1.04, 1); }
+  100% { transform: translate3d(0px, 0, 0) scale3d(1, 1, 1); }
+}
+
+/* Blackbeard heavy Yami-Gura gravity slam when snapping to Dark Mode */
+@keyframes df-thumb-bb-slam {
+  0% { transform: translate3d(0px, 0, 0) scale3d(1, 1, 1); }
+  24% { transform: translate3d(26px, 0, 0) scale3d(1.2, 0.84, 1) rotate(12deg); }
+  46% { transform: translate3d(43px, 1px, 0) scale3d(0.88, 1.14, 1) rotate(-5deg); }
+  62% { transform: translate3d(39px, -1px, 0) scale3d(1.05, 0.96, 1) rotate(3deg); }
+  78% { transform: translate3d(42px, 0, 0) scale3d(0.98, 1.02, 1) rotate(-1deg); }
+  100% { transform: translate3d(41px, 0, 0) scale3d(1, 1, 1) rotate(0deg); }
+}
+
+.df-thumb-boing-light {
+  animation: df-thumb-luffy-boing 520ms var(--ease-out) both;
+}
+
+.df-thumb-slam-dark {
+  animation: df-thumb-bb-slam 480ms var(--ease-out) both;
+}
+
+/* Interior Pill Animation — Blackbeard (Yami Vortex Suction + Gura Quake Crack) */
+@keyframes df-yami-vortex-sweep {
+  0% {
+    transform: translate3d(-6px, 0, 0) scale(0.55) rotate(0deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  58% {
+    transform: translate3d(28px, 0, 0) scale(1.35) rotate(220deg);
+    opacity: 0.82;
+  }
+  100% {
+    transform: translate3d(50px, 0, 0) scale(0.65) rotate(380deg);
+    opacity: 0;
+  }
+}
+
+@keyframes df-gura-crack-pop {
+  0% {
+    transform: scale(0.72) rotate(-4deg);
+    opacity: 0;
+  }
+  18% {
+    transform: scale(1.06) rotate(2deg);
+    opacity: 1;
+  }
+  38% {
+    transform: scale(1) rotate(-1.5deg);
+    opacity: 0.95;
+  }
+  72% {
+    transform: scale(1.03) rotate(0deg);
+    opacity: 0.78;
+  }
+  100% {
+    transform: scale(1.12);
+    opacity: 0;
+  }
+}
+
+@keyframes df-yami-smoke-swirl {
+  0% {
+    transform: translate3d(24px, 4px, 0) scale(0.6);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(-6px, -6px, 0) scale(1.45);
+    opacity: 0;
+  }
+}
+
+.df-yami-vortex-wave {
+  animation: df-yami-vortex-sweep 760ms var(--ease-out) forwards;
+}
+
+.df-gura-crack-flash {
+  transform-origin: 26px 21px;
+  animation: df-gura-crack-pop 900ms var(--ease-out) 90ms both;
+}
+
+.df-yami-smoke-1 {
+  animation: df-yami-smoke-swirl 820ms var(--ease-out) 40ms both;
+}
+
+.df-yami-smoke-2 {
+  animation: df-yami-smoke-swirl 860ms var(--ease-out) 150ms both;
+}
+
+/* Interior Pill Animation — Luffy (Gomu Gomu Elastic Stretch-Snap + Gear 5 Sunburst Clouds) */
+@keyframes df-luffy-rubber-snap {
+  0% {
+    transform: translate3d(20px, -50%, 0) scaleX(0.35) scaleY(1.3);
+    opacity: 0;
+  }
+  25% {
+    transform: translate3d(4px, -50%, 0) scaleX(1.25) scaleY(0.62);
+    opacity: 0.95;
+  }
+  58% {
+    transform: translate3d(-12px, -50%, 0) scaleX(0.65) scaleY(1.2);
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(-22px, -50%, 0) scaleX(0.2) scaleY(0.8);
+    opacity: 0;
+  }
+}
+
+@keyframes df-nika-cloud-burst {
+  0% {
+    transform: scale(0.75) rotate(-14deg);
+    opacity: 0;
+  }
+  26% {
+    transform: scale(1.08) rotate(6deg);
+    opacity: 1;
+  }
+  64% {
+    transform: scale(1.02) rotate(-2deg);
+    opacity: 0.88;
+  }
+  100% {
+    transform: scale(1.16) rotate(8deg);
+    opacity: 0;
+  }
+}
+
+.df-luffy-rubber-streak {
+  transform-origin: left center;
+  animation: df-luffy-rubber-snap 560ms var(--ease-out) both;
+}
+
+.df-nika-burst-flash {
+  transform-origin: 61px 21px;
+  animation: df-nika-cloud-burst 920ms var(--ease-out) 80ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .g5-scroll-elastic,
+  .g5-reveal-up,
+  .g5-reveal-left,
+  .g5-reveal-right,
+  .g5-reveal-pop,
+  .manga-panel-interactive:hover,
+  .manga-panel-interactive:active,
+  .rubber-card:hover,
+  .rubber-card:active,
+  .rubber-pill:hover,
+  .rubber-pill:active,
+  .poster-swing:hover,
+  [data-drums="on"] .drum-sync,
+  [data-drums="on"] .drum-sync-delay-1,
+  [data-drums="on"] .drum-sync-delay-2,
+  [data-drums="on"] .drum-sync-delay-3,
+  [data-drums="on"] .drum-sway,
+  [data-drums="on"] section h1,
+  [data-drums="on"] section h2,
+  [data-drums="on"] section h3,
+  [data-drums="on"] header a,
+  [data-drums="on"] .manga-panel,
+  [data-drums="on"] .manga-panel-quiet,
+  [data-drums="on"] .manga-panel-skew,
+  [data-drums="on"] .rubber-card,
+  [data-drums="on"] .poneglyph-slab,
+  [data-drums="on"] .bento-tile,
+  [data-drums="on"] .logbook-row,
+  [data-drums="on"] .poster-swing,
+  [data-drums="on"] .rubber-pill,
+  [data-drums="on"] sakuga-button,
+  [data-drums="on"] sakuga-tabs,
+  [data-drums="on"] .drum-item,
+  [data-gear="5"] .drum-sync,
+  [data-gear="5"] .drum-sync-delay-1,
+  [data-gear="5"] .drum-sync-delay-2,
+  [data-gear="5"] .drum-sync-delay-3,
+  [data-gear="5"] .drum-sway,
+  [data-gear="5"] section h1,
+  [data-gear="5"] section h2,
+  [data-gear="5"] section h3,
+  [data-gear="5"] header a,
+  [data-gear="5"] .manga-panel,
+  [data-gear="5"] .manga-panel-quiet,
+  [data-gear="5"] .manga-panel-skew,
+  [data-gear="5"] .rubber-card,
+  [data-gear="5"] .poneglyph-slab,
+  [data-gear="5"] .bento-tile,
+  [data-gear="5"] .logbook-row,
+  [data-gear="5"] .poster-swing,
+  [data-gear="5"] .rubber-pill,
+  [data-gear="5"] sakuga-button,
+  [data-gear="5"] sakuga-tabs,
+  [data-gear="5"] .drum-item,
+  [data-gear="3"] .rubber-card:hover,
+  [data-gear="3"] .bento-tile:hover,
+  [data-gear="4"] .rubber-card:hover,
+  [data-gear="4"] .bento-tile:hover,
+  .sea-wave-stage,
+  .sea-caustic-overlay,
+  .island-shore-pulse,
+  .sea-island-gear,
+  .sea-island-gear-alt,
+  .bottle-bob,
+  .df-thumb-boing-light,
+  .df-thumb-slam-dark,
+  .df-yami-vortex-wave,
+  .df-gura-crack-flash,
+  .df-yami-smoke-1,
+  .df-yami-smoke-2,
+  .df-luffy-rubber-streak,
+  .df-nika-burst-flash,
+  .haki-armament-surface,
+  .haki-armament-sheen::before,
+  .haki-armament-sheen::after,
+  .haki-armament-rim-glow,
+  .haki-star-glint,
+  .haki-star-glint-delay {
+    transform: none !important;
+    animation: none !important;
+    opacity: 1 !important;
+  }
+  .haki-armament-sheen::before,
+  .haki-armament-sheen::after {
+    opacity: 0 !important;
+  }
+  .df-yami-vortex-wave,
+  .df-gura-crack-flash,
+  .df-yami-smoke-1,
+  .df-yami-smoke-2,
+  .df-luffy-rubber-streak,
+  .df-nika-burst-flash {
+    opacity: 0 !important;
+  }
+  .df-thumb-dark {
+    transform: translate3d(41px, 0, 0) !important;
+  }
+  .df-thumb-light {
+    transform: translate3d(0px, 0, 0) !important;
+  }
+}

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" fill="none" role="img" aria-label="Thousand Sunny Ship Steering Wheel">
+  <!-- 8 Outer Turned Wood Handles + Brass Collars -->
+  <g stroke="#1B1136" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+    <g id="wheel-spoke-0">
+      <!-- Handle grip -->
+      <path d="M 241 80 L 236 38 C 235 20 242 12 250 12 C 258 12 265 20 264 38 L 259 80 Z" fill="#D98A3C" />
+      <!-- Cel shadow half on handle -->
+      <path d="M 250 15 C 256 15 262 22 261 38 L 257 77 L 250 77 Z" fill="#A65D20" stroke="none" />
+      <path d="M 241 80 L 236 38 C 235 20 242 12 250 12 C 258 12 265 20 264 38 L 259 80 Z" fill="none" />
+      <!-- Brass collar ferrule -->
+      <path d="M 234 94 C 234 80 241 75 250 75 C 259 75 266 80 266 94 Z" fill="#FBBF24" />
+      <!-- Inner tapered spoke -->
+      <path d="M 241 130 L 245 216 L 255 216 L 259 130 Z" fill="#D98A3C" />
+      <path d="M 250 132 L 250 214 L 254 214 L 257 132 Z" fill="#A65D20" stroke="none" />
+      <path d="M 241 130 L 245 216 L 255 216 L 259 130 Z" fill="none" />
+    </g>
+    <g transform="rotate(45 250 250)"><use href="#wheel-spoke-0" /></g>
+    <g transform="rotate(90 250 250)"><use href="#wheel-spoke-0" /></g>
+    <g transform="rotate(135 250 250)"><use href="#wheel-spoke-0" /></g>
+    <g transform="rotate(180 250 250)"><use href="#wheel-spoke-0" /></g>
+    <g transform="rotate(225 250 250)"><use href="#wheel-spoke-0" /></g>
+    <g transform="rotate(270 250 250)"><use href="#wheel-spoke-0" /></g>
+    <g transform="rotate(315 250 250)"><use href="#wheel-spoke-0" /></g>
+  </g>
+
+  <!-- Outer Wheel Ring (Two-Tone Cel-Shaded Oak) -->
+  <circle cx="250" cy="250" r="144" stroke="#1B1136" stroke-width="48" fill="none" />
+  <circle cx="250" cy="250" r="144" stroke="#A65D20" stroke-width="34" fill="none" />
+  <circle cx="250" cy="250" r="148" stroke="#D98A3C" stroke-width="24" fill="none" />
+  <!-- Recessed Inner Inlay Track -->
+  <circle cx="250" cy="250" r="133" stroke="#1B1136" stroke-width="18" fill="none" />
+  <circle cx="250" cy="250" r="133" stroke="#6D28D9" stroke-width="11" fill="none" />
+
+  <!-- 8 Square Gold Inlays + 8 Brass Rivets along Inner Track -->
+  <g>
+    <g id="wheel-inlay-0">
+      <rect x="242" y="109" width="16" height="16" rx="2" fill="#FBBF24" stroke="#1B1136" stroke-width="3.5" />
+      <circle cx="250" cy="117" r="6" transform="rotate(22.5 250 250)" fill="#FFFBEB" stroke="#1B1136" stroke-width="3.5" />
+    </g>
+    <g transform="rotate(45 250 250)"><use href="#wheel-inlay-0" /></g>
+    <g transform="rotate(90 250 250)"><use href="#wheel-inlay-0" /></g>
+    <g transform="rotate(135 250 250)"><use href="#wheel-inlay-0" /></g>
+    <g transform="rotate(180 250 250)"><use href="#wheel-inlay-0" /></g>
+    <g transform="rotate(225 250 250)"><use href="#wheel-inlay-0" /></g>
+    <g transform="rotate(270 250 250)"><use href="#wheel-inlay-0" /></g>
+    <g transform="rotate(315 250 250)"><use href="#wheel-inlay-0" /></g>
+  </g>
+
+  <!-- Crisp Inner & Outer Structural Rim Outlines -->
+  <circle cx="250" cy="250" r="165" stroke="#1B1136" stroke-width="6" fill="none" />
+  <circle cx="250" cy="250" r="122" stroke="#1B1136" stroke-width="6" fill="none" />
+
+  <!-- Central Brass Hub -->
+  <circle cx="250" cy="250" r="40" fill="#F59E0B" stroke="#1B1136" stroke-width="7" />
+  <circle cx="250" cy="250" r="28" fill="#FBBF24" stroke="#1B1136" stroke-width="5" />
+  <circle cx="250" cy="250" r="12" fill="#6D28D9" stroke="#1B1136" stroke-width="4" />
+</svg>
