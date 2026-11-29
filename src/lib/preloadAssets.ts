@@ -126,6 +126,9 @@ export function useAssetPreloader(
     }
 
     const startTime = performance.now();
+    let lastProgress = -1;
+    let lastLabel = "";
+    let lastReady = false;
 
     const tick = (now: number) => {
       if (cancelled) return;
@@ -155,13 +158,24 @@ export function useAssetPreloader(
           : "Syncing Gear 5 physics...";
 
       const complete = allAssetsResolved && timeFrac >= 1;
+      const nextProgress = complete ? 1 : displayP;
 
-      setState({
-        progress: complete ? 1 : displayP,
-        statusLabel,
-        assetsReady: allAssetsResolved,
-        complete,
-      });
+      if (
+        complete ||
+        Math.abs(nextProgress - lastProgress) >= 0.025 ||
+        statusLabel !== lastLabel ||
+        allAssetsResolved !== lastReady
+      ) {
+        lastProgress = nextProgress;
+        lastLabel = statusLabel;
+        lastReady = allAssetsResolved;
+        setState({
+          progress: nextProgress,
+          statusLabel,
+          assetsReady: allAssetsResolved,
+          complete,
+        });
+      }
 
       if (!complete) {
         rafId = requestAnimationFrame(tick);

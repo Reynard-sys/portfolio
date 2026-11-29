@@ -100,7 +100,8 @@ export function fireGear2SoruWarp(goingDown: boolean) {
   const canvas = document.createElement("canvas");
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const maxDpr = window.matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
   canvas.setAttribute("aria-hidden", "true");

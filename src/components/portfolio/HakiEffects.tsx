@@ -134,17 +134,27 @@ export function ConquerorLightningOverlay({
     let rafId = 0;
     let lastDraw = 0;
     const start = performance.now();
+    const isCoarse = window.matchMedia("(pointer: coarse)").matches;
+    const maxDpr = isCoarse ? 1.5 : 2;
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.max(1, Math.round(rect.width * dpr));
-      canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+      const nextW = Math.max(1, Math.round(rect.width * dpr));
+      const nextH = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== nextW || canvas.height !== nextH) {
+        canvas.width = nextW;
+        canvas.height = nextH;
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       return rect;
     };
 
     let rect = resize();
+    const onResize = () => {
+      rect = resize();
+    };
+    window.addEventListener("resize", onResize, { passive: true });
 
     const drawFrame = (now: number) => {
       const elapsed = now - start;
@@ -155,7 +165,6 @@ export function ConquerorLightningOverlay({
 
       if (now - lastDraw >= 46 || lastDraw === 0) {
         lastDraw = now;
-        rect = resize();
         ctx.clearRect(0, 0, rect.width, rect.height);
 
         const w = rect.width;
@@ -217,7 +226,10 @@ export function ConquerorLightningOverlay({
     };
 
     rafId = requestAnimationFrame(drawFrame);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", onResize);
+    };
   }, [surging, durationMs]);
 
   if (!active || !surging) return null;
@@ -706,11 +718,28 @@ export function ConquerorImpactOverlay({
     let lastDraw = 0;
     let lastSteppedFrame = -1;
     const start = performance.now();
+    const isCoarse = window.matchMedia("(pointer: coarse)").matches;
+    const maxDpr = isCoarse ? 1.5 : 2;
+
+    let w = window.innerWidth;
+    let h = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+
+    const resize = () => {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+      canvas.width = Math.max(1, Math.round(w * dpr));
+      canvas.height = Math.max(1, Math.round(h * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener("resize", resize, { passive: true });
 
     const draw = (now: number) => {
       const elapsed = now - start;
       if (elapsed >= duration) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.clearRect(0, 0, w, h);
         return;
       }
 
@@ -723,11 +752,6 @@ export function ConquerorImpactOverlay({
       if (shouldDraw) {
         lastDraw = now;
         lastSteppedFrame = currentSteppedFrame;
-        const w = window.innerWidth;
-        const h = window.innerHeight;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
 
@@ -909,7 +933,10 @@ export function ConquerorImpactOverlay({
     };
 
     rafId = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", resize);
+    };
   }, [visible, variant]);
 
   if (!visible) return null;
@@ -1096,17 +1123,15 @@ export function ObservationFutureSightOverlay({
  */
 export function GlobalObservationCursor({
   active,
-  readout,
 }: {
   active: boolean;
   readout?: string;
 }) {
   const anchorRef = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     if (!active) {
-      setVisible(false);
+      if (anchorRef.current) anchorRef.current.style.opacity = "0";
       return;
     }
     if (
@@ -1116,13 +1141,20 @@ export function GlobalObservationCursor({
       return;
     }
 
+    let shown = false;
     const onMove = (e: MouseEvent) => {
-      if (anchorRef.current) {
-        anchorRef.current.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
+      const node = anchorRef.current;
+      if (!node) return;
+      node.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
+      if (!shown) {
+        shown = true;
+        node.style.opacity = "1";
       }
-      setVisible(true);
     };
-    const onLeave = () => setVisible(false);
+    const onLeave = () => {
+      shown = false;
+      if (anchorRef.current) anchorRef.current.style.opacity = "0";
+    };
 
     window.addEventListener("mousemove", onMove, { passive: true });
     document.addEventListener("mouseleave", onLeave);
@@ -1142,7 +1174,7 @@ export function GlobalObservationCursor({
         left: 0,
         top: 0,
         transform: "translate3d(-300px, -300px, 0)",
-        opacity: visible ? 1 : 0,
+        opacity: 0,
       }}
       className="pointer-events-none fixed z-[990] h-0 w-0 will-change-transform"
     >

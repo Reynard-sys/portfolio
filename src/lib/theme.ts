@@ -49,6 +49,10 @@ export function applyTheme(mode: ThemeMode): void {
   document.documentElement.dataset.theme = mode;
   document.documentElement.style.colorScheme =
     mode === "blackbeard" ? "dark" : "light";
+  const barColor = mode === "blackbeard" ? "#08050e" : "#fcfbf8";
+  document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
+    m.content = barColor;
+  });
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, mode);
   } catch {

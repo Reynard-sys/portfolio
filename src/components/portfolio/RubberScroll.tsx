@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   Compass,
@@ -14,6 +14,10 @@ import {
 } from "lucide-react";
 import { MOCKUP_GEARS, type GearLevel, type HakiKind } from "./portfolioData";
 import { scrollToSection } from "./sakugaHelpers";
+
+const ElasticRegistryContext = createContext<React.MutableRefObject<Set<HTMLElement>> | null>(
+  null
+);
 
 const SCROLL_OP_CALLOUTS = [
   "GOMU GOMU NO!",
@@ -49,8 +53,16 @@ export function Gear5ScrollStage({
   chapters?: Array<{ id: string; label: string; short?: string; gearTag?: string }>;
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [scrollPct, setScrollPct] = useState(0);
-  const [fastScroll, setFastScroll] = useState(false);
+  const topProgressRef = useRef<HTMLDivElement | null>(null);
+  const desktopSpineRef = useRef<HTMLDivElement | null>(null);
+  const desktopPctRef = useRef<HTMLSpanElement | null>(null);
+  const mobileBtnPctRef = useRef<HTMLSpanElement | null>(null);
+  const mobileSheetPctRef = useRef<HTMLSpanElement | null>(null);
+  const mobileSheetBarRef = useRef<HTMLDivElement | null>(null);
+  const speedLinesRef = useRef<HTMLDivElement | null>(null);
+  const visibleElasticNodesRef = useRef<Set<HTMLElement>>(new Set());
+  const scrollFracRef = useRef(0);
+
   const [activeChapter, setActiveChapter] = useState(0);
   const [bounceHint, setBounceHint] = useState<string | null>(null);
   const [mobileDockOpen, setMobileDockOpen] = useState(false);
@@ -62,6 +74,12 @@ export function Gear5ScrollStage({
 
   useEffect(() => {
     if (!mobileDockOpen) return;
+    const frac = scrollFracRef.current;
+    const pctText = `${Math.round(frac * 100)}%`;
+    if (mobileSheetPctRef.current) mobileSheetPctRef.current.textContent = pctText;
+    if (mobileSheetBarRef.current) {
+      mobileSheetBarRef.current.style.transform = `scaleX(${frac.toFixed(4)})`;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMobileDockOpen(false);
     };
@@ -69,40 +87,183 @@ export function Gear5ScrollStage({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileDockOpen]);
 
+  // Tag only currently visible <section> elements with data-in-view="true"
+  // so infinite Gear 5 drum animations pause off-screen (zero wasted GPU layers!).
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || typeof IntersectionObserver === "undefined") return;
+    const sections = Array.from(root.querySelectorAll<HTMLElement>("section"));
+    if (sections.length === 0) return;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          (entry.target as HTMLElement).dataset.inView = entry.isIntersecting
+            ? "true"
+            : "false";
+        }
+      },
+      { rootMargin: "120px 0px" }
+    );
+    sections.forEach((sec) => io.observe(sec));
+    return () => io.disconnect();
+  }, []);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
 
     let lastY = window.scrollY;
     let velocity = 0;
     let springSkew = 0;
     let springVel = 0;
     let rafId = 0;
+    let scrollHudRaf = 0;
     let hintTimer: number | undefined;
+    let speedLinesOn = false;
 
-    const onScroll = () => {
-      const y = window.scrollY;
-      const dy = y - lastY;
-      lastY = y;
-      velocity = Math.max(-55, Math.min(55, dy));
+    // Cache document scrollable height & chapter offsets off the scroll hot-path
+    let cachedDocH = 1;
+    let cachedChapterTops: number[] = [];
 
-      const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      setScrollPct(Math.max(0, Math.min(100, (y / docH) * 100)));
+    const measureLayout = () => {
+      cachedDocH = Math.max(
+        1,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      cachedChapterTops = chapters.map((ch) => {
+        const el = document.getElementById(ch.id);
+        return el ? el.getBoundingClientRect().top + window.scrollY : Infinity;
+      });
+    };
 
-      // Base mode (0) stays completely plain: no speedlines, no floating SFX pops!
-      if (!reduced && gearMode !== 0 && Math.abs(dy) > (gearMode === 2 ? 4 : 24)) {
-        setFastScroll(true);
+    const applyProgressDom = (frac: number) => {
+      scrollFracRef.current = frac;
+      const scaleVal = frac.toFixed(4);
+      const pctText = `${Math.round(frac * 100)}%`;
+      if (topProgressRef.current) {
+        topProgressRef.current.style.transform = `scaleX(${scaleVal})`;
+      }
+      if (desktopSpineRef.current) {
+        desktopSpineRef.current.style.transform = `scaleY(${scaleVal})`;
+      }
+      if (desktopPctRef.current) {
+        desktopPctRef.current.textContent = pctText;
+      }
+      if (mobileBtnPctRef.current) {
+        mobileBtnPctRef.current.textContent = pctText;
+      }
+      if (mobileSheetPctRef.current) {
+        mobileSheetPctRef.current.textContent = pctText;
+      }
+      if (mobileSheetBarRef.current) {
+        mobileSheetBarRef.current.style.transform = `scaleX(${scaleVal})`;
+      }
+    };
+
+    const setSpeedLinesVisible = (on: boolean) => {
+      if (speedLinesOn === on) return;
+      speedLinesOn = on;
+      if (speedLinesRef.current) {
+        speedLinesRef.current.style.opacity = on ? "1" : "0";
+      }
+    };
+
+    const clearElasticTransforms = () => {
+      visibleElasticNodesRef.current.forEach((node) => {
+        node.style.transform = "";
+      });
+    };
+
+    // Demand-driven spring loop: wakes on scroll, auto-sleeps at rest (0 idle CPU/GPU!)
+    const tickSpring = () => {
+      rafId = 0;
+      if (reduced) {
+        clearElasticTransforms();
+        return;
       }
 
-      if (chapters.length > 0) {
+      const mult =
+        gearMode === 0
+          ? 0.042
+          : gearMode === 4
+          ? 0.24
+          : gearMode === 5
+          ? 0.14
+          : gearMode === 2
+          ? 0.12
+          : 0.08;
+      const stiffness =
+        gearMode === 0 ? 0.15 : gearMode === 2 ? 0.34 : gearMode === 4 ? 0.13 : 0.16;
+      const damping =
+        gearMode === 0 ? 0.68 : gearMode === 4 ? 0.84 : gearMode === 2 ? 0.58 : 0.72;
+
+      const target = velocity * mult;
+      const force = (target - springSkew) * stiffness;
+      springVel = (springVel + force) * damping;
+      springSkew += springVel;
+      velocity *= 0.82;
+
+      if (gearMode === 0 || Math.abs(velocity) < (gearMode === 2 ? 1.5 : 3)) {
+        setSpeedLinesVisible(false);
+      }
+
+      const settled =
+        Math.abs(springSkew) < 0.015 &&
+        Math.abs(springVel) < 0.01 &&
+        Math.abs(velocity) < 0.05;
+
+      if (settled) {
+        springSkew = 0;
+        springVel = 0;
+        velocity = 0;
+        setSpeedLinesVisible(false);
+        clearElasticTransforms();
+        return;
+      }
+
+      // Apply transform directly ONLY to currently-visible reveal nodes (no inherited CSS vars!)
+      // On coarse touch devices in Base mode (0), skip skew so native momentum scroll stays 120fps.
+      if (!(isCoarsePointer && gearMode === 0)) {
+        const maxClamp = gearMode === 0 ? 1.6 : gearMode === 4 ? 7.5 : 5;
+        const clampedSkew = Math.max(-maxClamp, Math.min(maxClamp, springSkew));
+        const stretchFactor = gearMode === 0 ? 0.006 : gearMode === 4 ? 0.017 : 0.011;
+        const maxStretch = gearMode === 0 ? 0.018 : gearMode === 4 ? 0.11 : 0.06;
+        const stretchY = 1 + Math.min(maxStretch, Math.abs(clampedSkew) * stretchFactor);
+        const squashX = 1 / Math.sqrt(stretchY);
+        const transformStr = `skewY(${clampedSkew.toFixed(3)}deg) scale3d(${squashX.toFixed(
+          4
+        )}, ${stretchY.toFixed(4)}, 1)`;
+
+        visibleElasticNodesRef.current.forEach((node) => {
+          node.style.transform = transformStr;
+        });
+      }
+
+      rafId = requestAnimationFrame(tickSpring);
+    };
+
+    const ensureSpringRunning = () => {
+      if (!rafId && !reduced) {
+        rafId = requestAnimationFrame(tickSpring);
+      }
+    };
+
+    const updateScrollHud = () => {
+      scrollHudRaf = 0;
+      const y = window.scrollY;
+      const frac = Math.max(0, Math.min(1, y / cachedDocH));
+      applyProgressDom(frac);
+
+      if (chapters.length > 0 && cachedChapterTops.length > 0) {
         const probe = y + window.innerHeight * 0.35;
         let current = 0;
-        chapters.forEach((ch, idx) => {
-          const el = document.getElementById(ch.id);
-          if (el && el.offsetTop <= probe) {
-            current = idx;
+        for (let i = 0; i < cachedChapterTops.length; i++) {
+          if (cachedChapterTops[i] <= probe) {
+            current = i;
           }
-        });
+        }
         setActiveChapter((prev) => {
           if (prev !== current && !reduced && gearMode !== 0 && y > 120) {
             setBounceHint(SCROLL_OP_CALLOUTS[current % SCROLL_OP_CALLOUTS.length]);
@@ -114,60 +275,60 @@ export function Gear5ScrollStage({
       }
     };
 
-    const tick = () => {
-      if (!reduced && rootRef.current) {
-        // Base (0): subtle, gentle scroll bounce (no speedlines or SFX pops);
-        // Gear 4 Boundman: heavy coiled spring rebound; Gear 2: snappy; Gear 5: playful rubber
-        const mult =
-          gearMode === 0
-            ? 0.042
-            : gearMode === 4
-            ? 0.24
-            : gearMode === 5
-            ? 0.14
-            : gearMode === 2
-            ? 0.12
-            : 0.08;
-        const stiffness =
-          gearMode === 0 ? 0.15 : gearMode === 2 ? 0.34 : gearMode === 4 ? 0.13 : 0.16;
-        const damping =
-          gearMode === 0 ? 0.68 : gearMode === 4 ? 0.84 : gearMode === 2 ? 0.58 : 0.72;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const dy = y - lastY;
+      lastY = y;
+      velocity = Math.max(-55, Math.min(55, dy));
 
-        const target = velocity * mult;
-        const force = (target - springSkew) * stiffness;
-        springVel = (springVel + force) * damping;
-        springSkew += springVel;
-        velocity *= 0.82;
-
-        if (gearMode === 0 || Math.abs(velocity) < (gearMode === 2 ? 1.5 : 3)) {
-          setFastScroll(false);
-        }
-
-        const maxClamp = gearMode === 0 ? 1.6 : gearMode === 4 ? 7.5 : 5;
-        const clampedSkew = Math.max(-maxClamp, Math.min(maxClamp, springSkew));
-        const stretchFactor = gearMode === 0 ? 0.006 : gearMode === 4 ? 0.017 : 0.011;
-        const maxStretch = gearMode === 0 ? 0.018 : gearMode === 4 ? 0.11 : 0.06;
-        const stretchY = 1 + Math.min(maxStretch, Math.abs(clampedSkew) * stretchFactor);
-        const squashX = 1 / Math.sqrt(stretchY);
-
-        rootRef.current.style.setProperty("--g5-skew", `${clampedSkew.toFixed(3)}deg`);
-        rootRef.current.style.setProperty("--g5-sy", `${stretchY.toFixed(4)}`);
-        rootRef.current.style.setProperty("--g5-sx", `${squashX.toFixed(4)}`);
+      if (!reduced && gearMode !== 0 && Math.abs(dy) > (gearMode === 2 ? 4 : 24)) {
+        setSpeedLinesVisible(true);
       }
-      rafId = requestAnimationFrame(tick);
+
+      if (!scrollHudRaf) {
+        scrollHudRaf = requestAnimationFrame(updateScrollHud);
+      }
+      if (!reduced && (!(isCoarsePointer && gearMode === 0) || speedLinesOn)) {
+        ensureSpringRunning();
+      }
     };
 
+    let resizeRaf = 0;
+    const scheduleMeasure = () => {
+      if (resizeRaf) return;
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        measureLayout();
+        applyProgressDom(Math.max(0, Math.min(1, window.scrollY / cachedDocH)));
+      });
+    };
+
+    measureLayout();
+    applyProgressDom(Math.max(0, Math.min(1, window.scrollY / cachedDocH)));
+
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(scheduleMeasure)
+        : null;
+    if (ro && document.body) ro.observe(document.body);
+
     window.addEventListener("scroll", onScroll, { passive: true });
-    rafId = requestAnimationFrame(tick);
+    window.addEventListener("resize", scheduleMeasure, { passive: true });
 
     return () => {
       window.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", scheduleMeasure);
+      ro?.disconnect();
+      if (rafId) cancelAnimationFrame(rafId);
+      if (scrollHudRaf) cancelAnimationFrame(scrollHudRaf);
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
       window.clearTimeout(hintTimer);
+      clearElasticTransforms();
     };
   }, [chapters, gearMode]);
 
   return (
+    <ElasticRegistryContext.Provider value={visibleElasticNodesRef}>
     <div
       ref={rootRef}
       data-drums={isGear5 ? "on" : "off"}
@@ -175,27 +336,28 @@ export function Gear5ScrollStage({
       data-haki={activeHaki ?? "none"}
       className="g5-scroll-stage relative min-h-screen"
     >
-      {/* Top Elastic Rubber Scroll Progress Ribbon */}
+      {/* Top Elastic Rubber Scroll Progress Ribbon (GPU transform scaleX, zero layout thrash!) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-50 h-1.5 bg-surface-alt/70"
+        className="pointer-events-none fixed inset-x-0 top-0 z-50 h-1.5 bg-surface-alt/80"
       >
         <div
-          className={`h-full origin-left transition-transform ${
+          ref={topProgressRef}
+          className={`h-full w-full origin-left ${
             isGear2
-              ? "bg-gradient-to-r from-[#E11D48] via-[#FDA4AF] to-[#E11D48] duration-75"
-              : "bg-gradient-to-r from-accent via-punch to-accent duration-100"
+              ? "bg-gradient-to-r from-[#E11D48] via-[#FDA4AF] to-[#E11D48]"
+              : "bg-gradient-to-r from-accent via-punch to-accent"
           }`}
-          style={{ width: `${scrollPct}%` }}
+          style={{ transform: "scaleX(0)" }}
         />
       </div>
 
       {/* Fast-Scroll Anime Speed-Lines along viewport edges (Crimson-hot in Gear 2!) */}
       <div
+        ref={speedLinesRef}
         aria-hidden="true"
-        className={`pointer-events-none fixed inset-0 z-30 transition-opacity duration-200 ${
-          fastScroll ? "opacity-100" : "opacity-0"
-        }`}
+        style={{ opacity: 0 }}
+        className="pointer-events-none fixed inset-0 z-30 transition-opacity duration-200"
       >
         <div className="g5-edge-speedlines-left absolute inset-y-0 left-0 w-10 sm:w-16" />
         <div className="g5-edge-speedlines-right absolute inset-y-0 right-0 w-10 sm:w-16" />
@@ -243,7 +405,7 @@ export function Gear5ScrollStage({
           aria-label="Voyage map, Gear shifter, and Haki radio dock"
           className="fixed top-1/2 right-3.5 z-40 hidden -translate-y-1/2 xl:block"
         >
-          <div className="relative w-[196px] rounded-2xl border-[2.5px] border-border-ink bg-surface/95 p-2.5 shadow-[5px_6px_0_var(--color-shadow-cel)] backdrop-blur-sm">
+          <div className="relative w-[196px] rounded-2xl border-[2.5px] border-border-ink bg-surface/[0.97] p-2.5 shadow-[5px_6px_0_var(--color-shadow-cel)]">
             {/* Header strip */}
             <div className="mb-1.5 flex items-center justify-between border-b border-border-subtle px-1.5 pb-1.5 font-mono text-[9px] font-extrabold uppercase tracking-wider text-muted">
               <span className="inline-flex items-center gap-1">
@@ -254,18 +416,19 @@ export function Gear5ScrollStage({
                   </span>
                 )}
               </span>
-              <span className="text-accent tabular-nums">{Math.round(scrollPct)}%</span>
+              <span ref={desktopPctRef} className="text-accent tabular-nums">0%</span>
             </div>
 
             {/* Perfectly vertical spine track passing straight through every dot center */}
             <div className="relative flex flex-col gap-1">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute top-3.5 right-[18px] bottom-3.5 w-[2px] rounded-full bg-border-subtle"
+                className="pointer-events-none absolute top-3.5 right-[18px] bottom-3.5 w-[2px] overflow-hidden rounded-full bg-border-subtle"
               >
                 <div
-                  className="w-full rounded-full bg-accent transition-all duration-150"
-                  style={{ height: `${scrollPct}%` }}
+                  ref={desktopSpineRef}
+                  className="h-full w-full origin-top rounded-full bg-accent"
+                  style={{ transform: "scaleY(0)" }}
                 />
               </div>
 
@@ -351,7 +514,7 @@ export function Gear5ScrollStage({
                         <button
                           type="button"
                           onClick={(e) => onSelectGear(g.level, e.currentTarget)}
-                          className={`w-full rounded-lg border px-1 py-1 text-center font-mono text-[9px] font-extrabold transition-all ${
+                          className={`w-full rounded-lg border px-1 py-1 text-center font-mono text-[9px] font-extrabold transition-colors ${
                             active
                               ? "border-border-ink text-white shadow-[2px_2px_0_var(--color-stroke-ink)]"
                               : "border-border-subtle bg-surface-alt text-ink hover:border-border-ink"
@@ -462,7 +625,7 @@ export function Gear5ScrollStage({
             }
             onClick={() => setMobileDockOpen((prev) => !prev)}
             style={{ bottom: "max(1rem, env(safe-area-inset-bottom))" }}
-            className="rubber-pill fixed right-4 z-40 inline-flex min-h-[46px] items-center gap-2 rounded-full border-[2.5px] border-border-ink bg-surface/95 px-3.5 py-2 font-mono text-[11px] font-extrabold tracking-wider text-ink uppercase shadow-[4px_5px_0_var(--color-shadow-cel)] backdrop-blur-sm xl:hidden"
+            className="rubber-pill fixed right-4 z-40 inline-flex min-h-[46px] items-center gap-2 rounded-full border-[2.5px] border-border-ink bg-surface/[0.97] px-3.5 py-2 font-mono text-[11px] font-extrabold tracking-wider text-ink uppercase shadow-[4px_5px_0_var(--color-shadow-cel)] xl:hidden"
           >
             {mobileDockOpen ? (
               <X className="h-4 w-4 text-punch" />
@@ -500,7 +663,7 @@ export function Gear5ScrollStage({
               </span>
             )}
 
-            <span className="text-accent tabular-nums">{Math.round(scrollPct)}%</span>
+            <span ref={mobileBtnPctRef} className="text-accent tabular-nums">0%</span>
           </button>
 
           {mobileDockOpen && (
@@ -508,7 +671,7 @@ export function Gear5ScrollStage({
               <div
                 aria-hidden="true"
                 onClick={() => setMobileDockOpen(false)}
-                className="fixed inset-0 z-[70] bg-[var(--color-scrim)] backdrop-blur-[2px] xl:hidden"
+                className="fixed inset-0 z-[70] bg-[var(--color-scrim)] xl:hidden"
               />
 
               <div
@@ -517,7 +680,7 @@ export function Gear5ScrollStage({
                 aria-modal="true"
                 aria-label="Voyage Map, Gear Shifter, and Haki Radio"
                 style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
-                className="fixed inset-x-3 z-[75] mx-auto max-h-[82dvh] max-w-md overflow-y-auto rounded-2xl border-[3px] border-border-ink bg-surface p-3.5 shadow-[6px_7px_0_var(--color-shadow-cel)] xl:hidden"
+                className="fixed inset-x-3 z-[75] mx-auto max-h-[82dvh] max-w-md overflow-y-auto overscroll-contain rounded-2xl border-[3px] border-border-ink bg-surface p-3.5 shadow-[6px_7px_0_var(--color-shadow-cel)] xl:hidden"
               >
                 {/* Sheet Header */}
                 <div className="mb-3 flex items-center justify-between gap-2 border-b border-border-subtle pb-2.5">
@@ -529,7 +692,7 @@ export function Gear5ScrollStage({
                         5× JET
                       </span>
                     )}
-                    <span className="text-accent tabular-nums">{Math.round(scrollPct)}%</span>
+                    <span ref={mobileSheetPctRef} className="text-accent tabular-nums">0%</span>
                   </div>
                   <button
                     type="button"
@@ -552,8 +715,9 @@ export function Gear5ScrollStage({
                     </div>
                     <div className="mb-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-alt">
                       <div
-                        className="h-full rounded-full bg-accent transition-all duration-150"
-                        style={{ width: `${scrollPct}%` }}
+                        ref={mobileSheetBarRef}
+                        className="h-full w-full origin-left rounded-full bg-accent"
+                        style={{ transform: "scaleX(0)" }}
                       />
                     </div>
                     <nav aria-label="Mobile voyage map sections" className="grid grid-cols-2 gap-1.5">
@@ -633,7 +797,7 @@ export function Gear5ScrollStage({
                             key={g.level}
                             type="button"
                             onClick={(e) => onSelectGear(g.level, e.currentTarget)}
-                            className={`flex min-h-[42px] items-center justify-center rounded-xl border-2 px-1 py-1.5 font-mono text-xs font-extrabold transition-all active:scale-95 ${
+                            className={`flex min-h-[42px] items-center justify-center rounded-xl border-2 px-1 py-1.5 font-mono text-xs font-extrabold transition-[transform,background-color,border-color,color] duration-150 active:scale-95 ${
                               active
                                 ? "border-border-ink text-white shadow-[2px_2px_0_var(--color-stroke-ink)]"
                                 : "border-border-subtle bg-surface-alt text-ink"
@@ -708,7 +872,7 @@ export function Gear5ScrollStage({
                             onClick={(e) =>
                               onSelectHaki(checked ? null : h.id, e.currentTarget)
                             }
-                            className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-1.5 py-2 font-mono transition-all active:scale-95 ${
+                            className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-1.5 py-2 font-mono transition-[transform,background-color,border-color,color] duration-150 active:scale-95 ${
                               checked
                                 ? `${h.activeClass} shadow-[2px_2px_0_var(--color-stroke-ink)]`
                                 : "border-border-subtle bg-surface-alt text-ink"
@@ -739,6 +903,7 @@ export function Gear5ScrollStage({
 
       {children}
     </div>
+    </ElasticRegistryContext.Provider>
   );
 }
 
@@ -758,16 +923,21 @@ export function RubberScrollReveal({
   direction?: "up" | "left" | "right" | "pop";
   elastic?: boolean;
 }) {
+  const elasticRegistry = useContext(ElasticRegistryContext);
+  const outerRef = useRef<HTMLDivElement | null>(null);
   const ref = useRef<HTMLDivElement | null>(null);
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
+    const outer = outerRef.current;
     const node = ref.current;
     if (!node) return;
-    if (
+
+    const reduced =
       typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (reduced) {
       setShown(true);
       return;
     }
@@ -777,16 +947,30 @@ export function RubberScrollReveal({
         for (const entry of entries) {
           if (entry.isIntersecting) {
             setShown(true);
-            observer.unobserve(entry.target);
+            if (!elastic) observer.unobserve(entry.target);
+          }
+          if (elastic && elasticRegistry && outer) {
+            if (entry.isIntersecting) {
+              elasticRegistry.current.add(outer);
+            } else {
+              elasticRegistry.current.delete(outer);
+              outer.style.transform = "";
+            }
           }
         }
       },
-      { threshold: 0.12, rootMargin: "0px 0px -36px 0px" }
+      { threshold: 0.08, rootMargin: "80px 0px -24px 0px" }
     );
 
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
+    observer.observe(outer ?? node);
+    return () => {
+      observer.disconnect();
+      if (elasticRegistry && outer) {
+        elasticRegistry.current.delete(outer);
+        outer.style.transform = "";
+      }
+    };
+  }, [elastic, elasticRegistry]);
 
   const dirClass =
     direction === "left"
@@ -798,7 +982,7 @@ export function RubberScrollReveal({
       : "g5-reveal-up";
 
   return (
-    <div className={`${elastic ? "g5-scroll-elastic" : ""} ${className}`}>
+    <div ref={outerRef} className={`${elastic ? "g5-scroll-elastic" : ""} ${className}`}>
       <div
         ref={ref}
         style={{ animationDelay: `${delayMs}ms` }}

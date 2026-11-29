@@ -264,7 +264,7 @@ export function BentoProjectsSection({
                       onSelectProject(project);
                     }
                   }}
-                  className={`bento-tile gear-reactive-frame rubber-card group relative flex h-full w-full cursor-pointer flex-col justify-between overflow-visible rounded-[24px] border-[3px] p-6 text-left transition-all duration-300 ${
+                  className={`bento-tile gear-reactive-frame rubber-card group relative flex h-full w-full cursor-pointer flex-col justify-between overflow-visible rounded-[24px] border-[3px] p-6 text-left transition-[transform,box-shadow,border-color,background-color,opacity] duration-300 ${
                     isKnockedOut ? "haki-knocked-out" : ""
                   } ${
                     isArm
@@ -718,7 +718,7 @@ export function RoadPoneglyphEventsSection({
                     );
                     onSelectEvent(ev);
                   }}
-                  className={`poneglyph-slab gear-reactive-frame rubber-card group relative flex h-full w-full flex-col justify-between overflow-visible rounded-2xl p-6 text-left transition-all duration-300 ${
+                  className={`poneglyph-slab gear-reactive-frame rubber-card group relative flex h-full w-full flex-col justify-between overflow-visible rounded-2xl p-6 text-left transition-[transform,box-shadow,border-color,background-color,opacity] duration-300 ${
                     isKnockedOut ? "haki-knocked-out" : ""
                   } ${
                     isArm
@@ -1298,7 +1298,7 @@ export function WantedCredentialsRopeSection({
 
         {viewMode === "carousel" ? (
           <div
-            className="relative mt-8"
+            className="relative mt-8 touch-pan-y"
             tabIndex={0}
             role="region"
             aria-roledescription="carousel"
@@ -1343,7 +1343,7 @@ export function WantedCredentialsRopeSection({
             {/* Horizontal Clip Viewport — overflow-x-clip keeps vertical overflow visible for Gear 3 Balloon Hover! */}
             <div className="overflow-x-clip py-2">
               <div
-                className="flex transition-transform duration-500 ease-[var(--ease-out)] will-change-transform"
+                className="flex transition-transform duration-500 ease-[var(--ease-out)]"
                 style={{
                   transform: `translate3d(-${(clampedStart * 100) / visibleCount}%, 0, 0)`,
                 }}
@@ -1568,8 +1568,8 @@ export function VoyageStampsTodoSection({
                       <div className="mt-3 flex items-center gap-2.5">
                         <div className="h-2.5 flex-1 overflow-hidden rounded-full border border-border-ink bg-surface-alt">
                           <div
-                            className="h-full rounded-full bg-accent transition-all duration-300"
-                            style={{ width: `${isDone ? 100 : todo.progressPct}%` }}
+                            className="h-full w-full origin-left rounded-full bg-accent transition-transform duration-300"
+                            style={{ transform: `scaleX(${(isDone ? 100 : todo.progressPct) / 100})` }}
                           />
                         </div>
                         <span

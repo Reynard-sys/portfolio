@@ -40,7 +40,7 @@ class SakugaInput extends fx.Base {
     });
     inp.addEventListener('change', () => this.dispatchEvent(new Event('change', { bubbles: true })));
   }
-  frame(dt) { const y = this.s.step(dt); this.inp.style.transform = Math.abs(y - 1) < 0.0006 ? '' : `scale(${y})`; }
+  frame(dt) { const y = this.s.step(dt); const next = Math.abs(y - 1) < 0.0006 ? '' : `scale(${y})`; if (next !== this._lastT) { this._lastT = next; this.inp.style.transform = next; } }
 }
 fx.define('sakuga-input', SakugaInput);
 }
@@ -61,7 +61,7 @@ const out = (t) => 1 - (1 - t) ** 3, inn = (t) => t * t * t, back = (t) => 1 + 2
 // A spring: the thing that makes a control overshoot and settle instead of stopping dead.
 class Spring {
   constructor(x = 0, k = 300, d = 20) { this.x = x; this.v = 0; this.to = x; this.k = k; this.d = d; }
-  step(dt) { if (!(dt > 0)) return this.x; for (let n = Math.ceil(dt / 0.008), h = dt / n; n--;) { this.v += (-this.k * (this.x - this.to) - this.d * this.v) * h; this.x += this.v * h; } return this.x; }
+  step(dt) { if (!(dt > 0) || (Math.abs(this.x - this.to) < 0.0002 && Math.abs(this.v) < 0.0005)) { this.x = this.to; this.v = 0; return this.x; } for (let n = Math.ceil(dt / 0.008), h = dt / n; n--;) { this.v += (-this.k * (this.x - this.to) - this.d * this.v) * h; this.x += this.v * h; } return this.x; }
 }
 
 // ───────── the palette ─────────
@@ -86,7 +86,7 @@ function ensureFront() {
   front.c = Object.assign(document.createElement('canvas'), { className: 'sakuga-fx' }); front.c.setAttribute('aria-hidden', 'true');
   document.body.append(front.c); front.g = front.c.getContext('2d'); size();
 }
-function size() { dpr = Math.min(2.5, devicePixelRatio || 1); if (front.c) { front.c.width = innerWidth * dpr; front.c.height = innerHeight * dpr; } }
+function size() { dpr = Math.min(matchMedia('(pointer: coarse)').matches ? 1.5 : 2, devicePixelRatio || 1); if (front.c) { front.c.width = Math.round(innerWidth * dpr); front.c.height = Math.round(innerHeight * dpr); } }
 addEventListener('resize', size);
 function backLayer(canvas) { const L = { c: canvas, g: canvas.getContext('2d'), live: [], dirty: false }; layers.push(L); return L; }
 const add = (life, draw, L) => { const p = { t: 0, life, draw }; if (!calm) { L = L || front; if (L === front) ensureFront(); L.live.push(p); start(); } return p; };
@@ -124,7 +124,7 @@ function advance(dt) {
 function loop(ms) {
   if (!running) return;
   const dt = clamp((ms - last) / 1000, 0, 0.034); last = ms;   // a frame's timestamp can be earlier than the moment the loop started
-  if (!api.paused) advance(dt);
+  if (!api.paused && !document.hidden) advance(dt);
   if (!frames.size && !timers.length && layers.every((L) => !L.live.length && !L.dirty)) { running = false; return; }
   requestAnimationFrame(loop);
 }
@@ -268,10 +268,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 // a press: squash flat while held, overshoot on release. Call step(dt) every frame.
 function squashy(el, { low = 0.82, k = 520, d = 15, wide = 0.55 } = {}) {
   const s = new Spring(1, k, d), pop = new Spring(1, 300, 12), tilt = new Spring(0, 260, 10);
+  let lastT = '';
   el.addEventListener('pointerdown', () => { if (!el.disabled) s.to = low; });
   for (const e of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) el.addEventListener(e, () => { s.to = 1; });
   return { s, pop, tilt, step(dt) { const y = s.step(dt), p = pop.step(dt), r = tilt.step(dt), still = Math.abs(y - 1) < 0.001 && Math.abs(s.v) < 0.01 && Math.abs(p - 1) < 0.001 && Math.abs(r) < 0.02;
-    el.style.transform = still ? '' : `rotate(${r}deg) scale(${(1 + (1 - y) * wide) * p}, ${y * p})`; } };
+    const next = still ? '' : `rotate(${r}deg) scale(${(1 + (1 - y) * wide) * p}, ${y * p})`; if (next !== lastT) { lastT = next; el.style.transform = next; } } };
 }
 const BASE_CSS = `:host{display:inline-block;position:relative;isolation:isolate;vertical-align:middle;color:var(--sk-ink);font:500 15px/1.4 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 :host([hidden]){display:none}*{box-sizing:border-box}button,input{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}

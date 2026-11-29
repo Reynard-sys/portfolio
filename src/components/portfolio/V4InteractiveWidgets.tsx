@@ -95,6 +95,8 @@ export function useDrumsBeatAudio(gear5Active: boolean, soundEnabled: boolean) {
 /* =========================================================
    2. HEADER GEAR 5 (DRUMS) QUICK CONTROL — REPLACES OLD DRUMS TOGGLE!
    ========================================================= */
+const DRUM_BEAT_WORDS = ["DOOM", "DUT", "DA", "DA"] as const;
+
 export function Gear5HeaderControl({
   gearMode,
   soundOn,
@@ -107,7 +109,40 @@ export function Gear5HeaderControl({
   onToggleSound: () => void;
 }) {
   const isGear5 = gearMode === 5;
-  const { beatWord } = useDrumsBeatAudio(isGear5, soundOn);
+  const beatSpanRef = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    if (!isGear5) {
+      stopDrumsOfLiberation();
+      return;
+    }
+
+    if (soundOn) {
+      void startDrumsOfLiberation();
+    } else {
+      stopDrumsOfLiberation();
+    }
+
+    let step = 0;
+    const interval = window.setInterval(() => {
+      if (document.hidden) return;
+      const el = beatSpanRef.current;
+      if (el) {
+        el.textContent = `GEAR 5 · ${DRUM_BEAT_WORDS[step]}!`;
+      }
+      step = (step + 1) % 4;
+    }, 259);
+
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, [isGear5, soundOn]);
+
+  useEffect(() => {
+    return () => {
+      stopDrumsOfLiberation();
+    };
+  }, []);
 
   return (
     <div className="inline-flex items-center gap-1">
@@ -129,8 +164,8 @@ export function Gear5HeaderControl({
           }`}
         >
           <Drum className={`h-3.5 w-3.5 ${isGear5 ? "animate-g5-boing" : "text-punch"}`} />
-          <span className="hidden sm:inline">
-            {isGear5 ? `GEAR 5 · ${beatWord}!` : "GEAR 5"}
+          <span ref={beatSpanRef} className="hidden sm:inline">
+            {isGear5 ? "GEAR 5 · DOOM!" : "GEAR 5"}
           </span>
         </button>
       </sakuga-tooltip>
@@ -230,7 +265,7 @@ export function GlobalSiteGearShifterHud({
               key={g.level}
               type="button"
               onClick={(e) => onShiftGear(g.level, e.currentTarget)}
-              className={`rubber-pill flex flex-col items-start rounded-xl border-2 px-2.5 py-2 text-left transition-all ${
+              className={`rubber-pill flex flex-col items-start rounded-xl border-2 px-2.5 py-2 text-left transition-[transform,background-color,border-color,color] duration-150 ${
                 active
                   ? "border-border-ink text-white shadow-[3px_3px_0_var(--color-stroke-ink)]"
                   : "border-border-ink bg-surface-alt text-ink hover:bg-surface"
@@ -548,10 +583,10 @@ export function CrewGuestbookWidget({ armamentOn = false }: { armamentOn?: boole
           aria-label="All Grand Line Crew Guestbook Messages"
         >
           <div
-            className="fixed inset-0 bg-[var(--color-scrim)] backdrop-blur-[2px]"
+            className="fixed inset-0 bg-[var(--color-scrim)]"
             onClick={() => setShowAllModal(false)}
           />
-          <div className="animate-g5-boing relative z-10 flex max-h-[86vh] w-full max-w-[700px] flex-col overflow-hidden rounded-[26px] border-[3px] border-border-ink bg-surface shadow-[10px_11px_0_var(--color-shadow-cel)]">
+          <div className="animate-g5-boing relative z-10 flex max-h-[86dvh] w-full max-w-[700px] flex-col overflow-hidden rounded-[26px] border-[3px] border-border-ink bg-surface shadow-[10px_11px_0_var(--color-shadow-cel)]">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b-[2.5px] border-border-ink bg-surface-alt px-6 py-4">
               <div>
                 <div className="font-mono text-[10px] font-extrabold uppercase tracking-wider text-punch">
@@ -595,7 +630,7 @@ export function CrewGuestbookWidget({ armamentOn = false }: { armamentOn?: boole
             </div>
 
             {/* Scrollable All Messages List */}
-            <div className="flex-1 space-y-3 overflow-y-auto px-6 py-4">
+            <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-6 py-4">
               {filteredEntries.length === 0 ? (
                 <div className="rounded-2xl border-2 border-dashed border-border-subtle bg-surface-alt p-8 text-center font-mono text-xs font-bold text-muted">
                   No logbook messages matched &ldquo;{searchQuery}&rdquo;.

@@ -185,7 +185,7 @@ export function drawLuffySpriteFrame(
   if (opts.rotationRad) ctx.rotate(opts.rotationRad);
   ctx.scale(sxMul, syMul);
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
+  ctx.imageSmoothingQuality = "medium";
 
   if (opts.tintColor) {
     const { canvas: buf, ctx: bctx } = getTintBuffer(LUFFY_CELL_SIZE);

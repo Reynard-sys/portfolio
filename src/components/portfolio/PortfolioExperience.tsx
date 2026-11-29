@@ -198,7 +198,7 @@ export function PortfolioExperience() {
       <IntroExperienceHost />
 
       {/* UNIFIED SHONEN MASTHEAD HEADER */}
-      <header className="sticky top-0 z-40 h-[76px] border-b-[3px] border-border-ink bg-canvas/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-40 h-[76px] border-b-[3px] border-border-ink bg-canvas">
         <div className="mx-auto flex h-full max-w-[1360px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <a
             href="#gl-top"

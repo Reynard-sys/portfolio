@@ -403,10 +403,10 @@ export function V6UnifiedHorizonSection({
           aria-label={`Suggest a tip and raise bounty for ${modalPlan.title}`}
         >
           <div
-            className="fixed inset-0 bg-[var(--color-scrim)] backdrop-blur-[2px]"
+            className="fixed inset-0 bg-[var(--color-scrim)]"
             onClick={() => setModalPlan(null)}
           />
-          <div className="animate-g5-boing relative z-10 flex max-h-[88vh] w-full max-w-[680px] flex-col overflow-hidden rounded-[26px] border-[3px] border-border-ink bg-surface shadow-[10px_11px_0_var(--color-shadow-cel)]">
+          <div className="animate-g5-boing relative z-10 flex max-h-[88dvh] w-full max-w-[680px] flex-col overflow-hidden rounded-[26px] border-[3px] border-border-ink bg-surface shadow-[10px_11px_0_var(--color-shadow-cel)]">
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-4 border-b-[2.5px] border-border-ink bg-surface-alt px-6 py-4">
               <div>
@@ -446,7 +446,7 @@ export function V6UnifiedHorizonSection({
             </div>
 
             {/* Scrollable Body: Suggestion Form + Existing Crew Tips */}
-            <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+            <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-6 py-5">
               {/* Required Suggestion Form */}
               <form
                 onSubmit={handleSubmitSuggestionAndRaise}
@@ -513,7 +513,7 @@ export function V6UnifiedHorizonSection({
                   <button
                     type="submit"
                     disabled={tipComment.trim().length < 4}
-                    className={`rubber-pill inline-flex items-center justify-center gap-2 rounded-xl border-2 border-border-ink px-4 py-2 font-mono text-xs font-extrabold transition-all ${
+                    className={`rubber-pill inline-flex items-center justify-center gap-2 rounded-xl border-2 border-border-ink px-4 py-2 font-mono text-xs font-extrabold transition-[transform,background-color,border-color,opacity] duration-150 ${
                       tipComment.trim().length < 4
                         ? "cursor-not-allowed bg-surface text-muted opacity-65"
                         : "bg-accent text-on-accent shadow-[4px_4px_0_var(--color-shadow-cel)]"

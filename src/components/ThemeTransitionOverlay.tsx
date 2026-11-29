@@ -441,17 +441,24 @@ export function ThemeTransitionOverlay({
       phase: (i % 4) * 0.04,
     }));
 
+    const isCoarse = window.matchMedia("(pointer: coarse)").matches;
+    const maxDpr = isCoarse ? 1.5 : 2;
+
     const resize = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+      canvas.width = Math.max(1, Math.round(w * dpr));
+      canvas.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       return { w, h };
     };
 
     let { w, h } = resize();
+    const onResize = () => {
+      ({ w, h } = resize());
+    };
+    window.addEventListener("resize", onResize, { passive: true });
 
     const frame = (now: number) => {
       const elapsed = now - start;
@@ -460,13 +467,6 @@ export function ThemeTransitionOverlay({
       if (!committed && t >= commitPoint) {
         committed = true;
         onCommitTheme(targetTheme);
-      }
-
-      if (
-        canvas.width !==
-        Math.round(window.innerWidth * Math.min(window.devicePixelRatio || 1, 2))
-      ) {
-        ({ w, h } = resize());
       }
 
       ctx.clearRect(0, 0, w, h);
@@ -967,7 +967,10 @@ export function ThemeTransitionOverlay({
     };
 
     rafId = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", onResize);
+    };
   }, [targetTheme, transitionKey, onCommitTheme, onComplete]);
 
   if (!targetTheme) return null;

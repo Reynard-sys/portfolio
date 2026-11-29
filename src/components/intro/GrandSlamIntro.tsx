@@ -105,6 +105,8 @@ export function GrandSlamIntro({
     : stoppedProgressRef.current !== null
       ? stoppedProgressRef.current
       : Math.min(progress, MAX_PRE_IMPACT_PROGRESS);
+  const visualProgressRef = useRef(visualProgress);
+  visualProgressRef.current = visualProgress;
   const reachedClimaxThreshold = progress >= CLIMAX_TRIGGER_PROGRESS;
 
   // Eagerly decode all 4 Luffy sprite sheets on mount so climax starts with 0ms frame hitch
@@ -149,7 +151,7 @@ export function GrandSlamIntro({
     const spin = (now: number) => {
       const dt = Math.min(0.04, (now - last) / 1000);
       last = now;
-      const degPerSec = 52 + Math.pow(visualProgress, 1.3) * 230;
+      const degPerSec = 52 + Math.pow(visualProgressRef.current, 1.3) * 230;
       wheelAngleRef.current = (wheelAngleRef.current + degPerSec * dt) % 360;
       if (wheelWrapRef.current) {
         wheelWrapRef.current.style.transform = `rotate(${wheelAngleRef.current.toFixed(1)}deg)`;
@@ -158,7 +160,7 @@ export function GrandSlamIntro({
     };
     raf = requestAnimationFrame(spin);
     return () => cancelAnimationFrame(raf);
-  }, [barStopped, visualProgress, reducedMotion]);
+  }, [barStopped, reducedMotion]);
 
   useEffect(() => {
     if (climaxStarted) return;
@@ -269,21 +271,27 @@ export function GrandSlamIntro({
       puffs.push({ x, y, vx, vy, maxR, age: 0, life });
     };
 
+    const isMobileLike =
+      window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 768;
+    const maxDpr = isMobileLike ? 1.5 : 2;
+    let bgPaintedSolid = false;
+
     const resize = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       for (const [c, context] of [
         [bgCanvas, bgCtx],
         [fxCanvas, fxCtx],
         [actorCanvas, actorCtx],
       ] as const) {
         if (c && context) {
-          c.width = Math.round(w * dpr);
-          c.height = Math.round(h * dpr);
+          c.width = Math.max(1, Math.round(w * dpr));
+          c.height = Math.max(1, Math.round(h * dpr));
           context.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
       }
+      bgPaintedSolid = false;
       return { w, h };
     };
 
@@ -292,16 +300,21 @@ export function GrandSlamIntro({
     // Expanding puffy Hagoromo Cloud Shockwave iris wiping the loading screen open
     const drawCloudShockwaveBackdrop = (holeCx: number, holeCy: number, holeR: number) => {
       if (!bgCtx) return;
-      bgCtx.clearRect(0, 0, w, h);
       const bgCol = isDark ? "#08050E" : "#FCFBF8";
       const shade = isDark ? "#4C1D95" : "#D8CCF8";
       const ink = isDark ? "#A855F7" : "#1B1136";
 
       if (holeR <= 1) {
+        // Avoid repainting full-viewport solid backdrop 180 times during Beats 1–4!
+        if (bgPaintedSolid) return;
+        bgPaintedSolid = true;
         bgCtx.fillStyle = bgCol;
         bgCtx.fillRect(0, 0, w, h);
         return;
       }
+
+      bgPaintedSolid = false;
+      bgCtx.clearRect(0, 0, w, h);
 
       const traceCloudIris = (rBase: number, ccw: boolean) => {
         const lobes = 14;
@@ -349,16 +362,17 @@ export function GrandSlamIntro({
       solidBackdropRef.current.style.display = "none";
     }
 
+    const onResize = () => {
+      ({ w, h } = resize());
+    };
+    window.addEventListener("resize", onResize, { passive: true });
+
     const step = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - prevNow) / 1000));
       prevNow = now;
       const elapsed = now - start;
       const t = clamp(elapsed / duration);
 
-      const expectedW = Math.round(window.innerWidth * Math.min(window.devicePixelRatio || 1, 2));
-      if (bgCanvas && bgCanvas.width !== expectedW) {
-        ({ w, h } = resize());
-      }
       if (fxCtx) fxCtx.clearRect(0, 0, w, h);
       if (actorCtx) actorCtx.clearRect(0, 0, w, h);
 
@@ -1053,7 +1067,7 @@ export function GrandSlamIntro({
           scaleY: lScaleY,
           alpha: lAlpha,
           tintColor: lTint,
-          dropShadow: !lTint,
+          dropShadow: !lTint && !isMobileLike,
         });
       }
 
@@ -1066,7 +1080,10 @@ export function GrandSlamIntro({
     };
 
     rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", onResize);
+    };
   }, [climaxStarted, isDark, onFinish]);
 
   return (
@@ -1087,7 +1104,7 @@ export function GrandSlamIntro({
       {/* Expanding Hagoromo Cloud Shockwave Backdrop Canvas */}
       <canvas
         ref={bgCanvasRef}
-        className="pointer-events-none fixed inset-0 z-[1] h-screen w-screen"
+        className="pointer-events-none fixed inset-0 z-[1] h-full w-full"
         aria-hidden="true"
       />
 
@@ -1195,14 +1212,14 @@ export function GrandSlamIntro({
       {/* Foreground FX Canvas (Rubber Arm, Tornado Ribbons, Swing Smears, Cloud Puffs, *DING!*) */}
       <canvas
         ref={fxCanvasRef}
-        className="pointer-events-none fixed inset-0 z-25 h-screen w-screen"
+        className="pointer-events-none fixed inset-0 z-25 h-full w-full"
         aria-hidden="true"
       />
 
       {/* Dedicated 60fps Frame-by-Frame Gear 5 Luffy Anime Actor Canvas */}
       <canvas
         ref={actorCanvasRef}
-        className="pointer-events-none fixed inset-0 z-30 h-screen w-screen"
+        className="pointer-events-none fixed inset-0 z-30 h-full w-full"
         aria-hidden="true"
       />
 

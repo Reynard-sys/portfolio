@@ -207,9 +207,17 @@ function HugeGrandLineIsland({
       <svg
         viewBox="0 0 320 230"
         fill="none"
-        className="h-[185px] w-[250px] drop-shadow-[0_12px_10px_rgba(3,12,26,0.45)] sm:h-[225px] sm:w-[310px]"
+        className="h-[185px] w-[250px] sm:h-[225px] sm:w-[310px]"
         aria-hidden="true"
       >
+        {/* Lightweight cel-shaded underwater depth shadow (replaces expensive per-frame CSS drop-shadow blur) */}
+        <ellipse
+          cx="160"
+          cy="196"
+          rx="132"
+          ry="28"
+          fill="rgba(3, 12, 26, 0.36)"
+        />
         {/* Animated Shoreline Water Foam Ring */}
         <ellipse
           cx="160"
@@ -629,6 +637,7 @@ export function V6SeaChartSection({
   });
   const lastHudRef = useRef({ dockedId: hud.dockedId, dayRounded: hud.dayRounded });
   const splashBurstQueueRef = useRef<number>(0);
+  const isInViewportRef = useRef<boolean>(false);
 
   // Measure layout dimensions only on resize (keeps rAF completely free of layout reads!)
   useEffect(() => {
@@ -640,7 +649,11 @@ export function V6SeaChartSection({
 
       const stageRect = stage.getBoundingClientRect();
       const worldRect = world.getBoundingClientRect();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const isMobileLike =
+        window.matchMedia("(pointer: coarse)").matches || stageRect.width < 768;
+      // Soft water waves & foam look crisp at 1x on phones and 1.5x on Retina laptops,
+      // cutting GPU fill-rate by 2.25x–4x vs 2x DPR!
+      const dpr = isMobileLike ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
 
       layoutRef.current = {
         stageW: stageRect.width,
@@ -651,8 +664,8 @@ export function V6SeaChartSection({
       };
 
       if (canvas) {
-        canvas.width = Math.round(stageRect.width * dpr);
-        canvas.height = Math.round(stageRect.height * dpr);
+        canvas.width = Math.max(1, Math.round(stageRect.width * dpr));
+        canvas.height = Math.max(1, Math.round(stageRect.height * dpr));
       }
     };
 
@@ -667,9 +680,10 @@ export function V6SeaChartSection({
     };
   }, []);
 
-  // Scroll listener: ONLY sets targetProgRef.current (zero setState, zero React re-renders!)
+  // Scroll listener: ONLY sets targetProgRef.current while Sea Chart is near the viewport
   useEffect(() => {
     const onScroll = () => {
+      if (!isInViewportRef.current) return;
       const runway = runwayRef.current;
       if (!runway) return;
       const rect = runway.getBoundingClientRect();
@@ -699,19 +713,36 @@ export function V6SeaChartSection({
     });
   }, []);
 
-  // Main 60/120fps rAF Loop:
-  // 1. Exponentially smooths ship & camera transforms directly on GPU refs
-  // 2. Smoothly rocks Thousand Sunny left & right based on speed
-  // 3. Draws full-viewport ocean waves, shimmering caustics, Kelvin V-wake, hull foam collar, ripples & splashes!
+  // Viewport-Gated 60/120fps rAF Loop:
+  // Completely paused (0 CPU/GPU cost!) when off-screen or tab is hidden!
   useEffect(() => {
     const reduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isCoarse =
+      typeof window !== "undefined" &&
+      window.matchMedia("(pointer: coarse)").matches;
 
     let rafId = 0;
+    let running = false;
     let lastTime = performance.now();
+    let cachedCtx: CanvasRenderingContext2D | null = null;
+    let cachedWaterGrad: CanvasGradient | null = null;
+
+    const getWaterGrad = (ctx: CanvasRenderingContext2D) => {
+      if (cachedCtx !== ctx || !cachedWaterGrad) {
+        cachedCtx = ctx;
+        const grad = ctx.createRadialGradient(0, 2, 6, 0, 2, 74);
+        grad.addColorStop(0, "rgba(186, 230, 253, 0.52)");
+        grad.addColorStop(0.55, "rgba(56, 189, 248, 0.22)");
+        grad.addColorStop(1, "rgba(56, 189, 248, 0)");
+        cachedWaterGrad = grad;
+      }
+      return cachedWaterGrad;
+    };
 
     const loop = (now: number) => {
+      if (!running) return;
       const dt = Math.max(0.004, Math.min(0.05, (now - lastTime) / 1000));
       lastTime = now;
       const tSec = now * 0.001;
@@ -778,15 +809,16 @@ export function V6SeaChartSection({
       const canvas = waterCanvasRef.current;
       const ctx = canvas?.getContext("2d");
       if (canvas && ctx && stageW > 0 && stageH > 0) {
-        ctx.save();
-        ctx.scale(dpr, dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, stageW, stageH);
 
         // (A) Subtle Underwater Shimmering Caustic Ribbons (Scroll-synced with ocean!)
         ctx.lineCap = "round";
-        const bandGap = 94;
+        const bandGap = isCoarse ? 120 : 94;
         const firstBand = Math.floor(camY / bandGap) - 1;
         const bandCount = Math.ceil(stageH / bandGap) + 3;
+        const stepX = isCoarse ? 72 : 48;
+        const crestCount = isCoarse ? 2 : 4;
 
         for (let b = 0; b < bandCount; b++) {
           const bandIdx = firstBand + b;
@@ -795,7 +827,6 @@ export function V6SeaChartSection({
           const phase = tSec * 1.15 + bandIdx * 0.85;
 
           ctx.beginPath();
-          const stepX = 48;
           for (let x = -40; x <= stageW + 60; x += stepX) {
             const waveY =
               screenY +
@@ -812,7 +843,7 @@ export function V6SeaChartSection({
           ctx.stroke();
 
           // Scattered crisp cel-shaded ocean crest glints (~ ~)
-          for (let k = 0; k < 4; k++) {
+          for (let k = 0; k < crestCount; k++) {
             const seed = Math.abs(Math.sin(bandIdx * 13.7 + k * 7.3));
             const cx =
               ((seed * stageW * 1.15 + Math.sin(tSec * 0.9 + k + bandIdx) * 16) %
@@ -834,7 +865,7 @@ export function V6SeaChartSection({
         // (B) Emit Under-Sunny Water Wake Trail, Ripple Rings & Splash Droplets
         if (!reduced) {
           // Trail ribbon points (world-space)
-          if (now - lastEmitRef.current.trail > (speedNorm > 0.08 ? 22 : 90)) {
+          if (now - lastEmitRef.current.trail > (speedNorm > 0.08 ? 26 : 110)) {
             lastEmitRef.current.trail = now;
             wakeTrailRef.current.push({
               x: shipWorldX,
@@ -843,11 +874,12 @@ export function V6SeaChartSection({
               life: speedNorm > 0.1 ? 1.05 : 0.75,
               speed: speedNorm,
             });
-            if (wakeTrailRef.current.length > 52) wakeTrailRef.current.shift();
+            const maxTrail = isCoarse ? 32 : 52;
+            if (wakeTrailRef.current.length > maxTrail) wakeTrailRef.current.shift();
           }
 
           // Concentric hull ripples
-          const rippleInterval = speedNorm > 0.12 ? 150 : 620;
+          const rippleInterval = speedNorm > 0.12 ? 170 : 680;
           if (now - lastEmitRef.current.ripple > rippleInterval) {
             lastEmitRef.current.ripple = now;
             ripplesRef.current.push({
@@ -860,7 +892,7 @@ export function V6SeaChartSection({
           }
 
           // Bow spray droplets when moving!
-          if (speedNorm > 0.08 && now - lastEmitRef.current.droplet > 42) {
+          if (speedNorm > 0.08 && now - lastEmitRef.current.droplet > (isCoarse ? 64 : 42)) {
             lastEmitRef.current.droplet = now;
             const side = Math.random() > 0.5 ? 1 : -1;
             dropletsRef.current.push({
@@ -884,8 +916,9 @@ export function V6SeaChartSection({
               maxR: 150,
               alpha: 0.95,
             });
-            for (let i = 0; i < 18; i++) {
-              const ang = (Math.PI * 2 * i) / 18 + Math.random() * 0.25;
+            const dropCount = isCoarse ? 12 : 18;
+            for (let i = 0; i < dropCount; i++) {
+              const ang = (Math.PI * 2 * i) / dropCount + Math.random() * 0.25;
               const spd = 65 + Math.random() * 115;
               dropletsRef.current.push({
                 x: shipWorldX + Math.cos(ang) * 20,
@@ -971,12 +1004,8 @@ export function V6SeaChartSection({
         ctx.translate(shipCanvasX, shipCanvasY);
         const foamWobble = Math.sin(tSec * 5.2) * 3.5;
 
-        // Soft glowing aqua reflection directly under keel
-        const waterGrad = ctx.createRadialGradient(0, 2, 6, 0, 2, 74);
-        waterGrad.addColorStop(0, "rgba(186, 230, 253, 0.52)");
-        waterGrad.addColorStop(0.55, "rgba(56, 189, 248, 0.22)");
-        waterGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
-        ctx.fillStyle = waterGrad;
+        // Soft glowing aqua reflection directly under keel (cached gradient)
+        ctx.fillStyle = getWaterGrad(ctx);
         ctx.beginPath();
         ctx.ellipse(0, 2, 74 + speedNorm * 14, 28 + speedNorm * 5, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -1023,15 +1052,70 @@ export function V6SeaChartSection({
           ctx.lineWidth = 1.2;
           ctx.stroke();
         }
-
-        ctx.restore();
       }
 
       rafId = requestAnimationFrame(loop);
     };
 
-    rafId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(rafId);
+    const syncRunningState = () => {
+      const shouldRun = isInViewportRef.current && !document.hidden;
+      if (stageRef.current) {
+        stageRef.current.dataset.seaActive = shouldRun ? "on" : "off";
+      }
+      if (shouldRun && !running) {
+        running = true;
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(loop);
+      } else if (!shouldRun && running) {
+        running = false;
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      }
+    };
+
+    // Position world & ship accurately once on mount even before entering viewport
+    const initSample = sampleRouteAtProgress(currentProgRef.current, islands);
+    const { stageH: initStageH, worldContentW: initWorldW } = layoutRef.current;
+    const initCamY = Math.max(0, Math.min(Math.max(0, MAP_HEIGHT - initStageH), initSample.y - initStageH * 0.48));
+    if (worldRef.current) {
+      worldRef.current.style.transform = `translate3d(0, ${-initCamY.toFixed(2)}px, 0)`;
+    }
+    if (shipPosRef.current) {
+      const sx = (initSample.xPct / 100) * initWorldW;
+      shipPosRef.current.style.transform = `translate3d(${sx.toFixed(2)}px, ${initSample.y.toFixed(2)}px, 0) translate(-50%, -50%)`;
+    }
+
+    const runway = runwayRef.current;
+    const io =
+      runway && typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              if (!entry) return;
+              isInViewportRef.current = entry.isIntersecting;
+              syncRunningState();
+            },
+            { rootMargin: "220px 0px" }
+          )
+        : null;
+
+    if (io && runway) {
+      io.observe(runway);
+    } else {
+      isInViewportRef.current = true;
+      syncRunningState();
+    }
+
+    document.addEventListener("visibilitychange", syncRunningState);
+
+    return () => {
+      running = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      io?.disconnect();
+      document.removeEventListener("visibilitychange", syncRunningState);
+    };
   }, [islands]);
 
   const handleSelectTodayDay = (day: number, el: Element | null) => {
@@ -1083,6 +1167,7 @@ export function V6SeaChartSection({
       {/* FULL-PAGE EDGE-TO-EDGE STICKY DEEP OCEAN VIEWPORT */}
       <div
         ref={stageRef}
+        data-sea-active="off"
         onMouseEnter={() =>
           onHoverReadout?.(
             isAtSea
@@ -1091,7 +1176,7 @@ export function V6SeaChartSection({
           )
         }
         onMouseLeave={() => onHoverReadout?.("OBSERVATION · X-RAY INVERT")}
-        className={`sticky top-[76px] z-20 h-[calc(100vh-76px)] w-full overflow-hidden ${oceanBackdropClass}`}
+        className={`sticky top-[76px] z-20 h-[calc(100dvh-76px)] w-full overflow-hidden ${oceanBackdropClass}`}
       >
         {/* SUBTLE WHOLE-SECTION SHAKY/WAVE OCEAN SURFACE LAYER ("not too much") */}
         <div
@@ -1147,10 +1232,10 @@ export function V6SeaChartSection({
           className="pointer-events-none absolute inset-0 z-10 h-full w-full"
         />
 
-        {/* FLOATING SIMPLE TOP BAR (Zero bottom controls!) */}
+        {/* FLOATING SIMPLE TOP BAR (Zero bottom controls, no backdrop-blur over live 60fps canvas!) */}
         <div className="pointer-events-none absolute top-4 right-4 left-4 z-40 flex flex-wrap items-center justify-between gap-2.5 xl:pr-[212px]">
           <div className="pointer-events-auto flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-2 rounded-full border-2 border-[#38BDF8]/55 bg-[#071A2E]/90 px-3.5 py-1.5 text-white shadow-[0_6px_18px_rgba(0,0,0,0.35)] backdrop-blur-md">
+            <div className="inline-flex items-center gap-2 rounded-full border-2 border-[#38BDF8]/55 bg-[#071A2E]/95 px-3.5 py-1.5 text-white shadow-[0_6px_18px_rgba(0,0,0,0.35)]">
               <Compass className="h-4 w-4 text-[#FCD34D]" />
               <span className="font-display text-xs font-extrabold sm:text-sm">
                 Voyage Sea Chart
@@ -1163,7 +1248,7 @@ export function V6SeaChartSection({
               </span>
             </div>
 
-            <div className="hidden items-center gap-1 rounded-full border-2 border-[#38BDF8]/40 bg-[#071A2E]/88 p-1 backdrop-blur-md md:inline-flex">
+            <div className="hidden items-center gap-1 rounded-full border-2 border-[#38BDF8]/40 bg-[#071A2E]/95 p-1 md:inline-flex">
               {(["all", "luma", "google"] as const).map((src) => (
                 <button
                   key={src}
@@ -1181,7 +1266,7 @@ export function V6SeaChartSection({
             </div>
           </div>
 
-          <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-full border-2 border-[#38BDF8]/45 bg-[#071A2E]/90 px-2 py-1 shadow-[0_6px_18px_rgba(0,0,0,0.35)] backdrop-blur-md">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-full border-2 border-[#38BDF8]/45 bg-[#071A2E]/95 px-2 py-1 shadow-[0_6px_18px_rgba(0,0,0,0.35)]">
             <span className="px-1.5 font-mono text-[9.5px] font-extrabold text-[#7DD3FC]">
               TODAY:
             </span>
@@ -1491,11 +1576,11 @@ export function V6SeaChartSection({
             }
           >
             <div
-              className="fixed inset-0 bg-[var(--color-scrim)] backdrop-blur-[2px]"
+              className="fixed inset-0 bg-[var(--color-scrim)]"
               onClick={() => setSelectedModal(null)}
             />
 
-            <div className="animate-g5-boing relative z-10 flex max-h-[88vh] w-full max-w-[620px] flex-col overflow-hidden rounded-[26px] border-[3px] border-border-ink bg-surface shadow-[10px_11px_0_var(--color-shadow-cel)]">
+            <div className="animate-g5-boing relative z-10 flex max-h-[88dvh] w-full max-w-[620px] flex-col overflow-hidden rounded-[26px] border-[3px] border-border-ink bg-surface shadow-[10px_11px_0_var(--color-shadow-cel)]">
               {/* Modal Header */}
               <div className="flex items-start justify-between gap-4 border-b-[2.5px] border-border-ink bg-surface-alt px-6 py-5">
                 <div className="min-w-0">
@@ -1552,7 +1637,7 @@ export function V6SeaChartSection({
               </div>
 
               {/* Modal Body */}
-              <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+              <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-6 py-5">
                 {selectedModal.isPast ? (
                   <>
                     {/* PAST (ATTENDED) CONTENT: Personal Insight + Key Takeaways */}

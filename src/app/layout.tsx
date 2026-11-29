@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import {
   Bricolage_Grotesque,
   Dela_Gothic_One,
@@ -40,6 +40,17 @@ export const metadata: Metadata = {
     "Portfolio of Reynard John B. Rabanal — BSIT President's Lister at PUP Manila, GDG PUP Frontend Developer, and full-stack/AI/Web3 builder shipping SnappyStrip, DeskAtlas, Aniverse Nexus, and GlassFit.",
 };
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fcfbf8" },
+    { media: "(prefers-color-scheme: dark)", color: "#08050e" },
+  ],
+};
+
 const themeInitScript = `
 (() => {
   try {
@@ -75,10 +86,8 @@ export default function RootLayout({
         </a>
         <ThemeProvider>{children}</ThemeProvider>
 
-        {/* Unmodified Sakuga VFX single-file custom elements */}
+        {/* Active Sakuga VFX single-file custom elements (unused toggle/tabs removed: saves ~539 KB) */}
         <Script src="/sakuga/button.js" strategy="afterInteractive" />
-        <Script src="/sakuga/toggle.js" strategy="afterInteractive" />
-        <Script src="/sakuga/tabs.js" strategy="afterInteractive" />
         <Script src="/sakuga/input.js" strategy="afterInteractive" />
         <Script src="/sakuga/toast.js" strategy="afterInteractive" />
         <Script src="/sakuga/tooltip.js" strategy="afterInteractive" />
