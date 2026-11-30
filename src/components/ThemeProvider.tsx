@@ -2,18 +2,26 @@
 
 import {
   createContext,
+  forwardRef,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
+  useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import {
   applyTheme,
+  applyThemeDom,
+  endThemeTransitionPerfGuard,
+  persistThemeMeta,
   syncSakugaCanvasPalette,
   THEME_STORAGE_KEY,
   type ThemeMode,
 } from "@/lib/theme";
+import { THEME_RUBBER_STAGE_ID } from "@/lib/nikaLightTransition";
 import { ThemeTransitionOverlay } from "./ThemeTransitionOverlay";
 
 interface ThemeContextValue {
@@ -28,13 +36,77 @@ const ThemeContext = createContext<ThemeContextValue>({
   toggleTheme: () => {},
 });
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>("gear5");
-  const themeRef = useRef<ThemeMode>("gear5");
+interface TransitionHostHandle {
+  start: (next: ThemeMode) => void;
+  cancel: () => void;
+  hasActive: () => boolean;
+}
+
+/**
+ * Isolated host for ThemeTransitionOverlay state so starting or completing
+ * a theme transition NEVER re-renders ThemeProvider or its children.
+ */
+const ThemeTransitionHost = forwardRef<
+  TransitionHostHandle,
+  {
+    onApplyThemeDom: (mode: ThemeMode) => void;
+    onCommitThemeState: (mode: ThemeMode) => void;
+    onFinishTheme: (mode: ThemeMode) => void;
+  }
+>(function ThemeTransitionHost(
+  { onApplyThemeDom, onCommitThemeState, onFinishTheme },
+  ref
+) {
   const [transition, setTransition] = useState<{
     target: ThemeMode | null;
     key: number;
   }>({ target: null, key: 0 });
+  const activeTargetRef = useRef<ThemeMode | null>(null);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      start(next: ThemeMode) {
+        activeTargetRef.current = next;
+        setTransition((prev) => ({ target: next, key: prev.key + 1 }));
+      },
+      cancel() {
+        activeTargetRef.current = null;
+        setTransition((prev) =>
+          prev.target === null ? prev : { target: null, key: prev.key }
+        );
+      },
+      hasActive() {
+        return activeTargetRef.current !== null;
+      },
+    }),
+    []
+  );
+
+  const handleComplete = useCallback(
+    (completedMode: ThemeMode) => {
+      activeTargetRef.current = null;
+      setTransition((prev) => ({ target: null, key: prev.key }));
+      onFinishTheme(completedMode);
+    },
+    [onFinishTheme]
+  );
+
+  return (
+    <ThemeTransitionOverlay
+      targetTheme={transition.target}
+      transitionKey={transition.key}
+      onApplyThemeDom={onApplyThemeDom}
+      onCommitThemeState={onCommitThemeState}
+      onComplete={handleComplete}
+    />
+  );
+});
+
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const [theme, setThemeState] = useState<ThemeMode>("gear5");
+  const themeRef = useRef<ThemeMode>("gear5");
+  const transitionHostRef = useRef<TransitionHostHandle | null>(null);
 
   useEffect(() => {
     let initial: ThemeMode = "gear5";
@@ -63,29 +135,50 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(timer);
   }, []);
 
-  const commitTheme = useCallback((mode: ThemeMode) => {
+  const commitInstant = useCallback((mode: ThemeMode) => {
     themeRef.current = mode;
-    setThemeState(mode);
+    endThemeTransitionPerfGuard(true);
     applyTheme(mode);
+    setThemeState(mode);
+  }, []);
+
+  const handleApplyThemeDom = useCallback((mode: ThemeMode) => {
+    themeRef.current = mode;
+    applyThemeDom(mode);
+  }, []);
+
+  const handleCommitThemeState = useCallback((mode: ThemeMode) => {
+    themeRef.current = mode;
+    // Concurrent time-sliced React reconciliation: yields every ~5ms so the
+    // full-screen canvas transition rAF loop never freezes mid-animation.
+    startTransition(() => {
+      setThemeState(mode);
+    });
+  }, []);
+
+  const handleFinishTheme = useCallback((mode: ThemeMode) => {
+    persistThemeMeta(mode);
+    endThemeTransitionPerfGuard(false);
   }, []);
 
   const setTheme = useCallback(
     (next: ThemeMode, options?: { instant?: boolean }) => {
-      if (next === themeRef.current && !transition.target) return;
+      const hasActive = transitionHostRef.current?.hasActive() ?? false;
+      if (next === themeRef.current && !hasActive) return;
 
       const prefersReduced =
         typeof window !== "undefined" &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
       if (options?.instant || prefersReduced) {
-        commitTheme(next);
-        setTransition((prev) => ({ target: null, key: prev.key }));
+        transitionHostRef.current?.cancel();
+        commitInstant(next);
         return;
       }
 
-      setTransition((prev) => ({ target: next, key: prev.key + 1 }));
+      transitionHostRef.current?.start(next);
     },
-    [commitTheme, transition.target]
+    [commitInstant]
   );
 
   const toggleTheme = useCallback(() => {
@@ -93,18 +186,19 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setTheme(next);
   }, [setTheme]);
 
-  const handleTransitionComplete = useCallback(() => {
-    setTransition((prev) => ({ target: null, key: prev.key }));
-  }, []);
+  const contextValue = useMemo(
+    () => ({ theme, setTheme, toggleTheme }),
+    [theme, setTheme, toggleTheme]
+  );
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
-      {children}
-      <ThemeTransitionOverlay
-        targetTheme={transition.target}
-        transitionKey={transition.key}
-        onCommitTheme={commitTheme}
-        onComplete={handleTransitionComplete}
+    <ThemeContext.Provider value={contextValue}>
+      <div id={THEME_RUBBER_STAGE_ID}>{children}</div>
+      <ThemeTransitionHost
+        ref={transitionHostRef}
+        onApplyThemeDom={handleApplyThemeDom}
+        onCommitThemeState={handleCommitThemeState}
+        onFinishTheme={handleFinishTheme}
       />
     </ThemeContext.Provider>
   );

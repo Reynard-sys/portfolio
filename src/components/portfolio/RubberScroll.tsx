@@ -295,9 +295,11 @@ export function Gear5ScrollStage({
 
     let resizeRaf = 0;
     const scheduleMeasure = () => {
+      if (document.documentElement.dataset.themeSwitching === "true") return;
       if (resizeRaf) return;
       resizeRaf = requestAnimationFrame(() => {
         resizeRaf = 0;
+        if (document.documentElement.dataset.themeSwitching === "true") return;
         measureLayout();
         applyProgressDom(Math.max(0, Math.min(1, window.scrollY / cachedDocH)));
       });

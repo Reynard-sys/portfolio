@@ -254,6 +254,7 @@ export function DevilFruitThemeSwitch({
     tick: number;
   }>({ dir: null, tick: 0 });
   const timerRef = useRef<number | null>(null);
+  const tooltipRef = useRef<(HTMLElement & { show?: (on?: boolean) => void }) | null>(null);
 
   useEffect(() => {
     return () => {
@@ -262,6 +263,10 @@ export function DevilFruitThemeSwitch({
   }, []);
 
   const handleToggle = () => {
+    // Close any open tooltip before the full-screen transition starts so it
+    // doesn't trigger getBoundingClientRect() forced reflows when `text` flips.
+    tooltipRef.current?.show?.(false);
+
     const nextDark = !isDark;
     const nextTheme = nextDark ? "blackbeard" : "gear5";
 
@@ -280,6 +285,7 @@ export function DevilFruitThemeSwitch({
 
   return (
     <sakuga-tooltip
+      ref={tooltipRef}
       wrap="true"
       placement="bottom"
       text={isDark ? "Gomu Light Mode" : "Yami Dark Mode"}

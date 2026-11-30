@@ -142,6 +142,22 @@ body {
   overflow-x: clip;
 }
 
+/* During full-screen animated theme transitions, suppress hidden 220-360ms CSS color/shadow
+   transitions underneath the opaque overlay and skip style/paint on off-screen sections
+   (their exact rendered height is locked in JS to prevent any scroll jump). */
+html[data-theme-switching="true"] body,
+html[data-theme-switching="true"] #theme-rubber-stage,
+html[data-theme-switching="true"] #theme-rubber-stage *,
+html[data-theme-switching="true"] #theme-rubber-stage *::before,
+html[data-theme-switching="true"] #theme-rubber-stage *::after {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}
+
+html[data-theme-switching="true"] section[data-theme-cv-locked="true"] {
+  content-visibility: hidden !important;
+}
+
 @layer base {
   sakuga-tooltip[wrap] {
     display: inline-flex;
