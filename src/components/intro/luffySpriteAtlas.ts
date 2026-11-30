@@ -6,7 +6,7 @@
  * chroma-keyed, despilled, and optically aligned for 60fps Canvas playback.
  */
 
-export type LuffySheetId = "boing" | "snatch" | "tornado" | "laugh";
+export type LuffySheetId = "boing" | "snatch" | "tornado" | "laugh" | "batswing" | "looneyrun";
 
 export const LUFFY_CELL_SIZE = 440;
 export const LUFFY_SHEET_COLS = 3;
@@ -17,6 +17,8 @@ export const LUFFY_SHEET_URLS: Record<LuffySheetId, string> = {
   snatch: "/images/intro-luffy/sheet-2-snatch.webp",
   tornado: "/images/intro-luffy/sheet-3-tornado.webp",
   laugh: "/images/intro-luffy/sheet-5-laugh.webp",
+  batswing: "/images/intro-luffy/sheet-6-batswing.webp",
+  looneyrun: "/images/intro-luffy/sheet-7-looneyrun.webp",
 };
 
 export type LuffyFrameId =
@@ -43,7 +45,19 @@ export type LuffyFrameId =
   | "laugh_kick_b"
   | "laugh_float"
   | "laugh_wave"
-  | "laugh_exit";
+  | "laugh_exit"
+  | "bat_squish"
+  | "bat_callshot"
+  | "bat_ready"
+  | "bat_windup_kick"
+  | "bat_contact"
+  | "bat_followthrough"
+  | "run_scramble_a"
+  | "run_scramble_b"
+  | "run_wheel_a"
+  | "run_kick_wheel"
+  | "run_peelout"
+  | "run_doubletake";
 
 export interface LuffyFrameSpec {
   sheet: LuffySheetId;
@@ -71,11 +85,11 @@ export const LUFFY_FRAMES: Record<LuffyFrameId, LuffyFrameSpec> = {
   bat_squat: { sheet: "snatch", col: 2, row: 1 },
 
   // Sheet 3 — 360° Looney Tunes Rubber Tornado Wind-Up & Batter Stance (WITH Red "56" Helmet)
-  windup_kick_a: { sheet: "tornado", col: 0, row: 0, handOffset: { x: 0.24, y: -0.14 } },
-  coil_stance: { sheet: "tornado", col: 1, row: 0, handOffset: { x: 0.14, y: -0.1 } },
-  tornado_back: { sheet: "tornado", col: 2, row: 0, handOffset: { x: 0.0, y: -0.08 } },
-  tornado_vortex: { sheet: "tornado", col: 0, row: 1, handOffset: { x: 0.2, y: -0.06 } },
-  windup_kick_b: { sheet: "tornado", col: 1, row: 1, handOffset: { x: 0.26, y: -0.15 } },
+  windup_kick_a: { sheet: "tornado", col: 0, row: 0, handOffset: { x: 0.255, y: -0.155 } },
+  coil_stance: { sheet: "tornado", col: 1, row: 0, handOffset: { x: 0.145, y: -0.115 } },
+  tornado_back: { sheet: "tornado", col: 2, row: 0, handOffset: { x: 0.16, y: -0.06 } },
+  tornado_vortex: { sheet: "tornado", col: 0, row: 1, handOffset: { x: 0.26, y: -0.15 } },
+  windup_kick_b: { sheet: "tornado", col: 1, row: 1, handOffset: { x: 0.28, y: -0.16 } },
   batter_grin: { sheet: "tornado", col: 2, row: 1 },
 
   // Sheet 5 — Living Gear 5 Victory Laugh & Cloud Exit (WITH Red "56" Helmet)
@@ -85,7 +99,50 @@ export const LUFFY_FRAMES: Record<LuffyFrameId, LuffyFrameSpec> = {
   laugh_float: { sheet: "laugh", col: 0, row: 1 },
   laugh_wave: { sheet: "laugh", col: 1, row: 1 },
   laugh_exit: { sheet: "laugh", col: 2, row: 1 },
+
+  // Sheet 6 — Clean Empty-Hand Bat Squish, Call-Shot, Ready Stance, Contact & Follow-Through
+  bat_squish: { sheet: "batswing", col: 0, row: 0, handOffset: { x: -0.02, y: -0.02 } },
+  bat_callshot: { sheet: "batswing", col: 1, row: 0, handOffset: { x: 0.21, y: 0.02 } },
+  bat_ready: { sheet: "batswing", col: 2, row: 0, handOffset: { x: -0.29, y: -0.175 } },
+  bat_windup_kick: { sheet: "batswing", col: 0, row: 1, handOffset: { x: -0.33, y: -0.23 } },
+  bat_contact: { sheet: "batswing", col: 1, row: 1, handOffset: { x: 0.34, y: -0.23 } },
+  bat_followthrough: { sheet: "batswing", col: 2, row: 1, handOffset: { x: -0.21, y: -0.28 } },
+
+  // Sheet 7 — Iconic Gear 5 Looney Tunes Roadrunner Run Outro
+  run_scramble_a: { sheet: "looneyrun", col: 0, row: 0 },
+  run_scramble_b: { sheet: "looneyrun", col: 1, row: 0 },
+  run_wheel_a: { sheet: "looneyrun", col: 2, row: 0 },
+  run_kick_wheel: { sheet: "looneyrun", col: 0, row: 1 },
+  run_peelout: { sheet: "looneyrun", col: 1, row: 1 },
+  run_doubletake: { sheet: "looneyrun", col: 2, row: 1 },
 };
+
+/**
+ * Computes the exact world-space pixel position of Luffy's hand/bat-grip socket
+ * for a given sprite frame and transform so held props stay welded 1:1 to his fists.
+ */
+export function getLuffyHandWorldPos(opts: {
+  frame: LuffyFrameId;
+  x: number;
+  y: number;
+  size: number;
+  flipX?: boolean;
+  rotationRad?: number;
+  scaleX?: number;
+  scaleY?: number;
+  overrideOffset?: { x: number; y: number };
+}): { x: number; y: number } {
+  const off = opts.overrideOffset ?? LUFFY_FRAMES[opts.frame].handOffset ?? { x: 0, y: 0 };
+  const localX = off.x * opts.size * (opts.flipX ? -1 : 1) * (opts.scaleX ?? 1);
+  const localY = off.y * opts.size * (opts.scaleY ?? 1);
+  const rot = opts.rotationRad ?? 0;
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  return {
+    x: opts.x + localX * cos - localY * sin,
+    y: opts.y + localX * sin + localY * cos,
+  };
+}
 
 export type LoadedLuffySheets = Partial<Record<LuffySheetId, HTMLImageElement>>;
 

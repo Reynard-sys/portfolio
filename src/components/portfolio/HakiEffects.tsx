@@ -2,6 +2,12 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import type { HakiKind } from "./portfolioData";
+import {
+  GEAR_ACTIVATION_DURATIONS,
+  renderGear2SteamFrame,
+  renderGear3BalloonPulseFrame,
+  renderGear4TransformationFrame,
+} from "@/lib/gearActivationEffects";
 
 /**
  * Generates a jagged, branching recursive lightning polyline between two points
@@ -655,7 +661,8 @@ function renderChansardWholeSiteFrame(
 /**
  * FULL-VIEWPORT HAKI / ACTION IMPACT OVERLAY
  * Supports Vincent Chansard Whole-Site Impact Frames (`gear5-impact`), Conqueror's Crimson Lightning,
- * Armament Busoshoku Steel-Clang Wave, Observation Eye-Glint Sonar, Gear 2 Steam Dash, Gear 4 Recoil, Dawn & Eclipse!
+ * Armament Busoshoku Steel-Clang Wave, Observation Eye-Glint Sonar, Gear 2 Flowing Anime Steam,
+ * Gear 3 Bone Balloon Air-Pressure Pulse, Gear 4 Boundman Spiral Transformation, Dawn & Eclipse!
  */
 export function ConquerorImpactOverlay({
   tick,
@@ -670,12 +677,23 @@ export function ConquerorImpactOverlay({
     | "armament"
     | "observation"
     | "gear2"
+    | "gear3"
     | "gear4"
     | "dawn"
     | "eclipse";
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [visible, setVisible] = useState(false);
+
+  const getVariantDuration = (v: typeof variant) => {
+    if (v === "gear2") return GEAR_ACTIVATION_DURATIONS.gear2;
+    if (v === "gear3") return GEAR_ACTIVATION_DURATIONS.gear3;
+    if (v === "gear4") return GEAR_ACTIVATION_DURATIONS.gear4;
+    if (v === "gear5-impact") return 620;
+    if (v === "conqueror") return 480;
+    if (v === "armament") return 440;
+    return 320;
+  };
 
   useEffect(() => {
     if (tick === 0) return;
@@ -687,14 +705,7 @@ export function ConquerorImpactOverlay({
     }
 
     setVisible(true);
-    const duration =
-      variant === "gear5-impact"
-        ? 620
-        : variant === "conqueror"
-        ? 480
-        : variant === "armament"
-        ? 440
-        : 320;
+    const duration = getVariantDuration(variant);
     const timer = window.setTimeout(() => setVisible(false), duration);
     return () => window.clearTimeout(timer);
   }, [tick, variant]);
@@ -706,14 +717,7 @@ export function ConquerorImpactOverlay({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const duration =
-      variant === "gear5-impact"
-        ? 620
-        : variant === "conqueror"
-        ? 480
-        : variant === "armament"
-        ? 440
-        : 320;
+    const duration = getVariantDuration(variant);
     let rafId = 0;
     let lastDraw = 0;
     let lastSteppedFrame = -1;
@@ -736,6 +740,9 @@ export function ConquerorImpactOverlay({
     resize();
     window.addEventListener("resize", resize, { passive: true });
 
+    const isFluidGearCut =
+      variant === "gear2" || variant === "gear3" || variant === "gear4";
+
     const draw = (now: number) => {
       const elapsed = now - start;
       if (elapsed >= duration) {
@@ -745,7 +752,9 @@ export function ConquerorImpactOverlay({
 
       const isChansard = variant === "gear5-impact";
       const currentSteppedFrame = isChansard ? Math.floor(elapsed / 44) : -1;
-      const shouldDraw = isChansard
+      const shouldDraw = isFluidGearCut
+        ? true
+        : isChansard
         ? currentSteppedFrame !== lastSteppedFrame
         : now - lastDraw >= 36 || lastDraw === 0;
 
@@ -757,6 +766,24 @@ export function ConquerorImpactOverlay({
 
         if (isChansard) {
           renderChansardWholeSiteFrame(ctx, w, h, elapsed, duration);
+          rafId = requestAnimationFrame(draw);
+          return;
+        }
+
+        if (variant === "gear2") {
+          renderGear2SteamFrame(ctx, w, h, elapsed, duration);
+          rafId = requestAnimationFrame(draw);
+          return;
+        }
+
+        if (variant === "gear3") {
+          renderGear3BalloonPulseFrame(ctx, w, h, elapsed, duration);
+          rafId = requestAnimationFrame(draw);
+          return;
+        }
+
+        if (variant === "gear4") {
+          renderGear4TransformationFrame(ctx, w, h, elapsed, duration);
           rafId = requestAnimationFrame(draw);
           return;
         }
@@ -852,36 +879,6 @@ export function ConquerorImpactOverlay({
           ctx.closePath();
           ctx.fill();
           ctx.restore();
-        } else if (variant === "gear2") {
-          // Crimson-pink Gear 2 Steam & Hyper-Velocity Horizontal Speed Streaks!
-          ctx.fillStyle = `rgba(225, 29, 72, ${0.14 * scale})`;
-          ctx.fillRect(0, 0, w, h);
-          for (let i = 0; i < 24; i++) {
-            const y = ((i + 0.5) / 24) * h;
-            const len = w * (0.25 + (i % 3) * 0.22) * scale;
-            const fromLeft = i % 2 === 0;
-            ctx.beginPath();
-            ctx.moveTo(fromLeft ? 0 : w, y);
-            ctx.lineTo(fromLeft ? len : w - len, y);
-            ctx.strokeStyle = i % 3 === 0 ? "#FDA4AF" : "#E11D48";
-            ctx.lineWidth = (i % 2 === 0 ? 4 : 2) * scale;
-            ctx.stroke();
-          }
-        } else if (variant === "gear4") {
-          // Gear 4 Boundman Crimson-Red & Obsidian Compression Ring!
-          ctx.fillStyle = `rgba(185, 28, 28, ${0.18 * scale})`;
-          ctx.fillRect(0, 0, w, h);
-          const r1 = 80 + progress * maxR * 0.85;
-          ctx.beginPath();
-          ctx.arc(cx, cy, r1, 0, Math.PI * 2);
-          ctx.strokeStyle = "#100814";
-          ctx.lineWidth = 16 * scale;
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(cx, cy, r1, 0, Math.PI * 2);
-          ctx.strokeStyle = "#EF4444";
-          ctx.lineWidth = 5 * scale;
-          ctx.stroke();
         } else if (variant === "observation") {
           ctx.fillStyle = `rgba(109, 40, 217, ${0.12 * scale})`;
           ctx.fillRect(0, 0, w, h);
@@ -937,7 +934,7 @@ export function ConquerorImpactOverlay({
       cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
     };
-  }, [visible, variant]);
+  }, [visible, variant, tick]);
 
   if (!visible) return null;
 
@@ -947,6 +944,15 @@ export function ConquerorImpactOverlay({
     variant !== "gear5-impact" &&
     variant !== "observation";
 
+  const labelClassName =
+    variant === "gear2"
+      ? "gear2-sfx-stamp op-sfx-stamp absolute text-4xl sm:text-6xl"
+      : variant === "gear3"
+      ? "gear3-sfx-stamp op-sfx-stamp absolute top-24 text-3xl sm:text-5xl"
+      : variant === "gear4"
+      ? "gear4-sfx-stamp op-sfx-stamp absolute text-4xl sm:text-6xl"
+      : "animate-g5-boing op-sfx-stamp absolute text-4xl -rotate-6 sm:text-6xl";
+
   return (
     <div
       key={`conq-impact-${tick}`}
@@ -954,11 +960,7 @@ export function ConquerorImpactOverlay({
       className="pointer-events-none fixed inset-0 z-[999] flex items-center justify-center overflow-hidden"
     >
       <canvas ref={canvasRef} className="h-full w-full" />
-      {showCenterLabel && (
-        <span className="animate-g5-boing op-sfx-stamp absolute text-4xl -rotate-6 sm:text-6xl">
-          {label}
-        </span>
-      )}
+      {showCenterLabel && <span className={labelClassName}>{label}</span>}
     </div>
   );
 }

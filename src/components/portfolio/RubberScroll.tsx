@@ -35,6 +35,7 @@ const SCROLL_OP_CALLOUTS = [
 export function Gear5ScrollStage({
   children,
   gearMode = 0,
+  gearBurst = null,
   onSelectGear,
   activeHaki = null,
   onSelectHaki,
@@ -44,6 +45,7 @@ export function Gear5ScrollStage({
 }: {
   children: React.ReactNode;
   gearMode?: GearLevel;
+  gearBurst?: GearLevel | null;
   onSelectGear?: (next: GearLevel, el: Element | null) => void;
   activeHaki?: HakiKind | null;
   onSelectHaki?: (next: HakiKind | null, el: Element | null) => void;
@@ -68,6 +70,7 @@ export function Gear5ScrollStage({
   const [mobileDockOpen, setMobileDockOpen] = useState(false);
 
   const isGear5 = gearMode === 5;
+  const isGear4 = gearMode === 4;
   const isGear2 = gearMode === 2;
   const activeGearSpec =
     MOCKUP_GEARS.find((g) => g.level === gearMode) ?? MOCKUP_GEARS[0];
@@ -335,6 +338,7 @@ export function Gear5ScrollStage({
       ref={rootRef}
       data-drums={isGear5 ? "on" : "off"}
       data-gear={gearMode}
+      data-gear-burst={gearBurst ? String(gearBurst) : "none"}
       data-haki={activeHaki ?? "none"}
       className="g5-scroll-stage relative min-h-screen"
     >
@@ -386,6 +390,40 @@ export function Gear5ScrollStage({
             <span
               className="g2-steam-wisp h-8 w-8 rounded-full border-2 border-[#E11D48]/50 bg-[#FFE4E6]/80"
               style={{ animationDelay: "0.9s" }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Gear 4 Ambient Boundman Pressurized White-and-Crimson Steam Puffs along bottom edges */}
+      {isGear4 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-between px-4 pb-6"
+        >
+          <div className="flex items-end gap-2.5">
+            <span className="g4-steam-wisp h-10 w-10 rounded-full border-2 border-[#DC2626]/45 bg-white/85 shadow-[0_0_14px_rgba(255,255,255,0.75)]" />
+            <span
+              className="g4-steam-wisp h-7 w-7 rounded-full border-2 border-[#991B1B]/40 bg-[#E2E8F0]/80 shadow-[0_0_10px_rgba(255,255,255,0.65)]"
+              style={{ animationDelay: "0.5s" }}
+            />
+            <span
+              className="g4-steam-wisp h-8 w-8 rounded-full border-2 border-[#DC2626]/35 bg-white/80 shadow-[0_0_12px_rgba(255,255,255,0.7)]"
+              style={{ animationDelay: "1.05s" }}
+            />
+          </div>
+          <div className="flex items-end gap-2.5">
+            <span
+              className="g4-steam-wisp h-8 w-8 rounded-full border-2 border-[#DC2626]/35 bg-white/80 shadow-[0_0_12px_rgba(255,255,255,0.7)]"
+              style={{ animationDelay: "0.3s" }}
+            />
+            <span
+              className="g4-steam-wisp h-7 w-7 rounded-full border-2 border-[#991B1B]/40 bg-[#E2E8F0]/80 shadow-[0_0_10px_rgba(255,255,255,0.65)]"
+              style={{ animationDelay: "0.85s" }}
+            />
+            <span
+              className="g4-steam-wisp h-10 w-10 rounded-full border-2 border-[#DC2626]/45 bg-white/85 shadow-[0_0_14px_rgba(255,255,255,0.75)]"
+              style={{ animationDelay: "1.25s" }}
             />
           </div>
         </div>

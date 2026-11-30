@@ -9,6 +9,7 @@ import {
 } from "./IntroAssets";
 import {
   drawLuffySpriteFrame,
+  getLuffyHandWorldPos,
   loadLuffySpriteSheets,
   type LoadedLuffySheets,
   type LuffyFrameId,
@@ -20,10 +21,20 @@ import {
   drawLuffyStretchArm,
   drawLuffySwingSmear,
   easeInCubic,
+  easeInOutCubic,
   easeOutBack,
   easeOutCubic,
   lerp,
 } from "./toonHelpers";
+import {
+  Spring1D,
+  drawAccordionSquishBar,
+  drawLuffySmokeSilhouette,
+  drawProgressBarBat,
+  drawRoadrunnerWheelOverlay,
+  drawSpeedLinesOverlay,
+  drawWindTunnelWipe,
+} from "./toonBatAndRunHelpers";
 import type { SakugaProgressElement } from "@/types/sakuga";
 
 export interface IntroStageProps {
@@ -63,8 +74,12 @@ const MAX_PRE_IMPACT_PROGRESS = 0.7;
 /**
  * GEAR 5 GRAND SLAM LOADING INTRO
  * -------------------------------
- * True frame-by-frame cel-animated Gear 5 Luffy (24 hand-drawn anime poses across
- * 4 chroma-keyed transparent WebP sprite sheets) rendered at 60fps on a high-DPI Canvas.
+ * True frame-by-frame cel-animated Gear 5 Luffy rendered at 60fps on high-DPI Canvases:
+ * - Beat 1: Sky Dive & Trampoline Boing (BOING!!)
+ * - Beat 2: Mid-Air Rubber-Arm Straw Hat Snatch -> Finger Spin -> Red "56" Helmet
+ * - Beat 3: Accordion-Squish Progress Bar into Legit Baseball Bat -> Wrist Twirl -> High Leg-Kick Wind-Up
+ * - Beat 4: Locked-Grip Sakuga Swing Smear -> Grand Slam Manga Impact Hitstop -> Clean Follow-Through
+ * - Beat 5: Gear 5 Victory Laugh -> Looney Tunes Multi-Leg Scramble -> Spinning Figure-8 Wheel -> Mach 5 Peel-Out!
  */
 export function GrandSlamIntro({
   progress,
@@ -109,7 +124,7 @@ export function GrandSlamIntro({
   visualProgressRef.current = visualProgress;
   const reachedClimaxThreshold = progress >= CLIMAX_TRIGGER_PROGRESS;
 
-  // Eagerly decode all 4 Luffy sprite sheets on mount so climax starts with 0ms frame hitch
+  // Eagerly decode all Luffy sprite sheets on mount so climax starts with 0ms frame hitch
   useEffect(() => {
     let alive = true;
     loadLuffySpriteSheets().then((loaded) => {
@@ -208,7 +223,6 @@ export function GrandSlamIntro({
   useEffect(() => {
     if (!climaxStarted) return;
 
-    // Ensure sheets are loaded if climax triggered immediately
     loadLuffySpriteSheets().then((loaded) => {
       sheetsRef.current = loaded;
     });
@@ -222,6 +236,10 @@ export function GrandSlamIntro({
     const exactBarY = measuredBarRect
       ? measuredBarRect.top + measuredBarRect.height * 0.5
       : window.innerHeight * 0.65;
+    const exactBarW = measuredBarRect
+      ? measuredBarRect.width
+      : Math.min(window.innerWidth * 0.86, 360);
+    const exactBarH = measuredBarRect ? measuredBarRect.height : 40;
 
     const emblemRect = emblemGroupRef.current?.getBoundingClientRect();
     const logoCenterX = emblemRect
@@ -238,7 +256,12 @@ export function GrandSlamIntro({
     const actorCanvas = actorCanvasRef.current;
     const actorCtx = actorCanvas?.getContext("2d");
 
-    const duration = 3900;
+    const BEAT1_END = 0.165;
+    const BEAT2_END = 0.355;
+    const BEAT3_END = 0.565;
+    const BEAT4_END = 0.685;
+    const duration = 5350;
+
     const start = performance.now();
     let prevNow = start;
 
@@ -247,18 +270,27 @@ export function GrandSlamIntro({
     let firedSnatch = false;
     let firedSpinSparkle = false;
     let firedHelmet = false;
-    let firedTornado = false;
-    let firedLegKick = false;
+    let firedBeat3Start = false;
+    let firedBatShrinkPop = false;
+    let firedTwirlSparkle = false;
     let firedSwingSmear = false;
     let firedGrandSlam = false;
     let firedImpactOff = false;
     let firedLaugh = false;
     let firedDing = false;
+    let firedScramble = false;
+    let firedWheelRev = false;
+    let firedPeelOut = false;
     let rafId = 0;
+
+    const batRecoilSpring = new Spring1D(0, 520, 11);
+    const wheelBobSpring = new Spring1D(1, 340, 10);
 
     const puffs: CloudPuff[] = [];
     const afterimages: AfterimageSample[] = [];
     let lastPuffTime = 0;
+    let smokeSilhouetteOrigin: { x: number; y: number; startElapsed: number } | null = null;
+    let tossedBat: { x: number; y: number; vx: number; vy: number; ang: number; vang: number } | null = null;
 
     const spawnPuff = (
       x: number,
@@ -297,67 +329,16 @@ export function GrandSlamIntro({
 
     let { w, h } = resize();
 
-    // Expanding puffy Hagoromo Cloud Shockwave iris wiping the loading screen open
-    const drawCloudShockwaveBackdrop = (holeCx: number, holeCy: number, holeR: number) => {
-      if (!bgCtx) return;
-      const bgCol = isDark ? "#08050E" : "#FCFBF8";
-      const shade = isDark ? "#4C1D95" : "#D8CCF8";
-      const ink = isDark ? "#A855F7" : "#1B1136";
-
-      if (holeR <= 1) {
-        // Avoid repainting full-viewport solid backdrop 180 times during Beats 1–4!
-        if (bgPaintedSolid) return;
-        bgPaintedSolid = true;
-        bgCtx.fillStyle = bgCol;
-        bgCtx.fillRect(0, 0, w, h);
-        return;
-      }
-
-      bgPaintedSolid = false;
-      bgCtx.clearRect(0, 0, w, h);
-
-      const traceCloudIris = (rBase: number, ccw: boolean) => {
-        const lobes = 14;
-        const segs = 112;
-        const dir = ccw ? -1 : 1;
-        for (let i = 0; i <= segs; i++) {
-          const a = dir * (i / segs) * Math.PI * 2;
-          const puff = 1 + 0.13 * Math.abs(Math.sin(a * lobes * 0.5));
-          const r = rBase * puff;
-          const px = holeCx + Math.cos(a) * r;
-          const py = holeCy + Math.sin(a) * r;
-          if (i === 0) bgCtx.moveTo(px, py);
-          else bgCtx.lineTo(px, py);
-        }
-        bgCtx.closePath();
-      };
-
-      bgCtx.save();
-      bgCtx.beginPath();
-      bgCtx.rect(0, 0, w, h);
-      traceCloudIris(holeR, true);
-      bgCtx.fillStyle = bgCol;
-      bgCtx.fill("evenodd");
-
-      if (holeR < Math.hypot(w, h) * 0.96) {
-        bgCtx.beginPath();
-        traceCloudIris(holeR + 12, false);
-        bgCtx.strokeStyle = shade;
-        bgCtx.lineWidth = 22;
-        bgCtx.stroke();
-
-        bgCtx.beginPath();
-        traceCloudIris(holeR, false);
-        bgCtx.strokeStyle = ink;
-        bgCtx.lineWidth = 7;
-        bgCtx.stroke();
-      }
-      bgCtx.restore();
+    const paintSolidBackdrop = () => {
+      if (!bgCtx || bgPaintedSolid) return;
+      bgPaintedSolid = true;
+      bgCtx.fillStyle = isDark ? "#08050E" : "#FCFBF8";
+      bgCtx.fillRect(0, 0, w, h);
     };
 
     // Paint an opaque frame onto bgCanvas synchronously BEFORE hiding the SSR solid backdrop,
     // guaranteeing zero 1-frame transparent flash when transitioning into the climax wipe.
-    drawCloudShockwaveBackdrop(w * 0.5, h * 0.42, 0);
+    paintSolidBackdrop();
     if (solidBackdropRef.current) {
       solidBackdropRef.current.style.display = "none";
     }
@@ -378,9 +359,12 @@ export function GrandSlamIntro({
 
       const cx = w * 0.5;
       const cy = h * 0.42;
-      const luffySize = w < 500 ? 196 : Math.min(Math.max(w * 0.25, 224), 316);
-      const batterX = cx + Math.min(w * 0.24, 232);
+      const luffySize = w < 500 ? 196 : Math.min(Math.max(w * 0.25, 224), 312);
+      const batLegitLen = clamp(luffySize * 0.65, 148, 198);
+      const batBarrelH = clamp(luffySize * 0.095, 22, 28);
+      const batterX = cx + Math.min(w * 0.235, 224);
       const batterY = cy + 36;
+      const frozenProg = stoppedProgressRef.current ?? 0.64;
 
       // Per-frame Luffy sprite render state
       let curFrame: LuffyFrameId = "drop_kick";
@@ -395,15 +379,33 @@ export function GrandSlamIntro({
       let recordAfterimage = false;
       let shakeAmp = 0;
 
+      // Held Progress-Bar Bat render spec (welded 1:1 to Luffy's clasped fists on actorCanvas)
+      let heldBat: {
+        gripX: number;
+        gripY: number;
+        angleRad: number;
+        length: number;
+        rubberBend?: number;
+        drawFingerWrap?: boolean;
+      } | null = null;
+
+      // Outer-perimeter 60fps spinning golden wheel streaks for the Roadrunner rev
+      let wheelOverlay: {
+        x: number;
+        y: number;
+        rx: number;
+        ry: number;
+        intensity: number;
+      } | null = null;
+
       // ──────────────────────────────────────────────────────────────────
-      // BEAT 1 (0.00 - 0.21): SKY DIVE & TRAMPOLINE BOING! (Helmetless!)
+      // BEAT 1 (0.00 - 0.165): SKY DIVE & TRAMPOLINE BOING! (Helmetless!)
       // ──────────────────────────────────────────────────────────────────
-      if (t < 0.21) {
-        const k = clamp(t / 0.21);
-        drawCloudShockwaveBackdrop(cx, cy, 0);
+      if (t < BEAT1_END) {
+        const k = clamp(t / BEAT1_END);
+        paintSolidBackdrop();
 
         if (k < 0.44) {
-          // Plunging excitedly down from the sky onto the loading bar!
           const dropK = easeInCubic(k / 0.44);
           lx = lerp(cx + 125, cx + 24, dropK);
           ly = lerp(-luffySize * 0.48, exactBarY - luffySize * 0.34, dropK);
@@ -425,7 +427,7 @@ export function GrandSlamIntro({
               barEl?.shadowRoot?.querySelector<HTMLElement>(".prog")?.style.getPropertyValue("--v")
             );
             const frozenProgress =
-              Number.isFinite(liveBarV) && liveBarV > 0 ? clamp(liveBarV, 0.55, 0.7) : 0.63;
+              Number.isFinite(liveBarV) && liveBarV > 0 ? clamp(liveBarV, 0.55, 0.7) : 0.64;
             stoppedProgressRef.current = frozenProgress;
             barEl?.set?.(frozenProgress, true);
             setBarStopped(true);
@@ -454,7 +456,6 @@ export function GrandSlamIntro({
             spawnPuff(cx + 24, exactBarY - 12, 0, -25, 26, 0.4);
           }
 
-          // Trampoline bar vibrates back to rest
           const barVib = Math.sin(airK * Math.PI * 3) * Math.exp(-airK * 3.8) * -18;
           if (barWrapRef.current) {
             barWrapRef.current.style.transform = `translate3d(0, ${barVib.toFixed(1)}px, 0) scale(${(1 + Math.abs(barVib) * 0.003).toFixed(3)}, ${(1 - Math.abs(barVib) * 0.004).toFixed(3)})`;
@@ -483,17 +484,14 @@ export function GrandSlamIntro({
         }
       }
       // ──────────────────────────────────────────────────────────────────
-      // BEAT 2 (0.21 - 0.45): MID-AIR HAT SNATCH -> FINGER SPIN -> 56 HELMET!
+      // BEAT 2 (0.165 - 0.355): MID-AIR HAT SNATCH -> FINGER SPIN -> 56 HELMET!
       // ──────────────────────────────────────────────────────────────────
-      else if (t < 0.45) {
-        const k = clamp((t - 0.21) / 0.24);
-        drawCloudShockwaveBackdrop(cx, cy, 0);
+      else if (t < BEAT2_END) {
+        const k = clamp((t - BEAT1_END) / (BEAT2_END - BEAT1_END));
+        paintSolidBackdrop();
         if (barWrapRef.current) barWrapRef.current.style.transform = "";
 
         if (k < 0.56) {
-          // Reach out & YOINK the Straw Hat off the Jolly Roger!
-          // Keep arm_reach (whose static forearm was trimmed cleanly at the white sleeve cuff)
-          // for the ENTIRE stretch + retract so Luffy ALWAYS has strictly 2 arms!
           const reachPhase = k < 0.28;
           const retractPhase = k >= 0.28 && k < 0.47;
           const armK = easeOutCubic(clamp(k / 0.28));
@@ -509,8 +507,6 @@ export function GrandSlamIntro({
             curFrame = "arm_reach";
             lRotRad = retractPhase ? lerp(0, 0.13, retK) : 0;
 
-            // Compute rotated white sleeve cuff socket so the single rubber arm emerges
-            // seamlessly from INSIDE Luffy's sleeve cuff (actorCanvas z-30 over fxCanvas z-25)!
             const rawDx = -luffySize * 0.223;
             const rawDy = -luffySize * 0.123;
             const cosR = Math.cos(lRotRad);
@@ -537,7 +533,6 @@ export function GrandSlamIntro({
               );
             }
           } else {
-            // Rubber arm has fully snapped back into his sleeve -> switch to real 2-arm tug pose!
             curFrame = "arm_yoink";
             lRotRad = 0;
           }
@@ -556,7 +551,6 @@ export function GrandSlamIntro({
             });
           }
 
-          // Detached flying Straw Hat stays locked to Luffy's retracting hand, then pops up to his finger!
           if (k >= 0.26 && flyingHatRef.current) {
             const ht = clamp((k - 0.26) / 0.3);
             const hx = lerp(logoCenterX, lx + luffySize * 0.12, ht);
@@ -566,7 +560,6 @@ export function GrandSlamIntro({
             flyingHatRef.current.style.transform = `translate3d(${hx.toFixed(1)}px, ${hy.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${(ht * 720).toFixed(0)}deg) scale(${lerp(1, 0.62, ht).toFixed(3)})`;
           }
         } else if (k < 0.76) {
-          // MID-AIR STRAW HAT FINGER SPIN! (Drawn right inside hat_spin frame!)
           const spinK = (k - 0.56) / 0.2;
           if (flyingHatRef.current) flyingHatRef.current.style.opacity = "0";
           if (!firedSpinSparkle) {
@@ -581,7 +574,6 @@ export function GrandSlamIntro({
           ly = lerp(batterY - 72, batterY - 14, easeInCubic(spinK));
           lRotRad = Math.sin(spinK * Math.PI * 2) * 0.06;
         } else {
-          // POOF -> SLAMMING RED "56" BATTING HELMET ON -> VISOR TIP -> BATTER GRIN!
           const helmK = (k - 0.76) / 0.24;
           if (flyingHatRef.current) flyingHatRef.current.style.opacity = "0";
           if (!firedHelmet) {
@@ -618,235 +610,226 @@ export function GrandSlamIntro({
           lScaleX = 1 / lScaleY;
           ly = batterY + (1 - lScaleY) * 28;
 
-          if (helmK < 0.42) {
-            curFrame = "helmet_slam";
-          } else if (helmK < 0.78) {
-            curFrame = "helmet_tip";
-          } else {
-            curFrame = "batter_grin";
-          }
+          if (helmK < 0.42) curFrame = "helmet_slam";
+          else if (helmK < 0.78) curFrame = "helmet_tip";
+          else curFrame = "batter_grin";
         }
       }
       // ──────────────────────────────────────────────────────────────────
-      // BEAT 3 (0.45 - 0.67): REAL 360° RUBBER TORNADO WIND-UP + SELF-PITCH!
+      // BEAT 3 (0.355 - 0.565): ACCORDION-SQUISH PROGRESS BAR INTO LEGIT BAT!
       // ──────────────────────────────────────────────────────────────────
-      else if (t < 0.67) {
-        const k = clamp((t - 0.45) / 0.22);
-        drawCloudShockwaveBackdrop(cx, cy, 0);
+      else if (t < BEAT3_END) {
+        const k = clamp((t - BEAT2_END) / (BEAT3_END - BEAT2_END));
+        paintSolidBackdrop();
         if (morphHelmetRef.current) morphHelmetRef.current.style.opacity = "0";
 
-        if (!firedTornado) {
-          firedTornado = true;
-          const barBox = barEl?.shadowRoot?.querySelector(".bar")?.getBoundingClientRect();
-          if (barBox) {
-            const leadX =
-              barBox.left + 4 + (barBox.width - 8) * (stoppedProgressRef.current ?? 0.63);
-            fx?.puff?.(leadX, barBox.top + barBox.height * 0.3, {
-              size: 15,
-              n: 5,
-              vx: 18,
-              vy: -36,
-              life: 0.6,
-            });
-          }
+        if (!firedBeat3Start) {
+          firedBeat3Start = true;
           barEl?.setDetached?.(true);
           setBarLifted(true);
-          setSfxLabel("GOMU GOMU NO...");
-          fx?.donut?.(batterX, batterY - 26, { r: 34, vx: 10, vy: -52, life: 0.9 });
-          fx?.ticks?.(cx, cy - 115, { dir: -Math.PI / 2, n: 5, r: 12, len: 24, life: 0.45 });
         }
-
-        // Authentic multi-angle 360° Looney Tunes tornado progression (ZERO cardboard scaleX flip!)
-        let barBehind = false;
-        let barRot = -45;
-        let barOffsetX = 48;
-        let barOffsetY = -44;
-
-        if (k < 0.14) {
-          curFrame = "coil_stance";
-          barRot = -42;
-          barOffsetX = 44;
-          barOffsetY = -42;
-        } else if (k < 0.28) {
-          curFrame = "tornado_back";
-          barBehind = true;
-          barRot = 18;
-          barOffsetX = 0;
-          barOffsetY = -36;
-          recordAfterimage = true;
-        } else if (k < 0.44) {
-          curFrame = "tornado_vortex";
-          barRot = -68;
-          barOffsetX = 56;
-          barOffsetY = -30;
-          recordAfterimage = true;
-        } else if (k < 0.56) {
-          curFrame = "tornado_back";
-          lFlipX = true;
-          barBehind = true;
-          barRot = -22;
-          barOffsetX = -20;
-          barOffsetY = -38;
-          recordAfterimage = true;
-        } else if (k < 0.7) {
-          curFrame = "tornado_vortex";
-          lFlipX = true;
-          barRot = 52;
-          barOffsetX = -46;
-          barOffsetY = -28;
-          recordAfterimage = true;
-        } else if (k < 0.86) {
-          // Iconic high leg-kick baseball slugger wind-up!
-          if (!firedLegKick) {
-            firedLegKick = true;
-            fx?.ticks?.(batterX + 54, batterY - 72, {
-              dir: -0.4,
-              n: 4,
-              r: 14,
-              len: 26,
-              life: 0.35,
-            });
-          }
-          curFrame = "windup_kick_a";
-          barRot = -56;
-          barOffsetX = 76;
-          barOffsetY = -62;
-        } else {
-          // Maximum coiled rubber anticipation with subtle high-tension anime vibration!
-          curFrame = "windup_kick_b";
-          barRot = -66;
-          barOffsetX = 84;
-          barOffsetY = -66;
-        }
-
-        const hop = k < 0.7 ? -Math.abs(Math.sin(k * Math.PI * 5)) * 18 : 0;
-        const tensionJitter = k >= 0.86 ? Math.sin(elapsed * 0.14) * 3.5 : 0;
-        lx = batterX + tensionJitter;
-        ly = batterY + hop;
-
-        if (k < 0.7 && elapsed - lastPuffTime > 75) {
-          lastPuffTime = elapsed;
-          spawnPuff(
-            batterX + (Math.random() - 0.5) * 60,
-            batterY + luffySize * 0.32,
-            (Math.random() - 0.5) * 90,
-            -40,
-            18,
-            0.38
-          );
-        }
-
-        // Swirling Looney Tunes tornado ribbons around Luffy during spin phase
-        if (fxCtx && k < 0.74) {
-          const ribbonAlpha = k < 0.62 ? 1 : 1 - (k - 0.62) / 0.12;
-          fxCtx.save();
-          fxCtx.globalAlpha = ribbonAlpha;
-          for (let r = 0; r < 3; r++) {
-            fxCtx.beginPath();
-            fxCtx.ellipse(
-              batterX,
-              batterY - 26 + r * 44,
-              90 - r * 14,
-              22,
-              0,
-              elapsed * 0.032 + r * 1.4,
-              elapsed * 0.032 + r * 1.4 + Math.PI * 1.25
-            );
-            fxCtx.strokeStyle = r === 1 ? "#FBBF24" : isDark ? "#A855F7" : "#6D28D9";
-            fxCtx.lineWidth = 6;
-            fxCtx.lineCap = "round";
-            fxCtx.stroke();
-          }
-          fxCtx.restore();
-        }
-
-        // Live <sakuga-progress> bar locks onto Luffy's swinging grip!
         if (barWrapRef.current) {
-          const liftK = easeOutBack(clamp(k / 0.22));
-          const bx = lerp(0, batterX - cx + barOffsetX, liftK);
-          const by = lerp(0, batterY - exactBarY + barOffsetY, liftK);
-          barWrapRef.current.style.zIndex = barBehind ? "18" : "32";
-          barWrapRef.current.style.transform = `translate3d(${bx.toFixed(1)}px, ${by.toFixed(1)}px, 0) rotate(${(barRot * liftK).toFixed(1)}deg) scale(${(1 + 0.08 * liftK).toFixed(3)}, 0.92)`;
+          barWrapRef.current.style.opacity = "0";
         }
 
-        // Self-pitch! Bald Jolly Roger + Sunny Wheel arc cleanly below SFX stamp and drop into strike zone!
-        const pitchArc = Math.sin(k * Math.PI) * 102;
-        if (emblemGroupRef.current) {
-          emblemGroupRef.current.style.transform = `translate3d(0, ${(-pitchArc).toFixed(1)}px, 0) rotate(${(k * 360).toFixed(0)}deg) scale(${(1 - Math.sin(k * Math.PI) * 0.09).toFixed(3)})`;
-        }
-        wheelAngleRef.current = (wheelAngleRef.current + 16) % 360;
-        if (wheelWrapRef.current) {
-          wheelWrapRef.current.style.transform = `rotate(${wheelAngleRef.current.toFixed(1)}deg)`;
-        }
-      }
-      // ──────────────────────────────────────────────────────────────────
-      // BEAT 4 (0.67 - 0.78): SAKUGA SWING SMEAR & MANGA IMPACT HITSTOP!
-      // ──────────────────────────────────────────────────────────────────
-      else if (t < 0.78) {
-        const k = clamp((t - 0.67) / 0.11);
-        drawCloudShockwaveBackdrop(cx, cy, 0);
+        if (k < 0.36) {
+          // Hop right behind the bar and CLAP both palms inward to accordion-squish it into bat length!
+          const sqK = clamp(k / 0.36);
+          const approachK = easeOutCubic(clamp(sqK / 0.32));
+          const pressK = easeInOutCubic(clamp((sqK - 0.25) / 0.65));
 
-        if (k < 0.24) {
-          // Explosive stomp & hip uncoil launching into the strike!
-          const launchK = easeInCubic(k / 0.24);
-          curFrame = "coil_stance";
-          lx = lerp(batterX, batterX - 36, launchK);
-          ly = lerp(batterY, batterY - 12, launchK);
-          lRotRad = lerp(0.12, -0.14, launchK);
-          recordAfterimage = true;
-          if (barWrapRef.current) {
-            barWrapRef.current.style.zIndex = "32";
-            barWrapRef.current.style.transform = `translate3d(${lerp(batterX - cx + 84, batterX - cx - 24, launchK).toFixed(1)}px, ${(batterY - exactBarY - 48).toFixed(1)}px, 0) rotate(${lerp(-66, -124, launchK).toFixed(1)}deg) scale(1.18, 0.82)`;
-          }
-        } else if (k < 0.44) {
-          // SAKUGA SMEAR FRAME! Extreme rubber-arm + crimson/gold swing arc!
-          const smearK = (k - 0.24) / 0.2;
-          if (!firedSwingSmear) {
-            firedSwingSmear = true;
-            fx?.slash?.(cx, cy, { len: 300, ang: -0.45, life: 0.42, thick: 32, col: "#FBBF24" });
-          }
-          curFrame = "coil_stance";
-          lFlipX = true;
-          lx = batterX - 44;
-          ly = batterY - 18;
-          lScaleX = 1.12;
-          lScaleY = 0.9;
-          lRotRad = -0.16;
-          recordAfterimage = true;
+          curFrame = "bat_squish";
+          lx = lerp(batterX, cx, approachK);
+          ly = lerp(batterY, exactBarY - luffySize * 0.01, approachK);
+          const clapPulse = Math.sin(pressK * Math.PI);
+          lScaleX = 1 - clapPulse * 0.14;
+          lScaleY = 1 + clapPulse * 0.12;
 
+          const curBarW = lerp(exactBarW, batLegitLen * 0.78, pressK);
+          const curBarH = lerp(exactBarH, batBarrelH * 1.15, clapPulse);
           if (fxCtx) {
-            drawLuffySwingSmear(
+            drawAccordionSquishBar(
               fxCtx,
-              cx + (batterX - cx) * 0.48,
-              cy + 26,
-              Math.min(w * 0.28, 245),
-              smearK,
+              cx,
+              exactBarY,
+              curBarW,
+              curBarH,
+              frozenProg,
+              clapPulse,
               isDark
             );
           }
-          if (barWrapRef.current) {
-            barWrapRef.current.style.zIndex = "32";
-            barWrapRef.current.style.transform = `translate3d(${lerp(batterX - cx - 24, -180, smearK).toFixed(1)}px, ${(cy - exactBarY - 22).toFixed(1)}px, 0) rotate(${lerp(-124, -174, smearK).toFixed(1)}deg) scale(1.32, 0.72)`;
+
+          if (!firedBatShrinkPop && sqK >= 0.45) {
+            firedBatShrinkPop = true;
+            setSfxLabel("SQUISH-POP!!");
+            fx?.ticks?.(cx - curBarW * 0.5, exactBarY, {
+              dir: Math.PI,
+              n: 4,
+              r: 10,
+              len: 22,
+              life: 0.32,
+            });
+            fx?.ticks?.(cx + curBarW * 0.5, exactBarY, {
+              dir: 0,
+              n: 4,
+              r: 10,
+              len: 22,
+              life: 0.32,
+            });
+            spawnPuff(cx - 60, exactBarY, -85, -35, 18, 0.35);
+            spawnPuff(cx + 60, exactBarY, 85, -35, 18, 0.35);
           }
-        } else if (k < 0.8) {
+        } else if (k < 0.6) {
+          // Spring back to batter box while doing a crisp 360° wrist twirl of the legit Progress-Bar Bat!
+          const twirlK = clamp((k - 0.36) / 0.24);
+          if (!firedTwirlSparkle) {
+            firedTwirlSparkle = true;
+            fx?.kira?.(cx, exactBarY, { r: 26, life: 0.45 });
+            spawnPuff(cx, exactBarY + 12, 0, 28, 22, 0.36);
+          }
+          curFrame = "bat_ready";
+          lx = lerp(cx, batterX, easeOutBack(twirlK));
+          ly =
+            lerp(exactBarY - luffySize * 0.01, batterY, easeOutCubic(twirlK)) -
+            Math.sin(twirlK * Math.PI) * 58;
+          const grip = getLuffyHandWorldPos({ frame: curFrame, x: lx, y: ly, size: luffySize });
+          const twirlAng = lerp(
+            -Math.PI * 0.5,
+            -Math.PI * 0.5 + Math.PI * 2 - 0.58,
+            easeOutCubic(twirlK)
+          );
+          heldBat = {
+            gripX: grip.x,
+            gripY: grip.y,
+            angleRad: twirlAng,
+            length: batLegitLen,
+            drawFingerWrap: true,
+          };
+        } else {
+          // High leg-kick baseball slugger wind-up with bat strictly locked to Luffy's clasped fists!
+          const kickK = clamp((k - 0.6) / 0.4);
+          curFrame = kickK < 0.45 ? "windup_kick_a" : "windup_kick_b";
+          const tensionJitter = kickK > 0.55 ? Math.sin(elapsed * 0.14) * 3 : 0;
+          lx = batterX + tensionJitter;
+          ly = batterY;
+          const grip = getLuffyHandWorldPos({ frame: curFrame, x: lx, y: ly, size: luffySize });
+          heldBat = {
+            gripX: grip.x,
+            gripY: grip.y,
+            angleRad: lerp(-0.92, -1.16, kickK),
+            length: batLegitLen,
+            drawFingerWrap: true,
+          };
+          if (kickK > 0.15 && kickK < 0.22) {
+            setSfxLabel("GOMU GOMU NO...");
+          }
+        }
+
+        // Self-pitch: Bald Jolly Roger + Sunny Wheel arc cleanly below the top SFX stamp!
+        const pitchStart = 0.36;
+        if (k >= pitchStart) {
+          const pk = clamp((k - pitchStart) / (1 - pitchStart));
+          const pitchArc = Math.sin(pk * Math.PI) * 68;
+          if (emblemGroupRef.current) {
+            emblemGroupRef.current.style.transform = `translate3d(0, ${(-pitchArc).toFixed(1)}px, 0) rotate(${(pk * 360).toFixed(0)}deg) scale(${(1 - Math.sin(pk * Math.PI) * 0.08).toFixed(3)})`;
+          }
+          wheelAngleRef.current = (wheelAngleRef.current + 16) % 360;
+          if (wheelWrapRef.current) {
+            wheelWrapRef.current.style.transform = `rotate(${wheelAngleRef.current.toFixed(1)}deg)`;
+          }
+        }
+      }
+      // ──────────────────────────────────────────────────────────────────
+      // BEAT 4 (0.565 - 0.685): CLEAN HELD-BAT SAKUGA SWING & GRAND SLAM!
+      // ──────────────────────────────────────────────────────────────────
+      else if (t < BEAT4_END) {
+        const k = clamp((t - BEAT3_END) / (BEAT4_END - BEAT3_END));
+        paintSolidBackdrop();
+
+        // Position Luffy on contact so the barrel sweet spot physically smacks (cx, cy)!
+        const contactLuffyX = cx + luffySize * 0.34 + batLegitLen * 0.52;
+        const contactLuffyY = cy + luffySize * 0.22;
+
+        if (k < 0.22) {
+          const uK = easeInCubic(k / 0.22);
+          curFrame = "bat_ready";
+          lx = lerp(batterX, contactLuffyX + 26, uK);
+          ly = lerp(batterY, contactLuffyY + 6, uK);
+          lRotRad = lerp(0.08, -0.06, uK);
+          recordAfterimage = true;
+          const grip = getLuffyHandWorldPos({
+            frame: curFrame,
+            x: lx,
+            y: ly,
+            size: luffySize,
+            rotationRad: lRotRad,
+          });
+          heldBat = {
+            gripX: grip.x,
+            gripY: grip.y,
+            angleRad: lerp(-1.18, -2.28, uK),
+            length: batLegitLen,
+            rubberBend: 0.16 * uK,
+            drawFingerWrap: true,
+          };
+        } else if (k < 0.46) {
+          // SAKUGA SWING SMEAR leading right into contact!
+          const smK = (k - 0.22) / 0.24;
+          if (!firedSwingSmear) {
+            firedSwingSmear = true;
+            fx?.slash?.(cx, cy, { len: 310, ang: -0.35, life: 0.42, thick: 32, col: "#FBBF24" });
+          }
+          curFrame = "bat_contact";
+          lFlipX = true;
+          lx = lerp(contactLuffyX + 22, contactLuffyX, easeOutCubic(smK));
+          ly = contactLuffyY;
+          lScaleX = 1.08;
+          lScaleY = 0.94;
+          recordAfterimage = true;
+
+          const grip = getLuffyHandWorldPos({
+            frame: curFrame,
+            x: lx,
+            y: ly,
+            size: luffySize,
+            flipX: lFlipX,
+            scaleX: lScaleX,
+            scaleY: lScaleY,
+          });
+          heldBat = {
+            gripX: grip.x,
+            gripY: grip.y,
+            angleRad: lerp(-2.45, Math.PI, easeOutCubic(smK)),
+            length: batLegitLen * 1.06,
+            rubberBend: lerp(0.22, 0, smK),
+            drawFingerWrap: true,
+          };
+
+          if (fxCtx) {
+            drawLuffySwingSmear(fxCtx, cx + 48, cy + 16, Math.min(w * 0.27, 235), smK, isDark);
+          }
+        } else if (k < 0.78) {
           // HITSTOP #2: GRAND SLAM MANGA IMPACT FRAME!!
-          const hitK = (k - 0.44) / 0.36;
-          const isMangaFlash = hitK < 0.42;
+          const hitK = (k - 0.46) / 0.32;
+          const isMangaFlash = hitK < 0.4;
 
           if (!firedGrandSlam) {
             firedGrandSlam = true;
             setImpactFlash(true);
             setSfxLabel("GRAND SLAM!!");
-            fx?.burst?.(cx, cy, { r: 155, spikes: 20, life: 0.34 });
+            batRecoilSpring.snap(0);
+            batRecoilSpring.impulse(14);
+            fx?.burst?.(cx, cy, { r: 160, spikes: 20, life: 0.34 });
             fx?.shards?.(cx, cy, {
               n: 18,
-              speed: 410,
+              speed: 420,
               size: 10,
               life: 0.75,
               arc: 6.28,
               grav: 210,
             });
-            fx?.donut?.(cx - 24, cy - 28, { r: 42, vx: -72, vy: -78, life: 0.85 });
+            fx?.donut?.(cx - 24, cy - 28, { r: 44, vx: -72, vy: -78, life: 0.85 });
             spawnPuff(cx + 24, cy + 28, 70, -40, 26, 0.45);
             spawnPuff(cx - 32, cy - 18, -85, -55, 22, 0.45);
           }
@@ -855,73 +838,91 @@ export function GrandSlamIntro({
             setImpactFlash(false);
           }
 
-          // Frozen high-impact follow-through pose!
-          curFrame = "coil_stance";
+          curFrame = "bat_contact";
           lFlipX = true;
-          lx = batterX - 52;
-          ly = batterY - 22;
-          lScaleX = 1.08;
-          lScaleY = 0.94;
-          lRotRad = -0.2;
+          lx = contactLuffyX - 6;
+          ly = contactLuffyY - 2;
+          lScaleX = 1.06;
+          lScaleY = 0.95;
           lTint = isMangaFlash ? "#FBBF24" : null;
-          shakeAmp = (1 - hitK) * 12;
+          shakeAmp = (1 - hitK) * 13;
+
+          const grip = getLuffyHandWorldPos({
+            frame: curFrame,
+            x: lx,
+            y: ly,
+            size: luffySize,
+            flipX: lFlipX,
+            scaleX: lScaleX,
+            scaleY: lScaleY,
+          });
+          heldBat = {
+            gripX: grip.x,
+            gripY: grip.y,
+            angleRad: Math.PI + lerp(0.06, -0.14, hitK),
+            length: batLegitLen * 1.04,
+            drawFingerWrap: true,
+          };
 
           if (fxCtx) {
             drawLuffySwingSmear(
               fxCtx,
-              cx + (batterX - cx) * 0.48,
-              cy + 26,
-              Math.min(w * 0.29, 255),
+              cx + 48,
+              cy + 16,
+              Math.min(w * 0.28, 245),
               0.55 + hitK * 0.45,
               isDark
             );
           }
-          if (barWrapRef.current) {
-            barWrapRef.current.style.transform = `translate3d(-225px, ${(cy - exactBarY - 26).toFixed(1)}px, 0) rotate(-178deg) scale(1.26, 0.76)`;
-          }
           if (emblemGroupRef.current) {
-            emblemGroupRef.current.style.transform = `scale(${lerp(1.48, 1.32, hitK).toFixed(3)}, ${lerp(0.62, 0.74, hitK).toFixed(3)})`;
+            emblemGroupRef.current.style.transform = `scale(${lerp(1.48, 1.3, hitK).toFixed(3)}, ${lerp(0.62, 0.76, hitK).toFixed(3)})`;
           }
         } else {
-          // Comedic rubber follow-through over-twist spin-out!
-          const spinOutK = (k - 0.8) / 0.2;
+          // Clean follow-through with Progress-Bar Bat still gripped & vibrating with spring recoil!
+          const ftK = (k - 0.78) / 0.22;
           if (!firedImpactOff) {
             firedImpactOff = true;
             setImpactFlash(false);
           }
-          curFrame = "tornado_vortex";
-          lx = lerp(batterX - 52, batterX - 16, spinOutK);
-          ly = lerp(batterY - 22, batterY - 38, spinOutK);
-          lRotRad = lerp(-0.18, 0.14, spinOutK);
-          recordAfterimage = true;
-          if (barWrapRef.current) {
-            barWrapRef.current.style.transform = `translate3d(${lerp(-225, -310, spinOutK).toFixed(1)}px, ${(cy - exactBarY - 40).toFixed(1)}px, 0) rotate(${lerp(-178, -245, spinOutK).toFixed(0)}deg)`;
-          }
+          const recoilOsc = batRecoilSpring.step(dt);
+          curFrame = "bat_followthrough";
+          lx = lerp(contactLuffyX - 6, batterX - 18, easeOutCubic(ftK));
+          ly = lerp(contactLuffyY, batterY - 12, easeOutCubic(ftK));
+          lRotRad = lerp(-0.1, 0.05, ftK);
+
+          const grip = getLuffyHandWorldPos({
+            frame: curFrame,
+            x: lx,
+            y: ly,
+            size: luffySize,
+            rotationRad: lRotRad,
+          });
+          heldBat = {
+            gripX: grip.x,
+            gripY: grip.y,
+            angleRad: lerp(-2.45, -1.92, easeOutBack(ftK)) + recoilOsc * 0.08,
+            length: batLegitLen,
+            rubberBend: recoilOsc * 0.04,
+            drawFingerWrap: true,
+          };
         }
       }
       // ──────────────────────────────────────────────────────────────────
-      // BEAT 5 (0.78 - 1.00): 6-FRAME VICTORY LAUGH, *DING!* & CLOUD WIPE!
+      // BEAT 5 (0.685 - 1.00): VICTORY LAUGH -> LOONEY TUNES ROADRUNNER OUTRO!
       // ──────────────────────────────────────────────────────────────────
       else {
-        const k = clamp((t - 0.78) / 0.22);
+        const k = clamp((t - BEAT4_END) / (1 - BEAT4_END));
         if (!firedImpactOff) {
           firedImpactOff = true;
           setImpactFlash(false);
         }
-        if (!firedLaugh) {
-          firedLaugh = true;
-          setSfxLabel("AHAHAHA!!");
-          spawnPuff(batterX, batterY, -45, -45, 22, 0.5);
-          spawnPuff(batterX + 36, batterY - 12, 55, -55, 22, 0.5);
-        }
 
-        // Bald Jolly Roger + Wheel rocket diagonally into deep space!
-        const launchK = easeOutCubic(clamp(k / 0.46));
-        const starX = w * 0.15;
+        // Bald Jolly Roger rockets to upper-left & twinkles into a 4-point *DING!* star!
+        const starX = w * 0.14;
         const starY = h * 0.16;
-
+        const launchK = easeOutCubic(clamp(k / 0.26));
         if (emblemGroupRef.current) {
-          if (k < 0.46) {
+          if (k < 0.26) {
             const ex = lerp(0, starX - cx, launchK);
             const ey = lerp(0, starY - cy, launchK);
             const esc = lerp(1.06, 0.04, launchK);
@@ -930,60 +931,208 @@ export function GrandSlamIntro({
             emblemGroupRef.current.style.opacity = "0";
           }
         }
-
-        // Classic Looney Tunes *DING!* 4-point cartoon star twinkle!
-        if (k >= 0.4 && k <= 0.92 && fxCtx) {
+        if (k >= 0.22 && k <= 0.52 && fxCtx) {
           if (!firedDing) {
             firedDing = true;
-            fx?.kira?.(starX, starY, { r: 30, life: 0.65 });
+            fx?.kira?.(starX, starY, { r: 32, life: 0.65 });
           }
-          const dk = (k - 0.4) / 0.52;
-          const starSize = Math.sin(dk * Math.PI) * 60;
-          drawCartoonStarDing(fxCtx, starX, starY, starSize, dk * Math.PI * 0.65);
+          const dk = (k - 0.22) / 0.3;
+          drawCartoonStarDing(fxCtx, starX, starY, Math.sin(dk * Math.PI) * 62, dk * Math.PI * 0.7);
         }
 
-        // Radial Hagoromo Cloud Shockwave expands from center to unveil the live portfolio!
-        const wipeK = easeInCubic(clamp((k - 0.18) / 0.82));
-        const holeR = lerp(0, Math.hypot(w, h) * 1.08, wipeK);
-        drawCloudShockwaveBackdrop(cx, cy, holeR);
-
-        // Bar spins cleanly off-screen left
-        const barFade = Math.max(0, 1 - k * 2.2);
-        if (barWrapRef.current) {
-          barWrapRef.current.style.transform = `translate3d(${(-310 - k * 380).toFixed(1)}px, ${(cy - exactBarY - 68).toFixed(1)}px, 0) rotate(${(-245 - k * 240).toFixed(0)}deg)`;
-          barWrapRef.current.style.opacity = String(barFade);
+        // Toss the mini progress-bar bat briskly up & off-screen right during the laugh!
+        if (!firedLaugh) {
+          firedLaugh = true;
+          setSfxLabel("AHAHAHA!!");
+          tossedBat = {
+            x: batterX - 24,
+            y: batterY - 75,
+            vx: 640,
+            vy: -760,
+            ang: -2.0,
+            vang: 15,
+          };
+          spawnPuff(batterX, batterY, -45, -45, 22, 0.48);
+          spawnPuff(batterX + 36, batterY - 12, 55, -55, 22, 0.48);
         }
 
-        // LIVING 6-FRAME GEAR 5 VICTORY LAUGH DANCE!
-        const laughFrames: LuffyFrameId[] = [
-          "laugh_hop",
-          "laugh_kick_a",
-          "laugh_kick_b",
-          "laugh_float",
-          "laugh_wave",
-          "laugh_exit",
-        ];
-        const laughIdx = Math.min(laughFrames.length - 1, Math.floor(k * laughFrames.length));
-        curFrame = laughFrames[laughIdx];
-
-        const floatBounce = Math.sin(k * Math.PI * 3.5) * 20;
-        lx = lerp(batterX - 10, batterX + Math.min(w * 0.24, 240), easeInCubic(clamp((k - 0.35) / 0.65)));
-        ly = batterY - 46 - k * 64 + floatBounce;
-        lRotRad = Math.sin(k * Math.PI * 4) * 0.08;
-
-        // Exit cleanly by shrinking/leaping away (Sakuga rule: leave via shrink, not mushy fade!)
-        const exitShrink = k > 0.78 ? 1 - easeInCubic((k - 0.78) / 0.22) : 1;
-        lScaleX = Math.max(0.05, exitShrink);
-        lScaleY = Math.max(0.05, exitShrink);
-        lAlpha = k > 0.94 ? Math.max(0, 1 - (k - 0.94) / 0.06) : 1;
-
-        if (elapsed - lastPuffTime > 95 && k < 0.85) {
-          lastPuffTime = elapsed;
-          spawnPuff(lx - 20, ly + luffySize * 0.22, -35, 18, 18, 0.42);
+        if (tossedBat && fxCtx) {
+          tossedBat.vy += 1280 * dt;
+          tossedBat.x += tossedBat.vx * dt;
+          tossedBat.y += tossedBat.vy * dt;
+          tossedBat.ang += tossedBat.vang * dt;
+          if (
+            tossedBat.y < h + 160 &&
+            tossedBat.y > -220 &&
+            tossedBat.x < w + 240 &&
+            tossedBat.x > -240
+          ) {
+            drawProgressBarBat(fxCtx, {
+              gripX: tossedBat.x,
+              gripY: tossedBat.y,
+              angleRad: tossedBat.ang,
+              length: batLegitLen * 0.92,
+              barrelHeight: batBarrelH,
+              progressFill: frozenProg,
+              isDark,
+              drawFingerWrap: false,
+            });
+          } else {
+            tossedBat = null;
+          }
         }
 
-        if (sfxRef.current) {
-          sfxRef.current.style.transform = `scale(${Math.max(0.05, 1.14 * (1 - wipeK)).toFixed(3)}) rotate(-5deg)`;
+        const runGroundY = cy + 68;
+        const runStartX = cx - Math.min(w * 0.04, 36);
+
+        if (k < 0.26) {
+          // Sub-beat 5A: Classic Gear 5 belly-slap victory laugh!
+          paintSolidBackdrop();
+          const lk = k / 0.26;
+          const laughFrames: LuffyFrameId[] = [
+            "laugh_hop",
+            "laugh_kick_a",
+            "laugh_kick_b",
+            "laugh_float",
+          ];
+          curFrame =
+            laughFrames[Math.min(laughFrames.length - 1, Math.floor(lk * laughFrames.length))];
+          lx = lerp(batterX - 18, runStartX, easeInOutCubic(lk));
+          ly = batterY - 26 - Math.sin(lk * Math.PI * 2) * 28;
+          lRotRad = Math.sin(lk * Math.PI * 4) * 0.08;
+        } else if (k < 0.5) {
+          // Sub-beat 5B: Hand-braced horizontal multi-leg Looney Tunes scramble!
+          paintSolidBackdrop();
+          const scK = (k - 0.26) / 0.24;
+          if (!firedScramble) {
+            firedScramble = true;
+            setSfxLabel("PATTER-PATTER!!");
+            spawnPuff(runStartX - 65, runGroundY + 34, -120, -30, 24, 0.42);
+          }
+          curFrame = Math.floor(elapsed / 55) % 2 === 0 ? "run_scramble_a" : "run_scramble_b";
+          lx = runStartX + Math.sin(elapsed * 0.07) * 5;
+          ly = runGroundY - Math.abs(Math.sin(scK * Math.PI * 6)) * 10;
+          lScaleX = 1.04 + Math.sin(elapsed * 0.09) * 0.04;
+          lScaleY = 1 / lScaleX;
+          if (elapsed - lastPuffTime > 65) {
+            lastPuffTime = elapsed;
+            spawnPuff(
+              lx - luffySize * 0.34,
+              ly + luffySize * 0.24,
+              -165 - Math.random() * 80,
+              -35 - Math.random() * 45,
+              20,
+              0.38
+            );
+          }
+        } else if (k < 0.74) {
+          // Sub-beat 5C: Upright grin + pumping fists + giant spinning figure-8 wheel-of-feet rev!
+          paintSolidBackdrop();
+          const revK = (k - 0.5) / 0.24;
+          if (!firedWheelRev) {
+            firedWheelRev = true;
+            setSfxLabel("REV-REV-REV!!");
+            wheelBobSpring.snap(0.84);
+            wheelBobSpring.to = 1.0;
+            fx?.ring?.(runStartX, runGroundY + luffySize * 0.3, {
+              rx: 95,
+              ry: 22,
+              life: 0.42,
+              w: 5,
+            });
+          }
+          const bobS = wheelBobSpring.step(dt);
+          curFrame = "run_wheel_a";
+          lx = runStartX + Math.sin(elapsed * 0.14) * (4 + revK * 4);
+          ly = runGroundY - 6 + Math.sin(elapsed * 0.08) * 5;
+          lScaleY = bobS * (1 + Math.sin(elapsed * 0.1) * 0.045);
+          lScaleX = 1 / lScaleY;
+          lRotRad = lerp(0, 0.12, easeInCubic(revK));
+
+          wheelOverlay = {
+            x: lx + luffySize * 0.02,
+            y: ly + luffySize * 0.22,
+            rx: luffySize * 0.4,
+            ry: luffySize * 0.24,
+            intensity: 0.7 + revK * 0.3,
+          };
+
+          if (elapsed - lastPuffTime > 52) {
+            lastPuffTime = elapsed;
+            spawnPuff(
+              lx - luffySize * 0.38,
+              ly + luffySize * 0.3,
+              -240 - Math.random() * 110,
+              -45 - Math.random() * 55,
+              24,
+              0.42
+            );
+          }
+        } else {
+          // Sub-beat 5D: MACH 5 PEEL-OUT + LUFFY SMOKE SILHOUETTE + WIND-TUNNEL CLOUD WIPE!
+          const peelK = clamp((k - 0.74) / 0.26);
+          if (!firedPeelOut) {
+            firedPeelOut = true;
+            setSfxLabel("MEEP-ZOOOM!!");
+            smokeSilhouetteOrigin = { x: runStartX, y: runGroundY - 6, startElapsed: elapsed };
+            fx?.burst?.(runStartX - 30, runGroundY + 12, { r: 90, spikes: 14, life: 0.32 });
+            fx?.lines?.(runStartX, runGroundY, { n: 10, ang: 0, len: 180, life: 0.38 });
+          }
+
+          const dashK = easeInCubic(clamp(peelK / 0.78));
+          curFrame = peelK < 0.18 ? "run_wheel_a" : "run_peelout";
+          lx = lerp(runStartX, w + luffySize * 1.15, dashK);
+          ly = runGroundY - 12 - Math.sin(peelK * Math.PI) * 18;
+          lScaleX = lerp(1.18, 1.38, dashK);
+          lScaleY = lerp(0.88, 0.8, dashK);
+          lRotRad = 0.08;
+          recordAfterimage = true;
+
+          const sweepX = Math.max(
+            lerp(-40, w + 180, easeInOutCubic(clamp((peelK - 0.04) / 0.92))),
+            lx - luffySize * 0.55
+          );
+          if (bgCtx) {
+            bgPaintedSolid = false;
+            drawWindTunnelWipe(bgCtx, w, h, sweepX, isDark);
+          }
+          if (fxCtx) {
+            drawSpeedLinesOverlay(
+              fxCtx,
+              w,
+              h,
+              "horizontal",
+              Math.sin(peelK * Math.PI) * 0.9,
+              elapsed * 0.004,
+              isDark
+            );
+            if (smokeSilhouetteOrigin) {
+              const silAge = clamp((elapsed - smokeSilhouetteOrigin.startElapsed) / 520);
+              drawLuffySmokeSilhouette(
+                fxCtx,
+                smokeSilhouetteOrigin.x,
+                smokeSilhouetteOrigin.y,
+                luffySize,
+                false,
+                silAge,
+                isDark
+              );
+            }
+          }
+          if (elapsed - lastPuffTime > 38 && lx < w + 80) {
+            lastPuffTime = elapsed;
+            spawnPuff(
+              lx - luffySize * 0.32,
+              ly + luffySize * 0.2,
+              -160,
+              (Math.random() - 0.5) * 60,
+              26,
+              0.38
+            );
+          }
+          if (sfxRef.current) {
+            sfxRef.current.style.transform = `scale(${Math.max(0.05, 1.12 * (1 - peelK)).toFixed(3)}) rotate(-4deg)`;
+          }
         }
       }
 
@@ -1012,12 +1161,13 @@ export function GrandSlamIntro({
           p.vx *= 0.94;
           p.vy *= 0.94;
           const frac = p.age / p.life;
-          const rad = frac < 0.2 ? lerp(4, p.maxR, frac / 0.2) : lerp(p.maxR, 0, (frac - 0.2) / 0.8);
+          const rad =
+            frac < 0.2 ? lerp(4, p.maxR, frac / 0.2) : lerp(p.maxR, 0, (frac - 0.2) / 0.8);
           drawCelCloudPuff(fxCtx, p.x, p.y, rad, isDark);
         }
       }
 
-      // Render Luffy + optional Sakuga afterimage ghosts onto the dedicated actor canvas!
+      // Render Luffy + Afterimages + Physically Welded Progress-Bar Bat + Wheel Overlay!
       if (actorCtx) {
         const sheets = sheetsRef.current;
 
@@ -1037,7 +1187,6 @@ export function GrandSlamIntro({
           afterimages.shift();
         }
 
-        // Draw up to 2 crisp cel-tinted sakuga afterimage echoes behind Luffy
         for (let i = 0; i < Math.min(2, afterimages.length - (recordAfterimage ? 1 : 0)); i++) {
           const g = afterimages[i];
           drawLuffySpriteFrame(actorCtx, sheets, {
@@ -1055,7 +1204,7 @@ export function GrandSlamIntro({
           });
         }
 
-        // Draw primary hand-drawn Gear 5 Luffy cel frame
+        // Primary hand-drawn Gear 5 Luffy cel frame
         drawLuffySpriteFrame(actorCtx, sheets, {
           frame: curFrame,
           x: lx,
@@ -1069,6 +1218,36 @@ export function GrandSlamIntro({
           tintColor: lTint,
           dropShadow: !lTint && !isMobileLike,
         });
+
+        // Progress-Bar Bat strictly anchored at Luffy's fists with wrapped cel fingers on top!
+        if (heldBat) {
+          drawProgressBarBat(actorCtx, {
+            gripX: heldBat.gripX,
+            gripY: heldBat.gripY,
+            angleRad: heldBat.angleRad,
+            length: heldBat.length,
+            barrelHeight: batBarrelH,
+            progressFill: frozenProg,
+            rubberBend: heldBat.rubberBend ?? 0,
+            isDark,
+            drawFingerWrap: heldBat.drawFingerWrap !== false,
+            handScale: clamp(luffySize / 255, 0.78, 1.15),
+          });
+        }
+
+        // 60fps outer-perimeter spinning golden wheel streaks & friction sparks
+        if (wheelOverlay) {
+          drawRoadrunnerWheelOverlay(
+            actorCtx,
+            wheelOverlay.x,
+            wheelOverlay.y,
+            wheelOverlay.rx,
+            wheelOverlay.ry,
+            elapsed * 0.0032,
+            wheelOverlay.intensity,
+            isDark
+          );
+        }
       }
 
       if (t < 1) {
@@ -1101,7 +1280,7 @@ export function GrandSlamIntro({
         aria-hidden="true"
       />
 
-      {/* Expanding Hagoromo Cloud Shockwave Backdrop Canvas */}
+      {/* Wind-Tunnel Cloud Wipe Backdrop Canvas */}
       <canvas
         ref={bgCanvasRef}
         className="pointer-events-none fixed inset-0 z-[1] h-full w-full"
@@ -1209,14 +1388,14 @@ export function GrandSlamIntro({
         </div>
       </div>
 
-      {/* Foreground FX Canvas (Rubber Arm, Tornado Ribbons, Swing Smears, Cloud Puffs, *DING!*) */}
+      {/* Foreground FX Canvas (Rubber Arm, Accordion Bar, Swing Smears, Cloud Puffs, Smoke Silhouette, *DING!*) */}
       <canvas
         ref={fxCanvasRef}
         className="pointer-events-none fixed inset-0 z-25 h-full w-full"
         aria-hidden="true"
       />
 
-      {/* Dedicated 60fps Frame-by-Frame Gear 5 Luffy Anime Actor Canvas */}
+      {/* Dedicated 60fps Frame-by-Frame Gear 5 Luffy + Held Bat + Roadrunner Wheel Canvas */}
       <canvas
         ref={actorCanvasRef}
         className="pointer-events-none fixed inset-0 z-30 h-full w-full"
@@ -1241,7 +1420,7 @@ export function GrandSlamIntro({
       {sfxLabel && (
         <div
           ref={sfxRef}
-          className="pointer-events-none fixed top-[7%] left-1/2 z-40 -translate-x-1/2 will-change-transform"
+          className="pointer-events-none fixed top-[4%] left-1/2 z-40 -translate-x-1/2 will-change-transform"
         >
           <span
             className="block whitespace-nowrap font-sfx text-[26px] tracking-wider uppercase sm:text-6xl"

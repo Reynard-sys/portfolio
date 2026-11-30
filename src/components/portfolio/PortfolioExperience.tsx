@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Flame, Github, Linkedin, Shield } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import { DevilFruitThemeSwitch } from "@/components/DevilFruitThemeSwitch";
@@ -44,6 +44,7 @@ import {
   scrollToSection,
 } from "@/components/portfolio/sakugaHelpers";
 import { stopDrumsOfLiberation, unlockDrumsAudio } from "@/lib/drumsAudio";
+import { GEAR_ACTIVATION_DURATIONS } from "@/lib/gearActivationEffects";
 import type { SakugaButtonElement } from "@/types/sakuga";
 import { IntroExperienceHost } from "@/components/intro/IntroExperienceHost";
 
@@ -64,7 +65,21 @@ export function PortfolioExperience() {
   const heroBtnRef = useRef<SakugaButtonElement | null>(null);
 
   const [gearMode, setGearMode] = useState<GearLevel>(0);
+  const [gearBurst, setGearBurst] = useState<GearLevel | null>(null);
+  const gearBurstTimerRef = useRef<number | null>(null);
+  const gearBurstRafRef = useRef<number | null>(null);
   const [drumSound, setDrumSound] = useState(true);
+
+  useEffect(() => {
+    return () => {
+      if (gearBurstTimerRef.current !== null) {
+        window.clearTimeout(gearBurstTimerRef.current);
+      }
+      if (gearBurstRafRef.current !== null) {
+        cancelAnimationFrame(gearBurstRafRef.current);
+      }
+    };
+  }, []);
 
   const [activeHaki, setActiveHaki] = useState<HakiKind | null>(null);
   const [conqBurstKey, setConqBurstKey] = useState(0);
@@ -80,6 +95,7 @@ export function PortfolioExperience() {
     | "armament"
     | "observation"
     | "gear2"
+    | "gear3"
     | "gear4"
     | "dawn"
     | "eclipse";
@@ -133,6 +149,31 @@ export function PortfolioExperience() {
     }
   };
 
+  const triggerGearBurstDom = (level: GearLevel | null, durationMs: number) => {
+    if (gearBurstTimerRef.current !== null) {
+      window.clearTimeout(gearBurstTimerRef.current);
+      gearBurstTimerRef.current = null;
+    }
+    if (gearBurstRafRef.current !== null) {
+      cancelAnimationFrame(gearBurstRafRef.current);
+      gearBurstRafRef.current = null;
+    }
+    if (!level || durationMs <= 0) {
+      setGearBurst(null);
+      return;
+    }
+    // Reset attribute briefly so re-clicking the same gear cleanly replays the CSS keyframes
+    setGearBurst(null);
+    gearBurstRafRef.current = requestAnimationFrame(() => {
+      gearBurstRafRef.current = null;
+      setGearBurst(level);
+      gearBurstTimerRef.current = window.setTimeout(() => {
+        gearBurstTimerRef.current = null;
+        setGearBurst(null);
+      }, durationMs);
+    });
+  };
+
   const handleShiftGear = (next: GearLevel, el: Element | null) => {
     if (next === 5 && drumSound) {
       unlockDrumsAudio();
@@ -148,25 +189,37 @@ export function PortfolioExperience() {
         label: "GEAR SECOND!",
         variant: "gear2",
       }));
+      triggerGearBurstDom(2, GEAR_ACTIVATION_DURATIONS.gear2);
+    } else if (next === 3) {
+      setImpact((prev) => ({
+        tick: prev.tick + 1,
+        label: "HONE FUUSEN!!",
+        variant: "gear3",
+      }));
+      triggerGearBurstDom(3, GEAR_ACTIVATION_DURATIONS.gear3);
     } else if (next === 4) {
       setImpact((prev) => ({
         tick: prev.tick + 1,
         label: "BOUNDMAN!!",
         variant: "gear4",
       }));
+      triggerGearBurstDom(4, GEAR_ACTIVATION_DURATIONS.gear4);
     } else if (next === 5) {
       setImpact((prev) => ({
         tick: prev.tick + 1,
         label: "",
         variant: "gear5-impact",
       }));
+      triggerGearBurstDom(null, 0);
+    } else {
+      triggerGearBurstDom(null, 0);
     }
     fireGear5Pop(el, {
       sfxText: spec?.callout ?? "GOMU GOMU NO!",
       withBurst: next !== 0,
       withDonut: next >= 3,
       intensity: next === 5 || next === 4 ? "loud" : "soft",
-      silentText: next === 2 || next === 4 || next === 5,
+      silentText: next === 2 || next === 3 || next === 4 || next === 5,
     });
   };
 
@@ -175,6 +228,7 @@ export function PortfolioExperience() {
   return (
     <Gear5ScrollStage
       gearMode={gearMode}
+      gearBurst={gearBurst}
       onSelectGear={handleShiftGear}
       activeHaki={activeHaki}
       onSelectHaki={handleSelectHaki}

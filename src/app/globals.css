@@ -666,6 +666,36 @@ a {
   animation: g2-steam-drift 1.4s ease-out infinite;
 }
 
+/* GEAR 2 ACTIVATION: Brief rosy-pink flushed heat glow pulse across frames while flowing steam surges */
+@keyframes g2-activate-heat-flush {
+  0% {
+    box-shadow:
+      0 0 0 0 rgba(251, 113, 133, 0),
+      6px 6px 0 rgba(225, 29, 72, 0.55);
+  }
+  22% {
+    box-shadow:
+      0 0 0 6px rgba(251, 113, 133, 0.42),
+      0 0 28px rgba(244, 63, 94, 0.34),
+      8px 8px 0 rgba(225, 29, 72, 0.72);
+  }
+  64% {
+    box-shadow:
+      0 0 0 4px rgba(255, 228, 230, 0.36),
+      0 0 22px rgba(251, 113, 133, 0.24),
+      7px 7px 0 rgba(225, 29, 72, 0.65);
+  }
+  100% {
+    box-shadow:
+      0 0 0 2px rgba(251, 113, 133, 0.35),
+      6px 6px 0 rgba(225, 29, 72, 0.6);
+  }
+}
+
+[data-gear-burst="2"] section:not([data-in-view="false"]) .gear-reactive-frame {
+  animation: g2-activate-heat-flush 1380ms var(--ease-out) both;
+}
+
 /* GEAR 3 (GIANT · BONE BALLOON): Much larger scale + dramatic multi-puff balloon inflation on hover! */
 @keyframes g3-balloon-inflate {
   0% {
@@ -697,6 +727,125 @@ a {
   62% { transform: scale3d(1.32, 1.24, 1) translateY(-6px); }
   82% { transform: scale3d(1.22, 1.28, 1) translateY(-5px); }
   100% { transform: scale3d(1.26, 1.24, 1) translateY(-5px); }
+}
+
+/* GEAR 3 ACTIVATION DEMO: Whole-page multi-puff Bone Balloon inflate -> hold -> rubbery deflate to normal size! */
+@keyframes g3-activate-card-balloon {
+  0% {
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+  9% {
+    transform: scale3d(0.97, 0.96, 1) translate3d(0, 2px, 0);
+  }
+  23% {
+    transform: scale3d(1.08, 1.03, 1) translate3d(0, -4px, 0);
+  }
+  34% {
+    transform: scale3d(1.05, 1.065, 1) translate3d(0, -6px, 0);
+  }
+  50% {
+    transform: scale3d(1.14, 1.1, 1) translate3d(0, -11px, 0);
+    box-shadow:
+      0 0 0 4px rgba(217, 119, 6, 0.44),
+      18px 22px 0 var(--color-shadow-cel);
+  }
+  62% {
+    transform: scale3d(1.1, 1.14, 1) translate3d(0, -12px, 0);
+    box-shadow:
+      0 0 0 4px rgba(217, 119, 6, 0.36),
+      16px 20px 0 var(--color-shadow-cel);
+  }
+  74% {
+    transform: scale3d(1.07, 1.05, 1) translate3d(0, -6px, 0);
+  }
+  88% {
+    transform: scale3d(0.975, 0.985, 1) translate3d(0, 2px, 0);
+  }
+  100% {
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes g3-activate-pill-balloon {
+  0% { transform: scale3d(1, 1, 1) translate3d(0, 0, 0); }
+  10% { transform: scale3d(0.95, 0.94, 1) translate3d(0, 1px, 0); }
+  26% { transform: scale3d(1.14, 1.07, 1) translate3d(0, -3px, 0); }
+  50% { transform: scale3d(1.24, 1.18, 1) translate3d(0, -6px, 0); }
+  64% { transform: scale3d(1.17, 1.22, 1) translate3d(0, -6px, 0); }
+  86% { transform: scale3d(0.96, 0.98, 1) translate3d(0, 1px, 0); }
+  100% { transform: scale3d(1, 1, 1) translate3d(0, 0, 0); }
+}
+
+@keyframes g3-activate-nested-pill-balloon {
+  0% { transform: scale3d(1, 1, 1) translate3d(0, 0, 0); }
+  12% { transform: scale3d(0.97, 0.96, 1) translate3d(0, 1px, 0); }
+  48% { transform: scale3d(1.07, 1.05, 1) translate3d(0, -3px, 0); }
+  64% { transform: scale3d(1.05, 1.08, 1) translate3d(0, -3px, 0); }
+  87% { transform: scale3d(0.98, 0.99, 1) translate3d(0, 1px, 0); }
+  100% { transform: scale3d(1, 1, 1) translate3d(0, 0, 0); }
+}
+
+@keyframes g3-activate-h2-balloon {
+  0% { transform: scale3d(1, 1, 1); }
+  12% { transform: scale3d(0.97, 0.96, 1); }
+  48% { transform: scale3d(1.18, 1.15, 1); }
+  64% { transform: scale3d(1.14, 1.19, 1); }
+  88% { transform: scale3d(1.06, 1.07, 1); }
+  100% { transform: scale3d(1.09, 1.09, 1); }
+}
+
+[data-gear-burst="3"] section:not([data-in-view="false"]) h2 {
+  transform-origin: left center;
+  animation: g3-activate-h2-balloon 1060ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+[data-gear-burst="3"] section:not([data-in-view="false"]) .manga-panel,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .manga-panel-quiet,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .manga-panel-skew,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .rubber-card,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .bento-tile,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .poneglyph-slab,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .poster-swing,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .logbook-row {
+  animation: g3-activate-card-balloon 1080ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+[data-gear-burst="3"] header .rubber-pill,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .rubber-pill,
+[data-gear-burst="3"] section:not([data-in-view="false"]) sakuga-button,
+[data-gear-burst="3"] section:not([data-in-view="false"]) sakuga-tabs,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .sea-island-gear {
+  animation: g3-activate-pill-balloon 1020ms cubic-bezier(0.23, 1, 0.32, 1) 45ms both;
+}
+
+/* Balance nested pills inside already-inflating panels so they expand joyfully without over-compounding */
+[data-gear-burst="3"] section:not([data-in-view="false"]) .manga-panel .rubber-pill,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .manga-panel-skew .rubber-pill,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .rubber-card .rubber-pill,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .bento-tile .rubber-pill,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .manga-panel-skew sakuga-button,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .manga-panel sakuga-button {
+  animation: g3-activate-nested-pill-balloon 1000ms cubic-bezier(0.23, 1, 0.32, 1) 55ms both;
+}
+
+/* Subtle organic ripple across grid siblings during Gear 3 activation */
+[data-gear-burst="3"] section:not([data-in-view="false"]) .grid > :nth-child(4n + 2) .rubber-card,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .grid > :nth-child(4n + 2) .bento-tile,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .grid > :nth-child(4n + 2) .poneglyph-slab,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .grid > :nth-child(4n + 2) .poster-swing {
+  animation-delay: 40ms;
+}
+[data-gear-burst="3"] section:not([data-in-view="false"]) .grid > :nth-child(4n + 3) .rubber-card,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .grid > :nth-child(4n + 3) .bento-tile,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .grid > :nth-child(4n + 3) .poneglyph-slab,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .grid > :nth-child(4n + 3) .poster-swing {
+  animation-delay: 80ms;
+}
+[data-gear-burst="3"] section:not([data-in-view="false"]) .grid > :nth-child(4n + 4) .rubber-card,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .grid > :nth-child(4n + 4) .bento-tile,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .grid > :nth-child(4n + 4) .poneglyph-slab,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .grid > :nth-child(4n + 4) .poster-swing {
+  animation-delay: 115ms;
 }
 
 [data-gear="3"] .gear-scalable-copy {
@@ -928,6 +1077,80 @@ a {
     inset 0 0 0 4px #ef4444,
     1px 1px 0 #7f1d1d !important;
   transition-duration: 55ms !important;
+}
+
+/* GEAR 4 ACTIVATION RELEASE: Heavy Boundman landing bounce right as the blinding white flash parts! */
+@keyframes g4-activate-bound-settle {
+  0% {
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+  26% {
+    transform: translate3d(0, 12px, 0) scale3d(1.08, 0.86, 1);
+  }
+  58% {
+    transform: translate3d(0, -10px, 0) scale3d(0.95, 1.07, 1);
+  }
+  80% {
+    transform: translate3d(0, 3px, 0) scale3d(1.025, 0.975, 1);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+[data-gear-burst="4"] section:not([data-in-view="false"]) .manga-panel-skew,
+[data-gear-burst="4"] section:not([data-in-view="false"]) .rubber-card,
+[data-gear-burst="4"] section:not([data-in-view="false"]) .bento-tile,
+[data-gear-burst="4"] section:not([data-in-view="false"]) .poneglyph-slab,
+[data-gear-burst="4"] section:not([data-in-view="false"]) .poster-swing {
+  transform-origin: center bottom;
+  animation: g4-activate-bound-settle 440ms cubic-bezier(0.23, 1, 0.32, 1) 1040ms both;
+}
+
+@keyframes g4-smoke-billow {
+  0% { transform: translate3d(0, 14px, 0) scale(0.82); opacity: 0; }
+  26% { opacity: 0.72; }
+  100% { transform: translate3d(0, -68px, 0) scale(1.42); opacity: 0; }
+}
+
+.g4-steam-wisp {
+  animation: g4-smoke-billow 1.7s ease-out infinite;
+}
+
+/* Synchronized anime SFX stamp timings for Gear 2 / 3 / 4 activation cuts */
+@keyframes gear-sfx-surge {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) rotate(-6deg) scale3d(0.86, 1.14, 1);
+  }
+  16% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 0) rotate(-6deg) scale3d(1.06, 0.96, 1);
+  }
+  28% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(-6deg) scale3d(1, 1, 1);
+  }
+  78% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 0) rotate(-6deg) scale3d(1.02, 1.02, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -28px, 0) rotate(-6deg) scale3d(0.95, 1.05, 1);
+  }
+}
+
+.gear2-sfx-stamp {
+  animation: gear-sfx-surge 1120ms cubic-bezier(0.23, 1, 0.32, 1) 90ms both;
+}
+
+.gear3-sfx-stamp {
+  animation: gear-sfx-surge 860ms cubic-bezier(0.23, 1, 0.32, 1) 40ms both;
+}
+
+.gear4-sfx-stamp {
+  animation: gear-sfx-surge 580ms cubic-bezier(0.23, 1, 0.32, 1) 880ms both;
 }
 
 /* GEAR 5 (SUN GOD NIKA): Full playful elasticity + Whole-site Drums */
@@ -1889,6 +2112,26 @@ section[data-in-view="false"] .haki-future-echo,
   [data-gear="3"] .bento-tile:hover,
   [data-gear="4"] .rubber-card:hover,
   [data-gear="4"] .bento-tile:hover,
+  [data-gear-burst="2"] .gear-reactive-frame,
+  [data-gear-burst="3"] .manga-panel,
+  [data-gear-burst="3"] .manga-panel-quiet,
+  [data-gear-burst="3"] .manga-panel-skew,
+  [data-gear-burst="3"] .rubber-card,
+  [data-gear-burst="3"] .bento-tile,
+  [data-gear-burst="3"] .poneglyph-slab,
+  [data-gear-burst="3"] .poster-swing,
+  [data-gear-burst="3"] .logbook-row,
+  [data-gear-burst="3"] .rubber-pill,
+  [data-gear-burst="3"] sakuga-button,
+  [data-gear-burst="3"] sakuga-tabs,
+  [data-gear-burst="3"] .sea-island-gear,
+  [data-gear-burst="3"] section h2,
+  [data-gear-burst="4"] .manga-panel-skew,
+  [data-gear-burst="4"] .rubber-card,
+  [data-gear-burst="4"] .bento-tile,
+  [data-gear-burst="4"] .poneglyph-slab,
+  [data-gear-burst="4"] .poster-swing,
+  .g4-steam-wisp,
   .sea-wave-stage,
   .sea-caustic-overlay,
   .island-shore-pulse,
