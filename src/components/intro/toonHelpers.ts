@@ -115,6 +115,133 @@ export function drawLuffyStretchArm(
 }
 
 /**
+ * Draws Luffy's stretchy rubber arm tube from a sleeve cuff out to an endcap wrist
+ * (part 1 of the end-to-end bar squish depth sandwich, drawn behind the bar).
+ */
+export function drawLuffySquishArmTube(
+  ctx: CanvasRenderingContext2D,
+  cuffX: number,
+  cuffY: number,
+  wristX: number,
+  wristY: number,
+  side: -1 | 1,
+  archDropY: number,
+  thickness = 12
+) {
+  const dist = Math.hypot(wristX - cuffX, wristY - cuffY);
+  if (dist < 4) return;
+
+  const ctrlX = (cuffX + wristX) * 0.5 + side * 10;
+  const ctrlY = Math.max(cuffY, wristY) + archDropY;
+  const outline = Math.max(4.4, thickness * 0.44);
+
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  // Crisp anime ink outline
+  ctx.beginPath();
+  ctx.moveTo(cuffX, cuffY);
+  ctx.quadraticCurveTo(ctrlX, ctrlY, wristX, wristY);
+  ctx.strokeStyle = "#1B1136";
+  ctx.lineWidth = thickness + outline;
+  ctx.stroke();
+
+  // Warm tan cel shadow underside
+  ctx.strokeStyle = "#CF875B";
+  ctx.lineWidth = thickness;
+  ctx.stroke();
+
+  // Warm anime skin highlight core shifted slightly upward
+  ctx.beginPath();
+  ctx.moveTo(cuffX, cuffY - 1.4);
+  ctx.quadraticCurveTo(ctrlX, ctrlY - 1.8, wristX, wristY - 1.4);
+  ctx.strokeStyle = "#F1B789";
+  ctx.lineWidth = thickness * 0.66;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Draws Luffy's open clamping palm + curled fingers gripping a progress-bar endcap
+ * (`side = -1` for the left end pushing right, `side = 1` for the right end pushing left).
+ * Drawn ON TOP of the accordion progress bar so his fingers visibly wrap around both ends!
+ */
+export function drawLuffySquishPalm(
+  ctx: CanvasRenderingContext2D,
+  endX: number,
+  endY: number,
+  side: -1 | 1,
+  barHeight: number,
+  scale = 1,
+  squeezeIntensity = 0
+) {
+  const s = Math.max(0.75, scale);
+  const palmH = Math.max(barHeight * 1.06, 42 * s);
+  const halfH = palmH * 0.5;
+  const palmW = 19 * s;
+
+  ctx.save();
+  ctx.translate(endX, endY);
+  // Local coordinates: +X always points INWARD toward bar center, -X points OUTWARD toward wrist
+  ctx.scale(side === -1 ? 1 : -1, 1);
+  // Subtle inward compression tilt as Luffy pushes harder
+  ctx.rotate(squeezeIntensity * 0.07);
+
+  const ink = "#1B1136";
+  const skin = "#F1B789";
+  const shade = "#CF875B";
+
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+
+  // 1) Outer palm heel bracing flush against the outer endcap curve
+  ctx.beginPath();
+  ctx.roundRect(-palmW * 0.9, -halfH * 0.98, palmW * 1.12, palmH * 0.98, 7.5 * s);
+  ctx.fillStyle = skin;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 3 * s;
+  ctx.fill();
+  ctx.stroke();
+
+  // Cel shadow along lower outer palm heel
+  ctx.fillStyle = shade;
+  ctx.beginPath();
+  ctx.roundRect(-palmW * 0.76, halfH * 0.16, palmW * 0.84, halfH * 0.64, 3.5 * s);
+  ctx.fill();
+
+  // 2) Curled thumb hooking cleanly over the top shoulder of the bar endcap
+  ctx.beginPath();
+  ctx.roundRect(-4 * s, -halfH * 1.14, 15.5 * s, 9.5 * s, 4.8 * s);
+  ctx.fillStyle = skin;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2.6 * s;
+  ctx.fill();
+  ctx.stroke();
+
+  // 3) Four gripping fingertips wrapping over the front of the rounded bar endcap
+  const fingerCount = 4;
+  const fingerSpan = palmH * 0.8;
+  const fingerStep = fingerSpan / fingerCount;
+  const fingerH = fingerStep * 0.94;
+  const startY = -fingerSpan * 0.5 + fingerStep * 0.5 + 2.5 * s;
+  for (let i = 0; i < fingerCount; i++) {
+    const fy = startY + i * fingerStep;
+    const tipReach = (i === 1 || i === 2 ? 12.5 : i === 0 ? 11 : 10) * s;
+    ctx.beginPath();
+    ctx.roundRect(-4 * s, fy - fingerH * 0.48, tipReach + 4 * s, fingerH * 0.96, fingerH * 0.45);
+    ctx.fillStyle = i === 3 ? shade : skin;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.4 * s;
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/**
  * Draws a spinning Looney Tunes Roadrunner figure-8 / tornado wheel of feet
  * underneath Luffy during excessive high-speed skids and dashes!
  */

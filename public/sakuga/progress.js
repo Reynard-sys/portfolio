@@ -508,7 +508,7 @@ class SakugaProgress extends fx.Base {
         opSfx(isDark ? 'ZEHAHAHA!!' : 'DOOM DUT DA DA!', b.x, top - 56, {
           size: 20,
           rot: -0.07,
-          life: 1.55,
+          life: 0.72,
           fill: '#FBBF24',
           shadow: isDark ? '#4C1D95' : '#D91B7A',
         });

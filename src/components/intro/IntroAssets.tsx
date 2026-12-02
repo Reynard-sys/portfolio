@@ -16,7 +16,7 @@ interface IntroAssetProps {
  * 5 dome straw hatch marks — ZERO added cartoon face/eyes on the skull).
  *
  * When `hatRemoved` is true, the Straw Hat layer detaches cleanly revealing a complete, smooth,
- * shiny BALD skull dome!
+ * shiny BALD skull dome while retaining the classic original black eye sockets!
  */
 export function ExactStrawHatLogo({
   className = "w-52 h-44",
@@ -70,7 +70,7 @@ export function ExactStrawHatLogo({
         <path d="M 302 302 L 313 372" />
       </g>
 
-      {/* Full Chunky Skull Cranium — complete round dome so removing the hat leaves it hilariously BALD! */}
+      {/* Full Chunky Skull Cranium — complete round dome so removing the hat leaves it cleanly BALD! */}
       {hatRemoved ? (
         <g>
           <ellipse
@@ -82,11 +82,11 @@ export function ExactStrawHatLogo({
             stroke="#000000"
             strokeWidth="9.5"
           />
-          {/* Classic Anime Bald-Head Glossy Shine Crescent + Glint Star */}
+          {/* Clean Monochrome Manga Bald-Head Shine Arc (no yellow/purple shock FX) */}
           <path
-            d="M 186 144 C 204 114 236 104 268 108"
-            stroke="#C4B5FD"
-            strokeWidth="10"
+            d="M 186 144 C 204 116 236 106 266 110"
+            stroke="#E5E7EB"
+            strokeWidth="9"
             strokeLinecap="round"
           />
           <path
@@ -95,13 +95,7 @@ export function ExactStrawHatLogo({
             strokeWidth="4.5"
             strokeLinecap="round"
           />
-          <path
-            d="M 314 112 L 320 128 L 336 134 L 320 140 L 314 156 L 308 140 L 292 134 L 308 128 Z"
-            fill="#FBBF24"
-            stroke="#000000"
-            strokeWidth="4"
-            strokeLinejoin="round"
-          />
+          <circle cx="282" cy="115" r="4.5" fill="#000000" />
         </g>
       ) : (
         <path
@@ -113,7 +107,7 @@ export function ExactStrawHatLogo({
         />
       )}
 
-      {/* Authentic Classic Solid Black Circular Eye Sockets (NEVER altered!) */}
+      {/* Classic Solid Black Eye Sockets — always retained */}
       <circle cx="206" cy="232" r="36.5" fill="#000000" />
       <circle cx="314" cy="232" r="36.5" fill="#000000" />
 

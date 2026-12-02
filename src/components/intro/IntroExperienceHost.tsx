@@ -21,7 +21,7 @@ export function IntroExperienceHost() {
   }, []);
 
   const preload = useAssetPreloader(1, {
-    minDurationMs: reducedMotion ? 600 : 2100,
+    minDurationMs: reducedMotion ? 450 : 950,
     enabled: active,
   });
 
