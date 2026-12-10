@@ -25,6 +25,11 @@ import {
   drawWindTunnelWipe,
 } from "./toonBatAndRunHelpers";
 import { drawProgressToRunway } from "./rubberRunwayHelper";
+import {
+  beginIntroPerfGuard,
+  endIntroPerfGuard,
+  releaseIntroOpaqueGuard,
+} from "@/lib/theme";
 
 export interface IntroStageProps {
   progress: number;
@@ -96,8 +101,38 @@ export function GrandSlamIntro({
   const wheelAngleRef = useRef(0);
   const frozenProgressRef = useRef<number | null>(null);
   const finishedRef = useRef(false);
+  const perfGuardReleasedRef = useRef(false);
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
+
+  const completeIntro = () => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    if (!perfGuardReleasedRef.current) {
+      perfGuardReleasedRef.current = true;
+      endIntroPerfGuard(false);
+    }
+    onFinishRef.current();
+  };
+
+  const handleSkipClick = () => {
+    if (!perfGuardReleasedRef.current) {
+      perfGuardReleasedRef.current = true;
+      endIntroPerfGuard(false);
+    }
+    onSkip();
+  };
+
+  // Engage the same off-screen content-visibility & CSS transition perf guard used by ThemeTransitionOverlay
+  useEffect(() => {
+    beginIntroPerfGuard();
+    return () => {
+      if (!perfGuardReleasedRef.current) {
+        perfGuardReleasedRef.current = true;
+        endIntroPerfGuard(true);
+      }
+    };
+  }, []);
 
   const visualProgress = reducedMotion
     ? progress
@@ -130,10 +165,12 @@ export function GrandSlamIntro({
     const spin = (now: number) => {
       const dt = Math.min(0.04, (now - last) / 1000);
       last = now;
-      const degPerSec = 95 + Math.pow(visualProgressRef.current, 1.2) * 145;
-      wheelAngleRef.current = (wheelAngleRef.current + degPerSec * dt) % 360;
-      if (wheelWrapRef.current) {
-        wheelWrapRef.current.style.transform = `rotate(${wheelAngleRef.current.toFixed(1)}deg)`;
+      if (!document.hidden) {
+        const degPerSec = 95 + Math.pow(visualProgressRef.current, 1.2) * 145;
+        wheelAngleRef.current = (wheelAngleRef.current + degPerSec * dt) % 360;
+        if (wheelWrapRef.current) {
+          wheelWrapRef.current.style.transform = `rotate(${wheelAngleRef.current.toFixed(1)}deg)`;
+        }
       }
       raf = requestAnimationFrame(spin);
     };
@@ -148,10 +185,7 @@ export function GrandSlamIntro({
     if (reducedMotion) {
       if (!complete) return;
       const id = window.setTimeout(() => {
-        if (!finishedRef.current) {
-          finishedRef.current = true;
-          onFinishRef.current();
-        }
+        completeIntro();
       }, 280);
       return () => window.clearTimeout(id);
     }
@@ -167,10 +201,12 @@ export function GrandSlamIntro({
     if (!canvas || climaxStarted) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    const isCoarse = window.matchMedia("(pointer: coarse)").matches;
     const paint = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const maxDpr = isCoarse || w < 768 ? 1.5 : 2;
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -182,7 +218,7 @@ export function GrandSlamIntro({
     return () => window.removeEventListener("resize", paint);
   }, [climaxStarted, isDark]);
 
-  // Main 60fps Climax Animation Loop (Mockup 1 — Rubber Wave Treadmill w/ leftward-growing waves)
+  // Main 60fps Climax Animation Loop (Mockup 1 — Rubber Wave Treadmill w/ left-stacked round folds)
   useEffect(() => {
     if (!climaxStarted) return;
 
@@ -194,7 +230,10 @@ export function GrandSlamIntro({
     const actorCanvas = actorCanvasRef.current;
     const actorCtx = actorCanvas?.getContext("2d");
 
-    const CLIMAX_MS = 3180;
+    const isCoarse = window.matchMedia("(pointer: coarse)").matches;
+    let isCompact = isCoarse || window.innerWidth < 768;
+
+    const CLIMAX_MS = 3360;
     const FROZEN_PROGRESS = frozenProgressRef.current ?? 0.65;
 
     let simElapsed = 0;
@@ -209,10 +248,20 @@ export function GrandSlamIntro({
     let firedSnatch = false;
     let firedHelmetMorph = false;
     let firedScramble = false;
+    let firedWallHit = false;
     let firedRev = false;
+    let firedWaveRelease = false;
     let firedLaunch = false;
+    let releasedOpaqueGuard = false;
+    let wallHitShakeUntil = 0;
     let lastPuffMs = 0;
     let smokeOrigin: { x: number; y: number; startMs: number } | null = null;
+
+    // Track DOM state flags so unchanged properties aren't re-applied every rAF frame
+    let pctHidden = false;
+    let hatVisible = false;
+    let stageShaking = false;
+    let hudSkipHidden = false;
 
     const puffs: CloudPuff[] = [];
     const skullBounceY = new Spring1D(0, 380, 15);
@@ -241,13 +290,47 @@ export function GrandSlamIntro({
       maxR: number,
       life = 0.34
     ) => {
+      const cap = isCompact ? 10 : 18;
+      if (puffs.length >= cap) puffs.shift();
       puffs.push({ x, y, vx, vy, maxR, age: 0, life });
+    };
+
+    // Cached resting layout measurements (recomputed only on setup & resize — zero per-frame layout reads!)
+    let restBarCenterX = window.innerWidth * 0.5;
+    let restBarCenterY = window.innerHeight * 0.65;
+    let restBarW = Math.min(window.innerWidth * 0.86, 360);
+    let restBarH = 40;
+    let restLogoCenterX = window.innerWidth * 0.5;
+    let restLogoTopY = window.innerHeight * 0.39 - 55;
+
+    const measureRestRects = (vw: number, vh: number) => {
+      const stageEl = stageRef.current;
+      const emblemEl = emblemGroupRef.current;
+      const prevStageTx = stageEl?.style.transform ?? "";
+      const prevEmblemTx = emblemEl?.style.transform ?? "";
+      if (stageEl && prevStageTx) stageEl.style.transform = "";
+      if (emblemEl && prevEmblemTx) emblemEl.style.transform = "";
+
+      const trackRect = barTrackRef.current?.getBoundingClientRect();
+      restBarCenterX = trackRect ? trackRect.left + trackRect.width * 0.5 : vw * 0.5;
+      restBarCenterY = trackRect ? trackRect.top + trackRect.height * 0.5 : vh * 0.65;
+      restBarW = trackRect ? trackRect.width : Math.min(vw * 0.86, 360);
+      restBarH = trackRect ? trackRect.height : 40;
+
+      const emblemRect = emblemEl?.getBoundingClientRect();
+      restLogoCenterX = emblemRect ? emblemRect.left + emblemRect.width * 0.5 : vw * 0.5;
+      restLogoTopY = emblemRect ? emblemRect.top + emblemRect.height * 0.24 : vh * 0.39 - 55;
+
+      if (stageEl && prevStageTx) stageEl.style.transform = prevStageTx;
+      if (emblemEl && prevEmblemTx) emblemEl.style.transform = prevEmblemTx;
     };
 
     const resize = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      isCompact = isCoarse || w < 768;
+      const maxDpr = isCompact ? 1.5 : 2;
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       for (const [c, ctx] of [
         [bgCanvas, bgCtx],
         [fxCanvas, fxCtx],
@@ -259,6 +342,7 @@ export function GrandSlamIntro({
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
       }
+      measureRestRects(w, h);
       bgPaintedSolid = false;
       return { w, h };
     };
@@ -282,6 +366,12 @@ export function GrandSlamIntro({
       prevNow = now;
       simElapsed += dt * 1000;
 
+      // Skip canvas & DOM updates while tab is backgrounded
+      if (document.hidden && simElapsed < CLIMAX_MS) {
+        rafId = requestAnimationFrame(step);
+        return;
+      }
+
       if (fxCtx) fxCtx.clearRect(0, 0, w, h);
       if (actorCtx) actorCtx.clearRect(0, 0, w, h);
 
@@ -289,25 +379,27 @@ export function GrandSlamIntro({
       const cx = w * 0.5;
       const cy = h * 0.39;
 
-      const trackRect = barTrackRef.current?.getBoundingClientRect();
-      const barCenterX = trackRect ? trackRect.left + trackRect.width * 0.5 : cx;
-      const barCenterY = trackRect ? trackRect.top + trackRect.height * 0.5 : h * 0.65;
-      const barW = trackRect ? trackRect.width : Math.min(w * 0.86, 360);
-      const barH = trackRect ? trackRect.height : 40;
-
-      const emblemRect = emblemGroupRef.current?.getBoundingClientRect();
-      const logoCenterX = emblemRect ? emblemRect.left + emblemRect.width * 0.5 : cx;
-      const logoTopY = emblemRect ? emblemRect.top + emblemRect.height * 0.24 : cy - 55;
+      const barCenterX = restBarCenterX;
+      const barCenterY = restBarCenterY;
+      const barW = restBarW;
+      const barH = restBarH;
+      const logoCenterX = restLogoCenterX;
+      const logoTopY = restLogoTopY;
       const luffySize = w < 500 ? 190 : Math.min(Math.max(w * 0.23, 218), 286);
 
       const runwayCenterY = barCenterY + 10;
-      // Ample left runway space behind Luffy so leftward waves grow progressively bigger off-screen!
-      const runStartX = Math.max(luffySize * 0.72, cx - Math.min(w * 0.08, 72));
+      // Leave generous left runway space between x=0 hard border and Luffy's feet for stacked downward-sloped waves
+      const runStartX =
+        w < 540
+          ? cx + Math.min(w * 0.04, 14)
+          : Math.max(luffySize * 0.72, cx - Math.min(w * 0.08, 72));
       const sideX = cx + Math.min(w * 0.24, 220);
 
-      const BEAT1_END = 0.27;
-      const BEAT2_END = 0.52;
-      const BEAT3_END = 0.79;
+      const BEAT1_END = 0.26;
+      const BEAT2_END = 0.49;
+      const BEAT3_END = 0.75;
+      const RELEASE_END = 0.835;
+      const WIPE_START_T = BEAT3_END + (RELEASE_END - BEAT3_END) * 0.16;
 
       let curFrame: LuffyFrameId = "drop_plunge";
       let lx = cx;
@@ -321,9 +413,10 @@ export function GrandSlamIntro({
       let squashFrac = 0;
       let dipY = 0;
       let runwayFrac = 0;
-      let waveAmp = 0;
-      let waveSpeed = 18;
-      let waveFreq = 0.042;
+      let waveStackProgress = 0;
+      let waveStrain = 0;
+      let waveReleaseProgress = 0;
+      let waveDashProgress = 0;
       let dragPx = 0;
       let taffyStretch = 0;
       let skidEndX: number | null = null;
@@ -370,13 +463,16 @@ export function GrandSlamIntro({
           squashFrac = easeOutCubic(clamp(sqK / 0.65));
           dipY = easeOutCubic(clamp(sqK / 0.65)) * 10 + Math.sin(clamp(sqK) * Math.PI) * 5;
 
-          if (barPctRef.current) {
+          if (barPctRef.current && !pctHidden) {
             const popT = clamp(sqK / 0.55);
             const badgeScale =
               popT < 0.3 ? lerp(1, 1.18, popT / 0.3) : lerp(1.18, 0, (popT - 0.3) / 0.7);
             const badgeY = popT * 24;
             barPctRef.current.style.transform = `translate3d(0, ${badgeY.toFixed(1)}px, 0) scale(${Math.max(0, badgeScale).toFixed(3)}) skewX(-10deg)`;
-            if (badgeScale <= 0.02) barPctRef.current.style.visibility = "hidden";
+            if (badgeScale <= 0.02) {
+              barPctRef.current.style.visibility = "hidden";
+              pctHidden = true;
+            }
           }
 
           const curFlatH = lerp(barH, 11, squashFrac);
@@ -389,7 +485,10 @@ export function GrandSlamIntro({
           shakeAmp = (1 - sqK) * 6.5;
         } else {
           const airK = (k - 0.56) / 0.44;
-          if (barPctRef.current) barPctRef.current.style.visibility = "hidden";
+          if (barPctRef.current && !pctHidden) {
+            barPctRef.current.style.visibility = "hidden";
+            pctHidden = true;
+          }
 
           squashFrac = 1;
           dipY = 10;
@@ -419,7 +518,10 @@ export function GrandSlamIntro({
         paintSolid();
         const k = (t - BEAT1_END) / (BEAT2_END - BEAT1_END);
         runwayFrac = 1;
-        if (barPctRef.current) barPctRef.current.style.visibility = "hidden";
+        if (barPctRef.current && !pctHidden) {
+          barPctRef.current.style.visibility = "hidden";
+          pctHidden = true;
+        }
 
         wheelVel = lerp(wheelVel, firedSnatch ? 24 : 170, Math.min(1, dt * 6));
         wheelAngle = (wheelAngle + wheelVel * dt) % 360;
@@ -530,12 +632,17 @@ export function GrandSlamIntro({
           lScaleY = 1 / lScaleX;
         }
       }
-      // ── BEAT 3: RUBBER WAVE TREADMILL (Waves grow progressively BIGGER further left!) ──
+      // ── BEAT 3: RUBBER WAVE TREADMILL (Waves hit x=0 hard border & stack with downward slope!) ──
       else if (t < BEAT3_END) {
         paintSolid();
         const k = (t - BEAT2_END) / (BEAT3_END - BEAT2_END);
         runwayFrac = 1;
-        if (barPctRef.current) barPctRef.current.style.visibility = "hidden";
+        waveStackProgress = k;
+        waveStrain = clamp((k - 0.45) / 0.55);
+        if (barPctRef.current && !pctHidden) {
+          barPctRef.current.style.visibility = "hidden";
+          pctHidden = true;
+        }
 
         wheelVel = lerp(wheelVel, 18, Math.min(1, dt * 4));
         wheelAngle = (wheelAngle + wheelVel * dt) % 360;
@@ -543,11 +650,20 @@ export function GrandSlamIntro({
           wheelWrapRef.current.style.transform = `rotate(${wheelAngle.toFixed(1)}deg)`;
         }
 
+        // First wave touches the left hard border (x=2) around k ≈ 0.14
+        if (!firedWallHit && k >= 0.14) {
+          firedWallHit = true;
+          wallHitShakeUntil = simElapsed + 95;
+          spawnPuff(16, runwayCenterY - 26, 78, -48, 20, 0.28);
+          spawnPuff(20, runwayCenterY + 6, 95, -20, 16, 0.24);
+        }
+        if (simElapsed < wallHitShakeUntil) {
+          shakeAmp = Math.max(shakeAmp, 2.2);
+        }
+
+        const puffInterval = isCompact ? 56 : 44;
         if (k < 0.46) {
           const scK = k / 0.46;
-          waveAmp = lerp(10, 32, easeOutCubic(scK));
-          waveSpeed = lerp(15, 21, scK);
-          waveFreq = 0.043;
           dragPx = lerp(12, 42, easeOutCubic(scK));
           taffyStretch = lerp(0.05, 0.22, scK);
 
@@ -562,7 +678,7 @@ export function GrandSlamIntro({
           lScaleX = 1.05 + Math.sin(simElapsed * 0.1) * 0.04;
           lScaleY = 1 / lScaleX;
 
-          if (simElapsed - lastPuffMs > 44) {
+          if (simElapsed - lastPuffMs > puffInterval) {
             lastPuffMs = simElapsed;
             spawnPuff(
               lx - luffySize * 0.34,
@@ -575,10 +691,7 @@ export function GrandSlamIntro({
           }
         } else {
           const revK = (k - 0.46) / 0.54;
-          waveAmp = lerp(32, 44, easeOutCubic(revK));
-          waveSpeed = lerp(21, 27, revK);
-          waveFreq = 0.043;
-          dragPx = lerp(42, 60, easeOutCubic(revK));
+          dragPx = lerp(42, 64, easeOutCubic(revK));
           taffyStretch = lerp(0.22, 0.34, revK);
           extraEmblemY = Math.sin(simElapsed * 0.055) * 3.5 * revK;
 
@@ -604,7 +717,8 @@ export function GrandSlamIntro({
             intensity: 0.75 + revK * 0.25,
           };
 
-          if (simElapsed - lastPuffMs > 36) {
+          const revPuffInterval = isCompact ? 48 : 36;
+          if (simElapsed - lastPuffMs > revPuffInterval) {
             lastPuffMs = simElapsed;
             spawnPuff(
               lx - luffySize * 0.38,
@@ -617,13 +731,93 @@ export function GrandSlamIntro({
           }
         }
       }
-      // ── BEAT 4: ELASTIC SNAP-LAUNCH + MACH-5 SPRINT + WIND-TUNNEL WIPE ──
-      else {
-        const pk = clamp((t - BEAT3_END) / (1 - BEAT3_END));
+      // ── PRE-RUN RELEASE: FORCE CAN'T HOLD IT -> STACKED WAVE RELEASES RIGHTWARD INTO WIPE ──
+      else if (t < RELEASE_END) {
+        const relK = clamp((t - BEAT3_END) / (RELEASE_END - BEAT3_END));
         runwayFrac = 1;
-        if (barPctRef.current) barPctRef.current.style.visibility = "hidden";
-        if (hudSkipRef.current) {
-          hudSkipRef.current.style.opacity = `${Math.max(0, 1 - pk * 3).toFixed(2)}`;
+        waveStackProgress = 1;
+        waveStrain = 1 - clamp(relK * 4);
+        waveReleaseProgress = relK;
+        dragPx = lerp(64, -14, easeOutCubic(relK));
+        taffyStretch = lerp(0.34, 0.14, relK);
+        extraEmblemY = Math.sin(simElapsed * 0.06) * 2.5 * (1 - relK);
+
+        if (barPctRef.current && !pctHidden) {
+          barPctRef.current.style.visibility = "hidden";
+          pctHidden = true;
+        }
+
+        wheelVel = lerp(wheelVel, 10, Math.min(1, dt * 6));
+        wheelAngle = (wheelAngle + wheelVel * dt) % 360;
+        if (wheelWrapRef.current) {
+          wheelWrapRef.current.style.transform = `rotate(${wheelAngle.toFixed(1)}deg)`;
+        }
+
+        if (!firedWaveRelease && relK >= 0.04) {
+          firedWaveRelease = true;
+          fx?.ring?.(14, runwayCenterY - 24, { rx: 24, ry: 54, life: 0.26, w: 4.5 });
+          spawnPuff(18, runwayCenterY - 28, 150, -36, 22, 0.3);
+        }
+
+        if (t >= WIPE_START_T) {
+          if (!releasedOpaqueGuard) {
+            releasedOpaqueGuard = true;
+            releaseIntroOpaqueGuard();
+          }
+          const wipeU = clamp((t - WIPE_START_T) / (1 - WIPE_START_T));
+          const sweepX = lerp(-48, w + 180, Math.pow(wipeU, 1.38));
+          clipLeftX = sweepX;
+          if (bgCtx) {
+            bgPaintedSolid = false;
+            drawWindTunnelWipe(bgCtx, w, h, sweepX, isDark, isCompact);
+          }
+        } else {
+          paintSolid();
+        }
+
+        // Luffy holds & coils at runStartX until the released wave slams into his heels
+        curFrame = "run_wheel_a";
+        if (relK < 0.72) {
+          const holdK = relK / 0.72;
+          lx = runStartX + Math.sin(simElapsed * 0.14) * 3 * (1 - holdK);
+          ly = runwayCenterY - luffySize * 0.34;
+          lRotRad = lerp(0.15, -0.04, holdK);
+          wheelOverlay = {
+            x: lx + luffySize * 0.02,
+            y: ly + luffySize * 0.22,
+            rx: luffySize * 0.4,
+            ry: luffySize * 0.22,
+            intensity: lerp(1, 0.25, holdK),
+          };
+        } else {
+          const coilK = (relK - 0.72) / 0.28;
+          lx = lerp(runStartX, runStartX - 8, easeOutCubic(coilK));
+          ly = runwayCenterY - luffySize * 0.34 + coilK * 4;
+          lScaleX = lerp(1, 0.86, coilK);
+          lScaleY = 1 / lScaleX;
+          lRotRad = lerp(-0.04, -0.1, coilK);
+        }
+      }
+      // ── BEAT 4: ELASTIC SNAP-LAUNCH + MACH-5 SPRINT + SEAMLESS WIND-TUNNEL WIPE ──
+      else {
+        const pk = clamp((t - RELEASE_END) / (1 - RELEASE_END));
+        runwayFrac = 1;
+        waveStackProgress = 1;
+        waveReleaseProgress = 1;
+        waveDashProgress = pk;
+
+        if (!releasedOpaqueGuard) {
+          releasedOpaqueGuard = true;
+          releaseIntroOpaqueGuard();
+        }
+        if (barPctRef.current && !pctHidden) {
+          barPctRef.current.style.visibility = "hidden";
+          pctHidden = true;
+        }
+        if (hudSkipRef.current && !hudSkipHidden) {
+          const skipOp = Math.max(0, 1 - pk * 3);
+          hudSkipRef.current.style.opacity = skipOp.toFixed(2);
+          if (skipOp <= 0) hudSkipHidden = true;
         }
 
         if (!firedLaunch) {
@@ -637,16 +831,12 @@ export function GrandSlamIntro({
           fx?.lines?.(runStartX, runwayCenterY - 12, { n: 10, ang: 0, len: 210, life: 0.3 });
         }
 
-        const snapDecay = Math.exp(-pk * 6.5);
-        waveAmp = 44 * snapDecay;
-        waveSpeed = 28;
-        waveFreq = 0.043;
-        dragPx = 60 * Math.cos(pk * Math.PI * 2.5) * snapDecay;
-        taffyStretch = 0.34 * snapDecay;
+        dragPx = lerp(-14, 0, easeOutCubic(clamp(pk * 2.2)));
+        taffyStretch = 0.14 * Math.exp(-pk * 5);
 
-        const dashK = easeInCubic(clamp(pk / 0.76));
+        const dashK = easeInCubic(clamp(pk / 0.78));
         curFrame = pk < 0.14 ? "run_wheel_a" : "run_peelout";
-        lx = lerp(runStartX, w + luffySize * 1.15, dashK);
+        lx = lerp(runStartX - 8, w + luffySize * 1.15, dashK);
         ly = runwayCenterY - luffySize * 0.36 - Math.sin(pk * Math.PI) * 10;
         lScaleX = lerp(1.18, 1.4, dashK);
         lScaleY = lerp(0.88, 0.78, dashK);
@@ -655,15 +845,15 @@ export function GrandSlamIntro({
         skidEndX = lx - luffySize * 0.14;
         speedLineIntensity = Math.sin(pk * Math.PI) * 0.88;
 
-        const sweepX = Math.max(
-          lerp(-40, w + 180, easeInOutCubic(clamp((pk - 0.04) / 0.92))),
-          lx - luffySize * 0.56
-        );
+        const wipeU = clamp((t - WIPE_START_T) / (1 - WIPE_START_T));
+        const baseSweepX = lerp(-48, w + 180, Math.pow(wipeU, 1.38));
+        const trailLead = (lx - luffySize * 0.56) * clamp(pk / 0.25);
+        const sweepX = Math.max(baseSweepX, trailLead);
         clipLeftX = sweepX;
 
         if (bgCtx) {
           bgPaintedSolid = false;
-          drawWindTunnelWipe(bgCtx, w, h, sweepX, isDark);
+          drawWindTunnelWipe(bgCtx, w, h, sweepX, isDark, isCompact);
         }
 
         if (emblemGroupRef.current) {
@@ -677,6 +867,7 @@ export function GrandSlamIntro({
       if (fxCtx) {
         drawProgressToRunway(fxCtx, {
           viewportW: w,
+          viewportH: h,
           barCenterX,
           barCenterY,
           barW,
@@ -688,14 +879,16 @@ export function GrandSlamIntro({
           startLineX: runStartX,
           footX: runStartX,
           elapsedSec: simElapsed * 0.001,
-          waveAmp,
-          waveSpeed,
-          waveFreq,
+          waveStackProgress,
+          waveStrain,
+          waveReleaseProgress,
+          waveDashProgress,
           dragPx,
           taffyStretch,
           skidEndX,
           clipLeftX,
           isDark,
+          isCompact,
         });
 
         // 2) Speed lines & Chuck Jones smoke silhouette ON TOP of the runway
@@ -707,7 +900,8 @@ export function GrandSlamIntro({
             "horizontal",
             speedLineIntensity,
             simElapsed * 0.005,
-            isDark
+            isDark,
+            isCompact
           );
         }
         if (smokeOrigin) {
@@ -724,8 +918,8 @@ export function GrandSlamIntro({
         }
       }
 
-      // Clean elastic tug-and-settle recoil on the bald Jolly Roger (Beats 2–3)
-      if (t >= BEAT1_END && t < BEAT3_END && emblemGroupRef.current) {
+      // Clean elastic tug-and-settle recoil on the bald Jolly Roger (Beats 2–Release)
+      if (t >= BEAT1_END && t < RELEASE_END && emblemGroupRef.current) {
         const sy = skullBounceY.step(dt) + extraEmblemY;
         const scY = skullScaleY.step(dt);
         const scX = 1 / Math.max(0.7, scY);
@@ -737,10 +931,10 @@ export function GrandSlamIntro({
       if (sfxRef.current) {
         const sfxScale = sfxPopSpring.step(dt);
         const exitScale =
-          t >= BEAT3_END
+          t >= RELEASE_END
             ? Math.max(
                 0.02,
-                1 - easeInCubic(clamp((t - BEAT3_END - 0.08) / (1 - BEAT3_END - 0.08)))
+                1 - easeInCubic(clamp((t - RELEASE_END) / (1 - RELEASE_END)))
               )
             : 1;
         sfxRef.current.style.transform = `scale(${(sfxScale * exitScale).toFixed(3)}) rotate(-3.5deg)`;
@@ -749,9 +943,13 @@ export function GrandSlamIntro({
       // Flying Straw Hat during Beat 2 snatch arc
       if (flyingHatRef.current) {
         if (carriedHat) {
-          flyingHatRef.current.style.opacity = "1";
+          if (!hatVisible) {
+            hatVisible = true;
+            flyingHatRef.current.style.opacity = "1";
+          }
           flyingHatRef.current.style.transform = `translate3d(${carriedHat.x.toFixed(1)}px, ${carriedHat.y.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${carriedHat.rotDeg.toFixed(0)}deg) scale(${carriedHat.scale.toFixed(3)})`;
-        } else {
+        } else if (hatVisible) {
+          hatVisible = false;
           flyingHatRef.current.style.opacity = "0";
         }
       }
@@ -767,6 +965,8 @@ export function GrandSlamIntro({
           rotationRad: lRotRad,
           scaleX: lScaleX,
           scaleY: lScaleY,
+          dropShadow: !isCompact,
+          smoothingQuality: isCompact ? "low" : "medium",
         });
         if (wheelOverlay) {
           drawRoadrunnerWheelOverlay(
@@ -785,8 +985,10 @@ export function GrandSlamIntro({
       // Camera micro-shake on impact only
       if (stageRef.current) {
         if (shakeAmp > 0.4) {
+          stageShaking = true;
           stageRef.current.style.transform = `translate3d(${((Math.random() - 0.5) * 2 * shakeAmp).toFixed(1)}px, ${((Math.random() - 0.5) * 2 * shakeAmp).toFixed(1)}px, 0)`;
-        } else {
+        } else if (stageShaking) {
+          stageShaking = false;
           stageRef.current.style.transform = "";
         }
       }
@@ -813,9 +1015,8 @@ export function GrandSlamIntro({
 
       if (simElapsed < CLIMAX_MS) {
         rafId = requestAnimationFrame(step);
-      } else if (!finishedRef.current) {
-        finishedRef.current = true;
-        onFinishRef.current();
+      } else {
+        completeIntro();
       }
     };
 
@@ -856,7 +1057,7 @@ export function GrandSlamIntro({
         <button
           ref={hudSkipRef}
           type="button"
-          onClick={onSkip}
+          onClick={handleSkipClick}
           className="rubber-pill pointer-events-auto shrink-0 cursor-pointer rounded-xl border-[2.5px] border-border-ink bg-surface px-3 py-1.5 font-mono text-[11px] font-bold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] hover:bg-surface-alt sm:px-3.5 sm:text-xs"
         >
           Skip Intro →
@@ -881,10 +1082,7 @@ export function GrandSlamIntro({
               isDark={isDark}
             />
           </div>
-          <div
-            className="relative z-10"
-            style={{ filter: "drop-shadow(0 6px 0 rgba(27, 17, 54, 0.22))" }}
-          >
+          <div className="relative z-10">
             <ExactStrawHatLogo
               className="h-[172px] w-[198px] sm:h-[208px] sm:w-[238px]"
               hatRemoved={hatRemoved}

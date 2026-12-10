@@ -44,72 +44,67 @@ export function syncSakugaCanvasPalette(mode: ThemeMode): void {
   fx.P.sfx = [...target.sfx] as [string, string];
 }
 
-const HIDDEN_SECTION_ATTR = "data-theme-cv-locked";
-let releaseGuardRafId = 0;
+const THEME_HIDDEN_SECTION_ATTR = "data-theme-cv-locked";
+const INTRO_HIDDEN_SECTION_ATTR = "data-intro-cv-locked";
+const perfGuardRafIds: { theme: number; intro: number } = { theme: 0, intro: 0 };
 
-/**
- * Prepares the document for a zero-jank full-screen theme transition:
- * 1. Measures exact rendered heights of off-screen `<section data-in-view="false">` elements
- *    while layout is clean so locking them to `content-visibility: hidden` causes 0px scroll shift.
- * 2. Sets `data-theme-switching="true"` on `<html>` so CSS suppresses 220–360ms background
- *    color/shadow transitions and skips style/paint on off-screen sections while the overlay runs.
- */
-export function beginThemeTransitionPerfGuard(): void {
-  if (typeof document === "undefined") return;
-  if (releaseGuardRafId) {
-    window.cancelAnimationFrame(releaseGuardRafId);
-    releaseGuardRafId = 0;
-  }
+function lockOffscreenSections(
+  attr: string,
+  prevHeightDatasetKey: "themePrevHeight" | "introPrevHeight",
+  checkViewportFallback: boolean
+): void {
+  const sections = Array.from(document.querySelectorAll<HTMLElement>("section"));
+  const targets: HTMLElement[] = [];
 
-  const root = document.documentElement;
-  if (root.dataset.themeSwitching === "true") return;
-
-  // Read all off-screen border-box heights in one clean read pass before mutating styles.
-  // Locking explicit `height` (border-box) preserves exact document flow height (0px scroll shift)
-  // while `content-visibility: hidden` skips style/layout/paint on off-screen subtrees.
-  const offscreen = Array.from(
-    document.querySelectorAll<HTMLElement>('section[data-in-view="false"]')
-  );
-  const heights = offscreen.map((sec) => sec.getBoundingClientRect().height);
-
-  for (let i = 0; i < offscreen.length; i++) {
-    const h = heights[i];
-    if (h > 0) {
-      const sec = offscreen[i];
-      sec.dataset.themePrevHeight = sec.style.height;
-      sec.style.height = `${h}px`;
-      sec.setAttribute(HIDDEN_SECTION_ATTR, "true");
+  for (const sec of sections) {
+    if (sec.hasAttribute(attr)) continue;
+    if (sec.dataset.inView === "false") {
+      targets.push(sec);
+    } else if (checkViewportFallback && sec.dataset.inView !== "true") {
+      targets.push(sec);
     }
   }
 
-  root.dataset.themeSwitching = "true";
+  if (targets.length === 0) return;
+
+  // Single clean read pass before mutating any inline styles
+  const rects = targets.map((sec) => sec.getBoundingClientRect());
+  const cutoff = (typeof window !== "undefined" ? window.innerHeight : 900) + 120;
+
+  for (let i = 0; i < targets.length; i++) {
+    const sec = targets[i];
+    const rect = rects[i];
+    if (
+      checkViewportFallback &&
+      sec.dataset.inView !== "false" &&
+      rect.top <= cutoff
+    ) {
+      continue;
+    }
+    if (rect.height > 0) {
+      sec.dataset[prevHeightDatasetKey] = sec.style.height;
+      sec.style.height = `${rect.height}px`;
+      sec.setAttribute(attr, "true");
+    }
+  }
 }
 
-/**
- * Releases the transition perf guard after the overlay completes.
- * Restores CSS transitions immediately and gently unhides off-screen sections
- * one per animation frame so post-transition scrolling stays smooth.
- */
-export function endThemeTransitionPerfGuard(immediate = false): void {
-  if (typeof document === "undefined") return;
-  if (releaseGuardRafId) {
-    window.cancelAnimationFrame(releaseGuardRafId);
-    releaseGuardRafId = 0;
-  }
-
-  const root = document.documentElement;
-  delete root.dataset.themeSwitching;
-
+function unlockSectionsGradually(
+  attr: string,
+  prevHeightDatasetKey: "themePrevHeight" | "introPrevHeight",
+  rafKey: "theme" | "intro",
+  immediate: boolean
+): void {
   const locked = Array.from(
-    document.querySelectorAll<HTMLElement>(`section[${HIDDEN_SECTION_ATTR}="true"]`)
+    document.querySelectorAll<HTMLElement>(`section[${attr}="true"]`)
   );
   if (locked.length === 0) return;
 
   const unlockSection = (sec: HTMLElement) => {
     sec.style.contentVisibility = "";
-    sec.style.height = sec.dataset.themePrevHeight ?? "";
-    delete sec.dataset.themePrevHeight;
-    sec.removeAttribute(HIDDEN_SECTION_ATTR);
+    sec.style.height = sec.dataset[prevHeightDatasetKey] ?? "";
+    delete sec.dataset[prevHeightDatasetKey];
+    sec.removeAttribute(attr);
   };
 
   if (immediate || typeof window === "undefined") {
@@ -128,17 +123,111 @@ export function endThemeTransitionPerfGuard(immediate = false): void {
   let idx = 0;
   const step = () => {
     if (idx >= locked.length) {
-      releaseGuardRafId = 0;
+      perfGuardRafIds[rafKey] = 0;
       return;
     }
     unlockSection(locked[idx++]);
     if (idx < locked.length) {
-      releaseGuardRafId = window.requestAnimationFrame(step);
+      perfGuardRafIds[rafKey] = window.requestAnimationFrame(step);
     } else {
-      releaseGuardRafId = 0;
+      perfGuardRafIds[rafKey] = 0;
     }
   };
-  releaseGuardRafId = window.requestAnimationFrame(step);
+  perfGuardRafIds[rafKey] = window.requestAnimationFrame(step);
+}
+
+/**
+ * Prepares the document for a zero-jank full-screen theme transition:
+ * 1. Measures exact rendered heights of off-screen `<section data-in-view="false">` elements
+ *    while layout is clean so locking them to `content-visibility: hidden` causes 0px scroll shift.
+ * 2. Sets `data-theme-switching="true"` on `<html>` so CSS suppresses 220–360ms background
+ *    color/shadow transitions and skips style/paint on off-screen sections while the overlay runs.
+ */
+export function beginThemeTransitionPerfGuard(): void {
+  if (typeof document === "undefined") return;
+  if (perfGuardRafIds.theme) {
+    window.cancelAnimationFrame(perfGuardRafIds.theme);
+    perfGuardRafIds.theme = 0;
+  }
+
+  const root = document.documentElement;
+  if (root.dataset.themeSwitching === "true") return;
+
+  lockOffscreenSections(THEME_HIDDEN_SECTION_ATTR, "themePrevHeight", false);
+  root.dataset.themeSwitching = "true";
+}
+
+/**
+ * Releases the transition perf guard after the overlay completes.
+ * Restores CSS transitions immediately and gently unhides off-screen sections
+ * one per animation frame so post-transition scrolling stays smooth.
+ */
+export function endThemeTransitionPerfGuard(immediate = false): void {
+  if (typeof document === "undefined") return;
+  if (perfGuardRafIds.theme) {
+    window.cancelAnimationFrame(perfGuardRafIds.theme);
+    perfGuardRafIds.theme = 0;
+  }
+
+  const root = document.documentElement;
+  delete root.dataset.themeSwitching;
+
+  unlockSectionsGradually(
+    THEME_HIDDEN_SECTION_ATTR,
+    "themePrevHeight",
+    "theme",
+    immediate
+  );
+}
+
+/**
+ * Mirrors the theme transition perf guard for the full-screen intro overlay:
+ * pauses background CSS animations/transitions while the intro backdrop is opaque
+ * and hides off-screen sections via `content-visibility: hidden` with locked heights.
+ */
+export function beginIntroPerfGuard(): void {
+  if (typeof document === "undefined") return;
+  if (perfGuardRafIds.intro) {
+    window.cancelAnimationFrame(perfGuardRafIds.intro);
+    perfGuardRafIds.intro = 0;
+  }
+
+  const root = document.documentElement;
+  root.dataset.introOpaque = "true";
+  root.dataset.introPerf = "true";
+  lockOffscreenSections(INTRO_HIDDEN_SECTION_ATTR, "introPrevHeight", true);
+}
+
+/**
+ * Re-enables visible Hero animations right before Beat 4's wind-tunnel cloud wipe
+ * begins revealing the page underneath, while keeping off-screen sections locked until finish.
+ */
+export function releaseIntroOpaqueGuard(): void {
+  if (typeof document === "undefined") return;
+  delete document.documentElement.dataset.introOpaque;
+}
+
+/**
+ * Releases the intro perf guard on completion or skip, staggering off-screen
+ * section reveals one per frame to prevent a main-thread paint stall.
+ */
+export function endIntroPerfGuard(immediate = false): void {
+  if (typeof document === "undefined") return;
+  if (perfGuardRafIds.intro) {
+    window.cancelAnimationFrame(perfGuardRafIds.intro);
+    perfGuardRafIds.intro = 0;
+  }
+
+  const root = document.documentElement;
+  delete root.dataset.introOpaque;
+  delete root.dataset.introPerf;
+
+  unlockSectionsGradually(
+    INTRO_HIDDEN_SECTION_ATTR,
+    "introPrevHeight",
+    "intro",
+    immediate
+  );
 }
 
 /**

@@ -18,7 +18,7 @@ interface IntroAssetProps {
  * When `hatRemoved` is true, the Straw Hat layer detaches cleanly revealing a complete, smooth,
  * shiny BALD skull dome while retaining the classic original black eye sockets!
  */
-export function ExactStrawHatLogo({
+export const ExactStrawHatLogo = React.memo(function ExactStrawHatLogo({
   className = "w-52 h-44",
   hatRemoved = false,
 }: IntroAssetProps) {
@@ -34,6 +34,9 @@ export function ExactStrawHatLogo({
           : "Straw Hat Pirates Jolly Roger"
       }
     >
+      {/* Flat cel shadow behind emblem over the Sunny wheel (avoids per-frame CSS drop-shadow rasterization) */}
+      <ellipse cx="260" cy="248" rx="146" ry="136" fill="rgba(27, 17, 54, 0.18)" />
+
       {/* Thick Chunky Crossbones behind skull */}
       <g
         stroke="#000000"
@@ -118,7 +121,7 @@ export function ExactStrawHatLogo({
       {!hatRemoved && <StrawHatLayers />}
     </svg>
   );
-}
+});
 
 function StrawHatLayers() {
   return (
@@ -170,19 +173,27 @@ function StrawHatLayers() {
  * Standalone flying Straw Hat prop (same exact geometry as the logo's hat)
  * for animating Luffy snatching it off the skull and morphing it into his Red 56 Helmet!
  */
-export function DetachableStrawHat({ className = "w-52 h-24" }: { className?: string }) {
+export const DetachableStrawHat = React.memo(function DetachableStrawHat({
+  className = "w-52 h-24",
+}: {
+  className?: string;
+}) {
   return (
     <svg viewBox="46 24 428 176" fill="none" className={className} aria-hidden="true">
       <StrawHatLayers />
     </svg>
   );
-}
+});
 
 /**
  * Glossy Crimson Red "56" Baseball Batting Helmet prop (matching Image 2!)
  * for the morph pop when Luffy transforms the snatched Straw Hat into his Egghead baseball cap.
  */
-export function Red56HelmetProp({ className = "w-32 h-28" }: { className?: string }) {
+export const Red56HelmetProp = React.memo(function Red56HelmetProp({
+  className = "w-32 h-28",
+}: {
+  className?: string;
+}) {
   return (
     <svg viewBox="0 0 220 180" fill="none" className={className} aria-hidden="true">
       {/* Curved glossy red batting helmet dome + ear flap */}
@@ -240,13 +251,13 @@ export function Red56HelmetProp({ className = "w-32 h-28" }: { className?: strin
       </text>
     </svg>
   );
-}
+});
 
 /**
  * Custom Two-Tone Cel-Shaded Ship Steering Wheel (inspired by the 8-spoke wheel reference,
  * styled in Thousand Sunny Golden Oak + Brass Gold + Awakening Violet inlay track).
  */
-export function SunnyShipWheel({
+export const SunnyShipWheel = React.memo(function SunnyShipWheel({
   className = "w-72 h-72",
   isDark = false,
 }: IntroAssetProps) {
@@ -345,7 +356,7 @@ export function SunnyShipWheel({
       <circle cx="250" cy="250" r="12" fill={trackFill} stroke={ink} strokeWidth="4" />
     </svg>
   );
-}
+});
 
 export type LuffyPose = "run" | "helmet" | "windup" | "swing";
 

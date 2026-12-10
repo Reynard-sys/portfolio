@@ -194,6 +194,8 @@ export interface DrawLuffyFrameOptions {
   tintColor?: string | null;
   /** Cel drop shadow beneath Luffy */
   dropShadow?: boolean;
+  /** Canvas image smoothing quality ("low" on compact/mobile GPUs for higher frame rate) */
+  smoothingQuality?: ImageSmoothingQuality;
 }
 
 // Shared reusable offscreen buffer for zero-GC tinted silhouettes (impact frames & afterimages)
@@ -242,7 +244,7 @@ export function drawLuffySpriteFrame(
   if (opts.rotationRad) ctx.rotate(opts.rotationRad);
   ctx.scale(sxMul, syMul);
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "medium";
+  ctx.imageSmoothingQuality = opts.smoothingQuality ?? "medium";
 
   if (opts.tintColor) {
     const { canvas: buf, ctx: bctx } = getTintBuffer(LUFFY_CELL_SIZE);

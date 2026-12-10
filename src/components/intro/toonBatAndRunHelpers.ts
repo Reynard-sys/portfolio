@@ -407,9 +407,8 @@ export function drawRoadrunnerWheelOverlay(
   ctx.globalAlpha = clamp(intensity);
   ctx.lineCap = "round";
 
-  const offsets = [-rx * 0.44, rx * 0.44];
   for (let side = 0; side < 2; side++) {
-    const ox = offsets[side];
+    const ox = side === 0 ? -rx * 0.44 : rx * 0.44;
     const dir = side === 0 ? 1 : -1;
     for (let ring = 0; ring < 3; ring++) {
       const a0 = phase * 22 * dir + ring * 2.15 + side * 1.1;
@@ -449,6 +448,16 @@ export function drawRoadrunnerWheelOverlay(
   ctx.restore();
 }
 
+const SMOKE_PUFF_LAYOUT: ReadonlyArray<readonly [number, number, number]> = [
+  [0, -0.72, 0.36],
+  [-0.28, -0.45, 0.26],
+  [0.28, -0.45, 0.26],
+  [0, -0.15, 0.34],
+  [-0.34, 0.38, 0.42],
+  [0.34, 0.38, 0.42],
+  [0, 0.34, 0.32],
+];
+
 /**
  * Classic Chuck Jones Looney Tunes Luffy-shaped white dust silhouette
  * left hovering in place briefly after he rockets off at Mach 5.
@@ -473,18 +482,13 @@ export function drawLuffySmokeSilhouette(
   ctx.scale((flipX ? -1 : 1) * shrink, shrink);
 
   const s = size * 0.44;
-  const puffs: Array<[number, number, number]> = [
-    [0, -s * 0.72, s * 0.36],
-    [-s * 0.28, -s * 0.45, s * 0.26],
-    [s * 0.28, -s * 0.45, s * 0.26],
-    [0, -s * 0.15, s * 0.34],
-    [-s * 0.34, s * 0.38, s * 0.42],
-    [s * 0.34, s * 0.38, s * 0.42],
-    [0, s * 0.34, s * 0.32],
-  ];
 
   ctx.beginPath();
-  for (const [px, py, pr] of puffs) {
+  for (let i = 0; i < SMOKE_PUFF_LAYOUT.length; i++) {
+    const [fx, fy, fr] = SMOKE_PUFF_LAYOUT[i];
+    const px = fx * s;
+    const py = fy * s;
+    const pr = fr * s;
     ctx.moveTo(px + pr + 4, py);
     ctx.arc(px, py, pr + 4, 0, Math.PI * 2);
   }
@@ -492,7 +496,11 @@ export function drawLuffySmokeSilhouette(
   ctx.fill();
 
   ctx.beginPath();
-  for (const [px, py, pr] of puffs) {
+  for (let i = 0; i < SMOKE_PUFF_LAYOUT.length; i++) {
+    const [fx, fy, fr] = SMOKE_PUFF_LAYOUT[i];
+    const px = fx * s;
+    const py = fy * s;
+    const pr = fr * s;
     ctx.moveTo(px + pr, py);
     ctx.arc(px, py, pr, 0, Math.PI * 2);
   }
@@ -500,8 +508,11 @@ export function drawLuffySmokeSilhouette(
   ctx.fill();
 
   ctx.beginPath();
-  for (const [px, py, pr] of puffs) {
-    const r2 = Math.max(2, pr - 5);
+  for (let i = 0; i < SMOKE_PUFF_LAYOUT.length; i++) {
+    const [fx, fy, fr] = SMOKE_PUFF_LAYOUT[i];
+    const px = fx * s;
+    const py = fy * s;
+    const r2 = Math.max(2, fr * s - 5);
     ctx.moveTo(px + r2, py - 4);
     ctx.arc(px, py - 4, r2, 0, Math.PI * 2);
   }
@@ -521,7 +532,8 @@ export function drawSpeedLinesOverlay(
   mode: "horizontal" | "radial",
   intensity: number,
   phase: number,
-  isDark = false
+  isDark = false,
+  isCompact = false
 ) {
   if (intensity <= 0.04) return;
   ctx.save();
@@ -529,7 +541,7 @@ export function drawSpeedLinesOverlay(
   ctx.lineCap = "round";
 
   if (mode === "horizontal") {
-    const count = 18;
+    const count = isCompact ? 12 : 18;
     for (let i = 0; i < count; i++) {
       const y = ((i + 0.5) / count) * h + Math.sin(i * 3.1 + phase * 10) * 14;
       const segLen = lerp(120, 380, ((i * 37) % 10) / 10) * intensity;
@@ -547,6 +559,32 @@ export function drawSpeedLinesOverlay(
 }
 
 /**
+ * Traces the puffy vertical cloud-wall boundary from (sweepX, -20) to (sweepX, h + 20),
+ * closing around the right side of the viewport so both bgCanvas wipe and fxCanvas runway clip
+ * share the exact same scalloped cloud contour.
+ */
+export function traceWindTunnelCloudEdge(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  sweepX: number,
+  isCompact = false,
+  padRight = 20
+): void {
+  const lobes = isCompact ? 7 : 10;
+  const stepY = h / lobes;
+  ctx.moveTo(w + padRight, -20);
+  ctx.lineTo(sweepX, -20);
+  for (let i = 0; i <= lobes; i++) {
+    const y = i * stepY;
+    const bulge = Math.sin(i * 1.7 + sweepX * 0.015) * 28 - 22;
+    ctx.quadraticCurveTo(sweepX + bulge, y + stepY * 0.5, sweepX, y + stepY);
+  }
+  ctx.lineTo(w + padRight, h + 20);
+  ctx.closePath();
+}
+
+/**
  * Puffy vertical cloud-wall wind-tunnel sweep following Luffy's horizontal peel-out.
  */
 export function drawWindTunnelWipe(
@@ -554,7 +592,8 @@ export function drawWindTunnelWipe(
   w: number,
   h: number,
   sweepX: number,
-  isDark: boolean
+  isDark: boolean,
+  isCompact = false
 ) {
   const bgCol = isDark ? "#08050E" : "#FCFBF8";
   const shade = isDark ? "#4C1D95" : "#D8CCF8";
@@ -563,34 +602,16 @@ export function drawWindTunnelWipe(
   bgCtx.clearRect(0, 0, w, h);
   if (sweepX >= w + 140) return;
 
-  const traceCloudEdge = (offsetX: number) => {
-    const lobes = 10;
-    const stepY = h / lobes;
-    bgCtx.moveTo(w + 20, -20);
-    bgCtx.lineTo(sweepX + offsetX, -20);
-    for (let i = 0; i <= lobes; i++) {
-      const y = i * stepY;
-      const bulge = Math.sin(i * 1.7 + sweepX * 0.015) * 28 - 22;
-      bgCtx.quadraticCurveTo(
-        sweepX + offsetX + bulge,
-        y + stepY * 0.5,
-        sweepX + offsetX,
-        y + stepY
-      );
-    }
-    bgCtx.lineTo(w + 20, h + 20);
-    bgCtx.closePath();
-  };
+  const lobes = isCompact ? 7 : 10;
+  const stepY = h / lobes;
 
   bgCtx.save();
   bgCtx.beginPath();
-  traceCloudEdge(0);
+  traceWindTunnelCloudEdge(bgCtx, w, h, sweepX, isCompact, 20);
   bgCtx.fillStyle = bgCol;
   bgCtx.fill();
 
   bgCtx.beginPath();
-  const lobes = 10;
-  const stepY = h / lobes;
   bgCtx.moveTo(sweepX, -20);
   for (let i = 0; i <= lobes; i++) {
     const y = i * stepY;

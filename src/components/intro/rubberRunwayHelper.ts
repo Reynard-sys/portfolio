@@ -1,9 +1,11 @@
 "use client";
 
-import { clamp, lerp } from "./toonHelpers";
+import { clamp, easeInOutCubic, easeOutCubic, lerp } from "./toonHelpers";
+import { traceWindTunnelCloudEdge } from "./toonBatAndRunHelpers";
 
 export interface ProgressToRunwayOptions {
   viewportW: number;
+  viewportH: number;
   barCenterX: number;
   barCenterY: number;
   barW: number;
@@ -19,23 +21,222 @@ export interface ProgressToRunwayOptions {
   startLineX: number;
   /** X coordinate where Luffy's feet are churning the rubber track (defaults to startLineX) */
   footX?: number;
-  /** Elapsed time in seconds for traveling leftward rubber waves */
+  /** Elapsed time in seconds for elastic quiver oscillations */
   elapsedSec: number;
-  /** Base amplitude (px) of leftward-rolling Gear 5 rubber waves (grows progressively bigger further left!) */
-  waveAmp?: number;
-  /** Speed (rad/s) of leftward-traveling rubber waves */
-  waveSpeed?: number;
-  /** Spatial frequency (rad/px) of rubber waves */
-  waveFreq?: number;
+  /** Beat 3 normalized progress (0..1): waves race left, hit x=0 hard border, and stack */
+  waveStackProgress?: number;
+  /** 0..1 elastic strain pulsing through the stacked waves right before release */
+  waveStrain?: number;
+  /** Pre-run release normalized progress (0..1): stacked waves break loose & surge right */
+  waveReleaseProgress?: number;
+  /** Beat 4 dash normalized progress (0..1): released wave rides forward & settles */
+  waveDashProgress?: number;
   /** Horizontal rubber surface drag (px) pulling lane lines & START line leftward under Luffy's feet */
   dragPx?: number;
   /** 0..1 subtle volume-preserving taffy-stretch ahead of Luffy's feet */
   taffyStretch?: number;
   /** Twin scorched skid-track end X during Beat 4 Mach-5 dash */
   skidEndX?: number | null;
-  /** Left clip X for Beat 4 wind-tunnel wipe so runway vanishes cleanly behind the cloud curtain */
+  /** Left clip X for Beat 4 wind-tunnel wipe aligned to the scalloped cloud curtain */
   clipLeftX?: number | null;
   isDark?: boolean;
+  /** Compact/mobile device flag to tune spline vertex and wave counts */
+  isCompact?: boolean;
+}
+
+// ============================================================================
+// PREALLOCATED MODULE-LEVEL SCRATCH BUFFERS (ZERO-GC PER FRAME)
+// ============================================================================
+
+const MAX_VERTS = 280;
+const SCRATCH_REST_X = new Float32Array(MAX_VERTS + 1);
+const SCRATCH_CX = new Float32Array(MAX_VERTS + 1);
+const SCRATCH_CY = new Float32Array(MAX_VERTS + 1);
+const SCRATCH_ARC = new Float32Array(MAX_VERTS + 1);
+const SCRATCH_NX = new Float32Array(MAX_VERTS + 1);
+const SCRATCH_NY = new Float32Array(MAX_VERTS + 1);
+const SCRATCH_HALF_TH = new Float32Array(MAX_VERTS + 1);
+const SCRATCH_TOP_X = new Float32Array(MAX_VERTS + 1);
+const SCRATCH_TOP_Y = new Float32Array(MAX_VERTS + 1);
+const SCRATCH_L1_X = new Float32Array(MAX_VERTS + 1);
+const SCRATCH_L1_Y = new Float32Array(MAX_VERTS + 1);
+const SCRATCH_L2_X = new Float32Array(MAX_VERTS + 1);
+const SCRATCH_L2_Y = new Float32Array(MAX_VERTS + 1);
+const SCRATCH_BOT_X = new Float32Array(MAX_VERTS + 1);
+const SCRATCH_BOT_Y = new Float32Array(MAX_VERTS + 1);
+
+const MAX_WAVES = 8;
+const WAVE_CX = new Float32Array(MAX_WAVES);
+const WAVE_AMP = new Float32Array(MAX_WAVES);
+const WAVE_HALF_W = new Float32Array(MAX_WAVES);
+const FOLD_WEIGHT = new Float32Array(MAX_WAVES);
+const FOLD_WOBBLE = new Float32Array(MAX_WAVES);
+const FOLD_AMP = new Float32Array(MAX_WAVES);
+
+// Desktop (K = 8) & Compact/Mobile (K = 4) sculptural self-folding rubber fabric loops
+// Launches span across Beat 3 so Luffy's entire running charge visibly builds a huge, thick stack
+const DESKTOP_LAUNCH = [0.0, 0.07, 0.15, 0.24, 0.34, 0.45, 0.57, 0.69] as const;
+const DESKTOP_HEIGHT_RATIO = [1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3] as const;
+
+const COMPACT_LAUNCH = [0.0, 0.15, 0.34, 0.56] as const;
+const COMPACT_HEIGHT_RATIO = [1.0, 0.82, 0.64, 0.44] as const;
+
+const TWO_PI = Math.PI * 2;
+
+let cachedGridN = -1;
+let cachedLeftX = NaN;
+let cachedRightX = NaN;
+let cachedSplitX = NaN;
+
+let sampledX = 0;
+let sampledY = 0;
+
+const LANE_NUM_SPECS = [
+  { label: "1", f: 0.14, xOff: -26, szMul: 0.19 },
+  { label: "2", f: 0.45, xOff: -20, szMul: 0.22 },
+  { label: "3", f: 0.8, xOff: -12, szMul: 0.24 },
+] as const;
+
+function smoothstep01(t: number): number {
+  const c = t <= 0 ? 0 : t >= 1 ? 1 : t;
+  return c * c * (3 - 2 * c);
+}
+
+/**
+ * Populates the non-uniform resting material X grid whenever runway bounds change.
+ * Concentrates ~78% of vertices across the folded fabric loop zone so tight U-turns
+ * and overhanging diagonal loops stay buttery round at 60fps.
+ */
+function ensureRunwayGrid(
+  N: number,
+  leftX: number,
+  rightX: number,
+  foldEndX: number
+): void {
+  const splitX = clamp(foldEndX, leftX + 40, rightX - 20);
+  if (
+    cachedGridN === N &&
+    Math.abs(cachedLeftX - leftX) < 0.25 &&
+    Math.abs(cachedRightX - rightX) < 0.25 &&
+    Math.abs(cachedSplitX - splitX) < 0.25
+  ) {
+    return;
+  }
+
+  cachedGridN = N;
+  cachedLeftX = leftX;
+  cachedRightX = rightX;
+  cachedSplitX = splitX;
+
+  const leftVerts = Math.round(N * 0.78);
+  const rightVerts = N - leftVerts;
+
+  for (let i = 0; i <= N; i++) {
+    if (i <= leftVerts) {
+      const s = i / leftVerts;
+      SCRATCH_REST_X[i] = lerp(leftX, splitX, s);
+    } else {
+      const s = (i - leftVerts) / rightVerts;
+      SCRATCH_REST_X[i] = lerp(splitX, rightX, s);
+    }
+  }
+}
+
+/**
+ * Fast O(log N) lookup mapping a resting material X coordinate onto the deformed
+ * 2D rubber ribbon (`sampledX`, `sampledY`) with zero allocations.
+ */
+function sampleRibbonFromGrid(materialX: number, laneFrac: number, N: number): void {
+  if (materialX <= SCRATCH_REST_X[0]) {
+    sampledX = lerp(SCRATCH_TOP_X[0], SCRATCH_BOT_X[0], laneFrac);
+    sampledY = lerp(SCRATCH_TOP_Y[0], SCRATCH_BOT_Y[0], laneFrac);
+    return;
+  }
+  if (materialX >= SCRATCH_REST_X[N]) {
+    sampledX = lerp(SCRATCH_TOP_X[N], SCRATCH_BOT_X[N], laneFrac);
+    sampledY = lerp(SCRATCH_TOP_Y[N], SCRATCH_BOT_Y[N], laneFrac);
+    return;
+  }
+
+  let lo = 0;
+  let hi = N;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (SCRATCH_REST_X[mid] <= materialX) lo = mid;
+    else hi = mid;
+  }
+
+  const x0 = SCRATCH_REST_X[lo];
+  const x1 = SCRATCH_REST_X[hi];
+  const span = x1 - x0;
+  const f = span > 0.001 ? (materialX - x0) / span : 0;
+  const topX = SCRATCH_TOP_X[lo] + (SCRATCH_TOP_X[hi] - SCRATCH_TOP_X[lo]) * f;
+  const topY = SCRATCH_TOP_Y[lo] + (SCRATCH_TOP_Y[hi] - SCRATCH_TOP_Y[lo]) * f;
+  const botX = SCRATCH_BOT_X[lo] + (SCRATCH_BOT_X[hi] - SCRATCH_BOT_X[lo]) * f;
+  const botY = SCRATCH_BOT_Y[lo] + (SCRATCH_BOT_Y[hi] - SCRATCH_BOT_Y[lo]) * f;
+  sampledX = topX + (botX - topX) * laneFrac;
+  sampledY = topY + (botY - topY) * laneFrac;
+}
+
+/**
+ * Traces a smooth closed 2D ribbon polygon using G1-continuous quadratic midpoint
+ * splines so dense leaning rubber fabric folds stay plush and round.
+ */
+function traceBandPolySpline(
+  ctx: CanvasRenderingContext2D,
+  N: number,
+  upperX: Float32Array,
+  upperY: Float32Array,
+  lowerX: Float32Array,
+  lowerY: Float32Array,
+  upperYOff = 0,
+  lowerYOff = 0
+): void {
+  ctx.beginPath();
+  ctx.moveTo(upperX[0], upperY[0] + upperYOff);
+  for (let i = 1; i < N; i++) {
+    const midX = (upperX[i] + upperX[i + 1]) * 0.5;
+    const midY = (upperY[i] + upperY[i + 1]) * 0.5 + upperYOff;
+    ctx.quadraticCurveTo(upperX[i], upperY[i] + upperYOff, midX, midY);
+  }
+  ctx.lineTo(upperX[N], upperY[N] + upperYOff);
+
+  ctx.lineTo(lowerX[N], lowerY[N] + lowerYOff);
+  for (let i = N - 1; i > 0; i--) {
+    const midX = (lowerX[i] + lowerX[i - 1]) * 0.5;
+    const midY = (lowerY[i] + lowerY[i - 1]) * 0.5 + lowerYOff;
+    ctx.quadraticCurveTo(lowerX[i], lowerY[i] + lowerYOff, midX, midY);
+  }
+  ctx.lineTo(lowerX[0], lowerY[0] + lowerYOff);
+  ctx.closePath();
+}
+
+/**
+ * Strokes a single interpolated lane curve across the precomputed 2D ribbon vertices.
+ */
+function strokeLaneSpline(
+  ctx: CanvasRenderingContext2D,
+  N: number,
+  laneFrac: number
+): void {
+  ctx.beginPath();
+  const x0 = lerp(SCRATCH_TOP_X[0], SCRATCH_BOT_X[0], laneFrac);
+  const y0 = lerp(SCRATCH_TOP_Y[0], SCRATCH_BOT_Y[0], laneFrac);
+  ctx.moveTo(x0, y0);
+  for (let i = 1; i <= N; i++) {
+    const xi = lerp(SCRATCH_TOP_X[i], SCRATCH_BOT_X[i], laneFrac);
+    const yi = lerp(SCRATCH_TOP_Y[i], SCRATCH_BOT_Y[i], laneFrac);
+    if (i < N) {
+      const xNext = lerp(SCRATCH_TOP_X[i + 1], SCRATCH_BOT_X[i + 1], laneFrac);
+      const yNext = lerp(SCRATCH_TOP_Y[i + 1], SCRATCH_BOT_Y[i + 1], laneFrac);
+      const midX = (xi + xNext) * 0.5;
+      const midY = (yi + yNext) * 0.5;
+      ctx.quadraticCurveTo(xi, yi, midX, midY);
+    } else {
+      ctx.lineTo(xi, yi);
+    }
+  }
+  ctx.stroke();
 }
 
 /**
@@ -43,16 +244,17 @@ export interface ProgressToRunwayOptions {
  * full-width 2.5D cel-shaded Awakened Rubber Marathon Running Track!
  *
  * When Luffy charges his sprint on Lane 2, his churning sandals drag the track surface
- * leftward and launch rolling Gear 5 rubber waves that GROW PROGRESSIVELY BIGGER the
- * farther left they travel (tight ripples at his heels -> towering rubber billows off the left edge),
- * lifting cleanly above the resting cel ground shadow.
+ * leftward and launch plush, round Gear 5 rubber waves whose spacing progressively
+ * compresses toward the left edge so folded rubber layers stack tightly on the left
+ * while retaining elastic volume-preserving bounciness.
  */
 export function drawProgressToRunway(
   ctx: CanvasRenderingContext2D,
   opts: ProgressToRunwayOptions
-) {
+): void {
   const {
     viewportW,
+    viewportH,
     barCenterX,
     barCenterY,
     barW,
@@ -64,17 +266,19 @@ export function drawProgressToRunway(
     startLineX,
     footX = startLineX,
     elapsedSec,
-    waveAmp = 0,
-    waveSpeed = 20,
-    waveFreq = 0.042,
+    waveStackProgress = 0,
+    waveStrain = 0,
+    waveReleaseProgress = 0,
+    waveDashProgress = 0,
     dragPx = 0,
     taffyStretch = 0,
     skidEndX = null,
     clipLeftX = null,
     isDark = false,
+    isCompact = false,
   } = opts;
 
-  if (clipLeftX !== null && clipLeftX >= viewportW + 60) return;
+  if (clipLeftX !== null && clipLeftX >= viewportW + 140) return;
 
   const ink = isDark ? "#A855F7" : "#1B1136";
   const darkInk = "#1B1136";
@@ -94,7 +298,7 @@ export function drawProgressToRunway(
   ctx.save();
   if (clipLeftX !== null) {
     ctx.beginPath();
-    ctx.rect(clipLeftX, 0, viewportW - clipLeftX + 140, 4000);
+    traceWindTunnelCloudEdge(ctx, viewportW, viewportH, clipLeftX, isCompact, 140);
     ctx.clip();
   }
 
@@ -156,7 +360,7 @@ export function drawProgressToRunway(
       ctx.strokeStyle = darkInk;
       ctx.lineWidth = 3;
       ctx.lineCap = "round";
-      for (const side of [-1, 1] as const) {
+      for (let side = -1; side <= 1; side += 2) {
         const ex = side === -1 ? x0 - 6 : x0 + curW + 6;
         const cy = y0 + curH * 0.5;
         for (let i = -1; i <= 1; i++) {
@@ -181,9 +385,11 @@ export function drawProgressToRunway(
   const openT = clamp((rf - 0.12) / 0.88, 0, 1);
 
   const startW = barW * 1.44;
-  const fullW = viewportW + 100;
+  // Left edge locks cleanly at x = 2px (hard border flush against the left screen edge)
+  const hardLeftX = 2;
+  const fullW = viewportW + 85;
   const curW = lerp(startW, fullW, widthT);
-  const leftX = lerp(barCenterX - startW * 0.5, -50, widthT);
+  const leftX = lerp(barCenterX - startW * 0.5, hardLeftX, widthT);
   const rightX = leftX + curW;
 
   const targetTrackH = viewportW < 500 ? 52 : 64;
@@ -192,339 +398,795 @@ export function drawProgressToRunway(
   const lipH = lerp(2, 9.5, openT);
   const cornerR = lerp(5.5, 0, widthT);
 
-  const waveOriginX = footX + 10;
-  const leftSpan = Math.max(180, waveOriginX);
+  const N = isCompact ? 168 : 248;
 
-  /**
-   * Computes leftward-growing wave amplification factor:
-   * Small snappy ripples right behind Luffy's sandals -> progressively BIGGER towering
-   * rubber billows as they roll farther toward the left edge of the screen!
-   */
-  const getLeftGrowth = (d: number) => {
-    const rise = clamp(d / 28, 0, 1);
-    const farLeftT = clamp(d / leftSpan, 0, 1);
-    // Scales from 0.34x right behind his heels up to 1.95x at the far left edge!
-    return rise * lerp(0.34, 1.95, Math.pow(farLeftT, 0.88));
-  };
+  const stackP = clamp(waveStackProgress, 0, 1);
+  const strainP = clamp(waveStrain, 0, 1);
+  const releaseP = clamp(waveReleaseProgress, 0, 1);
+  const dashP = clamp(waveDashProgress, 0, 1);
+  const waveActive =
+    widthT > 0.8 && (stackP > 0.001 || releaseP > 0.001 || dashP > 0.001);
 
-  // Continuous Gear 5 Rubber Track Vertical Displacement
-  const sampleCenterY = (x: number): number => {
-    let dy = 0;
+  const foldVerts = Math.round(N * 0.78);
+  const waveCount = isCompact ? 4 : 8;
+  const launches = isCompact ? COMPACT_LAUNCH : DESKTOP_LAUNCH;
+  const heightRatios = isCompact ? COMPACT_HEIGHT_RATIO : DESKTOP_HEIGHT_RATIO;
 
-    if (waveAmp > 0.4 && widthT > 0.8) {
-      const d = waveOriginX - x;
-      if (d > -42) {
-        if (d < 0) {
-          // Subtle sympathetic dip right under Luffy's planted hands
-          const frontEnv = clamp(1 + d / 42);
-          dy += frontEnv * waveAmp * 0.12 * Math.sin(elapsedSec * waveSpeed * 0.8);
+  const originX = footX - 6;
+  const availSpan = Math.max(110, originX - leftX);
+  const baseStackSpan = isCompact
+    ? Math.min(availSpan * 0.62, 150)
+    : Math.min(availSpan * 0.72, 440);
+
+  // Horizontal spring compression: each wave impact squishes the pile, strain coils it tighter against leftX,
+  // and release springs it outward!
+  let impactSquish = 0;
+  if (waveActive && dashP <= 0.001) {
+    for (let m = 0; m < waveCount; m++) {
+      const slotEstX = lerp(
+        leftX + 10,
+        leftX + baseStackSpan - 12,
+        waveCount > 1 ? m / (waveCount - 1) : 0
+      );
+      const tTravel =
+        (Math.max(40, originX - slotEstX) / Math.max(40, originX - leftX)) * 0.13;
+      const age = stackP - launches[m] - tTravel;
+      if (age > 0 && age < 0.35) {
+        impactSquish += Math.exp(-age * 11) * Math.sin(age * 34) * 0.045;
+      }
+    }
+  }
+  const springStrainSquish =
+    waveActive && dashP <= 0.001
+      ? strainP * 0.14 + Math.sin(elapsedSec * 30) * 0.018 * strainP
+      : 0;
+  const releaseExpand = releaseP > 0.001 ? easeOutCubic(clamp(releaseP / 0.45)) * 0.22 : 0;
+  const springCompressScale = clamp(
+    1 - springStrainSquish - impactSquish + releaseExpand,
+    0.76,
+    1.22
+  );
+  const stackSpan = baseStackSpan * springCompressScale;
+  const foldEndX = leftX + stackSpan;
+  ensureRunwayGrid(N, leftX, rightX, foldEndX);
+
+  const maxTallH = isCompact
+    ? clamp(Math.min(availSpan * 0.88, viewportH * 0.29, baseTrackH * 3.5), 118, 184)
+    : clamp(Math.min(availSpan * 0.6, viewportH * 0.4, baseTrackH * 4.7), 148, 298);
+  const slotSpacing = stackSpan / Math.max(1, waveCount);
+  // Chunky, meaty rubber ribbon scaled safely to slot spacing so loops stay thick without tangling
+  const foldedHalfTh = isCompact
+    ? clamp(slotSpacing * 0.34, 10.5, 13.5)
+    : clamp(slotSpacing * 0.34, 14.5, 19.5);
+  const flatHalfTh = baseTrackH * 0.5;
+
+  const travelH = maxTallH * 0.22;
+  const travelHalfW = clamp(availSpan * 0.155, 48, 96);
+  const maxTravelSpan = Math.max(40, originX - leftX);
+
+  let activeTravelCount = 0;
+  let surgeCx = footX + 20;
+  let surgeAmp = 0;
+  let surgeHw = clamp(availSpan * 0.3, 74, 158);
+  let surgeLean = 0;
+  let aftershockAmp = 0;
+  let feedPhase = 0;
+
+  if (waveActive) {
+    if (dashP > 0.001) {
+      // Beat 4: Cohesive released wave surges across the right runway & dissipates
+      for (let m = 0; m < waveCount; m++) {
+        FOLD_WEIGHT[m] = 0;
+        FOLD_WOBBLE[m] = 0;
+        FOLD_AMP[m] = 0;
+      }
+      surgeCx = lerp(footX + 20, rightX + 80, easeOutCubic(dashP));
+      surgeAmp = maxTallH * 0.44 * Math.exp(-dashP * 2.6);
+      surgeHw = lerp(surgeHw, surgeHw * 1.4, dashP);
+      surgeLean = maxTallH * 0.065 * Math.exp(-dashP * 3.0);
+      aftershockAmp =
+        maxTallH * 0.065 * Math.exp(-dashP * 4.2) * Math.sin(dashP * Math.PI * 5);
+    } else {
+      feedPhase = elapsedSec * 40;
+
+      for (let m = 0; m < waveCount; m++) {
+        const foldSlotX = lerp(
+          leftX + 12,
+          foldEndX - 16,
+          waveCount > 1 ? m / (waveCount - 1) : 0
+        );
+        const tLaunch = launches[m];
+        const targetH = maxTallH * heightRatios[m];
+
+        if (stackP <= tLaunch) {
+          FOLD_WEIGHT[m] = 0;
+          FOLD_WOBBLE[m] = 0;
+          FOLD_AMP[m] = targetH;
         } else {
-          const grow = getLeftGrowth(d);
-          // Traveling leftward phase (crests propagate away from Luffy's sandals toward the left!)
-          const p = d * waveFreq - elapsedSec * waveSpeed;
-          // Asymmetric cartoon rubber wave crest (rounded billowing peaks, snappy troughs)
-          const asymWave = Math.sin(p) + 0.28 * Math.sin(2 * p - 0.45);
-          // Billows predominantly UPWARD off the ground, growing taller the farther left it goes!
-          dy -= grow * waveAmp * (0.42 + 0.58 * asymWave);
+          const elapsed = stackP - tLaunch;
+          const tTravel =
+            (Math.max(40, originX - foldSlotX) / maxTravelSpan) * 0.13;
+          if (elapsed < tTravel) {
+            // Fast leftward wave racing across the track toward the left pile
+            const uRaw = elapsed / tTravel;
+            const uMove = lerp(uRaw, easeOutCubic(uRaw), 0.2);
+            WAVE_CX[activeTravelCount] = lerp(originX, foldSlotX, uMove);
+            WAVE_AMP[activeTravelCount] =
+              travelH *
+              smoothstep01(uRaw / 0.16) *
+              (1 - smoothstep01((uRaw - 0.82) / 0.18) * 0.25);
+            WAVE_HALF_W[activeTravelCount] = travelHalfW;
+            activeTravelCount++;
+
+            FOLD_WEIGHT[m] = 0;
+            FOLD_WOBBLE[m] = 0;
+            FOLD_AMP[m] = targetH;
+          } else {
+            const stackAge = elapsed - tTravel;
+            const settleT = clamp(stackAge / 0.12);
+            const overshoot =
+              Math.sin(settleT * Math.PI * 1.45) * (1 - settleT) * 0.28;
+            // Coiled spring vertical + axial oscillation as folds compress against the left wall
+            const springRipple =
+              1 +
+              Math.sin(elapsedSec * 28 - m * 0.7) * (0.045 + 0.065 * strainP);
+            const strainSwell = 1 + strainP * (m === 0 ? 0.12 : 0.08);
+
+            FOLD_WEIGHT[m] = clamp(easeOutCubic(settleT) + overshoot, 0, 1.24);
+            // Spring-like lateral compression & rebound sway
+            const impactBounce =
+              Math.sin(stackAge * 36) * Math.exp(-stackAge * 8.0) * 0.12;
+            const springTremor =
+              Math.sin(elapsedSec * 26 - m * 0.9) * (0.04 + 0.06 * strainP);
+            FOLD_WOBBLE[m] = impactBounce + springTremor;
+            FOLD_AMP[m] = targetH * springRipple * strainSwell;
+          }
         }
+      }
+
+      if (releaseP > 0.001) {
+        // Pre-run release: stacked loops uncoil swiftly left-to-right ahead of the rising surge crest
+        const uncoilT = clamp(releaseP / 0.56);
+        const releaseSweepX = lerp(
+          leftX - 30,
+          foldEndX + 55,
+          easeOutCubic(uncoilT)
+        );
+
+        for (let m = 0; m < waveCount; m++) {
+          const foldSlotX = lerp(
+            leftX + 12,
+            foldEndX - 16,
+            waveCount > 1 ? m / (waveCount - 1) : 0
+          );
+          const distAhead = foldSlotX - releaseSweepX;
+          const unfoldMask =
+            smoothstep01((distAhead + 18) / 56) *
+            (1 - smoothstep01(clamp((releaseP - 0.52) / 0.16)));
+          FOLD_WEIGHT[m] *= unfoldMask;
+          FOLD_WOBBLE[m] *= unfoldMask;
+        }
+
+        const relEase = easeInOutCubic(releaseP);
+        surgeCx = lerp(leftX - 10, footX + 20, relEase);
+        const riseIn = smoothstep01(clamp((releaseP - 0.1) / 0.3));
+        const midBoost = Math.sin(releaseP * Math.PI) * maxTallH * 0.08;
+        surgeAmp = (maxTallH * 0.44 + midBoost) * riseIn;
+        surgeLean = maxTallH * 0.065 * riseIn;
+      }
+    }
+  }
+
+  const frontDipBase =
+    waveActive && dashP <= 0.001 && releaseP <= 0.001
+      ? maxTallH * 0.045 * Math.sin(elapsedSec * 28) * clamp(stackP * 3)
+      : 0;
+  const taffyActive = taffyStretch > 0.02;
+  const taffySpan = Math.max(180, viewportW - footX);
+  const taffyThickSpan = Math.max(160, viewportW * 0.42);
+  const feedActive =
+    waveActive && dashP <= 0.001 && releaseP <= 0.001 && stackP > 0.1;
+  const feedRamp = feedActive ? clamp((stackP - 0.1) / 0.25) : 0;
+
+  const thetaStart = -0.96 * Math.PI;
+  const thetaEnd = (waveCount - 1) * TWO_PI + Math.PI;
+  const tailFoldWeight = clamp(FOLD_WEIGHT[waveCount - 1], 0, 1);
+
+  for (let i = 0; i <= N; i++) {
+    const restX = SCRATCH_REST_X[i];
+    let x = restX;
+    let dy = 0;
+    let localFoldEnv = 0;
+    let effHOut = 0;
+
+    if (waveActive) {
+      if (i <= foldVerts) {
+        const s = i / foldVerts;
+        const theta = lerp(thetaStart, thetaEnd, s);
+        // Peak-centered loop ownership: loop m spans from trough (m-0.5)*2PI to trough (m+0.5)*2PI
+        // so active folds land cleanly on the flat ground with zero half-loop stump or kink!
+        const loopPos = (theta + Math.PI) / TWO_PI;
+        const mOwn = clamp(Math.floor(loopPos), 0, waveCount - 1);
+        const fWeight = FOLD_WEIGHT[mOwn];
+        const fWobble = FOLD_WOBBLE[mOwn];
+        const fAmp = FOLD_AMP[mOwn];
+
+        const effH = fAmp * clamp(fWeight, 0, 1.25);
+        effHOut = effH;
+        localFoldEnv = clamp(fWeight, 0, 1);
+
+        if (effH > 0.2) {
+          const cosT = Math.cos(theta);
+          const sin2T = Math.sin(2 * theta);
+          const upFrac = 0.5 + 0.5 * cosT;
+          const downFrac = 1 - upFrac;
+
+          // Tall rounded arch + subtle bottom U-loop sag only between active neighbors
+          const nextW = mOwn + 1 < waveCount ? clamp(FOLD_WEIGHT[mOwn + 1], 0, 1) : 0;
+          const sagMask = mOwn === 0 ? 1 : Math.min(localFoldEnv, nextW);
+          const lift = effH * upFrac;
+          const sag = effH * 0.065 * downFrac * sagMask;
+          dy -= lift - sag;
+
+          // Clean forward diagonal lean anchored at the ground (upFrac=0 at troughs -> C1-smooth exit!)
+          // Capped relative to slotSpacing so chunky loops press shoulder-to-shoulder without tangling
+          const maxLean = slotSpacing * 1.18;
+          const rawLean = effH * (0.28 + fWobble);
+          const leanAmp = Math.min(rawLean, maxLean);
+          // sin(2*theta) widens both top crest & bottom trough for plush, pinch-free U-turns
+          const widthAmp =
+            (isCompact ? 5.2 : 8.4) * smoothstep01(effH / 26) +
+            Math.min(effH * 0.048, slotSpacing * 0.28);
+          x += leanAmp * upFrac + widthAmp * sin2T;
+        }
+      }
+
+      // Fast traveling waves & pre-run/Beat-4 release surge wave
+      let waveThin = 0;
+      for (let tIdx = 0; tIdx < activeTravelCount; tIdx++) {
+        const dx = restX - WAVE_CX[tIdx];
+        const hw = WAVE_HALF_W[tIdx];
+        if (dx > -hw && dx < hw) {
+          const u = dx / hw;
+          const k = 1 - u * u;
+          const bell = k * k;
+          dy -= WAVE_AMP[tIdx] * bell;
+          x -= WAVE_AMP[tIdx] * 0.07 * bell;
+          waveThin = Math.max(waveThin, bell * 0.45);
+        }
+      }
+
+      if (surgeAmp > 0.35) {
+        const dx = restX - surgeCx;
+        if (dx > -surgeHw && dx < surgeHw) {
+          const u = dx / surgeHw;
+          const u2 = u * u;
+          const k = 1 - u2;
+          const bell = k * k * (1 + 0.65 * u2);
+          // Suppress surge inside active loops so uncoiling folds never double-twist
+          const surgeMask = 1 - smoothstep01(effHOut / 12);
+          dy -= surgeAmp * bell * surgeMask;
+          x += surgeLean * bell * surgeMask;
+          waveThin = Math.max(waveThin, bell * 0.42 * surgeMask);
+        }
+      }
+
+      // Fast continuous rubber feed ripples shooting leftward from Luffy's sandals into the pile
+      if (feedActive && restX >= foldEndX + 12 && restX < originX) {
+        const distFromFoot = originX - restX;
+        const feedFade =
+          smoothstep01(distFromFoot / 28) *
+          smoothstep01((restX - (foldEndX + 12)) / 42);
+        const feedWave = Math.sin(distFromFoot * 0.056 - feedPhase);
+        const feedAmp = Math.min(maxTallH * 0.028, 7.5);
+        dy -= feedWave * feedAmp * feedRamp * feedFade;
+        x += Math.cos(distFromFoot * 0.056 - feedPhase) * 2.2 * feedRamp * feedFade;
+      }
+
+      if (aftershockAmp !== 0 && restX < footX + 60) {
+        const uAfter = clamp((restX - leftX) / Math.max(80, footX - leftX));
+        dy -= aftershockAmp * Math.sin(uAfter * Math.PI * 2);
+      }
+
+      if (restX > originX && restX < originX + 42 && frontDipBase !== 0) {
+        const frontEnv = 1 - (restX - originX) / 42;
+        dy += frontEnv * frontDipBase;
+      }
+
+      // Hard left border guarantee: vertex 0 stays pinned at leftX, and all points stay >= leftX
+      if (i === 0) {
+        x = leftX;
+      } else {
+        x = Math.max(leftX + 0.5, x);
+      }
+
+      let thinFactor = 0;
+      if (i <= foldVerts) {
+        const s = i / foldVerts;
+        const tailFlare = 1 - smoothstep01((s - 0.88) / 0.12) * 0.35;
+        thinFactor = Math.max(
+          localFoldEnv * tailFlare,
+          smoothstep01(effHOut / 14)
+        );
+      } else if (restX < foldEndX + 72) {
+        thinFactor =
+          tailFoldWeight * 0.65 * (1 - smoothstep01((restX - foldEndX) / 72));
+      }
+      SCRATCH_HALF_TH[i] = lerp(
+        flatHalfTh,
+        foldedHalfTh,
+        clamp(Math.max(thinFactor, waveThin), 0, 1)
+      );
+    } else {
+      SCRATCH_HALF_TH[i] = flatHalfTh;
+    }
+
+    if (taffyActive && restX > footX) {
+      const uT = clamp((restX - footX) / taffySpan);
+      dy += Math.sin(uT * Math.PI) * 5 * taffyStretch;
+      if (widthT > 0.8) {
+        const uTh = clamp((restX - footX) / taffyThickSpan);
+        SCRATCH_HALF_TH[i] *= lerp(
+          1,
+          0.72,
+          Math.sin(uTh * Math.PI * 0.85) * taffyStretch
+        );
       }
     }
 
-    if (taffyStretch > 0.02 && x > footX) {
-      const u = clamp((x - footX) / Math.max(180, viewportW - footX));
-      dy += Math.sin(u * Math.PI) * 5 * taffyStretch;
-    }
+    SCRATCH_CX[i] = x;
+    SCRATCH_CY[i] = baseRunwayCY + dy;
+    SCRATCH_ARC[i] =
+      i === 0
+        ? 0
+        : SCRATCH_ARC[i - 1] +
+          Math.hypot(x - SCRATCH_CX[i - 1], SCRATCH_CY[i] - SCRATCH_CY[i - 1]);
+  }
 
-    return baseRunwayCY + dy;
-  };
-
-  // Volume-preserving local track thickness (swells slightly on big far-left billows, thins ahead!)
-  const sampleTrackH = (x: number): number => {
-    let hMul = 1;
-    if (taffyStretch > 0.01 && widthT > 0.8 && x > footX) {
-      const u = clamp((x - footX) / Math.max(160, viewportW * 0.42));
-      hMul *= lerp(1, 0.72, Math.sin(u * Math.PI * 0.85) * taffyStretch);
+  // Enforce bounded thickness slope & smooth passes so fold->flat junctions always form a soft funnel
+  if (waveActive) {
+    const maxStep = (flatHalfTh - foldedHalfTh) * 0.06;
+    for (let i = 1; i <= N; i++) {
+      if (SCRATCH_HALF_TH[i] > SCRATCH_HALF_TH[i - 1] + maxStep) {
+        SCRATCH_HALF_TH[i] = SCRATCH_HALF_TH[i - 1] + maxStep;
+      }
     }
-    if (waveAmp > 1 && x < waveOriginX) {
-      const d = waveOriginX - x;
-      const p = d * waveFreq - elapsedSec * waveSpeed;
-      const grow = getLeftGrowth(d);
-      hMul *= 1 + Math.sin(p) * 0.075 * grow * clamp(waveAmp / 42);
+    for (let i = N - 1; i >= 0; i--) {
+      if (SCRATCH_HALF_TH[i] > SCRATCH_HALF_TH[i + 1] + maxStep) {
+        SCRATCH_HALF_TH[i] = SCRATCH_HALF_TH[i + 1] + maxStep;
+      }
     }
-    return baseTrackH * hMul;
-  };
+    for (let pass = 0; pass < 4; pass++) {
+      for (let i = 1; i < N; i++) {
+        SCRATCH_HALF_TH[i] =
+          (SCRATCH_HALF_TH[i - 1] +
+            SCRATCH_HALF_TH[i] * 2 +
+            SCRATCH_HALF_TH[i + 1]) *
+          0.25;
+      }
+    }
+  }
 
-  // Horizontal surface drag: shifts painted lane dashes & checkered START line leftward under Luffy's feet
+  // 2D Ribbon Normal Offset Pass (+ 3-pass normal smoothing so thick U-turns & valleys never pinch)
+  for (let i = 0; i <= N; i++) {
+    let nx = 0;
+    let ny = -1;
+    if (waveActive && i > 0) {
+      const iPrev = i - 1;
+      const iNext = i < N ? i + 1 : N;
+      const tx = SCRATCH_CX[iNext] - SCRATCH_CX[iPrev];
+      const ty = SCRATCH_CY[iNext] - SCRATCH_CY[iPrev];
+      const len = Math.hypot(tx, ty);
+      if (len > 0.001) {
+        nx = ty / len;
+        ny = -tx / len;
+      }
+    }
+    SCRATCH_NX[i] = nx;
+    SCRATCH_NY[i] = ny;
+  }
+
+  if (waveActive) {
+    for (let pass = 0; pass < 3; pass++) {
+      let prevNx = SCRATCH_NX[0];
+      let prevNy = SCRATCH_NY[0];
+      for (let i = 1; i < N; i++) {
+        const curNx = SCRATCH_NX[i];
+        const curNy = SCRATCH_NY[i];
+        let sx = (prevNx + curNx * 2 + SCRATCH_NX[i + 1]) * 0.25;
+        let sy = (prevNy + curNy * 2 + SCRATCH_NY[i + 1]) * 0.25;
+        const nLen = Math.hypot(sx, sy);
+        if (nLen > 0.001) {
+          sx /= nLen;
+          sy /= nLen;
+        }
+        prevNx = curNx;
+        prevNy = curNy;
+        SCRATCH_NX[i] = sx;
+        SCRATCH_NY[i] = sy;
+      }
+    }
+  }
+
+  for (let i = 0; i <= N; i++) {
+    const nx = SCRATCH_NX[i];
+    const ny = SCRATCH_NY[i];
+
+    const halfTh = SCRATCH_HALF_TH[i];
+    const cx = SCRATCH_CX[i];
+    const cy = SCRATCH_CY[i];
+    const topX = i === 0 ? leftX : Math.max(leftX, cx + nx * halfTh);
+    const botX = i === 0 ? leftX : Math.max(leftX, cx - nx * halfTh);
+    const topY = cy + ny * halfTh;
+    const botY = cy - ny * halfTh;
+
+    SCRATCH_TOP_X[i] = topX;
+    SCRATCH_TOP_Y[i] = topY;
+    SCRATCH_BOT_X[i] = botX;
+    SCRATCH_BOT_Y[i] = botY;
+    SCRATCH_L1_X[i] = topX + (botX - topX) * 0.28;
+    SCRATCH_L1_Y[i] = topY + (botY - topY) * 0.28;
+    SCRATCH_L2_X[i] = topX + (botX - topX) * 0.62;
+    SCRATCH_L2_Y[i] = topY + (botY - topY) * 0.62;
+  }
+
+  // Horizontal surface drag: shifts painted lane dashes & checkered START line under Luffy's feet
+  const dragLeftSpan = Math.max(240, viewportW * 0.42);
+  const dragRightSpan = Math.max(260, viewportW * 0.45);
+  const hasDrag = Math.abs(dragPx) >= 0.25;
   const mapPaintedX = (restX: number): number => {
-    if (Math.abs(dragPx) < 0.25) return restX;
+    if (!hasDrag) return restX;
     const dist = restX - footX;
-    if (dist <= 0) {
-      const env = Math.exp(dist / Math.max(240, viewportW * 0.42));
-      return restX - dragPx * env;
-    }
-    const env = Math.exp(-dist / Math.max(260, viewportW * 0.45));
+    const env =
+      dist <= 0 ? Math.exp(dist / dragLeftSpan) : Math.exp(-dist / dragRightSpan);
     return restX - dragPx * env;
   };
 
-  const sampleBandY = (x: number, laneFrac: number) => {
-    const cy = sampleCenterY(x);
-    const th = sampleTrackH(x);
-    return cy - th * 0.5 + th * laneFrac;
-  };
-
-  // Pre-sample 80 horizontal vertices for ultra-smooth large rubber waves
-  const N = 80;
-  const xs = new Float32Array(N + 1);
-  const topYs = new Float32Array(N + 1);
-  const l1Ys = new Float32Array(N + 1);
-  const l2Ys = new Float32Array(N + 1);
-  const botYs = new Float32Array(N + 1);
-
-  for (let i = 0; i <= N; i++) {
-    const x = lerp(leftX, rightX, i / N);
-    const cy = sampleCenterY(x);
-    const th = sampleTrackH(x);
-    xs[i] = x;
-    topYs[i] = cy - th * 0.5;
-    l1Ys[i] = cy - th * 0.5 + th * 0.28;
-    l2Ys[i] = cy - th * 0.5 + th * 0.62;
-    botYs[i] = cy + th * 0.5;
-  }
-
-  const traceBandPoly = (upper: Float32Array, lower: Float32Array, upperOff = 0, lowerOff = 0) => {
-    ctx.beginPath();
-    if (cornerR > 0.5 && waveAmp < 1) {
-      ctx.roundRect(
-        leftX,
-        upper[0] + upperOff,
-        curW,
-        lower[0] + lowerOff - (upper[0] + upperOff),
-        cornerR
-      );
-      return;
-    }
-    for (let i = 0; i <= N; i++) {
-      if (i === 0) ctx.moveTo(xs[i], upper[i] + upperOff);
-      else ctx.lineTo(xs[i], upper[i] + upperOff);
-    }
-    for (let i = N; i >= 0; i--) {
-      ctx.lineTo(xs[i], lower[i] + lowerOff);
-    }
-    ctx.closePath();
-  };
-
-  // 1) 3D Floor-Separation Cel Shadow (stays anchored near the floor while huge left waves rise high!)
+  // 1) 3D Floor-Separation Cel Shadow (anchors cleanly underneath the folded loops!)
   if (openT > 0.05) {
     const restBotY = baseRunwayCY + baseTrackH * 0.5;
+    const baseShThick = lerp(2, 7.5, openT);
+    const getShadowLift = (idx: number): number =>
+      idx <= foldVerts && waveActive
+        ? 0
+        : Math.max(0, restBotY - SCRATCH_BOT_Y[idx]);
+
     ctx.beginPath();
     for (let i = 0; i <= N; i++) {
-      const liftAmt = Math.max(0, restBotY - botYs[i]);
-      const shTop = restBotY + lipH - liftAmt * 0.1;
-      if (i === 0) ctx.moveTo(xs[i], shTop);
-      else ctx.lineTo(xs[i], shTop);
+      const shX = i <= foldVerts && waveActive ? SCRATCH_REST_X[i] : SCRATCH_BOT_X[i];
+      const liftAmt = getShadowLift(i);
+      const shTop = restBotY + lipH - liftAmt * 0.08;
+      if (i === 0) ctx.moveTo(shX, shTop);
+      else if (i < N) {
+        const shXNext = i + 1 <= foldVerts && waveActive ? SCRATCH_REST_X[i + 1] : SCRATCH_BOT_X[i + 1];
+        const liftNext = getShadowLift(i + 1);
+        const shNext = restBotY + lipH - liftNext * 0.08;
+        ctx.quadraticCurveTo(shX, shTop, (shX + shXNext) * 0.5, (shTop + shNext) * 0.5);
+      } else {
+        ctx.lineTo(shX, shTop);
+      }
     }
     for (let i = N; i >= 0; i--) {
-      const liftAmt = Math.max(0, restBotY - botYs[i]);
-      const shThick = Math.max(2.2, lerp(2, 7.5, openT) * (1 - clamp(liftAmt / 120) * 0.52));
-      const shBot = restBotY + lipH - liftAmt * 0.1 + shThick;
-      ctx.lineTo(xs[i], shBot);
+      const shX = i <= foldVerts && waveActive ? SCRATCH_REST_X[i] : SCRATCH_BOT_X[i];
+      const liftAmt = getShadowLift(i);
+      const shThick = Math.max(
+        2.2,
+        baseShThick * (1 - clamp(liftAmt / 140) * 0.52)
+      );
+      const shBot = restBotY + lipH - liftAmt * 0.08 + shThick;
+      if (i === N) ctx.lineTo(shX, shBot);
+      else if (i > 0) {
+        const shXPrev = i - 1 <= foldVerts && waveActive ? SCRATCH_REST_X[i - 1] : SCRATCH_BOT_X[i - 1];
+        const liftPrev = getShadowLift(i - 1);
+        const shPrevThick = Math.max(
+          2.2,
+          baseShThick * (1 - clamp(liftPrev / 140) * 0.52)
+        );
+        const shPrev = restBotY + lipH - liftPrev * 0.08 + shPrevThick;
+        ctx.quadraticCurveTo(shX, shBot, (shX + shXPrev) * 0.5, (shBot + shPrev) * 0.5);
+      } else {
+        ctx.lineTo(shX, shBot);
+      }
     }
     ctx.closePath();
     ctx.fillStyle = celShadow;
     ctx.fill();
   }
 
-  // 2) 3D Cel Front Curb Lip following the growing rubber wave
+  // 2) 3D Cel Front Curb Lip (subtle on stretched loops, full thickness on flat track)
   if (lipH > 1.5) {
-    traceBandPoly(botYs, botYs, -1, lipH);
+    if (cornerR > 0.5 && !waveActive) {
+      ctx.beginPath();
+      ctx.roundRect(
+        leftX,
+        SCRATCH_BOT_Y[0] - 1,
+        curW,
+        lipH + 1,
+        cornerR
+      );
+    } else {
+      traceBandPolySpline(
+        ctx,
+        N,
+        SCRATCH_BOT_X,
+        SCRATCH_BOT_Y,
+        SCRATCH_BOT_X,
+        SCRATCH_BOT_Y,
+        -1,
+        lipH * (waveActive && releaseP < 0.5 ? 0.68 : 1)
+      );
+    }
     ctx.fillStyle = curbLipCol;
     ctx.fill();
     ctx.strokeStyle = ink;
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = waveActive ? 3 : 3.5;
     ctx.lineJoin = "round";
     ctx.stroke();
   }
 
   // 3) Main 3-Lane Marathon Track Surface
   ctx.save();
-  traceBandPoly(topYs, botYs);
+  if (cornerR > 0.5 && !waveActive) {
+    ctx.beginPath();
+    ctx.roundRect(
+      leftX,
+      SCRATCH_TOP_Y[0],
+      curW,
+      SCRATCH_BOT_Y[0] - SCRATCH_TOP_Y[0],
+      cornerR
+    );
+  } else {
+    traceBandPolySpline(
+      ctx,
+      N,
+      SCRATCH_TOP_X,
+      SCRATCH_TOP_Y,
+      SCRATCH_BOT_X,
+      SCRATCH_BOT_Y
+    );
+  }
   ctx.fillStyle = laneMidCol;
   ctx.fill();
   ctx.clip();
 
-  traceBandPoly(topYs, l1Ys, -6, 0);
-  ctx.fillStyle = laneTopCol;
-  ctx.fill();
+  if (cornerR > 0.5 && !waveActive) {
+    ctx.fillStyle = laneTopCol;
+    ctx.fillRect(
+      leftX,
+      SCRATCH_TOP_Y[0] - 6,
+      curW,
+      SCRATCH_L1_Y[0] - SCRATCH_TOP_Y[0] + 6
+    );
+    ctx.fillStyle = laneBotCol;
+    ctx.fillRect(
+      leftX,
+      SCRATCH_L2_Y[0],
+      curW,
+      SCRATCH_BOT_Y[0] - SCRATCH_L2_Y[0] + 6
+    );
+  } else {
+    traceBandPolySpline(
+      ctx,
+      N,
+      SCRATCH_TOP_X,
+      SCRATCH_TOP_Y,
+      SCRATCH_L1_X,
+      SCRATCH_L1_Y,
+      -6,
+      0
+    );
+    ctx.fillStyle = laneTopCol;
+    ctx.fill();
 
-  traceBandPoly(l2Ys, botYs, 0, 6);
-  ctx.fillStyle = laneBotCol;
-  ctx.fill();
+    traceBandPolySpline(
+      ctx,
+      N,
+      SCRATCH_L2_X,
+      SCRATCH_L2_Y,
+      SCRATCH_BOT_X,
+      SCRATCH_BOT_Y,
+      0,
+      6
+    );
+    ctx.fillStyle = laneBotCol;
+    ctx.fill();
+  }
 
   // Brief early morph-blend carryover of the original progress bar's white right section
   if (rf < 0.45) {
     const remFrac = 1 - rf / 0.45;
     const splitX = leftX + curW * lerp(progressFill, 1, rf / 0.45);
     ctx.fillStyle = trackWhite;
-    ctx.fillRect(splitX, baseRunwayCY - targetTrackH * 2, rightX - splitX + 20, targetTrackH * 4);
+    ctx.fillRect(
+      splitX,
+      baseRunwayCY - targetTrackH * 2,
+      rightX - splitX + 20,
+      targetTrackH * 4
+    );
     if (remFrac > 0.1) {
       ctx.strokeStyle = darkInk;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(splitX, sampleBandY(splitX, 0));
-      ctx.lineTo(splitX, sampleBandY(splitX, 1));
+      sampleRibbonFromGrid(splitX, 0, N);
+      ctx.moveTo(sampledX, sampledY);
+      sampleRibbonFromGrid(splitX, 1, N);
+      ctx.lineTo(sampledX, sampledY);
       ctx.stroke();
     }
   }
 
-  // 4) Painted Marathon Track Markings riding directly on the growing rubber waves & stretch UV
+  // 4) Painted Marathon Track Markings riding smoothly around every loop
   const markT = clamp((rf - 0.22) / 0.62, 0, 1);
   if (markT > 0.04) {
     ctx.strokeStyle = laneEdgeCol;
-    ctx.lineWidth = Math.max(2, baseTrackH * 0.055) * markT;
+    ctx.lineWidth = Math.max(1.8, (waveActive ? 2.7 : baseTrackH * 0.055)) * markT;
     ctx.lineJoin = "round";
-    for (const frac of [0.08, 0.92]) {
+    strokeLaneSpline(ctx, N, 0.09);
+    strokeLaneSpline(ctx, N, 0.91);
+
+    // Two painted dashed lane dividers stepped continuously along shifted arc length
+    ctx.strokeStyle = laneLineCol;
+    ctx.lineWidth = Math.max(1.8, (waveActive ? 2.6 : baseTrackH * 0.05)) * markT;
+    ctx.lineCap = "round";
+    const dashStep = 44;
+    const dashDuty = 25;
+    for (let laneIdx = 0; laneIdx < 2; laneIdx++) {
+      const laneFrac = laneIdx === 0 ? 0.28 : 0.62;
       ctx.beginPath();
-      for (let i = 0; i <= N; i++) {
-        const y = lerp(topYs[i], botYs[i], frac);
-        if (i === 0) ctx.moveTo(xs[i], y);
-        else ctx.lineTo(xs[i], y);
+      let drawing = false;
+      let prevPx = lerp(SCRATCH_TOP_X[0], SCRATCH_BOT_X[0], laneFrac);
+      let prevPy = lerp(SCRATCH_TOP_Y[0], SCRATCH_BOT_Y[0], laneFrac);
+      let prevArc =
+        SCRATCH_ARC[0] +
+        (hasDrag
+          ? dragPx * Math.exp((SCRATCH_REST_X[0] - footX) / dragLeftSpan)
+          : 0);
+
+      for (let i = 1; i <= N; i++) {
+        const px = lerp(SCRATCH_TOP_X[i], SCRATCH_BOT_X[i], laneFrac);
+        const py = lerp(SCRATCH_TOP_Y[i], SCRATCH_BOT_Y[i], laneFrac);
+        const dist = SCRATCH_REST_X[i] - footX;
+        const env = hasDrag
+          ? dist <= 0
+            ? Math.exp(dist / dragLeftSpan)
+            : Math.exp(-dist / dragRightSpan)
+          : 0;
+        const curArc = SCRATCH_ARC[i] + dragPx * env;
+        const segLen = curArc - prevArc;
+
+        if (segLen > 0.001) {
+          let k = Math.floor(prevArc / dashStep);
+          while (k * dashStep < curArc) {
+            const dStart = k * dashStep;
+            const dEnd = dStart + dashDuty;
+            const s0 = Math.max(prevArc, dStart);
+            const s1 = Math.min(curArc, dEnd);
+            if (s1 > s0 + 0.001) {
+              const t0 = (s0 - prevArc) / segLen;
+              const t1 = (s1 - prevArc) / segLen;
+              const x0 = prevPx + (px - prevPx) * t0;
+              const y0 = prevPy + (py - prevPy) * t0;
+              const x1 = prevPx + (px - prevPx) * t1;
+              const y1 = prevPy + (py - prevPy) * t1;
+              if (!drawing || t0 > 0.001) {
+                ctx.moveTo(x0, y0);
+              }
+              ctx.lineTo(x1, y1);
+              drawing = t1 >= 0.999;
+            } else {
+              drawing = false;
+            }
+            if (dEnd >= curArc) break;
+            drawing = false;
+            k++;
+          }
+        }
+
+        prevPx = px;
+        prevPy = py;
+        prevArc = curArc;
       }
       ctx.stroke();
     }
 
-    // Two painted dashed lane dividers plotted in rubber-UV space
-    ctx.strokeStyle = laneLineCol;
-    ctx.lineWidth = Math.max(2, baseTrackH * 0.05) * markT;
-    ctx.lineCap = "round";
-    const dashStep = 44;
-    const dashLen = 26;
-    const startRestX = leftX - 40;
-    const endRestX = rightX + 120;
-    for (const laneFrac of [0.28, 0.62]) {
-      for (let rx = startRestX; rx < endRestX; rx += dashStep) {
-        const xA = mapPaintedX(rx);
-        const xB = mapPaintedX(rx + dashLen);
-        if (xB < leftX - 10 || xA > rightX + 10) continue;
-        const xMid = (xA + xB) * 0.5;
-        ctx.beginPath();
-        ctx.moveTo(xA, sampleBandY(xA, laneFrac));
-        ctx.quadraticCurveTo(xMid, sampleBandY(xMid, laneFrac), xB, sampleBandY(xB, laneFrac));
-        ctx.stroke();
-      }
-    }
-
-    // Slanted 2.5D Checkered START Line (drags & bends with the rubber track!)
+    // Slanted 2.5D Checkered START Line (batched into 2 fills total instead of 12)
     const restLineX = startLineX + 28;
     const checkerCols = 2;
     const checkerRows = 6;
     const cellW = 7.5;
 
-    for (let r = 0; r < checkerRows; r++) {
-      const fA = r / checkerRows;
-      const fB = (r + 1) / checkerRows;
-      for (let c = 0; c < checkerCols; c++) {
+    for (let parity = 0; parity < 2; parity++) {
+      ctx.beginPath();
+      for (let r = 0; r < checkerRows; r++) {
+        const fA = r / checkerRows;
+        const fB = (r + 1) / checkerRows;
         const slantA = fA * baseTrackH * 0.36;
         const slantB = fB * baseTrackH * 0.36;
-        const xTL = mapPaintedX(restLineX + slantA + c * cellW);
-        const xTR = mapPaintedX(restLineX + slantA + (c + 1) * cellW);
-        const xBR = mapPaintedX(restLineX + slantB + (c + 1) * cellW);
-        const xBL = mapPaintedX(restLineX + slantB + c * cellW);
-        ctx.beginPath();
-        ctx.moveTo(xTL, sampleBandY(xTL, fA));
-        ctx.lineTo(xTR, sampleBandY(xTR, fA));
-        ctx.lineTo(xBR, sampleBandY(xBR, fB));
-        ctx.lineTo(xBL, sampleBandY(xBL, fB));
-        ctx.closePath();
-        ctx.fillStyle = (r + c) % 2 === 0 ? "#FFFFFF" : "#1B1136";
-        ctx.fill();
+        for (let c = 0; c < checkerCols; c++) {
+          if ((r + c) % 2 !== parity) continue;
+          const mTL = mapPaintedX(restLineX + slantA + c * cellW);
+          const mTR = mapPaintedX(restLineX + slantA + (c + 1) * cellW);
+          const mBR = mapPaintedX(restLineX + slantB + (c + 1) * cellW);
+          const mBL = mapPaintedX(restLineX + slantB + c * cellW);
+          sampleRibbonFromGrid(mTL, fA, N);
+          ctx.moveTo(sampledX, sampledY);
+          sampleRibbonFromGrid(mTR, fA, N);
+          ctx.lineTo(sampledX, sampledY);
+          sampleRibbonFromGrid(mBR, fB, N);
+          ctx.lineTo(sampledX, sampledY);
+          sampleRibbonFromGrid(mBL, fB, N);
+          ctx.lineTo(sampledX, sampledY);
+          ctx.closePath();
+        }
       }
+      ctx.fillStyle = parity === 0 ? "#FFFFFF" : darkInk;
+      ctx.fill();
     }
 
-    // Bold Painted Lane Numbers ("1", "2", "3") riding the wave right behind the START line
+    // Bold Painted Lane Numbers ("1", "2", "3") riding right behind the START line
     if (markT > 0.35 && baseTrackH > 32) {
       const numScale = clamp((markT - 0.35) / 0.65);
-      const lanes = [
-        { label: "1", f: 0.14, xOff: -26, sz: baseTrackH * 0.19 },
-        { label: "2", f: 0.45, xOff: -20, sz: baseTrackH * 0.22 },
-        { label: "3", f: 0.8, xOff: -12, sz: baseTrackH * 0.24 },
-      ];
       ctx.save();
       ctx.fillStyle = laneEdgeCol;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      for (const l of lanes) {
-        const px = mapPaintedX(restLineX + l.xOff);
-        const py = sampleBandY(px, l.f) + 1;
-        const slope = Math.atan2(sampleBandY(px + 8, l.f) - sampleBandY(px - 8, l.f), 16);
+      for (let i = 0; i < LANE_NUM_SPECS.length; i++) {
+        const l = LANE_NUM_SPECS[i];
+        const mPos = mapPaintedX(restLineX + l.xOff);
+        sampleRibbonFromGrid(mPos - 8, l.f, N);
+        const x0 = sampledX;
+        const y0 = sampledY;
+        sampleRibbonFromGrid(mPos + 8, l.f, N);
+        const slope = Math.atan2(sampledY - y0, Math.max(2, sampledX - x0));
+        sampleRibbonFromGrid(mPos, l.f, N);
         ctx.save();
-        ctx.translate(px, py);
+        ctx.translate(sampledX, sampledY + 1);
         ctx.rotate(slope);
         ctx.transform(1, 0, 0.34, numScale, 0, 0);
-        ctx.font = `900 ${Math.round(l.sz)}px "JetBrains Mono", monospace`;
+        ctx.font = `900 ${Math.round(baseTrackH * l.szMul)}px "JetBrains Mono", monospace`;
         ctx.fillText(l.label, 0, 0);
         ctx.restore();
       }
 
-      // Forward marathon sprint chevrons (>>>) down Lane 2
+      // Forward marathon sprint chevrons (>>>) down Lane 2 batched into 1 stroke
       const chevSpacing = Math.max(92, viewportW * 0.12);
       ctx.strokeStyle = isDark ? "#F59E0B" : "rgba(255, 255, 255, 0.9)";
       ctx.lineWidth = 3.2 * numScale;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
+      ctx.beginPath();
       for (let restCx = restLineX + 68; restCx < rightX + 80; restCx += chevSpacing) {
         for (let c = 0; c < 2; c++) {
           const rx = restCx + c * 11;
-          const xTip = mapPaintedX(rx + 3);
-          const xTail = mapPaintedX(rx - 6);
-          if (xTip < leftX || xTail > rightX + 10) continue;
-          const yTip = sampleBandY(xTip, 0.45);
-          const yTailTop = sampleBandY(xTail, 0.45) - 6 * numScale;
-          const yTailBot = sampleBandY(xTail, 0.45) + 6 * numScale;
-          ctx.beginPath();
-          ctx.moveTo(xTail, yTailTop);
+          const mTip = mapPaintedX(rx + 3);
+          const mTail = mapPaintedX(rx - 6);
+          if (mTip < leftX || mTail > rightX + 10) continue;
+          sampleRibbonFromGrid(mTip, 0.45, N);
+          const xTip = sampledX;
+          const yTip = sampledY;
+          sampleRibbonFromGrid(mTail, 0.45, N);
+          ctx.moveTo(sampledX, sampledY - 6 * numScale);
           ctx.lineTo(xTip, yTip);
-          ctx.lineTo(xTail, yTailBot);
-          ctx.stroke();
+          ctx.lineTo(sampledX, sampledY + 6 * numScale);
         }
       }
+      ctx.stroke();
       ctx.restore();
-    }
-
-    // Cel rubber-fold tension crease arcs along each leftward-growing wave crest
-    if (waveAmp > 4) {
-      const wavelength = (Math.PI * 2) / waveFreq;
-      const offsetShift = ((elapsedSec * waveSpeed) / waveFreq) % wavelength;
-      ctx.strokeStyle = darkInk;
-      ctx.lineCap = "round";
-      for (let k = 0; k < 8; k++) {
-        const crestX = footX - 18 - offsetShift - k * wavelength;
-        if (crestX < leftX + 12 || crestX > footX - 4) continue;
-        const d = waveOriginX - crestX;
-        const grow = getLeftGrowth(d);
-        ctx.lineWidth = clamp(2.0 + grow * 1.4, 2.0, 4.2);
-        const bend = 8 + grow * 7;
-        const yT = sampleBandY(crestX, 0.12);
-        const yM = sampleBandY(crestX - bend * 0.6, 0.5);
-        const yB = sampleBandY(crestX + 3, 0.88);
-        ctx.beginPath();
-        ctx.moveTo(crestX, yT);
-        ctx.quadraticCurveTo(crestX - bend, yM, crestX + 3, yB);
-        ctx.stroke();
-      }
     }
 
     // Twin scorched Mach-5 marathon skid streaks riding right along Lane 2
     if (skidEndX !== null && skidEndX > startLineX - 10) {
       const s0 = Math.max(leftX, mapPaintedX(startLineX - 16));
       const s1 = Math.min(rightX, skidEndX);
-      const skidSteps = 24;
-      for (const laneF of [0.38, 0.52]) {
+      const skidSteps = isCompact ? 14 : 22;
+      for (let laneIdx = 0; laneIdx < 2; laneIdx++) {
+        const laneF = laneIdx === 0 ? 0.38 : 0.52;
         ctx.beginPath();
         for (let i = 0; i <= skidSteps; i++) {
           const sx = lerp(s0, s1, i / skidSteps);
-          const sy = sampleBandY(sx, laneF);
-          if (i === 0) ctx.moveTo(sx, sy);
-          else ctx.lineTo(sx, sy);
+          sampleRibbonFromGrid(sx, laneF, N);
+          if (i === 0) ctx.moveTo(sampledX, sampledY);
+          else ctx.lineTo(sampledX, sampledY);
         }
         ctx.strokeStyle = darkInk;
         ctx.lineWidth = 6.5;
@@ -540,10 +1202,28 @@ export function drawProgressToRunway(
 
   ctx.restore();
 
-  // 5) Crisp outer top & bottom manga ink borders around the rubber runway
-  traceBandPoly(topYs, botYs);
+  // 5) Crisp outer top, bottom & hard-left-border manga ink outlines around the rubber loops
+  if (cornerR > 0.5 && !waveActive) {
+    ctx.beginPath();
+    ctx.roundRect(
+      leftX,
+      SCRATCH_TOP_Y[0],
+      curW,
+      SCRATCH_BOT_Y[0] - SCRATCH_TOP_Y[0],
+      cornerR
+    );
+  } else {
+    traceBandPolySpline(
+      ctx,
+      N,
+      SCRATCH_TOP_X,
+      SCRATCH_TOP_Y,
+      SCRATCH_BOT_X,
+      SCRATCH_BOT_Y
+    );
+  }
   ctx.strokeStyle = ink;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = waveActive ? 3.5 : 4;
   ctx.lineJoin = "round";
   ctx.stroke();
 
