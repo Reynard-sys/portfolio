@@ -580,40 +580,11 @@ a {
   100% { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
 }
 
-/* GEAR 2 (JET VELOCITY · INSTANT SORU): 0ms/instant snap + crimson afterimage speed trails! */
+/* GEAR 2 (JET VELOCITY · STEAM & LIGHT PINK HEAT GLOW): 0ms Soru scroll + stationary glowing containers w/ flowing smoke! */
 @keyframes g2-steam-drift {
   0% { transform: translate3d(0, 12px, 0) scale(0.85); opacity: 0; }
   30% { opacity: 0.65; }
   100% { transform: translate3d(0, -56px, 0) scale(1.3); opacity: 0; }
-}
-
-@keyframes g2-soru-hover-dash {
-  0% {
-    transform: translate3d(-16px, 0, 0) skewX(-6deg) scale3d(1.06, 0.96, 1);
-    box-shadow:
-      -22px 0 0 -3px rgba(225, 29, 72, 0.42),
-      -42px 0 0 -6px rgba(251, 113, 133, 0.22),
-      10px 8px 0 rgba(225, 29, 72, 0.75);
-  }
-  42% {
-    transform: translate3d(4px, -6px, 0) skewX(2.5deg) scale3d(1.02, 1.01, 1);
-    box-shadow:
-      -10px 2px 0 -2px rgba(225, 29, 72, 0.32),
-      10px 9px 0 rgba(225, 29, 72, 0.7);
-  }
-  100% {
-    transform: translate3d(-4px, -6px, 0) skewX(-2deg) scale3d(1.02, 1.01, 1);
-    box-shadow:
-      -12px 0 0 -3px rgba(225, 29, 72, 0.34),
-      -24px 0 0 -5px rgba(251, 113, 133, 0.18),
-      10px 9px 0 rgba(225, 29, 72, 0.72);
-  }
-}
-
-@keyframes g2-soru-pill-zip {
-  0% { transform: translate3d(-10px, 0, 0) skewX(-8deg) scaleX(1.1); }
-  55% { transform: translate3d(3px, -3px, 0) skewX(2deg); }
-  100% { transform: translate3d(-2px, -3px, 0) skewX(-3deg); }
 }
 
 [data-gear="2"] .rubber-card,
@@ -621,9 +592,13 @@ a {
 [data-gear="2"] .bento-tile,
 [data-gear="2"] .poneglyph-slab,
 [data-gear="2"] .poster-swing,
-[data-gear="2"] .logbook-row {
-  transition-duration: 24ms !important;
-  transition-timing-function: linear !important;
+[data-gear="2"] .logbook-row,
+[data-gear="2"] .manga-panel-interactive {
+  transition:
+    box-shadow 200ms var(--ease-out),
+    border-color 200ms var(--ease-out),
+    background-color 200ms var(--ease-out),
+    filter 200ms var(--ease-out) !important;
 }
 
 [data-gear="2"] .gear-reactive-frame {
@@ -637,15 +612,70 @@ a {
   [data-gear="2"] .rubber-card:hover,
   [data-gear="2"] .bento-tile:hover,
   [data-gear="2"] .poneglyph-slab:hover,
-  [data-gear="2"] .poster-swing:hover {
-    animation: g2-soru-hover-dash 135ms cubic-bezier(0.12, 1, 0.25, 1) forwards !important;
+  [data-gear="2"] .poster-swing:hover,
+  [data-gear="2"] .logbook-row:hover,
+  [data-gear="2"] .manga-panel-interactive:hover {
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
+    animation: none !important;
+    border-color: #f9a8d4 !important;
+    box-shadow:
+      inset 0 0 28px rgba(249, 168, 212, 0.44),
+      inset 0 0 10px rgba(255, 241, 242, 0.72),
+      0 0 0 2.5px rgba(249, 168, 212, 0.92),
+      0 0 22px rgba(244, 114, 182, 0.56),
+      0 0 46px rgba(251, 207, 232, 0.74) !important;
+  }
+
+  [data-theme="blackbeard"] [data-gear="2"] .rubber-card:hover,
+  [data-theme="blackbeard"] [data-gear="2"] .bento-tile:hover,
+  [data-theme="blackbeard"] [data-gear="2"] .poneglyph-slab:hover,
+  [data-theme="blackbeard"] [data-gear="2"] .poster-swing:hover,
+  [data-theme="blackbeard"] [data-gear="2"] .logbook-row:hover,
+  [data-theme="blackbeard"] [data-gear="2"] .manga-panel-interactive:hover {
+    border-color: #f9a8d4 !important;
+    box-shadow:
+      inset 0 0 26px rgba(249, 168, 212, 0.34),
+      inset 0 0 10px rgba(255, 228, 230, 0.34),
+      0 0 0 2.5px rgba(249, 168, 212, 0.94),
+      0 0 24px rgba(244, 114, 182, 0.68),
+      0 0 48px rgba(251, 207, 232, 0.45) !important;
   }
 
   [data-gear="2"] .rubber-pill:hover {
-    animation: g2-soru-pill-zip 110ms cubic-bezier(0.12, 1, 0.25, 1) forwards !important;
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
+    animation: none !important;
+    border-color: #f9a8d4 !important;
     box-shadow:
-      -9px 0 0 -2px rgba(225, 29, 72, 0.4),
-      4px 4px 0 rgba(225, 29, 72, 0.7) !important;
+      inset 0 0 14px rgba(249, 168, 212, 0.44),
+      0 0 0 2px rgba(249, 168, 212, 0.88),
+      0 0 15px rgba(244, 114, 182, 0.58),
+      0 0 28px rgba(251, 207, 232, 0.65) !important;
+  }
+
+  [data-theme="blackbeard"] [data-gear="2"] .rubber-pill:hover {
+    border-color: #f9a8d4 !important;
+    box-shadow:
+      inset 0 0 14px rgba(249, 168, 212, 0.34),
+      0 0 0 2px rgba(249, 168, 212, 0.92),
+      0 0 16px rgba(244, 114, 182, 0.66),
+      0 0 30px rgba(251, 207, 232, 0.42) !important;
+  }
+
+  [data-gear="2"] .haki-knocked-out:hover {
+    transform: scale(0.965) !important;
+  }
+
+  [data-gear="2"] .group:hover [class*="group-hover:translate"],
+  [data-gear="2"] .group:hover [class*="group-hover:-translate"],
+  [data-gear="2"] .group:hover [class*="group-hover:scale"],
+  [data-gear="2"] [class*="hover:scale"]:hover {
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
   }
 }
 
@@ -1030,50 +1060,44 @@ a {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  [data-gear="4"] .rubber-card:hover,
-  [data-gear="4"] .bento-tile:hover,
-  [data-gear="4"] .poneglyph-slab:hover,
-  [data-gear="4"] .poster-swing:hover {
+  /* Suppress base-mode hover tilts while Gear 4 dwell/cooldown settles */
+  [data-gear="4"] .rubber-card:hover:not([data-g4-hover="on"]),
+  [data-gear="4"] .bento-tile:hover:not([data-g4-hover="on"]),
+  [data-gear="4"] .poneglyph-slab:hover:not([data-g4-hover="on"]),
+  [data-gear="4"] .poster-swing:hover:not([data-g4-hover="on"]),
+  [data-gear="4"] .rubber-pill:hover:not([data-g4-hover="on"]),
+  [data-gear="4"] .sea-island-gear:hover:not([data-g4-hover="on"]) {
+    transform: none;
+    animation: none;
+  }
+
+  /* Triggered via stationary resting-bounds latch ([data-g4-hover="on"]) so edge hover never spams! */
+  [data-gear="4"] .rubber-card[data-g4-hover="on"],
+  [data-gear="4"] .bento-tile[data-g4-hover="on"],
+  [data-gear="4"] .poneglyph-slab[data-g4-hover="on"],
+  [data-gear="4"] .poster-swing[data-g4-hover="on"] {
     position: relative;
     z-index: 25;
     transform-origin: center bottom;
     animation: g4-boundman-coil 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
   }
 
-  /* Invisible vertical hit-cushion keeps card hover locked across full +16px / -18px spring travel */
-  [data-gear="4"] .rubber-card:hover::after,
-  [data-gear="4"] .bento-tile:hover::after,
-  [data-gear="4"] .poneglyph-slab:hover::after,
-  [data-gear="4"] .poster-swing:hover::after {
-    content: "";
-    position: absolute;
-    top: -22px;
-    bottom: -22px;
-    left: -6px;
-    right: -6px;
-    z-index: -1;
-  }
-
-  [data-gear="4"] .rubber-pill:hover {
+  [data-gear="4"] .rubber-pill[data-g4-hover="on"] {
     z-index: 30;
     transform-origin: center bottom;
     animation: g4-pill-spring 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
   }
-
-  /* Invisible vertical hit-cushion on buttons & navbar links (left/right = 0 so adjacent buttons never overlap!) */
-  [data-gear="4"] .rubber-pill:hover::after,
-  [data-gear="4"] .rubber-pill:active::after {
-    content: "";
-    position: absolute;
-    top: -22px;
-    bottom: -22px;
-    left: 0;
-    right: 0;
-  }
 }
 
+[data-gear="4"] .rubber-card[data-g4-pressed="on"],
+[data-gear="4"] .bento-tile[data-g4-pressed="on"],
+[data-gear="4"] .poneglyph-slab[data-g4-pressed="on"],
+[data-gear="4"] .poster-swing[data-g4-pressed="on"],
 [data-gear="4"] .rubber-card:active:not(:has(button:active, a:active, input:active)),
-[data-gear="4"] .bento-tile:active:not(:has(button:active, a:active, input:active)) {
+[data-gear="4"] .bento-tile:active:not(:has(button:active, a:active, input:active)),
+[data-gear="4"] .poneglyph-slab:active:not(:has(button:active, a:active, input:active)),
+[data-gear="4"] .poster-swing:active:not(:has(button:active, a:active, input:active)) {
+  animation: none !important;
   transform: translate3d(0, 12px, 0) scale3d(1.14, 0.76, 1) !important;
   box-shadow:
     inset 0 0 0 4px #ef4444,
@@ -1081,7 +1105,9 @@ a {
   transition-duration: 55ms !important;
 }
 
+[data-gear="4"] .rubber-pill[data-g4-pressed="on"],
 [data-gear="4"] .rubber-pill:active {
+  animation: none !important;
   transform: translate3d(0, 10px, 0) scale3d(1.18, 0.72, 1) !important;
   box-shadow:
     inset 0 0 0 4px #ef4444,
@@ -1771,14 +1797,16 @@ section[data-in-view="false"] .haki-future-echo,
     transform: translate3d(0, -5px, 0) scale(1.03);
   }
 
-  /* Gear 2: Instant crimson Soru speed-dash afterimage */
+  /* Gear 2: Stationary light-pink heat glow (zero movement; flowing smoke renders on canvas) */
   [data-gear="2"] .sea-island-gear {
-    transition-duration: 30ms !important;
+    transition: filter 220ms var(--ease-out) !important;
   }
   [data-gear="2"] .sea-island-gear:hover {
-    transform: translate3d(-6px, -6px, 0) skewX(-3deg) scale(1.05);
-    filter: drop-shadow(-14px 2px 0 rgba(225, 29, 72, 0.55))
-      drop-shadow(-26px 4px 0 rgba(251, 113, 133, 0.28));
+    transform: none !important;
+    animation: none !important;
+    filter:
+      drop-shadow(0 0 12px rgba(249, 168, 212, 0.92))
+      drop-shadow(0 0 26px rgba(244, 114, 182, 0.64)) !important;
   }
 
   /* Gear 3: Giant Bone Balloon inflation — always on top of other islands & ship! */
@@ -1789,8 +1817,8 @@ section[data-in-view="false"] .haki-future-echo,
     filter: drop-shadow(0 0 14px rgba(217, 119, 6, 0.55));
   }
 
-  /* Gear 4: Pure Boundman coiled spring bounce (no red Haki outline!) */
-  [data-gear="4"] .sea-island-gear:hover {
+  /* Gear 4: Pure Boundman coiled spring bounce via stationary bounds latch (no red Haki outline!) */
+  [data-gear="4"] .sea-island-gear[data-g4-hover="on"] {
     animation: g4-island-spring 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 }
@@ -2122,6 +2150,8 @@ section[data-in-view="false"] .haki-future-echo,
   [data-gear="3"] .bento-tile:hover,
   [data-gear="4"] .rubber-card:hover,
   [data-gear="4"] .bento-tile:hover,
+  [data-gear="4"] [data-g4-hover="on"],
+  [data-gear="4"] [data-g4-pressed="on"],
   [data-gear-burst="2"] .gear-reactive-frame,
   [data-gear-burst="3"] .manga-panel,
   [data-gear-burst="3"] .manga-panel-quiet,

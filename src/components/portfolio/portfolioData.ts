@@ -918,14 +918,14 @@ export const MOCKUP_GEARS: MockupGearSpec[] = [
     shortTip: "Super Speed",
     name: "Jet Velocity · Instant Soru",
     callout: "GEAR SECOND!",
-    tagline: "0ms instant Voyage Map teleportation, Soru speed-warp lines & crimson hover afterimages!",
+    tagline: "0ms instant Voyage Map teleportation, Soru speed-warp lines & glowing pink steam hover aura!",
     domain: "Speed & Frontend Performance",
     behaviorDesc:
-      "Instant 0ms Voyage Map Soru warp with full-screen speed streaks, 24ms snaps, crimson hover afterimages & rising steam!",
+      "Instant 0ms Voyage Map Soru warp with full-screen speed streaks, plus stationary light-pink glow & flowing steam around hovered containers!",
     accentHex: "#E11D48",
     stats: [
       { label: "Map Warp", value: "0ms Instant" },
-      { label: "Hover Dash", value: "Soru Trail" },
+      { label: "Hover Aura", value: "Pink Steam" },
       { label: "Steam FX", value: "ACTIVE" },
     ],
     skills: [

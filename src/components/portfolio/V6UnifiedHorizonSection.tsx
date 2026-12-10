@@ -16,6 +16,7 @@ import {
   UNDATED_VOYAGE_PLANS,
   type BountySuggestion,
   type BountyTipKind,
+  type GearLevel,
   type UndatedVoyagePlan,
 } from "./portfolioData";
 import { RubberScrollReveal } from "./RubberScroll";
@@ -38,12 +39,14 @@ export function V6UnifiedHorizonSection({
   bountySectionId,
   isDark,
   armamentOn = false,
+  gearMode = 0,
   onHoverReadout,
 }: {
   bountySectionId: string;
   isDark: boolean;
   armamentOn?: boolean;
   observationOn?: boolean;
+  gearMode?: GearLevel;
   onHoverReadout?: (text: string) => void;
 }) {
   const [category, setCategory] = useState<
@@ -239,7 +242,11 @@ export function V6UnifiedHorizonSection({
 
                 return (
                   <RubberScrollReveal key={plan.id} delayMs={idx * 60} direction="up">
-                    <div className={`h-full ${tilt} transition-transform hover:rotate-0`}>
+                    <div
+                      className={`h-full ${tilt} ${
+                        gearMode === 2 ? "" : "transition-transform hover:rotate-0"
+                      }`}
+                    >
                       <div
                         onMouseEnter={() =>
                           onHoverReadout?.(
