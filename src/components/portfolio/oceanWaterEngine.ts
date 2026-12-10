@@ -18,6 +18,35 @@ export interface OceanIslandAnchor {
   emphasis: number;
 }
 
+/**
+ * Underwater shadow species rendered inside Pass 2 (physically refracted by
+ * ripples & dappled by live sunlight/moonlight caustics!):
+ *   0 = Calm Belt Horned Sea Serpent (Lord of the Coast style)
+ *   1 = Noah Horned Leviathan Sea King (swept bull horns + barbels)
+ *   2 = Calm Belt Multi-Finned Crested Titan Sea King
+ *   3 = Pelagic Manta Ray
+ *   4 = Open-Ocean Reef Shark
+ *   5 = Sea Turtle
+ */
+export type AbyssalShadowSpecies = 0 | 1 | 2 | 3 | 4 | 5;
+
+export interface OceanAbyssalShadow {
+  /** Screen-space X inside stage (CSS px) */
+  x: number;
+  /** Screen-space Y inside stage (CSS px) */
+  y: number;
+  /** Heading in radians (0 = +X right, PI/2 = +Y down) */
+  angle: number;
+  /** Animation phase for body/wing undulation */
+  phase: number;
+  /** Species ID (0..2 = One Piece Sea Kings, 3..5 = normal marine animals) */
+  species: AbyssalShadowSpecies;
+  /** Scale multiplier (1.0 = canonical size for species) */
+  scale: number;
+  /** Depth submergence (0.20 = eerie visible shadow, 0.85 = nearly dissolved in abyss) */
+  depth: number;
+}
+
 export interface OceanFrameParams {
   dt: number;
   time: number;
@@ -37,6 +66,8 @@ export interface OceanFrameParams {
   shipSpeedNorm: number;
   /** Visible islands in stage CSS px for shallow turquoise shoals & soft shadows */
   islands: OceanIslandAnchor[];
+  /** Submerged One Piece Sea King & marine animal shadows (max 6 visible) */
+  shadows?: OceanAbyssalShadow[];
   /** Respect prefers-reduced-motion */
   reducedMotion: boolean;
 }
@@ -146,6 +177,9 @@ uniform float u_night;
 uniform vec4 u_islands[6]; // xy = stage px, z = shoal radius px, w = emphasis
 uniform int u_islandCount;
 uniform vec2 u_ship;
+uniform vec4 u_shadowPos[6];  // xy = stage px, z = heading rad, w = swim phase
+uniform vec4 u_shadowMeta[6]; // x = species (0..5), y = scale, z = depth (0..1), w = active
+uniform int u_shadowCount;
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -174,6 +208,211 @@ float fbm(vec2 p) {
     a *= 0.5;
   }
   return v;
+}
+
+float sdSegment(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a;
+  vec2 ba = b - a;
+  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
+  return length(pa - ba * h);
+}
+
+/**
+ * Evaluates anatomically distinct underwater silhouettes in creature local space
+ * (+x forward toward snout/head, +y starboard).
+ * Returns vec2(silhouetteMask, eerieNightEyeGlint).
+ */
+vec2 evalAbyssalShadow(vec2 lp, float species, float phase, float soft) {
+  float mask = 0.0;
+  float eye = 0.0;
+
+  // -----------------------------------------------------------------------
+  // SPECIES 0: LORD OF THE COAST / CALM BELT HORNED SEA SERPENT
+  // Colossal sinuous eel-dragon with flared head frills & long whip tail
+  // -----------------------------------------------------------------------
+  if (species < 0.5) {
+    if (lp.x > -245.0 && lp.x < 95.0 && abs(lp.y) < 110.0) {
+      float u = clamp((lp.x + 235.0) / 315.0, 0.0, 1.0); // 0 = tail tip, 1 = snout
+      float sway = sin(lp.x * 0.030 - phase) * (24.0 * pow(1.0 - u * 0.82, 1.35));
+      float dy = lp.y - sway;
+      // Sleek muscular dragon-eel torso + bulbous reptilian jaw
+      float torsoW = 15.5 * pow(smoothstep(0.0, 0.42, u), 0.8) * smoothstep(1.0, 0.90, u)
+                   + 8.5 * exp(-pow((u - 0.91) * 15.0, 2.0));
+      float body = smoothstep(soft, -3.0, abs(dy) - torsoW);
+
+      // Swept-back Lord-of-the-Coast ear-frills / head fins behind the skull
+      vec2 fh = vec2(lp.x - 42.0, abs(dy) - 11.0);
+      float frill = smoothstep(soft * 0.85, -2.0, sdSegment(fh, vec2(12.0, 0.0), vec2(-24.0, 26.0)) - 6.0);
+      // Secondary mid-body ribbon fins
+      vec2 fm = vec2(lp.x + 36.0, abs(dy) - 12.0);
+      float midFin = smoothstep(soft * 0.9, -2.0, sdSegment(fm, vec2(16.0, 0.0), vec2(-22.0, 22.0)) - 4.5);
+      // Subtle serrated dorsal crest along upper spine
+      float crest = (0.55 + 0.45 * sin(lp.x * 0.20)) * smoothstep(soft * 0.8, 0.0, abs(dy - torsoW * 0.85)) * smoothstep(0.12, 0.80, u) * 0.45;
+
+      mask = max(max(body, max(frill * 0.88, midFin * 0.72)), crest);
+      mask *= smoothstep(-242.0, -212.0, lp.x) * smoothstep(92.0, 76.0, lp.x);
+
+      // Subtle eerie distant Sea King eyes near brow (night mode only)
+      vec2 ep = vec2(lp.x - 62.0, abs(dy) - 8.2);
+      eye = exp(-dot(ep, ep) / 7.5);
+    }
+  }
+  // -----------------------------------------------------------------------
+  // SPECIES 1: NOAH / FISH-MAN ISLAND HORNED LEVIATHAN SEA KING
+  // Massive heavy skull with swept twin curved horns, barbels & giant pectorals
+  // -----------------------------------------------------------------------
+  else if (species < 1.5) {
+    if (lp.x > -210.0 && lp.x < 105.0 && abs(lp.y) < 125.0) {
+      float u = clamp((lp.x + 195.0) / 285.0, 0.0, 1.0);
+      float sway = sin(lp.x * 0.024 - phase * 0.85) * (19.0 * pow(1.0 - u * 0.86, 1.5));
+      float dy = lp.y - sway;
+
+      // Broad massive ancient leviathan head & tapering powerhouse body
+      float bodyW = 30.0 * pow(smoothstep(0.0, 0.65, u), 0.78) * smoothstep(1.0, 0.88, u)
+                  + 6.5 * exp(-pow((u - 0.88) * 11.0, 2.0));
+      float body = smoothstep(soft, -4.0, abs(dy) - bodyW);
+
+      // Iconic giant curved swept bull-horns jutting out from the skull!
+      vec2 hp = vec2(lp.x - 48.0, abs(dy));
+      float horn1 = sdSegment(hp, vec2(4.0, 24.0), vec2(-18.0, 56.0));
+      float horn2 = sdSegment(hp, vec2(-18.0, 56.0), vec2(6.0, 74.0));
+      float horns = smoothstep(soft * 0.82, -1.8, min(horn1, horn2) - 5.2);
+
+      // Long eerie catfish-like barbels trailing off the snout
+      vec2 bp = vec2(lp.x - 72.0, abs(dy) - 12.0);
+      float barbWave = sin(lp.x * 0.08 - phase * 1.4) * 4.5;
+      float barbels = smoothstep(soft * 0.72, -1.0, sdSegment(bp, vec2(8.0, 0.0), vec2(-42.0, 28.0 + barbWave)) - 2.3);
+
+      // Colossal swept pectoral fins
+      vec2 pf = vec2(lp.x - 6.0, abs(dy) - 24.0);
+      float pecFin = smoothstep(soft, -2.5, sdSegment(pf, vec2(12.0, 0.0), vec2(-34.0, 48.0)) - 11.5);
+
+      // Wide powerful tail flukes
+      vec2 tf = vec2(lp.x + 190.0, abs(dy));
+      float tailFluke = smoothstep(soft * 0.9, -2.5, sdSegment(tf, vec2(14.0, 0.0), vec2(-16.0, 42.0)) - 9.0);
+
+      mask = max(max(body, max(horns * 0.94, barbels * 0.78)), max(pecFin * 0.86, tailFluke * 0.92));
+      mask *= smoothstep(-208.0, -182.0, lp.x) * smoothstep(102.0, 82.0, lp.x);
+
+      vec2 ep = vec2(lp.x - 64.0, abs(dy) - 13.5);
+      eye = exp(-dot(ep, ep) / 9.5);
+    }
+  }
+  // -----------------------------------------------------------------------
+  // SPECIES 2: CALM BELT MULTI-FINNED CRESTED TITAN SEA KING
+  // Ancient colossal deep-sea dragon with 3 pairs of wing-like fins & fan tail
+  // -----------------------------------------------------------------------
+  else if (species < 2.5) {
+    if (lp.x > -230.0 && lp.x < 95.0 && abs(lp.y) < 120.0) {
+      float u = clamp((lp.x + 215.0) / 300.0, 0.0, 1.0);
+      float sway = sin(lp.x * 0.027 - phase * 0.95) * (21.0 * pow(1.0 - u * 0.84, 1.4));
+      float dy = lp.y - sway;
+
+      float bodyW = 22.0 * pow(smoothstep(0.0, 0.56, u), 0.75) * smoothstep(1.0, 0.87, u)
+                  + 7.0 * exp(-pow((u - 0.88) * 12.0, 2.0));
+      float body = smoothstep(soft, -3.5, abs(dy) - bodyW);
+
+      // Three pairs of sweeping prehistoric paddle-fins along its length
+      vec2 f1 = vec2(lp.x - 24.0, abs(dy) - 18.0);
+      vec2 f2 = vec2(lp.x + 48.0, abs(dy) - 16.0);
+      vec2 f3 = vec2(lp.x + 116.0, abs(dy) - 12.0);
+      float fin1 = smoothstep(soft * 0.9, -2.5, sdSegment(f1, vec2(12.0, 0.0), vec2(-28.0, 48.0)) - 9.5);
+      float fin2 = smoothstep(soft * 0.9, -2.5, sdSegment(f2, vec2(10.0, 0.0), vec2(-26.0, 38.0)) - 8.0);
+      float fin3 = smoothstep(soft * 0.9, -2.0, sdSegment(f3, vec2(8.0, 0.0), vec2(-22.0, 28.0)) - 6.5);
+
+      // Crown ridge horns on head
+      vec2 cr = vec2(lp.x - 56.0, abs(dy) - 10.0);
+      float crown = smoothstep(soft * 0.78, -1.5, sdSegment(cr, vec2(8.0, 0.0), vec2(-18.0, 24.0)) - 4.2);
+
+      // Broad fan-shaped caudal tail
+      vec2 tf = vec2(lp.x + 206.0, abs(dy));
+      float fan = smoothstep(soft * 0.9, -2.5, sdSegment(tf, vec2(18.0, 0.0), vec2(-18.0, 30.0)) - 10.0);
+
+      mask = max(max(body, max(fin1 * 0.88, max(fin2 * 0.82, fin3 * 0.74))), max(crown * 0.86, fan * 0.88));
+      mask *= smoothstep(-226.0, -198.0, lp.x) * smoothstep(92.0, 74.0, lp.x);
+
+      vec2 ep = vec2(lp.x - 62.0, abs(dy) - 10.5);
+      eye = exp(-dot(ep, ep) / 8.0);
+    }
+  }
+  // -----------------------------------------------------------------------
+  // SPECIES 3: PELAGIC MANTA RAY (Natural open-ocean scale contrast!)
+  // Graceful undulating diamond wings, cephalic lobes & thin whip tail
+  // -----------------------------------------------------------------------
+  else if (species < 3.5) {
+    if (lp.x > -95.0 && lp.x < 48.0 && abs(lp.y) < 72.0) {
+      float ay = abs(lp.y);
+      float wingFlap = sin(phase - ay * 0.045) * 4.2 * smoothstep(10.0, 56.0, ay);
+      vec2 wp = vec2(lp.x - wingFlap * 0.45, ay);
+      // Swept diamond wing profile: leading edge curves back smoothly to pointed tips
+      float leadX = 24.0 - ay * 0.56 - (ay * ay) * 0.0038;
+      float trailX = -22.0 + ay * 0.14 - (ay * ay) * 0.0042;
+      float wingX = max(wp.x - leadX, trailX - wp.x);
+      float wingTip = ay - 56.0;
+      float wings = smoothstep(soft * 0.75, -2.2, max(wingX, wingTip));
+
+      // Iconic forward cephalic head horns
+      float lobe = smoothstep(soft * 0.65, -1.2, sdSegment(vec2(lp.x - 21.0, ay - 9.0), vec2(0.0, 0.0), vec2(13.0, -2.5)) - 2.8);
+
+      // Thin graceful trailing whip tail
+      float tailWave = sin(lp.x * 0.07 - phase) * 3.5 * smoothstep(-18.0, -82.0, lp.x);
+      float tail = smoothstep(soft * 0.65, -0.8, abs(lp.y - tailWave) - 1.6) * smoothstep(-16.0, -26.0, lp.x) * smoothstep(-90.0, -76.0, lp.x);
+
+      mask = max(max(wings, lobe * 0.85), tail * 0.72);
+    }
+  }
+  // -----------------------------------------------------------------------
+  // SPECIES 4: OPEN-OCEAN REEF SHARK (Natural agile pelagic hunter)
+  // Sleek torpedo body, swept crescent pectorals & sweeping crescent tail
+  // -----------------------------------------------------------------------
+  else if (species < 4.5) {
+    if (lp.x > -76.0 && lp.x < 56.0 && abs(lp.y) < 48.0) {
+      float u = clamp((lp.x + 62.0) / 112.0, 0.0, 1.0);
+      float sway = sin(lp.x * 0.062 - phase) * (9.5 * pow(1.0 - u * 0.85, 1.6));
+      float dy = lp.y - sway;
+
+      // Pointed torpedo body
+      float bodyW = 10.2 * pow(smoothstep(0.0, 0.58, u), 0.75) * smoothstep(1.0, 0.74, u);
+      float body = smoothstep(soft * 0.70, -2.0, abs(dy) - bodyW);
+
+      // Swept crescent pectoral fins
+      vec2 pf = vec2(lp.x - 10.0, abs(dy) - 6.0);
+      float pec = smoothstep(soft * 0.68, -1.6, sdSegment(pf, vec2(6.0, 0.0), vec2(-14.0, 26.0)) - 4.2);
+
+      // Small pelvic fins
+      vec2 pv = vec2(lp.x + 22.0, abs(dy) - 4.0);
+      float pelv = smoothstep(soft * 0.65, -1.2, sdSegment(pv, vec2(3.0, 0.0), vec2(-8.0, 11.0)) - 2.4);
+
+      // Crescent caudal tail fin
+      vec2 cf = vec2(lp.x + 56.0, abs(dy));
+      float caud = smoothstep(soft * 0.68, -1.5, sdSegment(cf, vec2(6.0, 0.0), vec2(-10.0, 18.0)) - 3.6);
+
+      mask = max(max(body, pec * 0.90), max(pelv * 0.76, caud * 0.88));
+      mask *= smoothstep(-74.0, -64.0, lp.x) * smoothstep(54.0, 44.0, lp.x);
+    }
+  }
+  // -----------------------------------------------------------------------
+  // SPECIES 5: SEA TURTLE (Peaceful graceful reef swimmer)
+  // Smooth oval carapace + slow rowing front flippers & small rear flippers
+  // -----------------------------------------------------------------------
+  else {
+    if (lp.x > -42.0 && lp.x < 42.0 && abs(lp.y) < 42.0) {
+      float ay = abs(lp.y);
+      // Oval shell
+      float shell = smoothstep(soft * 0.65, -2.0, length(lp / vec2(19.0, 14.5)) - 1.0);
+      // Small rounded head
+      float head = smoothstep(soft * 0.60, -1.5, length((lp - vec2(22.0, 0.0)) / vec2(7.5, 5.2)) - 1.0);
+      // Slow rowing front flippers
+      float row = sin(phase) * 7.5;
+      float frontFlip = smoothstep(soft * 0.65, -1.6, sdSegment(vec2(lp.x - 8.0, ay - 10.0), vec2(2.0, 0.0), vec2(-5.0 + row, 21.0)) - 4.0);
+      // Small tucked hind flippers
+      float rearFlip = smoothstep(soft * 0.60, -1.2, sdSegment(vec2(lp.x + 16.0, ay - 6.0), vec2(2.0, 0.0), vec2(-9.0, 9.0)) - 2.8);
+
+      mask = max(max(shell, head * 0.88), max(frontFlip * 0.86, rearFlip * 0.78));
+    }
+  }
+
+  return vec2(clamp(mask, 0.0, 1.0), clamp(eye, 0.0, 1.0));
 }
 
 void main() {
@@ -269,6 +508,51 @@ void main() {
   float starEdge = smoothstep(0.012, 0.0, abs(cr - starShape)) * step(cr, 0.36);
   float compass = clamp(ring1 * 0.55 + ring2 * 0.4 + starEdge * 0.45, 0.0, 1.0);
   col = mix(col, chartTint, compass * mix(0.055, 0.06, u_night));
+
+  // =========================================================================
+  // DEEP ABYSSAL ONE PIECE SEA KING & MARINE ANIMAL SHADOWS
+  // Rendered inside Pass 2 so ripples & caustics physically refract over them!
+  // =========================================================================
+  for (int i = 0; i < 6; i++) {
+    if (i >= u_shadowCount) break;
+    vec4 sp = u_shadowPos[i];
+    vec4 sm = u_shadowMeta[i];
+    if (sm.w < 0.5) continue;
+
+    float depth = clamp(sm.z, 0.15, 0.95);
+    float sc = max(sm.y, 0.25);
+    vec2 d = px - sp.xy;
+    // Fast bounding-box early out before trig/SDF evaluation
+    float maxReach = (sm.x < 2.5 ? 275.0 : 120.0) * sc;
+    if (abs(d.x) > maxReach || abs(d.y) > maxReach) continue;
+
+    float cs = cos(-sp.z);
+    float sn = sin(-sp.z);
+    vec2 lp = vec2(cs * d.x - sn * d.y, sn * d.x + cs * d.y) / sc;
+
+    // Deeper creatures have softer, more diffused pelagic silhouette edges!
+    float soft = mix(3.0, 11.0, depth);
+    vec2 res = evalAbyssalShadow(lp, sm.x, sp.w, soft);
+    float sil = res.x;
+    float eye = res.y;
+
+    if (sil > 0.004) {
+      // Deep oceanic absorption shadow color (rich pelagic abyssal indigo-teal, never flat black)
+      vec3 dayShadowCol   = mix(vec3(0.012, 0.105, 0.235), vec3(0.028, 0.185, 0.345), depth);
+      vec3 nightShadowCol = mix(vec3(0.002, 0.009, 0.028), vec3(0.008, 0.032, 0.082), depth);
+      vec3 shadowCol = mix(dayShadowCol, nightShadowCol, u_night);
+
+      // Clear eerie readability when shallower, fading mysteriously into the abyss when deep
+      float vis = (1.0 - smoothstep(0.14, 0.88, depth)) * mix(0.76, 0.84, u_night);
+      col = mix(col, shadowCol, sil * vis);
+
+      // Haunting faint Sea King eye glint ONLY at night when emerging closer to surface!
+      if (sm.x < 2.5 && u_night > 0.25 && eye > 0.02 && depth < 0.50) {
+        float eyeFade = smoothstep(0.50, 0.22, depth) * smoothstep(0.25, 0.85, u_night);
+        col += vec3(1.0, 0.76, 0.36) * eye * eyeFade * 0.38;
+      }
+    }
+  }
 
   // Store shallow shoal factor in alpha so Pass 3 can brighten caustics over reefs!
   outColor = vec4(col, clamp(shoalMask, 0.0, 1.0));
@@ -516,10 +800,10 @@ void main() {
     vec3 lanternWarm = vec3(1.0, 0.68, 0.32);
     nc = nc * (1.0 + lanternWarm * shipGlow * 1.05) + lanternWarm * shipGlow * (0.12 + rippleEdge * 3.4);
 
-    // Subtle pointer bioluminescent / moonlit shimmer at night
-    vec2 dCur = (px - u_cur) / 115.0;
-    float curNight = exp(-dot(dCur, dCur) * 0.95) * u_curOn;
-    nc += vec3(0.45, 0.78, 1.0) * curNight * (0.045 + rippleEdge * 2.4);
+    // Subtle pointer moonlight shimmer at night
+    vec2 dCur = (px - u_cur) / 120.0;
+    float curNight = exp(-dot(dCur, dCur) * 0.92) * u_curOn;
+    nc += vec3(0.42, 0.78, 1.0) * curNight * (0.048 + rippleEdge * 2.1);
 
     col = mix(col, nc, u_night);
   }
@@ -587,6 +871,8 @@ export class OceanWaterEngine {
   private dropCount = 0;
   private dropBuf = new Float32Array(MAX_DROPS * 4);
   private islandBuf = new Float32Array(6 * 4);
+  private shadowPosBuf = new Float32Array(6 * 4);
+  private shadowMetaBuf = new Float32Array(6 * 4);
 
   private simAccum = 0;
   private nightK = 0;
@@ -879,6 +1165,7 @@ export class OceanWaterEngine {
       shipY,
       shipSpeedNorm,
       islands,
+      shadows,
       reducedMotion,
     } = params;
 
@@ -996,6 +1283,24 @@ export class OceanWaterEngine {
     }
     gl.uniform4fv(ub.u_islands, this.islandBuf);
     gl.uniform1i(ub.u_islandCount, islCount);
+    const shList = shadows ?? [];
+    const shCount = Math.min(6, shList.length);
+    this.shadowPosBuf.fill(0);
+    this.shadowMetaBuf.fill(0);
+    for (let i = 0; i < shCount; i++) {
+      const sh = shList[i];
+      this.shadowPosBuf[i * 4] = sh.x;
+      this.shadowPosBuf[i * 4 + 1] = sh.y;
+      this.shadowPosBuf[i * 4 + 2] = sh.angle;
+      this.shadowPosBuf[i * 4 + 3] = sh.phase;
+      this.shadowMetaBuf[i * 4] = sh.species;
+      this.shadowMetaBuf[i * 4 + 1] = sh.scale;
+      this.shadowMetaBuf[i * 4 + 2] = sh.depth;
+      this.shadowMetaBuf[i * 4 + 3] = 1.0;
+    }
+    gl.uniform4fv(ub.u_shadowPos, this.shadowPosBuf);
+    gl.uniform4fv(ub.u_shadowMeta, this.shadowMetaBuf);
+    gl.uniform1i(ub.u_shadowCount, shCount);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     // ------------------------------------------------------------------

@@ -25,6 +25,7 @@ import {
 import { ArmamentShineOverlay } from "./HakiEffects";
 import { fireArmamentClang, fireGear5Pop } from "./sakugaHelpers";
 import { OceanWaterEngine, type OceanIslandAnchor } from "./oceanWaterEngine";
+import { AbyssalShadowsController } from "./oceanAbyssalShadows";
 
 export type SeaChartVariant = "cartography" | "manga-spine" | "bridge-radar";
 
@@ -721,6 +722,7 @@ export function V6SeaChartSection({
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const waterCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const oceanEngineRef = useRef<OceanWaterEngine | null>(null);
+  const abyssalShadowsRef = useRef<AbyssalShadowsController | null>(null);
   const isDarkRef = useRef<boolean>(isDark);
   isDarkRef.current = isDark;
 
@@ -850,7 +852,10 @@ export function V6SeaChartSection({
       typeof window !== "undefined" &&
       window.matchMedia("(pointer: coarse)").matches;
 
-    // Boot WebGL2 Ocean Water Engine on glCanvasRef
+    // Boot WebGL2 Ocean Water Engine & Restrained Underwater Abyssal Shadows
+    if (!abyssalShadowsRef.current) {
+      abyssalShadowsRef.current = new AbyssalShadowsController();
+    }
     const glCanvas = glCanvasRef.current;
     let engine: OceanWaterEngine | null = null;
     if (glCanvas) {
@@ -953,8 +958,20 @@ export function V6SeaChartSection({
         });
       }
 
-      // 3. Real-Time WebGL2 Ocean Water Simulation & Optical Rendering!
+      // 3. Real-Time WebGL2 Ocean Water Simulation + Refracted Abyssal Sea King & Marine Shadows!
       const glEngine = oceanEngineRef.current;
+      const shadows = abyssalShadowsRef.current?.update({
+        dt,
+        time: tSec,
+        camY,
+        stageW,
+        stageH,
+        worldOffsetLeft,
+        worldContentW,
+        reducedMotion: reduced,
+        engine: glEngine,
+      });
+
       if (glEngine && stageW > 0 && stageH > 0) {
         if (!reduced) {
           // Physical Kelvin wake & bow-cut impulses injected by Thousand Sunny into WebGL2 wave solver
@@ -1009,6 +1026,7 @@ export function V6SeaChartSection({
           shipY: shipCanvasY,
           shipSpeedNorm: speedNorm,
           islands: visibleIslandAnchors,
+          shadows,
           reducedMotion: reduced,
         });
       }
@@ -1262,13 +1280,15 @@ export function V6SeaChartSection({
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
+    const { worldOffsetLeft } = layoutRef.current;
+    const camY = prevCamYRef.current ?? 0;
+
     oceanEngineRef.current?.addSplash(x, y, 0.95);
 
     // Spawn a crisp concentric broken surface ripple ring + tiny water droplets at click spot!
-    const { worldOffsetLeft } = layoutRef.current;
-    const camY = prevCamYRef.current ?? 0;
     const wx = x - worldOffsetLeft;
     const wy = y + camY;
+    abyssalShadowsRef.current?.onSurfaceSplash(wx, wy);
 
     if (ripplesRef.current.length < 28) {
       ripplesRef.current.push({
