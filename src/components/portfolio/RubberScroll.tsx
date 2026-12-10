@@ -13,6 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { MOCKUP_GEARS, type GearLevel, type HakiKind } from "./portfolioData";
+import { GearHoverEffects } from "./GearHoverEffects";
 import { scrollToSection } from "./sakugaHelpers";
 
 const ElasticRegistryContext = createContext<React.MutableRefObject<Set<HTMLElement>> | null>(
@@ -342,6 +343,7 @@ export function Gear5ScrollStage({
       data-haki={activeHaki ?? "none"}
       className="g5-scroll-stage relative min-h-screen"
     >
+      <GearHoverEffects gearMode={gearMode} />
       {/* Top Elastic Rubber Scroll Progress Ribbon (GPU transform scaleX, zero layout thrash!) */}
       <div
         aria-hidden="true"

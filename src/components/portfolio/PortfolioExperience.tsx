@@ -531,6 +531,7 @@ export function PortfolioExperience() {
           isDark={isDark}
           armamentOn={armamentOn}
           observationOn={observationOn}
+          gearMode={gearMode}
           onHoverReadout={setHoverReadout}
         />
 
