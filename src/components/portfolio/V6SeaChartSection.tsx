@@ -756,11 +756,9 @@ export function V6SeaChartSection({
   const lastEmitRef = useRef<{
     glWake: number;
     glBob: number;
-    ambientRing: number;
   }>({
     glWake: 0,
     glBob: 0,
-    ambientRing: 0,
   });
   const lastHudRef = useRef({ dockedId: hud.dockedId, dayRounded: hud.dayRounded });
   const splashBurstQueueRef = useRef<number>(0);
@@ -1040,28 +1038,8 @@ export function V6SeaChartSection({
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, stageW, stageH);
 
-        // (A) Ambient open-sea surface rings & Coup de Burst tap burst
+        // (A) Coup de Burst tap burst
         if (!reduced) {
-          // Occasional subtle ambient surface ripple ring on open sea (Catherine rain/pixel-ripple feel)
-          if (!darkNow && now - lastEmitRef.current.ambientRing > 1900) {
-            lastEmitRef.current.ambientRing = now;
-            if (ripplesRef.current.length < 22) {
-              const rx = Math.random() * stageW - worldOffsetLeft;
-              const ry = camY + Math.random() * stageH;
-              ripplesRef.current.push({
-                x: rx,
-                y: ry,
-                age: 0,
-                life: 1.45,
-                maxR: 32 + Math.random() * 24,
-                alpha: 0.42,
-                seed: Math.random() * 100,
-                squash: 0.42,
-                rings: 2,
-              });
-            }
-          }
-
           // Coup de Burst radial splash explosion on tap!
           while (splashBurstQueueRef.current > 0) {
             splashBurstQueueRef.current -= 1;

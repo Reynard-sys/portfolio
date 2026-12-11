@@ -1189,6 +1189,10 @@ a {
   animation: gear-sfx-surge 580ms cubic-bezier(0.23, 1, 0.32, 1) 880ms both;
 }
 
+.gear5-sfx-stamp {
+  animation: gear-sfx-surge 620ms cubic-bezier(0.23, 1, 0.32, 1) 620ms both;
+}
+
 /* GEAR 5 (SUN GOD NIKA): Full playful elasticity + Whole-site Drums */
 @media (hover: hover) and (pointer: fine) {
   [data-gear="5"] .rubber-card:hover {

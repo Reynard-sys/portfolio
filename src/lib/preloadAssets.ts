@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { preloadSiteLofi } from "@/lib/siteAudio";
 
 const CRITICAL_IMAGES = [
   "/images/strawhat-jolly-roger.svg",
@@ -123,6 +124,8 @@ export function useAssetPreloader(
 
     waitForFonts().then(markTask);
     waitForSakuga().then(markTask);
+    // Warm up the site BGM immediately so music starts right during the intro
+    void preloadSiteLofi();
     for (const src of CRITICAL_IMAGES) {
       preloadImage(src).then(markTask);
     }

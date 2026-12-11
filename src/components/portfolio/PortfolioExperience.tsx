@@ -39,11 +39,17 @@ import { V4DetailModals } from "@/components/portfolio/V4DetailModals";
 import { V6SeaChartSection } from "@/components/portfolio/V6SeaChartSection";
 import { V6UnifiedHorizonSection } from "@/components/portfolio/V6UnifiedHorizonSection";
 import {
-  fireArmamentClang,
   fireGear5Pop,
   scrollToSection,
 } from "@/components/portfolio/sakugaHelpers";
-import { stopDrumsOfLiberation, unlockDrumsAudio } from "@/lib/drumsAudio";
+import {
+  getAudioPlaybackState,
+  stopAllSiteAudio,
+  subscribeAudioPlaybackState,
+  syncSiteAudio,
+  unlockSiteAudio,
+  type AudioPlaybackState,
+} from "@/lib/siteAudio";
 import { GEAR_ACTIVATION_DURATIONS } from "@/lib/gearActivationEffects";
 import type { SakugaButtonElement } from "@/types/sakuga";
 import { IntroExperienceHost } from "@/components/intro/IntroExperienceHost";
@@ -69,6 +75,40 @@ export function PortfolioExperience() {
   const gearBurstTimerRef = useRef<number | null>(null);
   const gearBurstRafRef = useRef<number | null>(null);
   const [drumSound, setDrumSound] = useState(true);
+  const [audioPlaybackState, setAudioPlaybackState] =
+    useState<AudioPlaybackState>("waiting-gesture");
+
+  useEffect(() => {
+    const unsubscribe = subscribeAudioPlaybackState(setAudioPlaybackState);
+    return () => {
+      unsubscribe();
+      stopAllSiteAudio();
+    };
+  }, []);
+
+  useEffect(() => {
+    syncSiteAudio(gearMode === 5 ? "drums" : "lofi", drumSound);
+  }, [gearMode, drumSound]);
+
+  const handleToggleSiteSound = () => {
+    const targetMode = gearMode === 5 ? "drums" : "lofi";
+    // If audio is enabled but still waiting on browser autoplay gesture unlock,
+    // clicking the audio toggle should start music right away instead of muting it.
+    if (drumSound && getAudioPlaybackState() === "waiting-gesture") {
+      unlockSiteAudio();
+      syncSiteAudio(targetMode, true);
+      return;
+    }
+
+    setDrumSound((prev) => {
+      const next = !prev;
+      if (next) {
+        unlockSiteAudio();
+      }
+      syncSiteAudio(targetMode, next);
+      return next;
+    });
+  };
 
   useEffect(() => {
     return () => {
@@ -82,9 +122,19 @@ export function PortfolioExperience() {
   }, []);
 
   const [activeHaki, setActiveHaki] = useState<HakiKind | null>(null);
+  const [armamentVisualOn, setArmamentVisualOn] = useState(false);
+  const armamentCommitTimerRef = useRef<number | null>(null);
   const [conqBurstKey, setConqBurstKey] = useState(0);
   const [obsBurstKey, setObsBurstKey] = useState(0);
   const [hoverReadout, setHoverReadout] = useState("OBSERVATION · X-RAY INVERT");
+
+  useEffect(() => {
+    return () => {
+      if (armamentCommitTimerRef.current !== null) {
+        window.clearTimeout(armamentCommitTimerRef.current);
+      }
+    };
+  }, []);
 
   const [impact, setImpact] = useState<{
     tick: number;
@@ -106,7 +156,7 @@ export function PortfolioExperience() {
   const [selectedCert, setSelectedCert] = useState<MockupCertificate | null>(null);
 
   const observationOn = activeHaki === "observation";
-  const armamentOn = activeHaki === "armament";
+  const armamentOn = armamentVisualOn;
   const conquerorOn = activeHaki === "conqueror";
 
   const triggerImpact = (
@@ -132,20 +182,46 @@ export function PortfolioExperience() {
   };
 
   const handleSelectHaki = (next: HakiKind | null, el: Element | null) => {
+    if (armamentCommitTimerRef.current !== null) {
+      window.clearTimeout(armamentCommitTimerRef.current);
+      armamentCommitTimerRef.current = null;
+    }
+
     setActiveHaki(next);
+
+    if (next === "armament") {
+      const reducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      if (reducedMotion) {
+        setArmamentVisualOn(true);
+        return;
+      }
+
+      setArmamentVisualOn(false);
+      setImpact((prev) => ({
+        tick: prev.tick + 1,
+        label: "",
+        variant: "armament",
+      }));
+      armamentCommitTimerRef.current = window.setTimeout(() => {
+        armamentCommitTimerRef.current = null;
+        setArmamentVisualOn(true);
+      }, GEAR_ACTIVATION_DURATIONS.armamentCommitMs);
+      return;
+    }
+
+    setArmamentVisualOn(false);
+
     if (next === "observation") {
       setObsBurstKey((k) => k + 1);
       triggerImpact(el, "observation");
-    } else if (next === "armament") {
-      fireArmamentClang(el, "BUSOSHOKU KOKA!");
-      setImpact((prev) => ({
-        tick: prev.tick + 1,
-        label: "BUSOSHOKU KOKA!",
-        variant: "armament",
-      }));
     } else if (next === "conqueror") {
       setConqBurstKey((k) => k + 1);
       triggerImpact(el, "conqueror");
+    } else if (impact.variant === "armament") {
+      setImpact({ tick: 0, label: "", variant: isDark ? "eclipse" : "dawn" });
     }
   };
 
@@ -175,12 +251,12 @@ export function PortfolioExperience() {
   };
 
   const handleShiftGear = (next: GearLevel, el: Element | null) => {
-    if (next === 5 && drumSound) {
-      unlockDrumsAudio();
-    } else if (gearMode === 5 && next !== 5) {
-      // Start smooth audio-thread fade-out immediately on click before React re-renders
-      stopDrumsOfLiberation();
+    // Unlock AudioContext on this exact click gesture and begin the seamless
+    // crossfade between calm Lofi BGM <-> Drums of Liberation immediately!
+    if (drumSound) {
+      unlockSiteAudio();
     }
+    syncSiteAudio(next === 5 ? "drums" : "lofi", drumSound);
     setGearMode(next);
     const spec = MOCKUP_GEARS.find((g) => g.level === next);
     if (next === 2) {
@@ -193,21 +269,21 @@ export function PortfolioExperience() {
     } else if (next === 3) {
       setImpact((prev) => ({
         tick: prev.tick + 1,
-        label: "HONE FUUSEN!!",
+        label: "GEAR THIRD!",
         variant: "gear3",
       }));
       triggerGearBurstDom(3, GEAR_ACTIVATION_DURATIONS.gear3);
     } else if (next === 4) {
       setImpact((prev) => ({
         tick: prev.tick + 1,
-        label: "BOUNDMAN!!",
+        label: "GEAR FOURTH!",
         variant: "gear4",
       }));
       triggerGearBurstDom(4, GEAR_ACTIVATION_DURATIONS.gear4);
     } else if (next === 5) {
       setImpact((prev) => ({
         tick: prev.tick + 1,
-        label: "",
+        label: "GEAR FIFTH!",
         variant: "gear5-impact",
       }));
       triggerGearBurstDom(null, 0);
@@ -232,14 +308,8 @@ export function PortfolioExperience() {
       onSelectGear={handleShiftGear}
       activeHaki={activeHaki}
       onSelectHaki={handleSelectHaki}
-      drumSound={drumSound}
-      onToggleDrumSound={() =>
-        setDrumSound((s) => {
-          if (!s) unlockDrumsAudio();
-          else stopDrumsOfLiberation();
-          return !s;
-        })
-      }
+      drumSound={drumSound && audioPlaybackState !== "waiting-gesture"}
+      onToggleDrumSound={handleToggleSiteSound}
       variant="manga"
       chapters={CHAPTERS}
     >
@@ -249,7 +319,11 @@ export function PortfolioExperience() {
         variant={impact.variant}
       />
       <GlobalObservationCursor active={observationOn} readout={hoverReadout} />
-      <IntroExperienceHost />
+      <IntroExperienceHost
+        soundOn={drumSound}
+        audioState={audioPlaybackState}
+        onToggleSound={handleToggleSiteSound}
+      />
 
       {/* UNIFIED SHONEN MASTHEAD HEADER */}
       <header className="sticky top-0 z-40 h-[76px] border-b-[3px] border-border-ink bg-canvas">
@@ -302,14 +376,9 @@ export function PortfolioExperience() {
             <Gear5HeaderControl
               gearMode={gearMode}
               soundOn={drumSound}
+              audioState={audioPlaybackState}
               onToggleGear5={(el) => handleShiftGear(gearMode === 5 ? 0 : 5, el)}
-              onToggleSound={() =>
-                setDrumSound((s) => {
-                  if (!s) unlockDrumsAudio();
-                  else stopDrumsOfLiberation();
-                  return !s;
-                })
-              }
+              onToggleSound={handleToggleSiteSound}
             />
 
             <DevilFruitThemeSwitch />

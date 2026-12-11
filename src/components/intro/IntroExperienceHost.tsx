@@ -3,9 +3,18 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAssetPreloader } from "@/lib/preloadAssets";
+import { unlockSiteAudio, type AudioPlaybackState } from "@/lib/siteAudio";
 import { GrandSlamIntro } from "./GrandSlamIntro";
 
-export function IntroExperienceHost() {
+export function IntroExperienceHost({
+  soundOn,
+  audioState,
+  onToggleSound,
+}: {
+  soundOn: boolean;
+  audioState: AudioPlaybackState;
+  onToggleSound: () => void;
+}) {
   const { theme } = useTheme();
   const isDark = theme === "blackbeard";
 
@@ -40,8 +49,11 @@ export function IntroExperienceHost() {
   }, []);
 
   const handleSkip = useCallback(() => {
+    if (soundOn) {
+      unlockSiteAudio();
+    }
     setActive(false);
-  }, []);
+  }, [soundOn]);
 
   // Allow Escape key to skip intro cleanly
   useEffect(() => {
@@ -62,6 +74,9 @@ export function IntroExperienceHost() {
       complete={preload.complete}
       isDark={isDark}
       reducedMotion={reducedMotion}
+      soundOn={soundOn}
+      audioState={audioState}
+      onToggleSound={onToggleSound}
       onFinish={handleFinish}
       onSkip={handleSkip}
     />

@@ -523,21 +523,37 @@ export function Gear5ScrollStage({
                     <Flame className="h-3 w-3 text-punch" />
                     GEARS
                   </span>
-                  {isGear5 && onToggleDrumSound && (
+                  {onToggleDrumSound && (
                     <sakuga-tooltip
                       wrap="true"
                       placement="top"
-                      text={drumSound ? "Mute Drums" : "Play Drums"}
+                      text={
+                        drumSound
+                          ? isGear5
+                            ? "Mute Drums"
+                            : "Mute BGM"
+                          : isGear5
+                          ? "Play Drums"
+                          : "Play BGM"
+                      }
                       className="inline-flex"
                     >
                       <button
                         type="button"
                         onClick={onToggleDrumSound}
-                        aria-label={drumSound ? "Mute Gear 5 drums audio" : "Play Gear 5 drums audio"}
+                        aria-label={
+                          drumSound
+                            ? isGear5
+                              ? "Mute Gear 5 drums audio"
+                              : "Mute background music"
+                            : isGear5
+                            ? "Play Gear 5 drums audio"
+                            : "Play background music"
+                        }
                         className="inline-flex items-center gap-0.5 rounded bg-surface-alt px-1.5 py-0.5 text-[8px] font-extrabold text-accent hover:bg-accent hover:text-on-accent"
                       >
                         {drumSound ? <Volume2 className="h-2.5 w-2.5" /> : <VolumeX className="h-2.5 w-2.5" />}
-                        {drumSound ? "SFX" : "MUTE"}
+                        {drumSound ? (isGear5 ? "DRUMS" : "BGM") : "MUTE"}
                       </button>
                     </sakuga-tooltip>
                   )}
@@ -803,14 +819,18 @@ export function Gear5ScrollStage({
                         GEARS
                       </span>
                       <div className="flex items-center gap-1.5">
-                        {isGear5 && onToggleDrumSound && (
+                        {onToggleDrumSound && (
                           <button
                             type="button"
                             onClick={onToggleDrumSound}
                             aria-label={
                               drumSound
-                                ? "Mute Gear 5 drums audio"
-                                : "Play Gear 5 drums audio"
+                                ? isGear5
+                                  ? "Mute Gear 5 drums audio"
+                                  : "Mute background music"
+                                : isGear5
+                                ? "Play Gear 5 drums audio"
+                                : "Play background music"
                             }
                             className="inline-flex min-h-[26px] items-center gap-1 rounded-lg border border-border-ink bg-surface-alt px-2 py-0.5 text-[10px] font-extrabold text-accent active:scale-95"
                           >
@@ -819,7 +839,7 @@ export function Gear5ScrollStage({
                             ) : (
                               <VolumeX className="h-3 w-3" />
                             )}
-                            {drumSound ? "SFX ON" : "MUTED"}
+                            {drumSound ? (isGear5 ? "DRUMS ON" : "BGM ON") : "MUTED"}
                           </button>
                         )}
                         <span

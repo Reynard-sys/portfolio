@@ -877,7 +877,6 @@ export class OceanWaterEngine {
   private simAccum = 0;
   private nightK = 0;
   private curOn = 0;
-  private ambientTimer = 0.25;
   private initializedNight = false;
   private disposed = false;
 
@@ -1180,26 +1179,6 @@ export class OceanWaterEngine {
     }
 
     this.curOn += ((pointerActive ? 1 : 0) - this.curOn) * Math.min(1, dt * 4.5);
-
-    // Gentle ambient ocean surface droplets & island shore lapping (keeps glassy rings alive!)
-    if (!reducedMotion) {
-      this.ambientTimer -= dt;
-      if (this.ambientTimer <= 0) {
-        this.ambientTimer = 0.28 + Math.random() * 0.36;
-        const rx = Math.random() * this.width;
-        const ry = Math.random() * this.height;
-        this.addDrop(rx, ry, 7.5 + Math.random() * 3.5, 0.58 + Math.random() * 0.32);
-
-        // Soft shoreline wave lap around a visible island
-        if (islands.length > 0 && Math.random() < 0.65) {
-          const isl = islands[Math.floor(Math.random() * islands.length)];
-          const ang = Math.random() * Math.PI * 2;
-          const ox = isl.x + Math.cos(ang) * isl.radius * 0.72;
-          const oy = isl.y + Math.sin(ang) * isl.radius * 0.36;
-          this.addDrop(ox, oy, 9.5, 0.46);
-        }
-      }
-    }
 
     // ------------------------------------------------------------------
     // PASS 1: 2D Wave-Equation Ripple Simulation (fixed-step for 60/120Hz)

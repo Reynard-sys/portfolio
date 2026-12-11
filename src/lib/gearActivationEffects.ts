@@ -1,5 +1,19 @@
 "use client";
 
+import {
+  F10_SKY_ROAR_BLACK_INK_PATH,
+  F3_MAUVE_WAVE_PATH,
+  F3_STEAM_BRIGHT_PATH,
+  F3_STEAM_MID_PATH,
+  F4_RIM_BRIGHT_PATH,
+  F4_RIM_LIGHT_PATH,
+  F5_WHITE_INK_PATH,
+  F6_GRIN_WHITE_INK_PATH,
+  F9_ROAR_BLACK_INK_PATH,
+  G5_VECTOR_H,
+  G5_VECTOR_W,
+} from "@/lib/gear5ImpactPaths";
+
 /**
  * High-craft Canvas 2D anime activation VFX renderers for Luffy's Gears 2, 3, and 4:
  *
@@ -19,6 +33,9 @@ export const GEAR_ACTIVATION_DURATIONS = {
   gear2: 1480,
   gear3: 1180,
   gear4: 1520,
+  gear5: 1280,
+  armament: 720,
+  armamentCommitMs: 285,
 } as const;
 
 function clamp01(v: number): number {
@@ -1548,6 +1565,1800 @@ export function renderGear4TransformationFrame(
         const rad = minDim * (0.15 + (lane % 3) * 0.05) * (0.85 + burstT * 0.56);
         drawG4BurstSteamPuff(ctx, px, py, rad, puffEnv * 0.84);
       }
+    }
+  }
+}
+
+// ============================================================================
+// GEAR 5: PURE VECTOR & PROCEDURAL CANVAS 2D FRAME-BY-FRAME IMPACT SEQUENCE
+// ============================================================================
+// 100% resolution-independent vector + procedural Canvas 2D rendering matching
+// the iconic Gear 5 awakening cut cadence beat-for-beat, plus Conqueror's Haki lightning:
+//   0–44ms   (F1–2):   Pitch-black punch-in + crimson Haki pre-spark
+//   44–90ms  (F3):     Cel silhouette + billowing mint steam + mauve wave + 7 glowing red orbs
+//   90–140ms (F4):     Edge-to-edge rose-white cross-grid + red-eyed kick-back silhouette
+//   140–188ms (F5):    Stark B&W fiery silhouette + wide white grin + Conqueror's Haki slash
+//   188–314ms (F6–8):  3-frame held iconic extreme close-up white-on-black hatched toothy grin
+//   314–364ms (F9):    Wide-open roaring "AHAHA" black-ink explosion + Conqueror's Haki bolts
+//   364–414ms (F10):   Expanding white-sky roar + billowing pitch-black smoke borders
+//   414–492ms (F11–12):2-frame blinding pure-white blowout + razor-fine charcoal ghost lines
+//   492–558ms (F13):   Procedural 3D cel-shaded sage-teal Gomu Gomu no Mi Devil Fruit in void
+//   558–624ms (F14):   Procedural inverted white-paper fountain-pen ink Devil Fruit sketch
+//   624–1120ms (F15+): Live awakened Gear 5 reveal with golden/cyan 4-point cross flares,
+//                      blazing horizontal magenta-pink lightning rip & Conqueror's Haki bolts!
+
+const G5_OPAQUE_END_MS = 624;
+
+interface G5PathCache {
+  f3SteamMid: Path2D;
+  f3SteamBright: Path2D;
+  f3MauveWave: Path2D;
+  f4RimLight: Path2D;
+  f4RimBright: Path2D;
+  f5WhiteInk: Path2D;
+  f6GrinWhiteInk: Path2D;
+  f9RoarBlackInk: Path2D;
+  f10SkyRoarBlackInk: Path2D;
+}
+
+let cachedG5Paths: G5PathCache | null = null;
+
+function getG5Paths(): G5PathCache | null {
+  if (cachedG5Paths) return cachedG5Paths;
+  if (typeof Path2D === "undefined") return null;
+  cachedG5Paths = {
+    f3SteamMid: new Path2D(F3_STEAM_MID_PATH),
+    f3SteamBright: new Path2D(F3_STEAM_BRIGHT_PATH),
+    f3MauveWave: new Path2D(F3_MAUVE_WAVE_PATH),
+    f4RimLight: new Path2D(F4_RIM_LIGHT_PATH),
+    f4RimBright: new Path2D(F4_RIM_BRIGHT_PATH),
+    f5WhiteInk: new Path2D(F5_WHITE_INK_PATH),
+    f6GrinWhiteInk: new Path2D(F6_GRIN_WHITE_INK_PATH),
+    f9RoarBlackInk: new Path2D(F9_ROAR_BLACK_INK_PATH),
+    f10SkyRoarBlackInk: new Path2D(F10_SKY_ROAR_BLACK_INK_PATH),
+  };
+  return cachedG5Paths;
+}
+
+/**
+ * Deterministic fast hash for repeatable stepped sakuga lightning jitter.
+ */
+function g5Hash(seed: number): number {
+  const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/**
+ * Authentic Wano/Egghead Conqueror's Haki (Haoshoku) lightning bolt:
+ * razor-tapered pitch-black ink core wrapped in searing crimson-red aura with hairline
+ * hot-white fracture spine and jagged branching forks. Deterministic per `seed`.
+ */
+function drawG5HaoshokuBolt(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  displacement: number,
+  thickness: number,
+  seed: number,
+  depth = 0
+) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  if (len < 12 || thickness <= 0.35) return;
+
+  const segments = (depth === 0 ? 8 : 5) + Math.floor(g5Hash(seed * 3.1) * 4);
+  const pts: Array<[number, number]> = [[x1, y1]];
+  const nx = -dy / len;
+  const ny = dx / len;
+
+  for (let i = 1; i < segments; i++) {
+    const t = i / segments;
+    const jitter = (g5Hash(seed * 19.7 + i * 7.3) - 0.5) * 2.25 * displacement * Math.sin(t * Math.PI);
+    pts.push([x1 + dx * t + nx * jitter, y1 + dy * t + ny * jitter]);
+  }
+  pts.push([x2, y2]);
+
+  // Build razor-tapered polygon ribbon (thick jagged trunk -> needle-sharp electric tip!)
+  const count = pts.length;
+  const leftX: number[] = new Array(count);
+  const leftY: number[] = new Array(count);
+  const rightX: number[] = new Array(count);
+  const rightY: number[] = new Array(count);
+
+  const traceTapered = (halfWScale: number) => {
+    for (let i = 0; i < count; i++) {
+      const s = i / (count - 1);
+      // Taper cleanly to a razor needle at both ends (stronger root, razor tip)
+      const profile = Math.pow(1 - s, 0.78) * (0.42 + 0.68 * Math.min(1, s * 5));
+      const hw = thickness * 0.5 * halfWScale * profile;
+      const prev = pts[i > 0 ? i - 1 : 0];
+      const next = pts[i < count - 1 ? i + 1 : count - 1];
+      const tx = next[0] - prev[0];
+      const ty = next[1] - prev[1];
+      const tLen = Math.hypot(tx, ty) || 1;
+      const pnx = -ty / tLen;
+      const pny = tx / tLen;
+      leftX[i] = pts[i][0] + pnx * hw;
+      leftY[i] = pts[i][1] + pny * hw;
+      rightX[i] = pts[i][0] - pnx * hw;
+      rightY[i] = pts[i][1] - pny * hw;
+    }
+    ctx.beginPath();
+    ctx.moveTo(leftX[0], leftY[0]);
+    for (let i = 1; i < count; i++) ctx.lineTo(leftX[i], leftY[i]);
+    for (let i = count - 1; i >= 0; i--) ctx.lineTo(rightX[i], rightY[i]);
+    ctx.closePath();
+  };
+
+  ctx.save();
+  ctx.lineJoin = "miter";
+  ctx.miterLimit = 4;
+
+  // 1. Soft searing crimson Haoshoku outer bloom
+  traceTapered(3.4);
+  ctx.fillStyle = "rgba(220, 38, 38, 0.46)";
+  ctx.fill();
+
+  // 2. Razor-sharp electric scarlet aura sheath
+  traceTapered(2.05);
+  ctx.fillStyle = "#EF4444";
+  ctx.fill();
+
+  // 3. Signature pitch-black Conqueror's Haki ink core
+  traceTapered(1.12);
+  ctx.fillStyle = "#050308";
+  ctx.fill();
+
+  // 4. Blazing white hairline fracture center on primary trunks
+  if (depth === 0 && thickness >= 2.2) {
+    traceTapered(0.28);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+    ctx.fill();
+  }
+  ctx.restore();
+
+  if (depth < 1) {
+    const forkCount = 1 + Math.floor(g5Hash(seed * 11.3) * 2);
+    for (let f = 0; f < forkCount; f++) {
+      const idx = 1 + Math.floor(g5Hash(seed * 23.1 + f * 5.7) * Math.max(1, pts.length - 3));
+      const origin = pts[idx];
+      const side = g5Hash(seed * 31.7 + f * 9.1) > 0.5 ? 1 : -1;
+      const angle =
+        Math.atan2(dy, dx) + side * (0.42 + g5Hash(seed * 41.3 + f * 13.7) * 0.72);
+      const branchLen = len * (0.28 + g5Hash(seed * 17.9 + f * 3.3) * 0.34);
+      drawG5HaoshokuBolt(
+        ctx,
+        origin[0],
+        origin[1],
+        origin[0] + Math.cos(angle) * branchLen,
+        origin[1] + Math.sin(angle) * branchLen,
+        displacement * 0.55,
+        thickness * 0.62,
+        seed * 7.3 + f * 19.1 + 101,
+        depth + 1
+      );
+    }
+  }
+}
+
+/**
+ * Maps our 640x336 vector stage cleanly onto any viewport (edge-to-edge cover on
+ * landscape/desktop; portrait-safe wide framing on mobile with zero subject cropping).
+ */
+function computeG5StageTransform(
+  w: number,
+  h: number,
+  scaleBoost = 1.0,
+  jx = 0,
+  jy = 0,
+  portraitSafe = false
+) {
+  const vpAspect = w / Math.max(1, h);
+  const isPortrait = vpAspect < 1.15;
+  const s = !isPortrait
+    ? Math.max(w / G5_VECTOR_W, h / G5_VECTOR_H) * scaleBoost
+    : Math.max(w / G5_VECTOR_W, (h * (portraitSafe ? 0.56 : 0.68)) / G5_VECTOR_H) * scaleBoost;
+  const drawW = G5_VECTOR_W * s;
+  const drawH = G5_VECTOR_H * s;
+  const dx = (w - drawW) * 0.5 + jx;
+  const dy = (h - drawH) * 0.5 + jy;
+  return { s, dx, dy, drawW, drawH, isPortrait };
+}
+
+/**
+ * Draws a single glowing crimson-red anime energy orb (Frame 3).
+ */
+function drawG5RedOrb(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  rot: number
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+
+  // Soft outer crimson aura
+  ctx.save();
+  ctx.scale(1, ry / Math.max(1, rx));
+  const halo = ctx.createRadialGradient(0, 0, rx * 0.35, 0, 0, rx * 1.9);
+  halo.addColorStop(0, "rgba(255, 36, 56, 0.85)");
+  halo.addColorStop(0.55, "rgba(220, 20, 42, 0.38)");
+  halo.addColorStop(1, "rgba(220, 20, 42, 0)");
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, rx * 1.9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Crisp vivid crimson oval ring
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#F41E36";
+  ctx.fill();
+
+  // Hot blush-white center core
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx * 0.56, ry * 0.62, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#FFE8EA";
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Draws a hand-inked One Piece steam swirl spiral accent (Frame 3).
+ */
+function drawG5InkSwirl(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rMax: number,
+  turns: number,
+  startAng: number,
+  dir: 1 | -1,
+  color: string,
+  lineW: number
+) {
+  const steps = Math.round(turns * 22);
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const a = startAng + dir * t * turns * Math.PI * 2;
+    const r = rMax * t;
+    const px = cx + Math.cos(a) * r;
+    const py = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineW;
+  ctx.lineCap = "round";
+  ctx.stroke();
+}
+
+/**
+ * Renders Frame 3: Dark Gear 5 silhouette + billowing mint-sage steam + mauve wave + 7 glowing crimson orbs.
+ */
+function drawG5Frame3(ctx: CanvasRenderingContext2D, w: number, h: number, paths: G5PathCache) {
+  ctx.fillStyle = "#060609";
+  ctx.fillRect(0, 0, w, h);
+
+  const { s, dx, dy } = computeG5StageTransform(w, h, 1.015);
+  ctx.save();
+  ctx.translate(dx, dy);
+  ctx.scale(s, s);
+
+  // Layer 1: Mid-tone cel sage steam clouds
+  ctx.fillStyle = "#85A79E";
+  ctx.fill(paths.f3SteamMid, "evenodd");
+
+  // Layer 2: Bright luminous pale-mint billowing steam & face highlights
+  ctx.fillStyle = "#E0F3EB";
+  ctx.fill(paths.f3SteamBright, "evenodd");
+
+  // Layer 3: Dusty mauve-rose jagged bottom surge wave & chest rib hints
+  ctx.fillStyle = "#9A6676";
+  ctx.fill(paths.f3MauveWave, "evenodd");
+
+  // Layer 3b: Crisp silhouetted Gear 5 laughing face oval + curved dark eyes & wide dark grin
+  ctx.save();
+  ctx.fillStyle = "#EEE2E6";
+  ctx.beginPath();
+  ctx.ellipse(306, 54, 34, 34, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Dark brow/hair shadow framing top of face
+  ctx.fillStyle = "#08070B";
+  ctx.beginPath();
+  ctx.moveTo(266, 36);
+  ctx.quadraticCurveTo(306, 20, 346, 36);
+  ctx.lineTo(344, 18);
+  ctx.quadraticCurveTo(306, 6, 268, 18);
+  ctx.closePath();
+  ctx.fill();
+  // Stylized dark eye arcs + wide roaring mouth silhouette
+  ctx.beginPath();
+  ctx.ellipse(289, 44, 8, 9, -0.2, 0, Math.PI * 2);
+  ctx.ellipse(323, 44, 8, 9, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(306, 73, 18, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Warm rose-brown chest rib stripes
+  ctx.strokeStyle = "#8C5962";
+  ctx.lineWidth = 4.2;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(264, 140);
+  ctx.quadraticCurveTo(286, 134, 304, 144);
+  ctx.quadraticCurveTo(320, 134, 336, 140);
+  ctx.stroke();
+  ctx.restore();
+
+  // Layer 4: Crisp dark hand-inked cloud spiral curls matching anime key art
+  drawG5InkSwirl(ctx, 114, 48, 18, 1.6, 0.3, 1, "#182422", 2.2);
+  drawG5InkSwirl(ctx, 64, 174, 15, 1.5, 1.2, -1, "#182422", 2.0);
+  drawG5InkSwirl(ctx, 504, 58, 15, 1.5, 2.0, -1, "#182422", 2.0);
+  drawG5InkSwirl(ctx, 560, 154, 17, 1.6, 0.5, 1, "#182422", 2.2);
+  drawG5InkSwirl(ctx, 250, 272, 13, 1.4, 2.6, 1, "#E5F5EE", 2.2);
+
+  // Layer 5: 7 luminous crimson-red oval energy orbs at exact key-frame positions
+  drawG5RedOrb(ctx, 184, 14, 7.5, 12, -0.35);
+  drawG5RedOrb(ctx, 449, 41, 10, 17, 0.36);
+  drawG5RedOrb(ctx, 533, 69, 4.5, 6.5, 0.2);
+  drawG5RedOrb(ctx, 261, 122, 6, 10, -0.1);
+  drawG5RedOrb(ctx, 536, 149, 8, 15, 0.48);
+  drawG5RedOrb(ctx, 119, 188, 16, 30, -0.44);
+  drawG5RedOrb(ctx, 365, 276, 6.5, 13, 0.42);
+
+  ctx.restore();
+}
+
+/**
+ * Renders Frame 4: Full-bleed glowing rose-white cross-grid lens flare + pitch-black kick-back
+ * Gear 5 silhouette with chalky mint rim lighting + TWO GLOWING CRIMSON-RED EYES.
+ */
+function drawG5Frame4(ctx: CanvasRenderingContext2D, w: number, h: number, paths: G5PathCache) {
+  ctx.fillStyle = "#050507";
+  ctx.fillRect(0, 0, w, h);
+
+  const { s, dx, dy } = computeG5StageTransform(w, h, 1.0);
+
+  // 1. Edge-to-edge glowing rose-white rectangular cross-grid lattice (behind Luffy!)
+  const vx1 = dx + 108 * s;
+  const vx2 = dx + 481 * s;
+  const hy1 = dy + 65 * s;
+  const hy2 = dy + 177 * s;
+
+  const drawGridBeamV = (x: number, thick: number) => {
+    const outer = thick * 3.6;
+    const g = ctx.createLinearGradient(x - outer, 0, x + outer, 0);
+    g.addColorStop(0, "rgba(244, 168, 190, 0)");
+    g.addColorStop(0.35, "rgba(244, 186, 204, 0.42)");
+    g.addColorStop(0.5, "rgba(255, 248, 250, 0.96)");
+    g.addColorStop(0.65, "rgba(244, 186, 204, 0.42)");
+    g.addColorStop(1, "rgba(244, 168, 190, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x - outer, 0, outer * 2, h);
+  };
+
+  const drawGridBeamH = (y: number, xStart: number, xEnd: number, thick: number) => {
+    const outer = thick * 3.4;
+    const g = ctx.createLinearGradient(0, y - outer, 0, y + outer);
+    g.addColorStop(0, "rgba(244, 168, 190, 0)");
+    g.addColorStop(0.35, "rgba(244, 186, 204, 0.4)");
+    g.addColorStop(0.5, "rgba(255, 248, 250, 0.95)");
+    g.addColorStop(0.65, "rgba(244, 186, 204, 0.4)");
+    g.addColorStop(1, "rgba(244, 168, 190, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(xStart, y - outer, xEnd - xStart, outer * 2);
+  };
+
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  drawGridBeamV(vx1, Math.max(3, 4.6 * s));
+  drawGridBeamV(vx2, Math.max(2.4, 3.6 * s));
+  drawGridBeamH(hy1, dx + 350 * s, w, Math.max(2.6, 3.8 * s));
+  drawGridBeamH(hy2, 0, w, Math.max(2.6, 3.8 * s));
+
+  // Crisp 4-point star sparkles scattered on the right of the grid
+  drawG5MiniStarFlare(ctx, dx + 415 * s, dy + 84 * s, 18 * s, 0.95, "255, 224, 232");
+  drawG5MiniStarFlare(ctx, dx + 448 * s, dy + 152 * s, 11 * s, 0.85, "255, 224, 232");
+  drawG5MiniStarFlare(ctx, dx + 526 * s, dy + 142 * s, 9 * s, 0.78, "255, 224, 232");
+  ctx.restore();
+
+  // 2. Luffy dark silhouette occlusion (blocks the glowing cross-grid behind his body!)
+  ctx.save();
+  ctx.translate(dx, dy);
+  ctx.scale(s, s);
+
+  ctx.fillStyle = "#050507";
+  // Head & cloud hair halo
+  ctx.beginPath();
+  ctx.ellipse(295, 50, 74, 54, -0.08, 0, Math.PI * 2);
+  ctx.fill();
+  // Bent right arm
+  ctx.beginPath();
+  ctx.ellipse(212, 92, 42, 48, -0.45, 0, Math.PI * 2);
+  ctx.fill();
+  // Torso & shorts
+  ctx.beginPath();
+  ctx.moveTo(234, 102);
+  ctx.lineTo(354, 112);
+  ctx.lineTo(426, 178);
+  ctx.lineTo(378, 286);
+  ctx.lineTo(192, 294);
+  ctx.lineTo(188, 206);
+  ctx.closePath();
+  ctx.fill();
+  // Left kicked-out leg & sandal (viewer's left)
+  ctx.beginPath();
+  ctx.moveTo(205, 212);
+  ctx.lineTo(106, 252);
+  ctx.lineTo(46, 222);
+  ctx.lineTo(0, 146);
+  ctx.lineTo(0, 336);
+  ctx.lineTo(196, 336);
+  ctx.closePath();
+  ctx.fill();
+  // Right kicked-out leg & sandal (viewer's right)
+  ctx.beginPath();
+  ctx.moveTo(376, 190);
+  ctx.lineTo(506, 206);
+  ctx.lineTo(564, 198);
+  ctx.lineTo(614, 120);
+  ctx.lineTo(640, 126);
+  ctx.lineTo(640, 266);
+  ctx.lineTo(564, 326);
+  ctx.lineTo(492, 264);
+  ctx.lineTo(374, 270);
+  ctx.closePath();
+  ctx.fill();
+
+  // 3. Chalky luminous mint-white rim lighting (2-tone vector pass)
+  ctx.fillStyle = "#7EA29A";
+  ctx.fill(paths.f4RimLight, "evenodd");
+
+  ctx.fillStyle = "#ECFAF4";
+  ctx.fill(paths.f4RimBright, "evenodd");
+
+  // 4. TWO INTENSE GLOWING CRIMSON-RED EYES piercing through the dark head!
+  const drawGlowingEye = (ex: number, ey: number, r: number) => {
+    const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, r * 2.8);
+    g.addColorStop(0, "rgba(255, 210, 216, 1)");
+    g.addColorStop(0.28, "rgba(255, 34, 48, 0.98)");
+    g.addColorStop(0.62, "rgba(220, 18, 34, 0.52)");
+    g.addColorStop(1, "rgba(220, 18, 34, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(ex, ey, r * 2.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#FF2236";
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, r * 1.15, r * 0.92, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#FFCFD4";
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, r * 0.42, r * 0.34, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  drawGlowingEye(275, 51, 7.6);
+  drawGlowingEye(305, 47, 7.6);
+
+  // Subtle chalky-white grinning teeth glints inside Luffy's roaring dark face
+  ctx.strokeStyle = "rgba(210, 232, 224, 0.78)";
+  ctx.lineWidth = 2.0;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(276, 68);
+  ctx.quadraticCurveTo(294, 62, 312, 66);
+  ctx.moveTo(280, 88);
+  ctx.quadraticCurveTo(294, 92, 308, 88);
+  ctx.stroke();
+  for (let t = 0; t < 5; t++) {
+    const tx = 281 + t * 6.5;
+    ctx.beginPath();
+    ctx.moveTo(tx, 65);
+    ctx.lineTo(tx, 71);
+    ctx.moveTo(tx + 0.5, 86);
+    ctx.lineTo(tx + 0.5, 91);
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Renders Frames 11–12: Blinding pure-white impact blowout with razor-fine tapered
+ * charcoal pen-ink ghost lines tracing the roaring wide-open mouth & rushing wind streaks.
+ */
+function drawG5Frame11Blowout(ctx: CanvasRenderingContext2D, w: number, h: number, holdStep: number) {
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, w, h);
+
+  const scaleBoost = holdStep === 0 ? 1.0 : 1.028;
+  const { s, dx, dy } = computeG5StageTransform(w, h, scaleBoost, holdStep * 1.5, -holdStep * 2.5);
+  ctx.save();
+  ctx.translate(dx, dy);
+  ctx.scale(s, s);
+  ctx.lineCap = "round";
+
+  const drawTaperStroke = (
+    x0: number,
+    y0: number,
+    cx: number,
+    cy: number,
+    x1: number,
+    y1: number,
+    lw: number,
+    alpha: number
+  ) => {
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(cx, cy, x1, y1);
+    ctx.strokeStyle = `rgba(34, 34, 42, ${alpha.toFixed(2)})`;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  };
+
+  // Faint tall roaring mouth contour in center-top (exact Frame 11 geometry)
+  drawTaperStroke(236, 56, 232, 140, 266, 224, 1.8, 0.58);
+  drawTaperStroke(246, 134, 250, 186, 276, 238, 1.2, 0.42);
+  drawTaperStroke(392, 46, 386, 128, 348, 248, 2.3, 0.72);
+  drawTaperStroke(414, 34, 404, 130, 356, 228, 2.1, 0.65);
+  drawTaperStroke(406, 36, 400, 96, 376, 152, 1.4, 0.52);
+
+  // Subtle vertical pen-hatch ticks tracing upper & lower teeth arches inside the blown-out mouth
+  const upperArcPts = [
+    [258, 86], [268, 76], [279, 68], [292, 54], [304, 46],
+    [326, 56], [338, 56], [352, 62], [364, 76],
+  ];
+  for (let i = 0; i < upperArcPts.length; i++) {
+    const [tx, ty] = upperArcPts[i];
+    const len = 10 + (i % 3) * 6;
+    drawTaperStroke(tx, ty - len * 0.5, tx + 1, ty, tx + 2, ty + len * 0.5, 1.15, 0.46);
+  }
+
+  // Mid tongue & lower teeth arch ghost ticks
+  const midArcPts = [
+    [290, 140], [301, 132], [314, 124], [326, 128], [338, 142], [348, 158],
+  ];
+  for (let i = 0; i < midArcPts.length; i++) {
+    const [tx, ty] = midArcPts[i];
+    drawTaperStroke(tx, ty - 8, tx, ty, tx + 1, ty + 8, 1.1, 0.42);
+  }
+
+  const lowerArcPts = [
+    [262, 198], [274, 190], [286, 210], [299, 206], [312, 212], [328, 212], [344, 204], [312, 250],
+  ];
+  for (let i = 0; i < lowerArcPts.length; i++) {
+    const [tx, ty] = lowerArcPts[i];
+    drawTaperStroke(tx, ty - 9, tx + 0.5, ty, tx + 1, ty + 9, 1.25, 0.48);
+  }
+
+  // Sweeping vertical rushing speed-lines across left & right borders
+  const windArcs: Array<[number, number, number, number, number, number, number, number]> = [
+    [18, 28, 28, 84, 42, 146, 1.1, 0.36],
+    [42, 60, 56, 118, 76, 178, 1.25, 0.44],
+    [108, 0, 114, 42, 124, 86, 1.4, 0.48],
+    [152, 10, 162, 68, 186, 126, 1.15, 0.4],
+    [194, 96, 208, 162, 198, 282, 1.5, 0.55],
+    [118, 164, 124, 218, 138, 294, 1.2, 0.44],
+    [26, 224, 34, 280, 44, 336, 1.1, 0.38],
+    [444, 28, 434, 88, 412, 146, 1.35, 0.48],
+    [474, 10, 466, 54, 456, 98, 1.2, 0.42],
+    [534, 12, 514, 96, 488, 168, 1.4, 0.5],
+    [608, 0, 594, 96, 558, 196, 1.6, 0.58],
+    [556, 260, 546, 298, 536, 336, 1.25, 0.46],
+    [476, 266, 466, 302, 456, 336, 1.35, 0.5],
+    [378, 246, 378, 292, 376, 336, 1.2, 0.44],
+  ];
+  for (const [x0, y0, cx0, cy0, x1, y1, lw, a] of windArcs) {
+    drawTaperStroke(x0, y0, cx0, cy0, x1, y1, lw, a);
+  }
+
+  // Vertical short hatch clusters on left & lower-right (matching Frame 11)
+  for (let i = 0; i < 6; i++) {
+    drawTaperStroke(88 + i * 9, 178 + (i % 2) * 10, 90 + i * 9, 200, 92 + i * 9, 220, 1.1, 0.38);
+  }
+  for (let i = 0; i < 5; i++) {
+    drawTaperStroke(436 + i * 8, 256 + (i % 2) * 5, 437 + i * 8, 270, 438 + i * 8, 282, 1.1, 0.36);
+  }
+
+  ctx.restore();
+}
+
+// Shared 3D perspective spiral coordinates on the Gomu Gomu no Mi / Nika Devil Fruit sphere
+// (normalized to fruit radius R = 1, matching exact spiral placements in Frames 13 & 14)
+interface DevilFruitSpiralSpec {
+  nx: number;
+  ny: number;
+  r: number;
+  sx: number; // horizontal foreshortening
+  sy: number; // vertical foreshortening
+  rot: number;
+  startAng: number;
+  dir: 1 | -1;
+}
+
+const DEVIL_FRUIT_SPIRALS: readonly DevilFruitSpiralSpec[] = [
+  // Top crown spiral (strongly foreshortened)
+  { nx: -0.02, ny: -0.82, r: 0.32, sx: 1.05, sy: 0.48, rot: -0.08, startAng: 0.4, dir: 1 },
+  // Upper-left & upper-right bold signature twin spirals
+  { nx: -0.42, ny: -0.42, r: 0.36, sx: 0.92, sy: 0.88, rot: -0.35, startAng: 1.2, dir: -1 },
+  { nx: 0.28, ny: -0.44, r: 0.38, sx: 0.94, sy: 0.9, rot: 0.25, startAng: 0.2, dir: 1 },
+  // Far-left & far-right side-wrapping spirals
+  { nx: -0.82, ny: -0.14, r: 0.32, sx: 0.56, sy: 0.94, rot: -0.2, startAng: 0.8, dir: 1 },
+  { nx: 0.74, ny: -0.16, r: 0.33, sx: 0.62, sy: 0.92, rot: 0.22, startAng: 2.1, dir: -1 },
+  // Bold centerpiece spiral
+  { nx: -0.04, ny: 0.06, r: 0.39, sx: 1.0, sy: 0.96, rot: 0.1, startAng: 2.5, dir: 1 },
+  // Lower-left & lower-right prominent spirals
+  { nx: -0.58, ny: 0.38, r: 0.36, sx: 0.82, sy: 0.88, rot: -0.3, startAng: 0.6, dir: -1 },
+  { nx: 0.46, ny: 0.36, r: 0.38, sx: 0.88, sy: 0.86, rot: 0.32, startAng: 1.8, dir: 1 },
+  // Far-right lower side curl
+  { nx: 0.88, ny: 0.24, r: 0.26, sx: 0.44, sy: 0.84, rot: 0.15, startAng: 0.4, dir: -1 },
+  // Bottom underside spirals (fading into shadow / heavy ink hatching)
+  { nx: -0.06, ny: 0.68, r: 0.32, sx: 0.95, sy: 0.62, rot: 0.05, startAng: 1.4, dir: -1 },
+  { nx: -0.78, ny: 0.58, r: 0.24, sx: 0.54, sy: 0.68, rot: -0.4, startAng: 2.0, dir: 1 },
+];
+
+/**
+ * Traces a bold Archimedean One Piece Devil Fruit spiral curve in local coordinates.
+ */
+function traceDevilFruitSpiralPath(
+  ctx: CanvasRenderingContext2D,
+  rMax: number,
+  turns: number,
+  startAng: number,
+  dir: 1 | -1
+) {
+  const steps = 34;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const a = startAng + dir * t * turns * Math.PI * 2;
+    const r = rMax * Math.pow(t, 0.92);
+    const px = Math.cos(a) * r;
+    const py = Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+}
+
+/**
+ * Renders Frame 13: 100% Procedural Toei Cel-Shaded Gomu Gomu no Mi / Model: Nika Devil Fruit
+ * floating in a pitch-black void surrounded by eerie glowing pale-sage wispy smoke-ribbon loops!
+ */
+function drawG5Frame13DevilFruitCel(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.fillStyle = "#050608";
+  ctx.fillRect(0, 0, w, h);
+
+  const { s, dx, dy } = computeG5StageTransform(w, h, 1.0, 0, 0, true);
+  ctx.save();
+  ctx.translate(dx, dy);
+  ctx.scale(s, s);
+
+  // 1. Eerie swirling pale-sage wispy smoke-ribbon loops in pitch-black void (exact Frame 13 layout)
+  const drawVoidRibbon = (pts: Array<[number, number]>, alpha = 0.72, lw = 2.6) => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i][0] + pts[i + 1][0]) * 0.5;
+      const my = (pts[i][1] + pts[i + 1][1]) * 0.5;
+      ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last[0], last[1]);
+    ctx.strokeStyle = `rgba(116, 140, 134, ${(alpha * 0.42).toFixed(2)})`;
+    ctx.lineWidth = lw * 2.4;
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(182, 206, 198, ${alpha.toFixed(2)})`;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  };
+
+  // Left eerie wispy loops
+  drawVoidRibbon([[2, 118], [32, 68], [58, 48], [52, 92], [22, 146], [0, 168]], 0.74, 2.5);
+  drawVoidRibbon([[68, 0], [34, 24], [8, 56]], 0.65, 2.2);
+  drawVoidRibbon([[144, 0], [108, 42], [78, 84], [96, 86], [134, 42], [174, 0]], 0.55, 2.0);
+  drawVoidRibbon([[166, 78], [138, 128], [116, 112], [156, 62], [186, 40], [224, 34], [218, 72], [184, 114], [152, 134]], 0.72, 2.4);
+  drawVoidRibbon([[66, 146], [28, 224], [6, 294], [48, 326], [88, 306], [70, 236], [56, 206]], 0.68, 2.4);
+  drawVoidRibbon([[124, 186], [112, 244], [148, 272], [176, 274], [132, 286], [96, 256], [106, 198]], 0.66, 2.2);
+
+  // Right eerie wispy loops
+  drawVoidRibbon([[406, 36], [428, 56], [452, 108], [468, 54], [480, 132], [478, 162], [446, 138], [420, 82]], 0.72, 2.5);
+  drawVoidRibbon([[512, 0], [522, 82], [534, 146], [502, 152], [490, 74]], 0.56, 2.1);
+  drawVoidRibbon([[544, 42], [574, 58], [608, 104], [588, 186], [546, 228], [532, 202], [564, 136], [542, 62]], 0.72, 2.4);
+  drawVoidRibbon([[592, 0], [600, 56], [624, 78], [640, 52]], 0.62, 2.2);
+  drawVoidRibbon([[476, 248], [488, 236], [482, 256], [472, 254]], 0.6, 1.8);
+
+  // 2. Sculpted 3D Cel-Shaded Spherical Gomu Gomu no Mi Devil Fruit (dead center!)
+  const fcx = 310;
+  const fcy = 148;
+  const fR = 110;
+
+  // Organic scalloped bumpy Devil Fruit silhouette (raised swirl bumps protrude subtly around rim!)
+  const traceBumpyFruit = (rScale = 1.0) => {
+    const segs = 72;
+    ctx.beginPath();
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const bump =
+        1 +
+        0.042 * Math.sin(a * 7 + 0.4) +
+        0.024 * Math.cos(a * 11 - 0.8);
+      const rx = fR * 1.05 * rScale * bump;
+      const ry = fR * 0.99 * rScale * bump;
+      const px = fcx + Math.cos(a) * rx;
+      const py = fcy + Math.sin(a) * ry;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  };
+
+  ctx.save();
+  traceBumpyFruit(1.0);
+  ctx.clip();
+
+  // Base dramatic moonlight sphere shading (bright pale sage top -> deep teal shadow -> obsidian underside)
+  const sphereGrad = ctx.createRadialGradient(
+    fcx - fR * 0.14,
+    fcy - fR * 0.46,
+    fR * 0.08,
+    fcx,
+    fcy + fR * 0.05,
+    fR * 1.15
+  );
+  sphereGrad.addColorStop(0, "#E0F2EA");
+  sphereGrad.addColorStop(0.36, "#96B7AD");
+  sphereGrad.addColorStop(0.68, "#45635C");
+  sphereGrad.addColorStop(0.88, "#162422");
+  sphereGrad.addColorStop(1, "#050608");
+  ctx.fillStyle = sphereGrad;
+  ctx.fillRect(fcx - fR * 1.2, fcy - fR * 1.2, fR * 2.4, fR * 2.4);
+
+  // 11 sculpted raised 3D One Piece spiral medallions across the sphere
+  for (const sp of DEVIL_FRUIT_SPIRALS) {
+    const sx = fcx + sp.nx * fR;
+    const sy = fcy + sp.ny * fR;
+    const sr = sp.r * fR;
+    // Overhead moonlight factor (brighter on top dome, darker near bottom)
+    const light = clamp01(0.72 - sp.ny * 0.56);
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(sp.rot);
+    ctx.scale(sp.sx, sp.sy);
+
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Pass 1: Deep cel shadow crevice underneath the raised spiral ridge
+    ctx.save();
+    ctx.translate(2.5, 4.5);
+    traceDevilFruitSpiralPath(ctx, sr, 1.58, sp.startAng, sp.dir);
+    ctx.strokeStyle = "#101B19";
+    ctx.lineWidth = Math.max(7, sr * 0.42);
+    ctx.stroke();
+    ctx.restore();
+
+    // Pass 2: Sculpted sage-teal midtone spiral coil
+    traceDevilFruitSpiralPath(ctx, sr, 1.58, sp.startAng, sp.dir);
+    ctx.strokeStyle = light > 0.55 ? "#95B7AD" : light > 0.3 ? "#628279" : "#2D423D";
+    ctx.lineWidth = Math.max(5.5, sr * 0.34);
+    ctx.stroke();
+
+    // Pass 3: Crisp bright sunlit mint-white crest highlight along top side of coil
+    ctx.save();
+    ctx.translate(-1.8, -2.4);
+    traceDevilFruitSpiralPath(ctx, sr * 0.96, 1.52, sp.startAng, sp.dir);
+    ctx.strokeStyle =
+      light > 0.62
+        ? "#EBF8F2"
+        : light > 0.35
+        ? "#BDD9CF"
+        : "rgba(138, 174, 164, 0.72)";
+    ctx.lineWidth = Math.max(2.6, sr * 0.16);
+    ctx.stroke();
+    ctx.restore();
+
+    // Pass 4: Crisp inner dark coil crease line separating the loops
+    traceDevilFruitSpiralPath(ctx, sr * 0.88, 1.48, sp.startAng + 0.18 * sp.dir, sp.dir);
+    ctx.strokeStyle = "rgba(14, 24, 22, 0.65)";
+    ctx.lineWidth = Math.max(1.4, sr * 0.06);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // Deep underside shadow vignette blending the bottom of the fruit seamlessly into pitch-black void
+  const botShadow = ctx.createLinearGradient(0, fcy + fR * 0.18, 0, fcy + fR * 1.04);
+  botShadow.addColorStop(0, "rgba(5, 6, 8, 0)");
+  botShadow.addColorStop(0.58, "rgba(5, 6, 8, 0.72)");
+  botShadow.addColorStop(1, "rgba(5, 6, 8, 0.98)");
+  ctx.fillStyle = botShadow;
+  ctx.fillRect(fcx - fR * 1.2, fcy, fR * 2.4, fR * 1.2);
+
+  ctx.restore(); // end sphere clip
+
+  // Subtle top moonlight rim arc hugging the upper bumpy dome
+  ctx.save();
+  traceBumpyFruit(1.0);
+  ctx.clip();
+  ctx.beginPath();
+  ctx.ellipse(fcx, fcy + 4, fR * 1.04, fR * 0.96, 0, -Math.PI * 0.88, -Math.PI * 0.12);
+  ctx.strokeStyle = "rgba(224, 244, 236, 0.58)";
+  ctx.lineWidth = 3.2;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.restore();
+}
+
+/**
+ * Renders Frame 14: 100% Procedural Inverted White-Paper Fountain-Pen Ink Sketch of the
+ * Gomu Gomu no Mi Devil Fruit with fine G-pen spirals, dense curved lower-hemisphere
+ * crosshatching, and expressive sweeping wind/steam ribbon loops!
+ */
+function drawG5Frame14DevilFruitSketch(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, w, h);
+
+  const { s, dx, dy } = computeG5StageTransform(w, h, 1.0, 0, 0, true);
+  ctx.save();
+  ctx.translate(dx, dy);
+  ctx.scale(s, s);
+
+  const ink = "#16121E";
+  const inkSoft = "rgba(24, 18, 34, 0.62)";
+  const fcx = 310;
+  const fcy = 152;
+  const fR = 114;
+
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  // 1. Expressive flowing wind & cloud ribbon loops sweeping upward around the fruit
+  const drawSketchLoop = (pts: Array<[number, number]>, lw = 1.45, color = ink) => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i][0] + pts[i + 1][0]) * 0.5;
+      const my = (pts[i][1] + pts[i + 1][1]) * 0.5;
+      ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last[0], last[1]);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  };
+
+  // Sweeping outer framing wind arcs (left & right)
+  drawSketchLoop([[16, 134], [52, 144], [88, 114], [110, 48], [122, 0]], 1.4);
+  drawSketchLoop([[122, 0], [108, 128], [130, 236], [198, 336]], 1.5);
+  drawSketchLoop([[64, 162], [68, 256], [108, 336]], 1.35);
+  drawSketchLoop([[0, 224], [18, 304], [32, 336]], 1.3);
+  drawSketchLoop([[604, 0], [606, 98], [616, 198], [588, 294], [562, 336]], 1.5);
+  drawSketchLoop([[580, 0], [560, 126], [534, 248], [468, 336]], 1.45);
+  drawSketchLoop([[540, 0], [506, 54], [486, 108], [472, 152]], 1.3);
+  drawSketchLoop([[476, 196], [492, 236], [468, 294], [422, 336]], 1.45);
+
+  // Expressive upper cloud/smoke squiggles crowning the Devil Fruit
+  drawSketchLoop([[184, 34], [224, 18], [244, 34], [218, 52], [278, 40], [322, 22], [352, 34], [300, 48]], 1.6);
+  drawSketchLoop([[378, 30], [388, 10], [412, 12], [408, 34], [392, 38], [396, 22]], 1.7);
+  drawSketchLoop([[416, 70], [438, 126], [462, 92], [452, 46], [476, 26]], 1.5);
+
+  // Expressive wavy ripple contours swirling beneath & around the fruit (rich Frame 14 density)
+  drawSketchLoop([[114, 254], [164, 294], [216, 332]], 1.5);
+  drawSketchLoop([[156, 134], [148, 84], [174, 62], [192, 92], [174, 148], [156, 118]], 1.55);
+  drawSketchLoop([[134, 72], [152, 26], [194, 4]], 1.4);
+  drawSketchLoop([[226, 268], [286, 278], [254, 288], [336, 292], [274, 306], [362, 314], [292, 328]], 1.75);
+  drawSketchLoop([[184, 240], [210, 274], [238, 294]], 1.6);
+  drawSketchLoop([[438, 212], [422, 258], [386, 298], [344, 318]], 1.65);
+  drawSketchLoop([[444, 152], [468, 178], [488, 218], [462, 278], [412, 326]], 1.5);
+  drawSketchLoop([[512, 132], [534, 176], [516, 224], [526, 186], [510, 156]], 1.45);
+
+  // 2. Organic sketchy bumpy Devil Fruit outer contour (breaks rigid geometric circle!)
+  const traceSketchBumpyFruit = (rScale: number, phase: number) => {
+    const segs = 68;
+    ctx.beginPath();
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const bump =
+        1 +
+        0.04 * Math.sin(a * 7 + phase) +
+        0.022 * Math.cos(a * 11 - phase * 1.4);
+      const px = fcx + Math.cos(a) * fR * 1.04 * rScale * bump;
+      const py = fcy + Math.sin(a) * fR * 0.99 * rScale * bump;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  };
+
+  traceSketchBumpyFruit(1.0, 0.4);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.9;
+  ctx.stroke();
+
+  traceSketchBumpyFruit(1.03, 0.7);
+  ctx.strokeStyle = inkSoft;
+  ctx.lineWidth = 1.15;
+  ctx.stroke();
+
+  // 3. Hand-inked One Piece spirals across the sphere (fine dark G-pen linework!)
+  for (const sp of DEVIL_FRUIT_SPIRALS) {
+    const sx = fcx + sp.nx * fR;
+    const sy = fcy + sp.ny * fR;
+    const sr = sp.r * fR;
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(sp.rot);
+    ctx.scale(sp.sx, sp.sy);
+
+    traceDevilFruitSpiralPath(ctx, sr, 1.55, sp.startAng, sp.dir);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.75;
+    ctx.stroke();
+
+    // Fine vertical sketch-hatching ticks tucked beneath each spiral curl
+    for (let hIdx = -3; hIdx <= 3; hIdx++) {
+      const hx = hIdx * sr * 0.22;
+      const hy = sr * 0.35 + Math.abs(hIdx) * sr * 0.05;
+      ctx.beginPath();
+      ctx.moveTo(hx, hy - 5);
+      ctx.lineTo(hx + hIdx * 0.4, hy + 8);
+      ctx.strokeStyle = inkSoft;
+      ctx.lineWidth = 0.95;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 4. SIGNATURE DENSE FOUNTAIN-PEN CROSSHATCHING shading the lower hemisphere of the fruit!
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(fcx, fcy, fR * 1.03, fR * 0.99, 0, 0, Math.PI * 2);
+  ctx.clip();
+
+  const hatchCount = 68;
+  for (let i = 0; i < hatchCount; i++) {
+    const u = (i / (hatchCount - 1)) * 2 - 1; // -1 .. +1 across width
+    const x = fcx + u * fR * 1.02;
+    const edgeLift = Math.pow(Math.abs(u), 1.7) * fR * 0.42;
+    const yStart =
+      fcy +
+      fR * 0.22 -
+      edgeLift +
+      (g5Hash(i * 11.7) - 0.5) * 18;
+    const yEnd = fcy + fR * 1.06;
+    const slant = u * 16;
+
+    ctx.beginPath();
+    ctx.moveTo(x, yStart);
+    ctx.quadraticCurveTo(x + slant * 0.45, (yStart + yEnd) * 0.5, x + slant, yEnd);
+    ctx.strokeStyle = i % 3 === 0 ? ink : inkSoft;
+    ctx.lineWidth = i % 4 === 0 ? 1.45 : 0.95;
+    ctx.stroke();
+  }
+
+  // Secondary tighter curved cross-strokes near bottom rim for rich genga ink density
+  for (let i = 0; i < 40; i++) {
+    const u = (i / 39) * 1.84 - 0.92;
+    const x = fcx + u * fR;
+    const y0 = fcy + fR * (0.48 + (g5Hash(i * 19.3) - 0.5) * 0.14) - Math.pow(Math.abs(u), 2) * 26;
+    const y1 = fcy + fR * 1.04;
+    ctx.beginPath();
+    ctx.moveTo(x, y0);
+    ctx.lineTo(x + u * 10 - 4, y1);
+    ctx.strokeStyle = "rgba(22, 16, 30, 0.72)";
+    ctx.lineWidth = 1.05;
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Subtle diagonal shading hatches outside the lower-left & lower-right fruit rim
+  for (let side of [-1, 1] as const) {
+    for (let i = 0; i < 14; i++) {
+      const a = side < 0 ? Math.PI * (0.72 + i * 0.025) : Math.PI * (0.04 + i * 0.024);
+      const r0 = fR * 1.04;
+      const r1 = fR * (1.16 + (i % 3) * 0.04);
+      ctx.beginPath();
+      ctx.moveTo(fcx + Math.cos(a) * r0, fcy + Math.sin(a) * r0);
+      ctx.lineTo(fcx + Math.cos(a + 0.05 * side) * r1, fcy + Math.sin(a + 0.05 * side) * r1);
+      ctx.strokeStyle = inkSoft;
+      ctx.lineWidth = 1.05;
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Helper for monochrome high-contrast vector cuts (Frames 5, 6–8, 9, 10) with clean
+ * aspect-ratio framing and soft portrait edge blend.
+ */
+function drawG5MonoVectorCut(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  bg: "#050507" | "#FFFFFF",
+  fg: "#06050A" | "#FFFFFF",
+  path: Path2D,
+  scaleBoost = 1.0,
+  jx = 0,
+  jy = 0
+) {
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const { s, dx, dy, drawH, isPortrait } = computeG5StageTransform(w, h, scaleBoost, jx, jy);
+  ctx.save();
+  ctx.translate(dx, dy);
+  ctx.scale(s, s);
+  ctx.fillStyle = fg;
+  ctx.fill(path, "evenodd");
+  ctx.restore();
+
+  // Softly blend top/bottom edges into matching solid ground on portrait mobile screens
+  if (isPortrait && dy > 4) {
+    const feather = Math.min(44, drawH * 0.14);
+    const rgb = bg === "#FFFFFF" ? "255, 255, 255" : "5, 5, 7";
+
+    const topGrad = ctx.createLinearGradient(0, dy, 0, dy + feather);
+    topGrad.addColorStop(0, `rgba(${rgb}, 1)`);
+    topGrad.addColorStop(1, `rgba(${rgb}, 0)`);
+    ctx.fillStyle = topGrad;
+    ctx.fillRect(0, dy - 2, w, feather + 2);
+
+    const botY = dy + drawH;
+    const botGrad = ctx.createLinearGradient(0, botY - feather, 0, botY);
+    botGrad.addColorStop(0, `rgba(${rgb}, 0)`);
+    botGrad.addColorStop(1, `rgba(${rgb}, 1)`);
+    ctx.fillStyle = botGrad;
+    ctx.fillRect(0, botY - feather, w, feather + 2);
+  }
+}
+
+/**
+ * Draws a dramatic Toei-style 4-point glowing anime cross lens flare
+ * (matching the massive golden-yellow and electric cyan-blue cross flares in Frames 15–22).
+ */
+function drawG5CrossLensFlare(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  fx: number,
+  fy: number,
+  intensity: number,
+  palette: { outer: string; mid: string; core: string },
+  beamScale = 1.0,
+  hubRadius = 110
+) {
+  if (intensity <= 0.01) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+
+  // 1. Soft atmospheric radial hub bloom
+  const rHub = hubRadius * (0.75 + 0.45 * beamScale);
+  const hubGrad = ctx.createRadialGradient(fx, fy, 0, fx, fy, rHub);
+  hubGrad.addColorStop(0, `rgba(${palette.core}, ${(0.95 * intensity).toFixed(3)})`);
+  hubGrad.addColorStop(0.24, `rgba(${palette.mid}, ${(0.62 * intensity).toFixed(3)})`);
+  hubGrad.addColorStop(0.62, `rgba(${palette.outer}, ${(0.24 * intensity).toFixed(3)})`);
+  hubGrad.addColorStop(1, `rgba(${palette.outer}, 0)`);
+  ctx.fillStyle = hubGrad;
+  ctx.beginPath();
+  ctx.arc(fx, fy, rHub, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Full-height vertical radiant cross beam (3 stacked bands: wide halo -> bright mid -> hot core)
+  const vHalfOuter = Math.max(18, Math.min(w, h) * 0.068 * beamScale);
+  const vHalfMid = vHalfOuter * 0.42;
+  const vHalfCore = Math.max(3, vHalfOuter * 0.14);
+
+  const vGradOuter = ctx.createLinearGradient(fx - vHalfOuter, 0, fx + vHalfOuter, 0);
+  vGradOuter.addColorStop(0, `rgba(${palette.outer}, 0)`);
+  vGradOuter.addColorStop(0.5, `rgba(${palette.outer}, ${(0.58 * intensity).toFixed(3)})`);
+  vGradOuter.addColorStop(1, `rgba(${palette.outer}, 0)`);
+  ctx.fillStyle = vGradOuter;
+  ctx.fillRect(fx - vHalfOuter, 0, vHalfOuter * 2, h);
+
+  const vGradMid = ctx.createLinearGradient(fx - vHalfMid, 0, fx + vHalfMid, 0);
+  vGradMid.addColorStop(0, `rgba(${palette.mid}, 0)`);
+  vGradMid.addColorStop(0.5, `rgba(${palette.mid}, ${(0.84 * intensity).toFixed(3)})`);
+  vGradMid.addColorStop(1, `rgba(${palette.mid}, 0)`);
+  ctx.fillStyle = vGradMid;
+  ctx.fillRect(fx - vHalfMid, 0, vHalfMid * 2, h);
+
+  const vGradCore = ctx.createLinearGradient(fx - vHalfCore, 0, fx + vHalfCore, 0);
+  vGradCore.addColorStop(0, `rgba(${palette.core}, 0)`);
+  vGradCore.addColorStop(0.5, `rgba(${palette.core}, ${(0.96 * intensity).toFixed(3)})`);
+  vGradCore.addColorStop(1, `rgba(${palette.core}, 0)`);
+  ctx.fillStyle = vGradCore;
+  ctx.fillRect(fx - vHalfCore, 0, vHalfCore * 2, h);
+
+  // 3. Full-width horizontal radiant cross beam
+  const hHalfOuter = Math.max(14, Math.min(w, h) * 0.052 * beamScale);
+  const hHalfMid = hHalfOuter * 0.42;
+  const hHalfCore = Math.max(2.5, hHalfOuter * 0.15);
+
+  const hGradOuter = ctx.createLinearGradient(0, fy - hHalfOuter, 0, fy + hHalfOuter);
+  hGradOuter.addColorStop(0, `rgba(${palette.outer}, 0)`);
+  hGradOuter.addColorStop(0.5, `rgba(${palette.outer}, ${(0.54 * intensity).toFixed(3)})`);
+  hGradOuter.addColorStop(1, `rgba(${palette.outer}, 0)`);
+  ctx.fillStyle = hGradOuter;
+  ctx.fillRect(0, fy - hHalfOuter, w, hHalfOuter * 2);
+
+  const hGradMid = ctx.createLinearGradient(0, fy - hHalfMid, 0, fy + hHalfMid);
+  hGradMid.addColorStop(0, `rgba(${palette.mid}, 0)`);
+  hGradMid.addColorStop(0.5, `rgba(${palette.mid}, ${(0.8 * intensity).toFixed(3)})`);
+  hGradMid.addColorStop(1, `rgba(${palette.mid}, 0)`);
+  ctx.fillStyle = hGradMid;
+  ctx.fillRect(0, fy - hHalfMid, w, hHalfMid * 2);
+
+  const hGradCore = ctx.createLinearGradient(0, fy - hHalfCore, 0, fy + hHalfCore);
+  hGradCore.addColorStop(0, `rgba(${palette.core}, 0)`);
+  hGradCore.addColorStop(0.5, `rgba(${palette.core}, ${(0.95 * intensity).toFixed(3)})`);
+  hGradCore.addColorStop(1, `rgba(${palette.core}, 0)`);
+  ctx.fillStyle = hGradCore;
+  ctx.fillRect(0, fy - hHalfCore, w, hHalfCore * 2);
+
+  ctx.restore();
+}
+
+/**
+ * Draws a crisp 4-point anime star glint (like the small cyan star on Frame 15).
+ */
+function drawG5MiniStarFlare(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  intensity: number,
+  rgb: string
+) {
+  if (intensity <= 0.01 || size <= 2) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  const g = ctx.createRadialGradient(x, y, 0, x, y, size * 0.85);
+  g.addColorStop(0, `rgba(255, 255, 255, ${(0.95 * intensity).toFixed(3)})`);
+  g.addColorStop(0.35, `rgba(${rgb}, ${(0.65 * intensity).toFixed(3)})`);
+  g.addColorStop(1, `rgba(${rgb}, 0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, size * 0.85, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = `rgba(255, 255, 255, ${(0.92 * intensity).toFixed(3)})`;
+  ctx.lineWidth = Math.max(1.5, size * 0.06);
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x - size * 0.65, y);
+  ctx.lineTo(x + size * 0.65, y);
+  ctx.moveTo(x, y - size * 1.15);
+  ctx.lineTo(x, y + size * 1.15);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Draws the blazing horizontal magenta-pink & white Gear 5 electric lightning bolt
+ * ripping left-to-right across the lower viewport (matching Frames 16–26 of the video).
+ */
+function drawG5HorizontalPinkLightning(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  rt: number, // reveal progress 0..1
+  stepIdx: number
+) {
+  // Ignites on lower-left at rt=0.08, rips across to full width by rt=0.38, crackles & fragments out by rt=0.94
+  if (rt < 0.07 || rt > 0.96) return;
+
+  const growP = easeOutCubic(clamp01((rt - 0.07) / 0.30));
+  const fadeOut = 1 - smoothstep(0.60, 0.96, rt);
+  const intensity = smoothstep(0.07, 0.16, rt) * fadeOut;
+  if (intensity <= 0.01) return;
+
+  const yBase = h * 0.79;
+  const xStart = w * (0.12 - growP * 0.05);
+  const xEnd = w * (0.24 + growP * 0.70);
+  const span = Math.max(24, xEnd - xStart);
+  const minDim = Math.min(w, h);
+  const peakSurge = Math.sin(clamp01((rt - 0.14) / 0.42) * Math.PI); // biggest plasma flare on Frames 18–20!
+
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+
+  // 1. Wide luminous magenta-pink plasma bed beneath the lightning bolt
+  const bedRx = span * 0.56;
+  const bedRy = minDim * (0.048 + 0.052 * peakSurge);
+  const bedCx = (xStart + xEnd) * 0.5;
+  ctx.save();
+  ctx.translate(bedCx, yBase);
+  ctx.scale(1, Math.max(0.08, bedRy / Math.max(1, bedRx)));
+  const bedGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, bedRx);
+  bedGrad.addColorStop(0, `rgba(255, 240, 252, ${(0.72 * intensity * (0.55 + 0.45 * peakSurge)).toFixed(3)})`);
+  bedGrad.addColorStop(0.32, `rgba(244, 114, 182, ${(0.62 * intensity).toFixed(3)})`);
+  bedGrad.addColorStop(0.68, `rgba(192, 38, 211, ${(0.34 * intensity).toFixed(3)})`);
+  bedGrad.addColorStop(1, "rgba(192, 38, 211, 0)");
+  ctx.fillStyle = bedGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, bedRx, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 2. Jagged multi-strand crackling pink/white plasma bolts (stepped at 30fps)
+  const strandCount = rt < 0.65 ? 3 : 2;
+  const segs = 22;
+
+  for (let sIdx = 0; sIdx < strandCount; sIdx++) {
+    const pts: Array<[number, number]> = [];
+    const amp = minDim * (sIdx === 0 ? 0.028 : 0.044) * (0.55 + 0.65 * peakSurge);
+    const yOff = (sIdx - 1) * minDim * 0.014;
+
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const env = Math.sin(u * Math.PI);
+      const n1 = g5Hash(stepIdx * 53 + sIdx * 19 + i * 7.3) - 0.5;
+      const n2 = g5Hash(stepIdx * 29 + sIdx * 41 + i * 13.7) - 0.5;
+      const px = xStart + span * u;
+      const py = yBase + yOff + (n1 * 1.4 + n2 * 0.6) * amp * (0.25 + 0.75 * env);
+      pts.push([px, py]);
+    }
+
+    const tracePts = () => {
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i][0], pts[i][1]);
+      }
+    };
+
+    // During late dissipation (rt > 0.64), break the horizontal bolt into crackling glowing segments
+    const dashLen = rt > 0.64 ? [span * 0.14, span * 0.09, span * 0.08, span * 0.12] : [];
+    ctx.setLineDash(dashLen);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "miter";
+
+    const baseW = (sIdx === 0 ? 1 : 0.58) * (4.5 + 8.5 * peakSurge) * (0.45 + 0.55 * intensity);
+
+    // Outer vivid magenta aura
+    tracePts();
+    ctx.strokeStyle = `rgba(192, 38, 211, ${(0.58 * intensity).toFixed(3)})`;
+    ctx.lineWidth = baseW * 3.4;
+    ctx.stroke();
+
+    // Hot neon pink sheath
+    tracePts();
+    ctx.strokeStyle = `rgba(244, 114, 182, ${(0.88 * intensity).toFixed(3)})`;
+    ctx.lineWidth = baseW * 1.85;
+    ctx.stroke();
+
+    // Blinding pure-white electric core
+    tracePts();
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.96 * intensity).toFixed(3)})`;
+    ctx.lineWidth = Math.max(1.8, baseW * 0.78);
+    ctx.stroke();
+  }
+
+  // 3. Whipping pink-white spark forks flying off the bolt
+  ctx.setLineDash([]);
+  const forkCount = rt < 0.72 ? 6 : 3;
+  for (let f = 0; f < forkCount; f++) {
+    const u = 0.12 + g5Hash(stepIdx * 37 + f * 11) * 0.78;
+    const ox = xStart + span * u;
+    const oy = yBase + (g5Hash(stepIdx * 17 + f * 23) - 0.5) * minDim * 0.03;
+    const dirY = f % 2 === 0 ? -1 : 1;
+    const len = minDim * (0.04 + g5Hash(stepIdx * 13 + f * 29) * 0.08) * (0.5 + 0.5 * intensity);
+    const angle = dirY * (0.35 + g5Hash(stepIdx * 43 + f * 5) * 0.75) + (f % 3 === 0 ? Math.PI : 0);
+    const mx = ox + Math.cos(angle) * len * 0.52 + (g5Hash(stepIdx + f * 31) - 0.5) * 14;
+    const my = oy + Math.sin(angle) * len * 0.52 + (g5Hash(stepIdx + f * 19) - 0.5) * 12;
+    const ex = ox + Math.cos(angle) * len;
+    const ey = oy + Math.sin(angle) * len;
+
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(mx, my);
+    ctx.lineTo(ex, ey);
+    ctx.strokeStyle = `rgba(244, 114, 182, ${(0.76 * intensity).toFixed(3)})`;
+    ctx.lineWidth = 4.2 * intensity;
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.92 * intensity).toFixed(3)})`;
+    ctx.lineWidth = 1.6 * intensity;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Renders the 100% vector + procedural Canvas 2D Gear 5 Awakening frame-by-frame impact sequence:
+ *   - 0..624ms (Frames 1–14): Crisp hand-drawn/vector-traced awakening impact cuts with
+ *     accent Conqueror's Haki lightning flashes on peak ink bursts
+ *   - 624..1120ms (Frames 15–28): Live awakened Gear 5 portfolio reveal overlaid with
+ *     golden-yellow & cyan-blue 4-point cross lens flares, horizontal magenta-pink Gear 5
+ *     lightning rip, AND crackling black-and-crimson Conqueror's Haki lightning bolts!
+ */
+export function renderGear5ImpactFrame(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  elapsed: number,
+  duration: number
+) {
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  const minDim = Math.min(w, h);
+  const maxR = Math.hypot(w, h) * 0.72;
+
+  // --------------------------------------------------------------------------
+  // PART 1 (0 -> 624ms): 14-FRAME OPAQUE PURE-DRAWN GEAR 5 IMPACT CUTS
+  // --------------------------------------------------------------------------
+  if (elapsed < G5_OPAQUE_END_MS) {
+    const paths = getG5Paths();
+
+    // Beat 0 (0..44ms, Video F1–2): Pitch-black punch-in + subtle crimson Haki pre-crack
+    if (elapsed < 44) {
+      ctx.fillStyle = "#050507";
+      ctx.fillRect(0, 0, w, h);
+      if (elapsed >= 22) {
+        drawG5HaoshokuBolt(
+          ctx,
+          cx - minDim * 0.08,
+          cy + minDim * 0.04,
+          cx + minDim * 0.22,
+          cy - minDim * 0.14,
+          18,
+          2.2,
+          11
+        );
+      }
+      return;
+    }
+
+    // Beat 1 (44..90ms, Video F3): Silhouette + mint steam + mauve wave + 7 glowing red orbs
+    if (elapsed < 90 && paths) {
+      drawG5Frame3(ctx, w, h, paths);
+      return;
+    }
+
+    // Beat 2 (90..140ms, Video F4): Rose-white cross-grid + red-eyed kick-back silhouette
+    if (elapsed < 140 && paths) {
+      drawG5Frame4(ctx, w, h, paths);
+      return;
+    }
+
+    // Beat 3 (140..188ms, Video F5): Stark B&W fiery silhouette + wide white grin + outer Haki bolts
+    if (elapsed < 188 && paths) {
+      drawG5MonoVectorCut(ctx, w, h, "#050507", "#FFFFFF", paths.f5WhiteInk, 1.016);
+      drawG5HaoshokuBolt(ctx, w * 0.24, h * 0.34, w * 0.02, h * 0.06, 34, 4.4, 53);
+      drawG5HaoshokuBolt(ctx, w * 0.74, h * 0.62, w * 0.98, h * 0.92, 38, 4.6, 59);
+      return;
+    }
+
+    // Beat 4 (188..314ms, Video F6–8 — HELD 3 FRAMES): Iconic hatched toothy grin!
+    if (elapsed < 314 && paths) {
+      const holdIdx = elapsed < 230 ? 0 : elapsed < 272 ? 1 : 2;
+      const scaleBoost = 1.0 + holdIdx * 0.022;
+      const jx = holdIdx === 1 ? -1.8 : holdIdx === 2 ? 1.6 : 0;
+      const jy = holdIdx === 1 ? 1.2 : holdIdx === 2 ? -1.4 : 0;
+      drawG5MonoVectorCut(ctx, w, h, "#050507", "#FFFFFF", paths.f6GrinWhiteInk, scaleBoost, jx, jy);
+      return;
+    }
+
+    // Beat 5 (314..364ms, Video F9): Wide-open roaring "AHAHA" ink burst + Conqueror's Haki bolts!
+    if (elapsed < 364 && paths) {
+      drawG5MonoVectorCut(ctx, w, h, "#FFFFFF", "#06050A", paths.f9RoarBlackInk, 1.012);
+      drawG5HaoshokuBolt(ctx, cx * 0.85, cy * 0.72, w * 0.04, h * 0.16, 42, 4.0, 91);
+      drawG5HaoshokuBolt(ctx, cx * 1.15, cy * 0.78, w * 0.96, h * 0.88, 44, 4.2, 97);
+      return;
+    }
+
+    // Beat 6 (364..414ms, Video F10): High white-sky roar + billowing black smoke border
+    if (elapsed < 414 && paths) {
+      drawG5MonoVectorCut(ctx, w, h, "#FFFFFF", "#06050A", paths.f10SkyRoarBlackInk, 1.016);
+      return;
+    }
+
+    // Beat 7 (414..492ms, Video F11–12 — HELD 2 FRAMES): Blinding white blowout + charcoal lines
+    if (elapsed < 492) {
+      const holdStep = elapsed < 452 ? 0 : 1;
+      drawG5Frame11Blowout(ctx, w, h, holdStep);
+      return;
+    }
+
+    // Beat 8 (492..558ms, Video F13): Procedural 3D cel-shaded Gomu Gomu no Mi Devil Fruit
+    if (elapsed < 558) {
+      drawG5Frame13DevilFruitCel(ctx, w, h);
+      return;
+    }
+
+    // Beat 9 (558..624ms, Video F14): Procedural inverted white-paper pen-and-ink Devil Fruit sketch
+    drawG5Frame14DevilFruitSketch(ctx, w, h);
+    return;
+  }
+
+  // --------------------------------------------------------------------------
+  // PART 2 (624 -> 1120ms): FRAMES 15–28 AWAKENING REVEAL + CONQUEROR'S HAKI LIGHTNING!
+  // Golden-yellow cross flare (left) + Cyan-blue cross flares (right/left)
+  // + Blazing horizontal magenta-pink Gear 5 lightning rip + Radial Haoshoku Haki bolts!
+  // --------------------------------------------------------------------------
+  const revealElapsed = elapsed - G5_OPAQUE_END_MS;
+  const revealDuration = Math.max(1, duration - G5_OPAQUE_END_MS);
+  const rt = clamp01(revealElapsed / revealDuration);
+  const fade = Math.max(0, 1 - rt);
+  const stepIdx = Math.floor(revealElapsed / 36); // crisp ~28fps stepped sakuga lightning cadence
+
+  // 1. Brief luminous warm-white exposure flash bridging Frame 14 white ink into live page
+  if (rt < 0.16) {
+    const flashA = (1 - rt / 0.16) * 0.46;
+    ctx.fillStyle = `rgba(255, 253, 244, ${flashA.toFixed(3)})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // 2. Giant Golden-Yellow 4-Point Cross Lens Flare (left: x=17.5%, y=36%)
+  //    Peaks strongly on Frame 15 (rt=0..0.22), surges back on Frame 20 (rt=0.34..0.64)
+  const goldPulse1 = (1 - smoothstep(0.08, 0.28, rt)) * 1.0;
+  const goldPulse2 = smoothstep(0.32, 0.44, rt) * (1 - smoothstep(0.52, 0.78, rt)) * 0.92;
+  const goldIntensity = Math.max(goldPulse1, goldPulse2);
+  if (goldIntensity > 0.01) {
+    drawG5CrossLensFlare(
+      ctx,
+      w,
+      h,
+      w * 0.175,
+      h * 0.36,
+      goldIntensity,
+      { outer: "245, 158, 11", mid: "253, 224, 71", core: "255, 253, 232" },
+      0.95 + 0.22 * goldIntensity,
+      minDim * 0.28
+    );
+  }
+
+  // 3. Electric Cyan-Blue 4-Point Cross Lens Flares (Frames 15–22)
+  if (rt < 0.16) {
+    const starA = (1 - rt / 0.16) * 0.95;
+    drawG5MiniStarFlare(ctx, w * 0.82, h * 0.56, minDim * 0.085, starA, "56, 189, 248");
+  }
+
+  const cyanMain = smoothstep(0.07, 0.16, rt) * (1 - smoothstep(0.24, 0.42, rt));
+  if (cyanMain > 0.01) {
+    drawG5CrossLensFlare(
+      ctx,
+      w,
+      h,
+      w * 0.86,
+      h * 0.72,
+      cyanMain,
+      { outer: "14, 165, 233", mid: "125, 211, 252", core: "255, 255, 255" },
+      0.85 + 0.3 * cyanMain,
+      minDim * 0.24
+    );
+  }
+
+  const cyanEcho = smoothstep(0.28, 0.40, rt) * (1 - smoothstep(0.50, 0.74, rt)) * 0.55;
+  if (cyanEcho > 0.01) {
+    drawG5CrossLensFlare(
+      ctx,
+      w,
+      h,
+      w * 0.12,
+      h * 0.52,
+      cyanEcho * 0.85,
+      { outer: "37, 99, 235", mid: "96, 165, 250", core: "224, 242, 254" },
+      0.7,
+      minDim * 0.18
+    );
+    drawG5CrossLensFlare(
+      ctx,
+      w,
+      h,
+      w * 0.85,
+      h * 0.44,
+      cyanEcho,
+      { outer: "14, 165, 233", mid: "96, 165, 250", core: "224, 242, 254" },
+      0.65,
+      minDim * 0.16
+    );
+  }
+
+  // 4. Blazing Horizontal Magenta-Pink & White Gear 5 Lightning Rip across lower viewport (Frames 16–26)
+  drawG5HorizontalPinkLightning(ctx, w, h, rt, stepIdx);
+
+  // 5. FULL-VIEWPORT CONQUEROR'S HAKI (HAOSHOKU) LIGHTNING AFTERSHOCK!
+  //    Crackling pitch-black ink core + searing crimson-red aura bolts ripping radially outward
+  const hakiFade = 1 - smoothstep(0.62, 1.0, rt);
+  if (hakiFade > 0.02) {
+    const boltCount = rt < 0.45 ? 7 : rt < 0.76 ? 5 : 3;
+    for (let b = 0; b < boltCount; b++) {
+      const seed = stepIdx * 71 + b * 17 + 13;
+      const a =
+        (b / boltCount) * Math.PI * 2 +
+        (g5Hash(seed * 1.9) - 0.5) * 0.65 +
+        stepIdx * 0.37;
+      const startR = minDim * (0.12 + g5Hash(seed * 2.7) * 0.2);
+      const endR = maxR * (0.68 + g5Hash(seed * 4.3) * 0.34);
+      const drift = (g5Hash(seed * 5.9) - 0.5) * 0.42;
+      drawG5HaoshokuBolt(
+        ctx,
+        cx + Math.cos(a) * startR,
+        cy + Math.sin(a) * startR,
+        cx + Math.cos(a + drift) * endR,
+        cy + Math.sin(a + drift) * endR,
+        38 * (0.45 + fade * 0.55),
+        (2.6 + g5Hash(seed * 8.1) * 2.4) * (0.38 + hakiFade * 0.62),
+        seed
+      );
+    }
+  }
+}
+
+// ============================================================================
+// ARMAMENT HAKI (BUSOSHOKU KOKA): FULL-SCREEN LEFT-TO-RIGHT HARDENING SWEEP
+// ============================================================================
+// Pure directional left-to-right obsidian lacquer wave (zero circles, zero text):
+//   - Phase 1 (0..295ms): Leading Busoshoku Koka wavefront sweeps left -> right
+//     across the entire viewport and page, coating it in glossy obsidian steel.
+//   - Commit (~285ms): Portfolio components harden behind the obsidian sheet.
+//   - Phase 2 (315..720ms): Trailing metallic release seam glides left -> right,
+//     peeling the obsidian veil off the page background and leaving the hardening
+//     exclusively on the components.
+
+const ARMAMENT_EDGE_STEPS = 20;
+const armamentLeadXs = new Float32Array(ARMAMENT_EDGE_STEPS + 1);
+const armamentTrailXs = new Float32Array(ARMAMENT_EDGE_STEPS + 1);
+const armamentYs = new Float32Array(ARMAMENT_EDGE_STEPS + 1);
+
+export function renderArmamentSweepFrame(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  elapsed: number,
+  duration: number,
+  isDark = false
+) {
+  const leadDuration = 295;
+  const trailStart = 315;
+  const trailDuration = Math.max(1, duration - trailStart);
+
+  const pLead = clamp01(elapsed / leadDuration);
+  const pTrail = clamp01((elapsed - trailStart) / trailDuration);
+
+  // Strong ease-out matching --ease-out: cubic-bezier(0.23, 1, 0.32, 1)
+  const eLead = 1 - Math.pow(1 - pLead, 3.0);
+  const eTrail = 1 - Math.pow(1 - pTrail, 2.7);
+
+  const slant = Math.min(w * 0.085, 110);
+  const waveAmp = Math.min(w * 0.012, 15);
+  const overshoot = slant + waveAmp + 48;
+
+  const leadBaseX = -waveAmp - 24 + eLead * (w + overshoot + 24);
+  const trailBaseX =
+    elapsed <= trailStart
+      ? -waveAmp - 28
+      : -waveAmp - 28 + eTrail * (w + overshoot + 36);
+
+  if (trailBaseX - slant - waveAmp > w + 24) return;
+
+  const leadPhase = pLead * 5.2;
+  const trailPhase = 1.9 + pTrail * 4.8;
+
+  for (let i = 0; i <= ARMAMENT_EDGE_STEPS; i++) {
+    const f = i / ARMAMENT_EDGE_STEPS;
+    armamentYs[i] = f * h;
+    const leadRipple =
+      Math.sin(f * Math.PI * 3.5 + leadPhase) * waveAmp * 0.65 +
+      Math.sin(f * Math.PI * 7.0 - leadPhase * 1.35) * waveAmp * 0.35;
+    const trailRipple =
+      Math.sin(f * Math.PI * 3.5 + trailPhase) * waveAmp * 0.6 +
+      Math.sin(f * Math.PI * 6.5 - trailPhase * 1.25) * waveAmp * 0.32;
+
+    armamentLeadXs[i] = leadBaseX - f * slant + leadRipple;
+    armamentTrailXs[i] = trailBaseX - f * slant + trailRipple;
+  }
+
+  const traceEdge = (xs: Float32Array) => {
+    ctx.beginPath();
+    ctx.moveTo(xs[0], armamentYs[0]);
+    for (let i = 1; i <= ARMAMENT_EDGE_STEPS; i++) {
+      ctx.lineTo(xs[i], armamentYs[i]);
+    }
+  };
+
+  // 1. Clipped Glossy Busoshoku Koka Obsidian Lacquer Sheet between [trailEdge, leadEdge]
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(armamentTrailXs[0], armamentYs[0]);
+  for (let i = 0; i <= ARMAMENT_EDGE_STEPS; i++) {
+    ctx.lineTo(armamentLeadXs[i], armamentYs[i]);
+  }
+  for (let i = ARMAMENT_EDGE_STEPS; i >= 0; i--) {
+    ctx.lineTo(armamentTrailXs[i], armamentYs[i]);
+  }
+  ctx.closePath();
+  ctx.clip();
+
+  // Mirror-lacquered obsidian steel base gradient matching .haki-armament-surface
+  const baseGrad = ctx.createLinearGradient(0, 0, w, h * 0.85);
+  if (isDark) {
+    baseGrad.addColorStop(0.0, "rgba(38, 28, 60, 0.95)");
+    baseGrad.addColorStop(0.22, "rgba(5, 3, 10, 0.97)");
+    baseGrad.addColorStop(0.46, "rgba(27, 20, 44, 0.95)");
+    baseGrad.addColorStop(0.55, "rgba(64, 46, 94, 0.94)");
+    baseGrad.addColorStop(0.68, "rgba(4, 3, 8, 0.98)");
+    baseGrad.addColorStop(1.0, "rgba(34, 24, 54, 0.95)");
+  } else {
+    baseGrad.addColorStop(0.0, "rgba(30, 20, 48, 0.94)");
+    baseGrad.addColorStop(0.24, "rgba(7, 5, 13, 0.96)");
+    baseGrad.addColorStop(0.48, "rgba(25, 17, 40, 0.94)");
+    baseGrad.addColorStop(0.56, "rgba(48, 32, 74, 0.93)");
+    baseGrad.addColorStop(0.7, "rgba(5, 3, 9, 0.97)");
+    baseGrad.addColorStop(1.0, "rgba(32, 21, 52, 0.94)");
+  }
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Gliding diagonal anime lacquer reflection facets sweeping slightly faster left -> right
+  const progress = clamp01(elapsed / duration);
+  const facetShift = -w * 0.25 + progress * w * 1.55;
+  const drawFacet = (offsetX: number, widthPx: number, fill: string) => {
+    const x0 = facetShift + offsetX;
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(x0, 0);
+    ctx.lineTo(x0 + widthPx, 0);
+    ctx.lineTo(x0 + widthPx - slant * 2.1, h);
+    ctx.lineTo(x0 - slant * 2.1, h);
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  drawFacet(-w * 0.24, w * 0.11, isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(255, 255, 255, 0.11)");
+  drawFacet(-w * 0.1, w * 0.032, isDark ? "rgba(253, 224, 71, 0.24)" : "rgba(192, 132, 252, 0.22)");
+  drawFacet(w * 0.04, w * 0.16, isDark ? "rgba(232, 121, 249, 0.16)" : "rgba(168, 85, 247, 0.17)");
+  drawFacet(w * 0.22, w * 0.045, isDark ? "rgba(255, 255, 255, 0.3)" : "rgba(255, 255, 255, 0.24)");
+  drawFacet(w * 0.29, w * 0.065, isDark ? "rgba(251, 191, 36, 0.22)" : "rgba(251, 191, 36, 0.16)");
+
+  // Subtle horizontal left-to-right metallic speed sheen streaks inside the obsidian coating
+  ctx.lineCap = "round";
+  for (let s = 0; s < 10; s++) {
+    const y = ((s + 0.5) / 10) * h + Math.sin(s * 2.3) * 18;
+    const len = w * (0.14 + (s % 3) * 0.08);
+    const xStart = -len + ((progress * 1.65 + s * 0.19) % 1.35) * (w + len);
+    const streakGrad = ctx.createLinearGradient(xStart, y, xStart + len, y);
+    streakGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
+    streakGrad.addColorStop(
+      0.55,
+      s % 3 === 0
+        ? isDark
+          ? "rgba(251, 191, 36, 0.26)"
+          : "rgba(192, 132, 252, 0.24)"
+        : "rgba(255, 255, 255, 0.18)"
+    );
+    streakGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.strokeStyle = streakGrad;
+    ctx.lineWidth = s % 2 === 0 ? 2.4 : 1.4;
+    ctx.beginPath();
+    ctx.moveTo(xStart, y);
+    ctx.lineTo(xStart + len, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 2. Luminous Leading Wavefront Seam (Phase 1: Left -> Right Coating Edge)
+  if (pLead > 0.005 && pLead < 0.995) {
+    const leadAlpha = smoothstep(0, 0.08, pLead) * (1 - smoothstep(0.86, 1.0, pLead));
+    if (leadAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = leadAlpha;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+
+      // Soft outer Ryuo aura
+      traceEdge(armamentLeadXs);
+      ctx.strokeStyle = isDark ? "rgba(251, 191, 36, 0.36)" : "rgba(168, 85, 247, 0.38)";
+      ctx.lineWidth = 34;
+      ctx.stroke();
+
+      // Vibrant Busoshoku purple-magenta rim
+      traceEdge(armamentLeadXs);
+      ctx.strokeStyle = isDark ? "#F59E0B" : "#C084FC";
+      ctx.lineWidth = 13;
+      ctx.stroke();
+
+      // Molten Ryuo accent rim
+      traceEdge(armamentLeadXs);
+      ctx.strokeStyle = isDark ? "#E879F9" : "#FBBF24";
+      ctx.lineWidth = 5.5;
+      ctx.stroke();
+
+      // Razor-sharp chrome specular core
+      traceEdge(armamentLeadXs);
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+
+      // Crisp metallic sparks trailing just behind the advancing leading edge
+      for (let k = 0; k < 12; k++) {
+        const idx = Math.min(ARMAMENT_EDGE_STEPS, Math.round((k + 0.5) * (ARMAMENT_EDGE_STEPS / 12)));
+        const ex = armamentLeadXs[idx] - 10 - (k % 4) * 14;
+        const ey = armamentYs[idx] + Math.sin(k * 3.1 + leadPhase) * 10;
+        const sparkLen = 14 + (k % 3) * 12;
+        ctx.strokeStyle = k % 3 === 0 ? "#FDE047" : "#FFFFFF";
+        ctx.lineWidth = k % 2 === 0 ? 2.2 : 1.4;
+        ctx.beginPath();
+        ctx.moveTo(ex, ey);
+        ctx.lineTo(ex - sparkLen, ey + 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // 3. Luminous Trailing Release Seam (Phase 2: Left -> Right Unveil Leaving Components Coated)
+  if (pTrail > 0.005 && pTrail < 0.995) {
+    const trailAlpha = smoothstep(0, 0.1, pTrail) * (1 - smoothstep(0.84, 1.0, pTrail));
+    if (trailAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = trailAlpha;
+
+      // Soft fading specular feather just left of the trailing edge so the page reveals liquid-smooth
+      const featherW = 92;
+      ctx.beginPath();
+      ctx.moveTo(armamentTrailXs[0], armamentYs[0]);
+      for (let i = 1; i <= ARMAMENT_EDGE_STEPS; i++) {
+        ctx.lineTo(armamentTrailXs[i], armamentYs[i]);
+      }
+      for (let i = ARMAMENT_EDGE_STEPS; i >= 0; i--) {
+        ctx.lineTo(armamentTrailXs[i] - featherW, armamentYs[i]);
+      }
+      ctx.closePath();
+      const midTrailX = armamentTrailXs[ARMAMENT_EDGE_STEPS >> 1];
+      const featherGrad = ctx.createLinearGradient(midTrailX - featherW, 0, midTrailX, 0);
+      featherGrad.addColorStop(0, "rgba(168, 85, 247, 0)");
+      featherGrad.addColorStop(
+        0.72,
+        isDark ? "rgba(251, 191, 36, 0.18)" : "rgba(168, 85, 247, 0.22)"
+      );
+      featherGrad.addColorStop(1, "rgba(255, 255, 255, 0.34)");
+      ctx.fillStyle = featherGrad;
+      ctx.fill();
+
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+
+      traceEdge(armamentTrailXs);
+      ctx.strokeStyle = isDark ? "rgba(251, 191, 36, 0.34)" : "rgba(168, 85, 247, 0.36)";
+      ctx.lineWidth = 24;
+      ctx.stroke();
+
+      traceEdge(armamentTrailXs);
+      ctx.strokeStyle = isDark ? "#FBBF24" : "#E879F9";
+      ctx.lineWidth = 7;
+      ctx.stroke();
+
+      traceEdge(armamentTrailXs);
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      ctx.restore();
     }
   }
 }

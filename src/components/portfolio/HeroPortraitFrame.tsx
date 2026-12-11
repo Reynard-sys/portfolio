@@ -161,12 +161,13 @@ export function HeroPortraitFrame({
     }
 
     if (drumsOn) {
-      // Whole-site Chansard impact frames run 0..264ms; swap portrait right inside Frame 3 (~150ms)!
+      // Pure Canvas 2D Gear 5 awakening impact frames run opaque 0..624ms (white blowout 414..492ms);
+      // swap portrait cleanly behind the opaque blowout (~445ms) so it bursts live at 624ms!
       setConqSurgeActive(true);
       setConqBurstKey((k) => k + 1);
 
-      const swapId = window.setTimeout(() => setBaseIsGear5(true), 150);
-      const endId = window.setTimeout(() => setConqSurgeActive(false), 740);
+      const swapId = window.setTimeout(() => setBaseIsGear5(true), 445);
+      const endId = window.setTimeout(() => setConqSurgeActive(false), 1280);
       timersRef.current.push(swapId, endId);
     } else {
       setBaseIsGear5(false);

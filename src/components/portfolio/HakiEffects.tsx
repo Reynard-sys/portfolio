@@ -4,9 +4,11 @@ import React, { useEffect, useRef, useState } from "react";
 import type { HakiKind } from "./portfolioData";
 import {
   GEAR_ACTIVATION_DURATIONS,
+  renderArmamentSweepFrame,
   renderGear2SteamFrame,
   renderGear3BalloonPulseFrame,
   renderGear4TransformationFrame,
+  renderGear5ImpactFrame,
 } from "@/lib/gearActivationEffects";
 
 /**
@@ -250,417 +252,8 @@ export function ConquerorLightningOverlay({
 }
 
 /**
- * Authentic Wano/Egghead Conqueror's Haki lightning: thick pitch-black ink core
- * wrapped in searing crimson-red aura with hairline hot-white fracture center.
- */
-function drawChansardHaoshokuBolt(
-  ctx: CanvasRenderingContext2D,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  displacement: number,
-  thickness: number,
-  depth = 0
-) {
-  const segments = 7 + Math.floor(Math.random() * 5);
-  const pts: Array<{ x: number; y: number }> = [{ x: x1, y: y1 }];
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len;
-  const ny = dx / len;
-
-  for (let i = 1; i < segments; i++) {
-    const t = i / segments;
-    const jitter = (Math.random() - 0.5) * 2.2 * displacement * Math.sin(t * Math.PI);
-    pts.push({
-      x: x1 + dx * t + nx * jitter,
-      y: y1 + dy * t + ny * jitter,
-    });
-  }
-  pts.push({ x: x2, y: y2 });
-
-  const trace = () => {
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) {
-      ctx.lineTo(pts[i].x, pts[i].y);
-    }
-  };
-
-  ctx.save();
-  ctx.lineCap = "square";
-  ctx.lineJoin = "miter";
-
-  // Outer crimson Haoshoku bloom
-  trace();
-  ctx.strokeStyle = "rgba(220, 38, 38, 0.58)";
-  ctx.lineWidth = thickness * 3.4;
-  ctx.stroke();
-
-  // Razor-sharp crimson rim
-  trace();
-  ctx.strokeStyle = "#EF4444";
-  ctx.lineWidth = thickness * 1.95;
-  ctx.stroke();
-
-  // Signature pitch-black Conqueror's Haki ink core
-  trace();
-  ctx.strokeStyle = "#050308";
-  ctx.lineWidth = thickness * 1.05;
-  ctx.stroke();
-
-  // Hot hairline fracture spark on thick main bolts
-  if (thickness >= 3.2 && depth === 0) {
-    trace();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
-    ctx.lineWidth = Math.max(1, thickness * 0.22);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  if (depth < 1) {
-    const forkCount = 1 + Math.floor(Math.random() * 2);
-    for (let f = 0; f < forkCount; f++) {
-      const origin = pts[1 + Math.floor(Math.random() * Math.max(1, pts.length - 2))];
-      const angle =
-        Math.atan2(dy, dx) + (Math.random() > 0.5 ? 1 : -1) * (0.42 + Math.random() * 0.72);
-      const branchLen = len * (0.26 + Math.random() * 0.34);
-      drawChansardHaoshokuBolt(
-        ctx,
-        origin.x,
-        origin.y,
-        origin.x + Math.cos(angle) * branchLen,
-        origin.y + Math.sin(angle) * branchLen,
-        displacement * 0.55,
-        thickness * 0.58,
-        depth + 1
-      );
-    }
-  }
-}
-
-/**
- * Vincent Chansard-style hand-inked tapered radial spike polygon (asymmetrical G-pen strokes).
- */
-function drawTaperedInkSpike(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  angle: number,
-  innerR: number,
-  outerR: number,
-  tipSpreadRad: number,
-  color: string
-) {
-  const ox = cx + Math.cos(angle) * outerR;
-  const oy = cy + Math.sin(angle) * outerR;
-  const ix = cx + Math.cos(angle) * innerR;
-  const iy = cy + Math.sin(angle) * innerR;
-  const leftX = cx + Math.cos(angle - tipSpreadRad) * outerR;
-  const leftY = cy + Math.sin(angle - tipSpreadRad) * outerR;
-  const rightX = cx + Math.cos(angle + tipSpreadRad) * outerR;
-  const rightY = cy + Math.sin(angle + tipSpreadRad) * outerR;
-
-  ctx.beginPath();
-  ctx.moveTo(ix, iy);
-  ctx.lineTo(leftX, leftY);
-  ctx.lineTo(ox * 1.01 - cx * 0.01, oy * 1.01 - cy * 0.01);
-  ctx.lineTo(rightX, rightY);
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.fill();
-}
-
-/**
- * Jagged outer edge ink-teeth vignette (classic Chansard Wano/Egghead impact frame border).
- */
-function drawJaggedEdgeTeeth(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  cx: number,
-  cy: number,
-  color: string,
-  density: number,
-  depthScale: number
-) {
-  const maxR = Math.hypot(w, h) * 0.72;
-  ctx.fillStyle = color;
-  for (let i = 0; i < density; i++) {
-    const baseA = (i / density) * Math.PI * 2 + (Math.random() - 0.5) * 0.09;
-    const reach = maxR * (0.28 + Math.random() * 0.42 * depthScale);
-    const widthRad = 0.018 + Math.random() * 0.055;
-    drawTaperedInkSpike(ctx, cx, cy, baseA, reach, maxR * 1.25, widthRad, color);
-  }
-}
-
-/**
- * Renders one discrete frame (0..5) of a Vincent Chansard-inspired full-viewport
- * Sakuga impact frame cut, followed by crackling black/crimson Conqueror's Haki bolts.
- */
-function renderChansardWholeSiteFrame(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  elapsed: number,
-  duration: number
-) {
-  const frameMs = 44; // True ~23fps stepped sakuga 1s/2s impact cadence
-  const frameIdx = Math.floor(elapsed / frameMs);
-  const cx = w * 0.5;
-  const cy = h * 0.48;
-  const maxR = Math.hypot(w, h) * 0.72;
-  const minDim = Math.min(w, h);
-
-  // FRAMES 0–4: Stark 2-tone monochrome & crimson Vincent Chansard full-screen impact cuts
-  if (frameIdx === 0) {
-    // FRAME 0: Pitch-Black Ink Void + Razor White Convergence Spikes + Fracture Core
-    ctx.fillStyle = "#040308";
-    ctx.fillRect(0, 0, w, h);
-
-    for (let i = 0; i < 42; i++) {
-      const a = (i / 42) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
-      const inner = minDim * (0.09 + Math.random() * 0.24);
-      const spread = 0.005 + Math.random() * 0.022;
-      drawTaperedInkSpike(
-        ctx,
-        cx,
-        cy,
-        a,
-        inner,
-        maxR * 1.2,
-        spread,
-        i % 7 === 0 ? "#DC2626" : "#FFFFFF"
-      );
-    }
-
-    // Broken white fracture core ring
-    ctx.save();
-    ctx.strokeStyle = "#FFFFFF";
-    for (let s = 0; s < 10; s++) {
-      const a0 = (s / 10) * Math.PI * 2 + Math.random() * 0.2;
-      const a1 = a0 + 0.24 + Math.random() * 0.22;
-      ctx.beginPath();
-      ctx.arc(cx, cy, minDim * (0.14 + (s % 2) * 0.03), a0, a1);
-      ctx.lineWidth = s % 2 === 0 ? 11 : 4;
-      ctx.stroke();
-    }
-    ctx.restore();
-    return;
-  }
-
-  if (frameIdx === 1) {
-    // FRAME 1: Blinding White Polarity Flip + Brutal Black Ink Shatter + Sweeping Slash + Haoshoku Bolts
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(0, 0, w, h);
-
-    // Sweeping diagonal calligraphic ink slash tearing across viewport
-    ctx.save();
-    ctx.fillStyle = "#040308";
-    ctx.beginPath();
-    ctx.moveTo(-40, h * 0.78);
-    ctx.quadraticCurveTo(w * 0.42, h * 0.56, w + 40, h * 0.14);
-    ctx.lineTo(w + 40, h * 0.34);
-    ctx.quadraticCurveTo(w * 0.54, h * 0.64, -40, h * 0.96);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    drawJaggedEdgeTeeth(ctx, w, h, cx, cy, "#040308", 34, 1.0);
-
-    // Jagged shattered concentric ink arcs
-    ctx.save();
-    ctx.strokeStyle = "#040308";
-    for (let r = 0; r < 3; r++) {
-      const rad = minDim * (0.16 + r * 0.14);
-      for (let seg = 0; seg < 6; seg++) {
-        const a0 = (seg / 6) * Math.PI * 2 + r * 0.4;
-        ctx.beginPath();
-        ctx.arc(cx, cy, rad, a0, a0 + 0.38 + Math.random() * 0.24);
-        ctx.lineWidth = 10 - r * 2.5;
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-
-    // 5 raw Conqueror's Haki bolts ripping outward
-    for (let b = 0; b < 5; b++) {
-      const a = (b / 5) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
-      drawChansardHaoshokuBolt(
-        ctx,
-        cx + Math.cos(a) * minDim * 0.06,
-        cy + Math.sin(a) * minDim * 0.06,
-        cx + Math.cos(a) * maxR,
-        cy + Math.sin(a) * maxR,
-        42,
-        4.6
-      );
-    }
-    return;
-  }
-
-  if (frameIdx === 2) {
-    // FRAME 2: Signature Chansard Crimson Blood-Flash + Heavy Black Silhouette Cut + White Lightning Crack
-    ctx.fillStyle = "#DC2626";
-    ctx.fillRect(0, 0, w, h);
-
-    // Massive angled black ink shadow plane
-    ctx.fillStyle = "#040308";
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(w, 0);
-    ctx.lineTo(w, h * 0.32);
-    ctx.lineTo(w * 0.54, h * 0.48);
-    ctx.lineTo(0, h * 0.66);
-    ctx.closePath();
-    ctx.fill();
-
-    drawJaggedEdgeTeeth(ctx, w, h, cx, cy, "#040308", 28, 0.9);
-
-    // Blazing jagged white lightning fracture bisecting the entire viewport
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(-20, h * 0.72);
-    ctx.lineTo(w * 0.24, h * 0.54);
-    ctx.lineTo(w * 0.21, h * 0.49);
-    ctx.lineTo(w * 0.52, h * 0.44);
-    ctx.lineTo(w * 0.48, h * 0.37);
-    ctx.lineTo(w * 0.78, h * 0.26);
-    ctx.lineTo(w + 20, h * 0.14);
-    ctx.strokeStyle = "#FFFFFF";
-    ctx.lineWidth = 22;
-    ctx.lineJoin = "miter";
-    ctx.stroke();
-    ctx.strokeStyle = "#040308";
-    ctx.lineWidth = 5;
-    ctx.stroke();
-    ctx.restore();
-
-    // Angular shattered ink debris shards
-    ctx.fillStyle = "#FFFFFF";
-    for (let d = 0; d < 22; d++) {
-      const a = Math.random() * Math.PI * 2;
-      const dist = minDim * (0.12 + Math.random() * 0.48);
-      const px = cx + Math.cos(a) * dist;
-      const py = cy + Math.sin(a) * dist;
-      const sz = 6 + Math.random() * 18;
-      ctx.beginPath();
-      ctx.moveTo(px, py - sz);
-      ctx.lineTo(px + sz * 1.4, py);
-      ctx.lineTo(px - sz * 0.4, py + sz * 0.7);
-      ctx.closePath();
-      ctx.fill();
-    }
-    return;
-  }
-
-  if (frameIdx === 3) {
-    // FRAME 3: Pure Black Monochrome Negative Starburst (exact portrait swap beat!)
-    ctx.fillStyle = "#040308";
-    ctx.fillRect(0, 0, w, h);
-
-    for (let i = 0; i < 52; i++) {
-      const a = (i / 52) * Math.PI * 2 + (Math.random() - 0.5) * 0.06;
-      const inner = i % 3 === 0 ? minDim * 0.04 : minDim * (0.14 + Math.random() * 0.22);
-      const spread = i % 4 === 0 ? 0.028 : 0.008;
-      drawTaperedInkSpike(ctx, cx, cy, a, inner, maxR * 1.25, spread, "#FFFFFF");
-    }
-
-    // Blazing white center core + black iris cutout
-    ctx.beginPath();
-    ctx.arc(cx, cy, minDim * 0.11, 0, Math.PI * 2);
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fill();
-
-    // Crossed Conqueror's Haki bolts erupting from center
-    for (let b = 0; b < 7; b++) {
-      const a = (b / 7) * Math.PI * 2 + Math.random() * 0.35;
-      drawChansardHaoshokuBolt(
-        ctx,
-        cx,
-        cy,
-        cx + Math.cos(a) * maxR,
-        cy + Math.sin(a) * maxR,
-        48,
-        5.2
-      );
-    }
-    return;
-  }
-
-  if (frameIdx === 4) {
-    // FRAME 4: Stark White Release Frame + Thin Radial Black Fracture + Debris
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(0, 0, w, h);
-
-    for (let i = 0; i < 36; i++) {
-      const a = (i / 36) * Math.PI * 2 + (Math.random() - 0.5) * 0.09;
-      const inner = minDim * (0.24 + Math.random() * 0.28);
-      drawTaperedInkSpike(ctx, cx, cy, a, inner, maxR * 1.2, 0.009, "#040308");
-    }
-
-    // Thick crimson/black expanding pressure wave ring
-    ctx.beginPath();
-    ctx.arc(cx, cy, minDim * 0.38, 0, Math.PI * 2);
-    ctx.strokeStyle = "#040308";
-    ctx.lineWidth = 14;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx, cy, minDim * 0.38, 0, Math.PI * 2);
-    ctx.strokeStyle = "#DC2626";
-    ctx.lineWidth = 5;
-    ctx.stroke();
-
-    for (let b = 0; b < 6; b++) {
-      const a = Math.random() * Math.PI * 2;
-      drawChansardHaoshokuBolt(
-        ctx,
-        cx + Math.cos(a) * minDim * 0.12,
-        cy + Math.sin(a) * minDim * 0.12,
-        cx + Math.cos(a) * maxR,
-        cy + Math.sin(a) * maxR,
-        44,
-        4.4
-      );
-    }
-    return;
-  }
-
-  // FRAMES 5+: Rapid Exposure Clear + Lingering Whole-Site Conqueror's Haki Lightning Aftershock
-  const afterElapsed = elapsed - 5 * frameMs;
-  const afterDuration = Math.max(1, duration - 5 * frameMs);
-  const t = Math.min(1, afterElapsed / afterDuration);
-  const fade = Math.max(0, 1 - t);
-
-  if (frameIdx === 5) {
-    // Final brief flash-through frame revealing the live awakened Gear 5 page
-    ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
-    ctx.fillRect(0, 0, w, h);
-    drawJaggedEdgeTeeth(ctx, w, h, cx, cy, "rgba(4, 3, 8, 0.72)", 22, 0.45);
-  }
-
-  const boltCount = t < 0.5 ? 7 : 4;
-  for (let b = 0; b < boltCount; b++) {
-    const a = Math.random() * Math.PI * 2;
-    const startR = minDim * (0.14 + Math.random() * 0.22);
-    const endR = maxR * (0.68 + Math.random() * 0.34);
-    drawChansardHaoshokuBolt(
-      ctx,
-      cx + Math.cos(a) * startR,
-      cy + Math.sin(a) * startR,
-      cx + Math.cos(a + (Math.random() - 0.5) * 0.45) * endR,
-      cy + Math.sin(a + (Math.random() - 0.5) * 0.45) * endR,
-      36 * (0.4 + fade * 0.6),
-      (2.4 + Math.random() * 2.4) * (0.35 + fade * 0.65)
-    );
-  }
-}
-
-/**
  * FULL-VIEWPORT HAKI / ACTION IMPACT OVERLAY
- * Supports Vincent Chansard Whole-Site Impact Frames (`gear5-impact`), Conqueror's Crimson Lightning,
+ * Supports Gear 5 Awakening Frame-by-Frame Impact Sequence (`gear5-impact`), Conqueror's Crimson Lightning,
  * Armament Busoshoku Steel-Clang Wave, Observation Eye-Glint Sonar, Gear 2 Flowing Anime Steam,
  * Gear 3 Bone Balloon Air-Pressure Pulse, Gear 4 Boundman Spiral Transformation, Dawn & Eclipse!
  */
@@ -689,14 +282,17 @@ export function ConquerorImpactOverlay({
     if (v === "gear2") return GEAR_ACTIVATION_DURATIONS.gear2;
     if (v === "gear3") return GEAR_ACTIVATION_DURATIONS.gear3;
     if (v === "gear4") return GEAR_ACTIVATION_DURATIONS.gear4;
-    if (v === "gear5-impact") return 620;
+    if (v === "gear5-impact") return GEAR_ACTIVATION_DURATIONS.gear5;
     if (v === "conqueror") return 480;
-    if (v === "armament") return 440;
+    if (v === "armament") return GEAR_ACTIVATION_DURATIONS.armament;
     return 320;
   };
 
   useEffect(() => {
-    if (tick === 0) return;
+    if (tick === 0) {
+      setVisible(false);
+      return;
+    }
     if (
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -720,7 +316,6 @@ export function ConquerorImpactOverlay({
     const duration = getVariantDuration(variant);
     let rafId = 0;
     let lastDraw = 0;
-    let lastSteppedFrame = -1;
     const start = performance.now();
     const isCoarse = window.matchMedia("(pointer: coarse)").matches;
     const maxDpr = isCoarse ? 1.5 : 2;
@@ -741,7 +336,13 @@ export function ConquerorImpactOverlay({
     window.addEventListener("resize", resize, { passive: true });
 
     const isFluidGearCut =
-      variant === "gear2" || variant === "gear3" || variant === "gear4";
+      variant === "gear2" ||
+      variant === "gear3" ||
+      variant === "gear4" ||
+      variant === "gear5-impact" ||
+      variant === "armament";
+
+    const isDarkTheme = document.documentElement.dataset.theme === "blackbeard";
 
     const draw = (now: number) => {
       const elapsed = now - start;
@@ -750,22 +351,15 @@ export function ConquerorImpactOverlay({
         return;
       }
 
-      const isChansard = variant === "gear5-impact";
-      const currentSteppedFrame = isChansard ? Math.floor(elapsed / 44) : -1;
-      const shouldDraw = isFluidGearCut
-        ? true
-        : isChansard
-        ? currentSteppedFrame !== lastSteppedFrame
-        : now - lastDraw >= 36 || lastDraw === 0;
+      const shouldDraw = isFluidGearCut ? true : now - lastDraw >= 36 || lastDraw === 0;
 
       if (shouldDraw) {
         lastDraw = now;
-        lastSteppedFrame = currentSteppedFrame;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
 
-        if (isChansard) {
-          renderChansardWholeSiteFrame(ctx, w, h, elapsed, duration);
+        if (variant === "gear5-impact") {
+          renderGear5ImpactFrame(ctx, w, h, elapsed, duration);
           rafId = requestAnimationFrame(draw);
           return;
         }
@@ -784,6 +378,12 @@ export function ConquerorImpactOverlay({
 
         if (variant === "gear4") {
           renderGear4TransformationFrame(ctx, w, h, elapsed, duration);
+          rafId = requestAnimationFrame(draw);
+          return;
+        }
+
+        if (variant === "armament") {
+          renderArmamentSweepFrame(ctx, w, h, elapsed, duration, isDarkTheme);
           rafId = requestAnimationFrame(draw);
           return;
         }
@@ -827,58 +427,6 @@ export function ConquerorImpactOverlay({
               (3.2 + Math.random() * 2.2) * scale
             );
           }
-        } else if (variant === "armament") {
-          // Upgraded Busoshoku Koka Metallic Hardening Shockwave + Blazing Ryuo Gold-Chrome Sparks!
-          ctx.fillStyle = `rgba(8, 5, 16, ${0.3 * scale})`;
-          ctx.fillRect(0, 0, w, h);
-
-          // Expanding forged-steel obsidian, chrome & Ryuo molten-gold shock rings
-          const ringR = Math.max(20, progress * maxR * 1.12);
-          ctx.beginPath();
-          ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
-          ctx.strokeStyle = "#080510";
-          ctx.lineWidth = 24 * scale;
-          ctx.stroke();
-
-          ctx.beginPath();
-          ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
-          ctx.strokeStyle = "#FBBF24";
-          ctx.lineWidth = 7 * scale;
-          ctx.stroke();
-
-          ctx.beginPath();
-          ctx.arc(cx, cy, ringR * 0.86, 0, Math.PI * 2);
-          ctx.strokeStyle = "#E879F9";
-          ctx.lineWidth = 4.5 * scale;
-          ctx.stroke();
-
-          ctx.beginPath();
-          ctx.arc(cx, cy, ringR * 0.68, 0, Math.PI * 2);
-          ctx.strokeStyle = "#FFFFFF";
-          ctx.lineWidth = 3 * scale;
-          ctx.stroke();
-
-          // Twin metallic diagonal chrome & gold specular slashes across viewport
-          ctx.save();
-          const sweepX = -w * 0.35 + progress * w * 1.75;
-          ctx.fillStyle = `rgba(255, 255, 255, ${0.34 * scale})`;
-          ctx.beginPath();
-          ctx.moveTo(sweepX, 0);
-          ctx.lineTo(sweepX + 108, 0);
-          ctx.lineTo(sweepX - 115, h);
-          ctx.lineTo(sweepX - 223, h);
-          ctx.closePath();
-          ctx.fill();
-
-          ctx.fillStyle = `rgba(251, 191, 36, ${0.28 * scale})`;
-          ctx.beginPath();
-          ctx.moveTo(sweepX + 128, 0);
-          ctx.lineTo(sweepX + 162, 0);
-          ctx.lineTo(sweepX - 61, h);
-          ctx.lineTo(sweepX - 95, h);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
         } else if (variant === "observation") {
           ctx.fillStyle = `rgba(109, 40, 217, ${0.12 * scale})`;
           ctx.fillRect(0, 0, w, h);
@@ -941,16 +489,18 @@ export function ConquerorImpactOverlay({
   const showCenterLabel =
     Boolean(label) &&
     variant !== "conqueror" &&
-    variant !== "gear5-impact" &&
+    variant !== "armament" &&
     variant !== "observation";
 
   const labelClassName =
     variant === "gear2"
       ? "gear2-sfx-stamp op-sfx-stamp absolute text-4xl sm:text-6xl"
       : variant === "gear3"
-      ? "gear3-sfx-stamp op-sfx-stamp absolute top-24 text-3xl sm:text-5xl"
+      ? "gear3-sfx-stamp op-sfx-stamp absolute text-4xl sm:text-6xl"
       : variant === "gear4"
       ? "gear4-sfx-stamp op-sfx-stamp absolute text-4xl sm:text-6xl"
+      : variant === "gear5-impact"
+      ? "gear5-sfx-stamp op-sfx-stamp absolute text-4xl sm:text-6xl"
       : "animate-g5-boing op-sfx-stamp absolute text-4xl -rotate-6 sm:text-6xl";
 
   return (

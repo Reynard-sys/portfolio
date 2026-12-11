@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { Volume2, VolumeX } from "lucide-react";
+import type { AudioPlaybackState } from "@/lib/siteAudio";
 import { DetachableStrawHat, ExactStrawHatLogo, SunnyShipWheel } from "./IntroAssets";
 import {
   drawLuffySpriteFrame,
@@ -24,7 +26,10 @@ import {
   drawSpeedLinesOverlay,
   drawWindTunnelWipe,
 } from "./toonBatAndRunHelpers";
-import { drawProgressToRunway } from "./rubberRunwayHelper";
+import {
+  drawProgressToRunway,
+  getRubberStackHitTimes,
+} from "./rubberRunwayHelper";
 import {
   beginIntroPerfGuard,
   endIntroPerfGuard,
@@ -37,6 +42,9 @@ export interface IntroStageProps {
   complete: boolean;
   isDark: boolean;
   reducedMotion: boolean;
+  soundOn?: boolean;
+  audioState?: AudioPlaybackState;
+  onToggleSound?: () => void;
   onFinish: () => void;
   onSkip: () => void;
 }
@@ -76,6 +84,9 @@ export function GrandSlamIntro({
   complete,
   isDark,
   reducedMotion,
+  soundOn = true,
+  audioState = "waiting-gesture",
+  onToggleSound,
   onFinish,
   onSkip,
 }: IntroStageProps) {
@@ -90,7 +101,7 @@ export function GrandSlamIntro({
   const barPctRef = useRef<HTMLSpanElement | null>(null);
   const flyingHatRef = useRef<HTMLDivElement | null>(null);
   const sfxRef = useRef<HTMLDivElement | null>(null);
-  const hudSkipRef = useRef<HTMLButtonElement | null>(null);
+  const hudSkipRef = useRef<HTMLDivElement | null>(null);
   const sheetsRef = useRef<LoadedLuffySheets>({});
 
   const [sheetsReady, setSheetsReady] = useState(false);
@@ -248,12 +259,13 @@ export function GrandSlamIntro({
     let firedSnatch = false;
     let firedHelmetMorph = false;
     let firedScramble = false;
-    let firedWallHit = false;
+    let firedStackHits = 0;
     let firedRev = false;
     let firedWaveRelease = false;
     let firedLaunch = false;
     let releasedOpaqueGuard = false;
     let wallHitShakeUntil = 0;
+    let wallHitShakeAmp = 2.2;
     let lastPuffMs = 0;
     let smokeOrigin: { x: number; y: number; startMs: number } | null = null;
 
@@ -650,15 +662,42 @@ export function GrandSlamIntro({
           wheelWrapRef.current.style.transform = `rotate(${wheelAngle.toFixed(1)}deg)`;
         }
 
-        // First wave touches the left hard border (x=2) around k ≈ 0.14
-        if (!firedWallHit && k >= 0.14) {
-          firedWallHit = true;
-          wallHitShakeUntil = simElapsed + 95;
-          spawnPuff(16, runwayCenterY - 26, 78, -48, 20, 0.28);
-          spawnPuff(20, runwayCenterY + 6, 95, -20, 16, 0.24);
+        // Synced fold-collision feedback: wave 0 slams the hard left border, and each subsequent
+        // fold slams into the older folds with escalating compression thump & rising wall puffs!
+        const stackAvailSpan = Math.max(110, runStartX - 8);
+        const stackHitTimes = getRubberStackHitTimes(stackAvailSpan, isCompact);
+        while (
+          firedStackHits < stackHitTimes.length &&
+          k >= stackHitTimes[firedStackHits]
+        ) {
+          const hitIdx = firedStackHits;
+          firedStackHits++;
+          const loadFrac = hitIdx / Math.max(1, stackHitTimes.length - 1);
+          if (hitIdx === 0) {
+            wallHitShakeAmp = 2.2;
+            wallHitShakeUntil = simElapsed + 90;
+            spawnPuff(16, runwayCenterY - 30, 78, -52, 20, 0.28);
+            spawnPuff(20, runwayCenterY + 6, 95, -20, 16, 0.24);
+          } else {
+            wallHitShakeAmp = lerp(1.3, 2.6, loadFrac);
+            wallHitShakeUntil = simElapsed + 70;
+            const puffX = 16 + hitIdx * (isCompact ? 18 : 28);
+            const puffY = runwayCenterY - lerp(34, 18, loadFrac);
+            spawnPuff(
+              puffX,
+              puffY,
+              58 + hitIdx * 12,
+              -54 - loadFrac * 24,
+              lerp(13, 18, loadFrac),
+              0.24
+            );
+          }
         }
         if (simElapsed < wallHitShakeUntil) {
-          shakeAmp = Math.max(shakeAmp, 2.2);
+          shakeAmp = Math.max(shakeAmp, wallHitShakeAmp);
+        } else if (waveStrain > 0.65) {
+          // Rising pressurized tension micro-rumble right before the coiled stack snaps free
+          shakeAmp = Math.max(shakeAmp, lerp(0.5, 1.4, (waveStrain - 0.65) / 0.35));
         }
 
         const puffInterval = isCompact ? 56 : 44;
@@ -1054,14 +1093,47 @@ export function GrandSlamIntro({
         ) : (
           <span />
         )}
-        <button
+        <div
           ref={hudSkipRef}
-          type="button"
-          onClick={handleSkipClick}
-          className="rubber-pill pointer-events-auto shrink-0 cursor-pointer rounded-xl border-[2.5px] border-border-ink bg-surface px-3 py-1.5 font-mono text-[11px] font-bold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] hover:bg-surface-alt sm:px-3.5 sm:text-xs"
+          className="pointer-events-auto flex shrink-0 items-center gap-2"
         >
-          Skip Intro →
-        </button>
+          {onToggleSound && (
+            <button
+              type="button"
+              onClick={onToggleSound}
+              aria-label={
+                soundOn && audioState !== "waiting-gesture"
+                  ? "Mute background music"
+                  : "Play background music"
+              }
+              className="rubber-pill inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-[2.5px] border-border-ink bg-surface px-2.5 py-1.5 font-mono text-[11px] font-bold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] hover:bg-surface-alt sm:px-3 sm:text-xs"
+            >
+              {soundOn && audioState !== "waiting-gesture" ? (
+                <>
+                  <Volume2 className="h-3.5 w-3.5 text-punch" />
+                  <span className="hidden sm:inline">BGM</span>
+                </>
+              ) : soundOn ? (
+                <>
+                  <Volume2 className="h-3.5 w-3.5 text-accent" />
+                  <span>Tap for BGM</span>
+                </>
+              ) : (
+                <>
+                  <VolumeX className="h-3.5 w-3.5 text-muted" />
+                  <span className="hidden sm:inline">Muted</span>
+                </>
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleSkipClick}
+            className="rubber-pill shrink-0 cursor-pointer rounded-xl border-[2.5px] border-border-ink bg-surface px-3 py-1.5 font-mono text-[11px] font-bold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] hover:bg-surface-alt sm:px-3.5 sm:text-xs"
+          >
+            Skip Intro →
+          </button>
+        </div>
       </div>
 
       {/* Center Stage */}

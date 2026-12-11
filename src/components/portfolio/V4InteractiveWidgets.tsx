@@ -39,9 +39,10 @@ import { StrawHatDenDenMushi } from "./OnePieceArt";
 import { ArmamentShineOverlay } from "./HakiEffects";
 import { fireGear5Pop, scrollToSection } from "./sakugaHelpers";
 import {
-  startDrumsOfLiberation,
-  stopDrumsOfLiberation,
-} from "@/lib/drumsAudio";
+  stopAllSiteAudio,
+  syncSiteAudio,
+  type AudioPlaybackState,
+} from "@/lib/siteAudio";
 import type {
   SakugaButtonElement,
   SakugaInputElement,
@@ -58,16 +59,10 @@ export function useDrumsBeatAudio(gear5Active: boolean, soundEnabled: boolean) {
   const [beatIndex, setBeatIndex] = useState(0);
 
   useEffect(() => {
+    syncSiteAudio(gear5Active ? "drums" : "lofi", soundEnabled);
     if (!gear5Active) {
       setBeatIndex(0);
-      stopDrumsOfLiberation();
       return;
-    }
-
-    if (soundEnabled) {
-      void startDrumsOfLiberation();
-    } else {
-      stopDrumsOfLiberation();
     }
 
     let step = 0;
@@ -84,7 +79,7 @@ export function useDrumsBeatAudio(gear5Active: boolean, soundEnabled: boolean) {
   // Clean up audio on unmount
   useEffect(() => {
     return () => {
-      stopDrumsOfLiberation();
+      stopAllSiteAudio();
     };
   }, []);
 
@@ -100,28 +95,22 @@ const DRUM_BEAT_WORDS = ["DOOM", "DUT", "DA", "DA"] as const;
 export function Gear5HeaderControl({
   gearMode,
   soundOn,
+  audioState = "playing",
   onToggleGear5,
   onToggleSound,
 }: {
   gearMode: GearLevel;
   soundOn: boolean;
+  audioState?: AudioPlaybackState;
   onToggleGear5: (el: Element | null) => void;
   onToggleSound: () => void;
 }) {
   const isGear5 = gearMode === 5;
   const beatSpanRef = useRef<HTMLSpanElement | null>(null);
+  const isAudiblyOn = soundOn && audioState !== "waiting-gesture";
 
   useEffect(() => {
-    if (!isGear5) {
-      stopDrumsOfLiberation();
-      return;
-    }
-
-    if (soundOn) {
-      void startDrumsOfLiberation();
-    } else {
-      stopDrumsOfLiberation();
-    }
+    if (!isGear5) return;
 
     let step = 0;
     const interval = window.setInterval(() => {
@@ -136,13 +125,23 @@ export function Gear5HeaderControl({
     return () => {
       window.clearInterval(interval);
     };
-  }, [isGear5, soundOn]);
+  }, [isGear5]);
 
-  useEffect(() => {
-    return () => {
-      stopDrumsOfLiberation();
-    };
-  }, []);
+  const soundTooltip = isGear5
+    ? isAudiblyOn
+      ? "Mute Drums"
+      : "Play Drums"
+    : isAudiblyOn
+    ? "Mute BGM"
+    : "Play BGM";
+
+  const soundAriaLabel = isGear5
+    ? isAudiblyOn
+      ? "Mute Gear 5 drums audio"
+      : "Play Gear 5 drums beat audio"
+    : isAudiblyOn
+    ? "Mute background music"
+    : "Play background music";
 
   return (
     <div className="inline-flex items-center gap-1">
@@ -170,27 +169,28 @@ export function Gear5HeaderControl({
         </button>
       </sakuga-tooltip>
 
-      {isGear5 && (
-        <sakuga-tooltip
-          wrap="true"
-          placement="bottom"
-          text={soundOn ? "Mute Drums" : "Play Drums"}
-          className="inline-flex"
+      <sakuga-tooltip
+        wrap="true"
+        placement="bottom"
+        text={soundTooltip}
+        className="inline-flex"
+      >
+        <button
+          type="button"
+          onClick={onToggleSound}
+          aria-label={soundAriaLabel}
+          aria-pressed={isAudiblyOn}
+          className="rubber-pill grid h-[38px] w-[38px] place-items-center rounded-full border-2 border-border-ink bg-surface text-ink shadow-[2px_2px_0_var(--color-shadow-cel)] hover:bg-surface-alt"
         >
-          <button
-            type="button"
-            onClick={onToggleSound}
-            aria-label={soundOn ? "Mute Gear 5 drums audio" : "Play Gear 5 drums beat audio"}
-            className="rubber-pill grid h-[38px] w-[38px] place-items-center rounded-full border-2 border-border-ink bg-surface text-ink hover:bg-surface-alt"
-          >
-            {soundOn ? (
-              <Volume2 className="h-3.5 w-3.5 text-punch" />
-            ) : (
-              <VolumeX className="h-3.5 w-3.5 text-muted" />
-            )}
-          </button>
-        </sakuga-tooltip>
-      )}
+          {isAudiblyOn ? (
+            <Volume2 className="h-3.5 w-3.5 text-punch" />
+          ) : soundOn ? (
+            <Volume2 className="h-3.5 w-3.5 text-muted" />
+          ) : (
+            <VolumeX className="h-3.5 w-3.5 text-muted" />
+          )}
+        </button>
+      </sakuga-tooltip>
     </div>
   );
 }
