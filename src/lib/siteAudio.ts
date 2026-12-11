@@ -3,8 +3,9 @@
  *
  * 1. Whole-site ambient BGM ("The Peak Lofi" — enhanced dreamy reverb loop):
  *    - Tempo: 115.94 BPM (exact 1:1 BPM match to Drums of Liberation via -3.38% warm tape slow)
- *    - Sample-accurate reverb-folded loop (exact loopEnd = 91.081604s, 0.0ms seam)
- *    - Prefers 777 KB Opus (.ogg) with 1.1 MB AAC (.m4a) fallback for Safari/iOS.
+ *    - Starts at 0.000s (full original twinkling intro), then loops gaplessly between
+ *      loopStart = 4.140062s and loopEnd = 99.361729s (0.0ms reverb-folded seam)
+ *    - Prefers 852 KB Opus (.ogg) with 1.2 MB AAC (.m4a) fallback for Safari/iOS.
  *
  * 2. Gear 5 theme ("The Drums of Liberation"):
  *    - Tempo: 115.94 BPM, exact loopEnd = 83.8389s
@@ -27,6 +28,7 @@ export type AudioPlaybackState = "playing" | "waiting-gesture" | "muted";
 interface TrackConfig {
   oggUrl: string;
   m4aUrl: string;
+  exactLoopStartSec: number;
   exactLoopEndSec: number;
   targetGain: number;
   openFreqHz: number;
@@ -37,7 +39,8 @@ const TRACKS: Record<AudioTrackMode, TrackConfig> = {
   lofi: {
     oggUrl: "/audio/grand-line-lofi.ogg",
     m4aUrl: "/audio/grand-line-lofi.m4a",
-    exactLoopEndSec: 91.081604,
+    exactLoopStartSec: 4.140062,
+    exactLoopEndSec: 99.361729,
     targetGain: 0.54,
     openFreqHz: 19500,
     veiledFreqHz: 380,
@@ -45,6 +48,7 @@ const TRACKS: Record<AudioTrackMode, TrackConfig> = {
   drums: {
     oggUrl: "/audio/drums-of-liberation.ogg",
     m4aUrl: "/audio/drums-of-liberation.m4a",
+    exactLoopStartSec: 0,
     exactLoopEndSec: 83.8389,
     targetGain: 0.48,
     openFreqHz: 20000,
@@ -60,6 +64,7 @@ interface ActiveTrackSlot {
   gain: GainNode;
   startedAtCtxSec: number;
   startOffsetSec: number;
+  loopStartSec: number;
   loopEndSec: number;
   stopTimer: number | null;
 }
@@ -231,7 +236,11 @@ function holdParamAt(param: AudioParam, now: number, minValue?: number): number 
 function computeSlotPlaybackOffset(slot: ActiveTrackSlot, now: number): number {
   const elapsed = Math.max(0, now - slot.startedAtCtxSec);
   const raw = slot.startOffsetSec + elapsed;
-  return slot.loopEndSec > 0 ? raw % slot.loopEndSec : 0;
+  if (slot.loopEndSec <= 0) return 0;
+  if (raw < slot.loopEndSec) return raw;
+  const loopSpan = slot.loopEndSec - slot.loopStartSec;
+  if (loopSpan <= 0) return 0;
+  return slot.loopStartSec + ((raw - slot.loopStartSec) % loopSpan);
 }
 
 function teardownSlot(mode: AudioTrackMode, expectedSlot: ActiveTrackSlot): void {
@@ -257,6 +266,57 @@ function teardownSlot(mode: AudioTrackMode, expectedSlot: ActiveTrackSlot): void
 }
 
 /**
+ * Builds a smooth Float32Array curve for AudioParam.setValueCurveAtTime so
+ * multi-second crossfades feel perceptually gradual (no "silent then sudden"
+ * exponential jump) and seamlessly start from the exact live value.
+ */
+function buildFadeCurve(
+  from: number,
+  to: number,
+  options: {
+    steps?: number;
+    holdFraction?: number;
+    shape?: "fade-in" | "fade-out";
+  } = {}
+): Float32Array<ArrayBuffer> {
+  const steps = options.steps ?? 64;
+  const holdFraction = Math.max(0, Math.min(0.45, options.holdFraction ?? 0));
+  const shape = options.shape ?? (to >= from ? "fade-in" : "fade-out");
+  const curve = new Float32Array(new ArrayBuffer(steps * 4));
+
+  for (let i = 0; i < steps; i++) {
+    const t = i / (steps - 1);
+    if (t <= holdFraction) {
+      // Gentle barely-noticeable soften during hold so the outgoing track
+      // stays clearly present at first before gliding away
+      const ht = holdFraction > 0 ? t / holdFraction : 0;
+      const microDrop = shape === "fade-out" ? 0.05 * ht : 0;
+      curve[i] = from + (to - from) * microDrop;
+      continue;
+    }
+
+    const u = (t - holdFraction) / (1 - holdFraction);
+    let eased: number;
+    if (shape === "fade-in") {
+      // True equal-power sine curve: audible right from the very first beat
+      // (~20% at 13%, ~71% at 50%) so opening transients are clearly heard
+      // while still feeling silky and never sudden
+      eased = Math.sin(u * Math.PI * 0.5);
+    } else {
+      // Silky raised-cosine fade-out from the subtle hold level cleanly to 0
+      const startFrac = holdFraction > 0 ? 0.05 : 0;
+      const cosEase = 0.5 * (1 - Math.cos(u * Math.PI));
+      eased = startFrac + (1 - startFrac) * cosEase;
+    }
+    curve[i] = from + (to - from) * eased;
+  }
+
+  curve[0] = from;
+  curve[steps - 1] = to;
+  return curve;
+}
+
+/**
  * Smoothly fades a track down with a warm low-pass veil, saving its exact
  * loop position (for lofi) and tearing down cleanly once silence is reached.
  * If the same track is re-activated before the fade completes, the timer is
@@ -264,7 +324,7 @@ function teardownSlot(mode: AudioTrackMode, expectedSlot: ActiveTrackSlot): void
  */
 function fadeOutTrack(
   mode: AudioTrackMode,
-  options: { fadeSec: number; veilFilter: boolean }
+  options: { fadeSec: number; veilFilter: boolean; holdFraction?: number }
 ): void {
   const ctx = audioCtx;
   const slot = activeSlots[mode];
@@ -273,6 +333,7 @@ function fadeOutTrack(
   const cfg = TRACKS[mode];
   const now = ctx.currentTime;
   const fadeSec = Math.max(0.08, options.fadeSec);
+  const holdFraction = options.holdFraction ?? 0;
 
   if (slot.stopTimer !== null && typeof window !== "undefined") {
     window.clearTimeout(slot.stopTimer);
@@ -285,16 +346,22 @@ function fadeOutTrack(
   }
 
   try {
-    holdParamAt(slot.gain.gain, now, SILENT_FLOOR);
-    slot.gain.gain.exponentialRampToValueAtTime(SILENT_FLOOR, now + fadeSec);
-    // Final 25ms linear settle to exact 0.0 eliminates any stop-edge micro-pop
-    slot.gain.gain.linearRampToValueAtTime(0, now + fadeSec + 0.025);
+    const startGain = Math.max(0, holdParamAt(slot.gain.gain, now, 0));
+    const gainCurve = buildFadeCurve(startGain, 0, {
+      holdFraction,
+      shape: "fade-out",
+    });
+    slot.gain.gain.setValueCurveAtTime(gainCurve, now, fadeSec);
 
     if (options.veilFilter) {
-      holdParamAt(slot.filter.frequency, now, 120);
+      const startFreq = Math.max(120, holdParamAt(slot.filter.frequency, now, 120));
+      const holdSec = fadeSec * holdFraction;
+      if (holdSec > 0.01) {
+        slot.filter.frequency.setValueAtTime(startFreq, now + holdSec);
+      }
       slot.filter.frequency.exponentialRampToValueAtTime(
         cfg.veiledFreqHz,
-        now + fadeSec * 0.88
+        now + fadeSec * 0.94
       );
     }
   } catch {
@@ -302,7 +369,7 @@ function fadeOutTrack(
     return;
   }
 
-  const cleanupMs = Math.ceil((fadeSec + 0.09) * 1000);
+  const cleanupMs = Math.ceil((fadeSec + 0.12) * 1000);
   slot.stopTimer = window.setTimeout(() => {
     if (mode === "lofi") {
       lofiResumeOffsetSec = computeSlotPlaybackOffset(slot, ctx.currentTime);
@@ -323,15 +390,16 @@ async function fadeInTrack(
     delaySec?: number;
     startFilterHz?: number;
     filterOpenSec?: number;
+    gradualCurve?: boolean;
   }
 ): Promise<void> {
   const ctx = getAudioContext();
   if (!ctx) return;
 
   const cfg = TRACKS[mode];
-  const fadeSec = Math.max(0.1, options.fadeSec);
+  const fadeSec = Math.max(0.06, options.fadeSec);
   const delaySec = Math.max(0, options.delaySec ?? 0);
-  const filterOpenSec = Math.max(0.1, options.filterOpenSec ?? fadeSec * 0.92);
+  const filterOpenSec = Math.max(0.08, options.filterOpenSec ?? fadeSec * 0.9);
 
   // If this track already has a live slot (either playing or still fading out),
   // seamlessly bend its gain & filter right back up — zero overlap, zero glitch!
@@ -343,21 +411,18 @@ async function fadeInTrack(
     }
     const now = ctx.currentTime;
     const t0 = now + delaySec;
-    holdParamAt(existing.gain.gain, now, SILENT_FLOOR);
+    const currentGain = Math.max(0, holdParamAt(existing.gain.gain, now, 0));
     if (delaySec > 0) {
-      existing.gain.gain.setValueAtTime(
-        Math.max(SILENT_FLOOR, existing.gain.gain.value),
-        t0
-      );
+      existing.gain.gain.setValueAtTime(currentGain, t0);
     }
-    existing.gain.gain.exponentialRampToValueAtTime(cfg.targetGain, t0 + fadeSec);
+    const inCurve = buildFadeCurve(currentGain, cfg.targetGain, {
+      shape: "fade-in",
+    });
+    existing.gain.gain.setValueCurveAtTime(inCurve, t0, fadeSec);
 
-    holdParamAt(existing.filter.frequency, now, 120);
+    const currentFreq = Math.max(120, holdParamAt(existing.filter.frequency, now, 120));
     if (delaySec > 0) {
-      existing.filter.frequency.setValueAtTime(
-        Math.max(120, existing.filter.frequency.value),
-        t0
-      );
+      existing.filter.frequency.setValueAtTime(currentFreq, t0);
     }
     existing.filter.frequency.exponentialRampToValueAtTime(
       cfg.openFreqHz,
@@ -395,8 +460,13 @@ async function fadeInTrack(
   }
 
   const loopEnd = Math.min(buffer.duration, cfg.exactLoopEndSec);
+  const loopStart = Math.min(cfg.exactLoopStartSec, Math.max(0, loopEnd - 1));
   const startOffset =
-    mode === "lofi" && loopEnd > 0 ? lofiResumeOffsetSec % loopEnd : 0;
+    mode === "lofi" && loopEnd > 0
+      ? lofiResumeOffsetSec < loopEnd
+        ? lofiResumeOffsetSec
+        : loopStart + ((lofiResumeOffsetSec - loopStart) % Math.max(0.1, loopEnd - loopStart))
+      : 0;
 
   const source = ctx.createBufferSource();
   const filter = ctx.createBiquadFilter();
@@ -404,7 +474,7 @@ async function fadeInTrack(
 
   source.buffer = buffer;
   source.loop = true;
-  source.loopStart = 0;
+  source.loopStart = loopStart;
   source.loopEnd = loopEnd;
 
   filter.type = "lowpass";
@@ -420,9 +490,15 @@ async function fadeInTrack(
     filter.frequency.exponentialRampToValueAtTime(cfg.openFreqHz, t0 + filterOpenSec);
   }
 
-  gain.gain.setValueAtTime(SILENT_FLOOR, now);
-  gain.gain.setValueAtTime(SILENT_FLOOR, t0);
-  gain.gain.exponentialRampToValueAtTime(cfg.targetGain, t0 + fadeSec);
+  if (options.gradualCurve) {
+    gain.gain.setValueAtTime(0, now);
+    const inCurve = buildFadeCurve(0, cfg.targetGain, { shape: "fade-in" });
+    gain.gain.setValueCurveAtTime(inCurve, t0, fadeSec);
+  } else {
+    gain.gain.setValueAtTime(SILENT_FLOOR, now);
+    gain.gain.setValueAtTime(SILENT_FLOOR, t0);
+    gain.gain.exponentialRampToValueAtTime(cfg.targetGain, t0 + fadeSec);
+  }
 
   source.connect(filter);
   filter.connect(gain);
@@ -435,6 +511,7 @@ async function fadeInTrack(
     gain,
     startedAtCtxSec: t0,
     startOffsetSec: startOffset,
+    loopStartSec: loopStart,
     loopEndSec: loopEnd,
     stopTimer: null,
   };
@@ -567,30 +644,52 @@ async function applyAudioTransition(reason: TransitionReason): Promise<void> {
   const otherWasActive = Boolean(activeSlots[otherMode]);
 
   if (enteringDrums) {
-    // SEAMLESS CROSSFADE: Calm Lofi -> Drums of Liberation
-    // Lofi melts gracefully behind a warm low-pass veil over 0.82s while Drums
-    // blooms organically out of that resonance over 0.44s!
+    // SMOOTH EQUAL-POWER CROSSFADE: Calm Lofi -> Drums of Liberation
+    // Lofi stays present briefly (~0.22s) then smoothly fades out over 1.55s
+    // while Drums of Liberation enters clearly on the opening beats over 1.15s.
     if (otherWasActive) {
-      fadeOutTrack("lofi", { fadeSec: 0.82, veilFilter: true });
+      fadeOutTrack("lofi", {
+        fadeSec: 1.55,
+        veilFilter: true,
+        holdFraction: 0.14, // ~0.22s overlap with the opening drum hits
+      });
     }
     await fadeInTrack("drums", mySeq, {
-      fadeSec: otherWasActive ? 0.44 : 0.34,
+      fadeSec: otherWasActive ? 1.15 : 0.45,
       delaySec: 0,
-      startFilterHz: otherWasActive ? 950 : 4500,
-      filterOpenSec: otherWasActive ? 0.42 : 0.25,
+      startFilterHz: otherWasActive ? 2800 : 6000,
+      filterOpenSec: otherWasActive ? 0.55 : 0.3,
+      gradualCurve: true,
     });
   } else {
-    // SEAMLESS CROSSFADE: Drums of Liberation -> Calm Lofi BGM
-    // Drums dissolves warmly over 0.90s while Lofi rises softly from the mist
-    // after a brief 0.12s breath, resuming right where it left off!
+    // SMOOTH EQUAL-POWER CROSSFADE: Drums of Liberation -> Calm Lofi BGM
+    // Drums fades out smoothly over 1.15s while Lofi rises cleanly back in over 1.35s.
+    // On fresh initial start (offset 0), let the song's own natural opening intro
+    // play completely unobstructed with a clean 80ms de-click ramp.
     if (otherWasActive) {
-      fadeOutTrack("drums", { fadeSec: 0.9, veilFilter: true });
+      fadeOutTrack("drums", {
+        fadeSec: 1.15,
+        veilFilter: true,
+        holdFraction: 0.08,
+      });
     }
+    const isFreshIntroStart = !otherWasActive && lofiResumeOffsetSec < 0.05;
     await fadeInTrack("lofi", mySeq, {
-      fadeSec: otherWasActive ? 1.25 : reason === "unlock" ? 0.55 : 0.65,
+      fadeSec: otherWasActive
+        ? 1.35
+        : isFreshIntroStart
+        ? 0.08
+        : reason === "unlock"
+        ? 0.45
+        : 0.55,
       delaySec: otherWasActive ? 0.12 : 0,
-      startFilterHz: otherWasActive ? 480 : 3200,
-      filterOpenSec: otherWasActive ? 1.15 : 0.6,
+      startFilterHz: otherWasActive
+        ? 900
+        : isFreshIntroStart
+        ? TRACKS.lofi.openFreqHz
+        : 3200,
+      filterOpenSec: otherWasActive ? 1.0 : 0.45,
+      gradualCurve: otherWasActive,
     });
   }
 }
