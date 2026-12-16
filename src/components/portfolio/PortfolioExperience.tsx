@@ -491,6 +491,7 @@ export function PortfolioExperience() {
                 isDark={isDark}
                 drumsOn={gearMode === 5}
                 armamentOn={armamentOn}
+                observationOn={observationOn}
                 onActionImpact={(el, lbl) => triggerImpact(el, "conqueror", lbl)}
               />
             </div>

@@ -15,6 +15,7 @@ interface HeroPortraitProps {
   isDark: boolean;
   drumsOn: boolean;
   armamentOn?: boolean;
+  observationOn?: boolean;
   bountyOverride?: string;
   roleOverride?: string;
   onActionImpact?: (el: Element | null, sfxLabel?: string) => void;
@@ -22,11 +23,39 @@ interface HeroPortraitProps {
 
 const PORTRAIT_DEFAULT = "/images/portrait-default.webp";
 const PORTRAIT_DEFAULT_ARMAMENT = "/images/portrait-default-armament.webp";
+const PORTRAIT_DEFAULT_OBSERVATION = "/images/portrait-default-observation.webp";
 const PORTRAIT_GEAR5 = "/images/portrait-gear5.webp";
 const PORTRAIT_GEAR5_ARMAMENT = "/images/portrait-armament.webp";
+const PORTRAIT_GEAR5_OBSERVATION = "/images/portrait-gear5-observation.webp";
+
+// Matches GlobalObservationCursor's 156px circular X-Ray lens diameter
+const XRAY_LENS_RADIUS = 78;
+
+function getCumulativeLinearMatrix(el: HTMLElement): {
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+} {
+  let mat = new DOMMatrix();
+  const chain: HTMLElement[] = [];
+  let cur: HTMLElement | null = el;
+  while (cur && cur !== document.documentElement) {
+    chain.push(cur);
+    cur = cur.parentElement;
+  }
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const t = window.getComputedStyle(chain[i]).transform;
+    if (t && t !== "none") {
+      const m = new DOMMatrix(t);
+      mat = mat.multiply(new DOMMatrix([m.a, m.b, m.c, m.d, 0, 0]));
+    }
+  }
+  return { a: mat.a, b: mat.b, c: mat.c, d: mat.d };
+}
 
 /**
- * Dual-layer portrait renderer:
+ * Multi-layer portrait renderer:
  * 1. Base layer: swaps between Default <-> Gear 5 cleanly right inside the
  *    whole-site Vincent Chansard impact frame cut (~150ms) with crackling
  *    Conqueror's Haki lightning around the poster.
@@ -34,22 +63,169 @@ const PORTRAIT_GEAR5_ARMAMENT = "/images/portrait-armament.webp";
  *    Gear 5 Armament when Gear 5 is ON) and wipes smoothly & fast from
  *    BOTTOM to TOP (280ms clip-path inset, ZERO bounce!) with a rising
  *    Busoshoku Koka obsidian/violet sheen seam.
+ * 3. Observation X-Ray layer: when Observation Haki is ON, reveals the matching
+ *    skeleton portrait (Default or Gear 5) clipped 1:1 inside the global 156px
+ *    X-Ray cursor lens.
  */
 function PortraitImageStack({
   baseIsGear5,
   armamentOn,
+  observationOn,
+  drumsOn,
   seamWaveKey,
 }: {
   baseIsGear5: boolean;
   armamentOn: boolean;
+  observationOn: boolean;
+  drumsOn: boolean;
   seamWaveKey: number;
 }) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const xrayImgRef = useRef<HTMLImageElement | null>(null);
+
   const armamentSrc = baseIsGear5
     ? PORTRAIT_GEAR5_ARMAMENT
     : PORTRAIT_DEFAULT_ARMAMENT;
+  const observationSrc = baseIsGear5
+    ? PORTRAIT_GEAR5_OBSERVATION
+    : PORTRAIT_DEFAULT_OBSERVATION;
+
+  useEffect(() => {
+    const img = xrayImgRef.current;
+    if (!observationOn) {
+      if (img) {
+        img.style.opacity = "0";
+        img.style.clipPath = "circle(0px at -200px -200px)";
+      }
+      return;
+    }
+
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(pointer: coarse)").matches
+    ) {
+      return;
+    }
+
+    let pointerX = -9999;
+    let pointerY = -9999;
+    let pointerActive = false;
+    let rafId = 0;
+
+    const hideLayer = () => {
+      const node = xrayImgRef.current;
+      if (!node) return;
+      node.style.opacity = "0";
+      node.style.clipPath = "circle(0px at -200px -200px)";
+    };
+
+    const syncClip = () => {
+      const container = containerRef.current;
+      const node = xrayImgRef.current;
+      if (!container || !node || !pointerActive) {
+        hideLayer();
+        return false;
+      }
+
+      const rect = container.getBoundingClientRect();
+      const pad = XRAY_LENS_RADIUS + 8;
+      const inRange =
+        pointerX >= rect.left - pad &&
+        pointerX <= rect.right + pad &&
+        pointerY >= rect.top - pad &&
+        pointerY <= rect.bottom + pad;
+
+      if (!inRange) {
+        hideLayer();
+        return false;
+      }
+
+      const { a, b, c, d } = getCumulativeLinearMatrix(container);
+      const det = a * d - b * c;
+      const dx = pointerX - (rect.left + rect.width / 2);
+      const dy = pointerY - (rect.top + rect.height / 2);
+
+      let localX: number;
+      let localY: number;
+      let radius = XRAY_LENS_RADIUS;
+
+      if (Math.abs(det) > 1e-6) {
+        localX = (d * dx - c * dy) / det + container.offsetWidth / 2;
+        localY = (-b * dx + a * dy) / det + container.offsetHeight / 2;
+        const scale = Math.sqrt(Math.abs(det)) || 1;
+        radius = XRAY_LENS_RADIUS / scale;
+      } else {
+        localX = pointerX - rect.left;
+        localY = pointerY - rect.top;
+      }
+
+      node.style.opacity = "1";
+      node.style.clipPath = `circle(${radius.toFixed(2)}px at ${localX.toFixed(2)}px ${localY.toFixed(2)}px)`;
+      return true;
+    };
+
+    const stopRaf = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const ensureSwaySync = () => {
+      if (!drumsOn || rafId) return;
+      const tick = () => {
+        const stillInRange = syncClip();
+        if (stillInRange && drumsOn) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          rafId = 0;
+        }
+      };
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const onMove = (e: MouseEvent) => {
+      pointerX = e.clientX;
+      pointerY = e.clientY;
+      pointerActive = true;
+      const inRange = syncClip();
+      if (inRange) {
+        ensureSwaySync();
+      } else {
+        stopRaf();
+      }
+    };
+
+    const onScroll = () => {
+      if (!pointerActive) return;
+      const inRange = syncClip();
+      if (inRange) {
+        ensureSwaySync();
+      } else {
+        stopRaf();
+      }
+    };
+
+    const onLeave = () => {
+      pointerActive = false;
+      stopRaf();
+      hideLayer();
+    };
+
+    window.addEventListener("mousemove", onMove, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("mouseleave", onLeave);
+
+    return () => {
+      stopRaf();
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("scroll", onScroll);
+      document.removeEventListener("mouseleave", onLeave);
+    };
+  }, [observationOn, drumsOn]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden">
+    <div ref={containerRef} className="relative h-full w-full overflow-hidden">
       {/* Base Layer: Default or Gear 5 Portrait */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
@@ -84,6 +260,29 @@ function PortraitImageStack({
         }`}
       />
 
+      {/* Observation Haki X-Ray Skeleton Layer — Clipped 1:1 inside the global 156px X-Ray cursor */}
+      {observationOn && (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          ref={xrayImgRef}
+          src={observationSrc}
+          alt={
+            baseIsGear5
+              ? "Reynard John Rabanal — Gear 5 Observation Haki X-Ray Portrait"
+              : "Reynard John Rabanal — Observation Haki X-Ray Portrait"
+          }
+          width={780}
+          height={780}
+          decoding="async"
+          aria-hidden="true"
+          style={{
+            opacity: 0,
+            clipPath: "circle(0px at -200px -200px)",
+          }}
+          className="pointer-events-none absolute inset-0 z-15 h-full w-full object-cover object-top will-change-[clip-path]"
+        />
+      )}
+
       {/* Rising Busoshoku Koka Metallic Seam Line tracking the bottom-to-top wipe */}
       {seamWaveKey > 0 && armamentOn && (
         <div
@@ -116,6 +315,7 @@ export function HeroPortraitFrame({
   isDark,
   drumsOn,
   armamentOn = false,
+  observationOn = false,
   bountyOverride,
   roleOverride,
 }: HeroPortraitProps) {
@@ -129,13 +329,15 @@ export function HeroPortraitFrame({
   const prevArmamentRef = useRef(armamentOn);
   const timersRef = useRef<number[]>([]);
 
-  // Warm-cache all 4 compressed WebP portraits immediately on mount
+  // Warm-cache all 6 compressed WebP portraits immediately on mount
   useEffect(() => {
     [
       PORTRAIT_DEFAULT,
       PORTRAIT_DEFAULT_ARMAMENT,
+      PORTRAIT_DEFAULT_OBSERVATION,
       PORTRAIT_GEAR5,
       PORTRAIT_GEAR5_ARMAMENT,
+      PORTRAIT_GEAR5_OBSERVATION,
     ].forEach((src) => {
       const img = new window.Image();
       img.src = src;
@@ -341,6 +543,8 @@ export function HeroPortraitFrame({
             <PortraitImageStack
               baseIsGear5={baseIsGear5}
               armamentOn={armamentOn}
+              observationOn={observationOn}
+              drumsOn={drumsOn}
               seamWaveKey={seamWaveKey}
             />
 
@@ -451,6 +655,8 @@ export function HeroPortraitFrame({
             <PortraitImageStack
               baseIsGear5={baseIsGear5}
               armamentOn={armamentOn}
+              observationOn={observationOn}
+              drumsOn={drumsOn}
               seamWaveKey={seamWaveKey}
             />
             <ArmamentShineOverlay active={armamentOn} variant="photo" />
@@ -568,6 +774,8 @@ export function HeroPortraitFrame({
           <PortraitImageStack
             baseIsGear5={baseIsGear5}
             armamentOn={armamentOn}
+            observationOn={observationOn}
+            drumsOn={drumsOn}
             seamWaveKey={seamWaveKey}
           />
           <ArmamentShineOverlay active={armamentOn} variant="photo" />
