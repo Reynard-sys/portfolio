@@ -1,4 +1,4 @@
-import { at, glint, gold, ink, oval, path, rad, white, type Pen } from "./cel";
+import { at, glint, gold, ink, path, rad, white, type Pen } from "./cel";
 import { beat, type Scene } from "./rubberRunwayHelper";
 import { lerp } from "./toonHelpers";
 

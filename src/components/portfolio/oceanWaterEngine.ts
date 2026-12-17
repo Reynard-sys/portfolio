@@ -859,7 +859,6 @@ export class OceanWaterEngine {
 
   private width = 1;
   private height = 1;
-  private dpr = 1;
   private simW = 1;
   private simH = 1;
   private encodedSim = false;
@@ -1057,7 +1056,6 @@ export class OceanWaterEngine {
 
     this.width = w;
     this.height = h;
-    this.dpr = clampedDpr;
     this.canvas.width = pixelW;
     this.canvas.height = pixelH;
 

@@ -4,9 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Award,
-  BadgeCheck,
   Check,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -22,16 +20,12 @@ import {
   Rows3,
   Shield,
   Sparkles,
-  Stamp,
   Terminal,
-  ThumbsUp,
   Trophy,
-  Zap,
 } from "lucide-react";
 import { ProjectOnePieceIcon } from "./OnePieceArt";
 import {
   ArmamentShineOverlay,
-  ConquerorLightningOverlay,
   ObservationFutureSightOverlay,
 } from "./HakiEffects";
 import { RubberScrollReveal } from "./RubberScroll";
@@ -39,10 +33,8 @@ import {
   MOCKUP_CERTIFICATES,
   MOCKUP_EVENTS,
   MOCKUP_NOW_STATUS,
-  MOCKUP_PLANNED_TODOS,
   MOCKUP_PROJECTS,
   type CertificateType,
-  type CrewMatcherRole,
   type MockupCertificate,
   type MockupEvent,
   type MockupProject,
@@ -63,12 +55,9 @@ export function BentoProjectsSection({
   subtitle,
   observationOn,
   armamentOn,
-  conquerorOn,
-  conqBurstKey,
   obsBurstKey,
   playableWidgets = false,
   includeNowTile = false,
-  crewHighlight = null,
   onSelectProject,
   onHoverReadout,
   onActionBurst,
@@ -81,17 +70,14 @@ export function BentoProjectsSection({
   subtitle: string;
   observationOn: boolean;
   armamentOn: boolean;
-  conquerorOn: boolean;
-  conqBurstKey: number;
   obsBurstKey: number;
   playableWidgets?: boolean;
   includeNowTile?: boolean;
-  crewHighlight?: CrewMatcherRole["id"] | null;
   onSelectProject: (p: MockupProject) => void;
   onHoverReadout?: (text: string) => void;
   onActionBurst?: (
     el: Element | null,
-    variant: "conqueror" | "armament" | "dawn" | "eclipse" | "observation"
+    variant: "armament" | "dawn" | "eclipse" | "observation"
   ) => void;
   headerSlot?: React.ReactNode;
 }) {
@@ -142,7 +128,7 @@ export function BentoProjectsSection({
 
   return (
     <section id={sectionId} className="py-18 sm:py-24">
-      <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto voyage-content max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <RubberScrollReveal direction="up">
           <div className="flex flex-col justify-between gap-5 border-b-[3px] border-border-ink pb-6 lg:flex-row lg:items-end">
             <div>
@@ -164,6 +150,7 @@ export function BentoProjectsSection({
                   return (
                     <button
                       key={opt.id}
+                      aria-pressed={active}
                       type="button"
                       onClick={(e) => {
                         setProjectFilter(opt.id);
@@ -188,7 +175,7 @@ export function BentoProjectsSection({
         </RubberScrollReveal>
 
         {/* Functional Exclusive Haki Active Status Strip */}
-        {(observationOn || armamentOn || conquerorOn) && (
+        {(observationOn || armamentOn) && (
           <div className="mt-5 flex flex-wrap items-center gap-2.5 font-mono text-xs font-extrabold">
             {observationOn && (
               <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#D91B7A] bg-[#D91B7A]/10 px-3 py-1 text-[#D91B7A]">
@@ -202,12 +189,6 @@ export function BentoProjectsSection({
                 BUSOSHOKU KOKA ACTIVE: Hardened obsidian steel, Ryuo shine &amp; copyable commands
               </span>
             )}
-            {conquerorOn && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#DC2626] bg-[#DC2626]/10 px-3 py-1 text-[#DC2626]">
-                <Zap className="h-3.5 w-3.5" />
-                CONQUEROR&apos;S SPOTLIGHT: Non-flagships knocked out — Emperor builds isolated
-              </span>
-            )}
           </div>
         )}
 
@@ -218,10 +199,6 @@ export function BentoProjectsSection({
         >
           {visibleProjects.map((project, idx) => {
             const isEmperor = project.isEmperorTier;
-            const isKnockedOut =
-              (conquerorOn && !isEmperor) ||
-              (crewHighlight !== null && project.crewRole !== crewHighlight);
-            const isConqLit = conquerorOn && isEmperor;
             const isArm = armamentOn;
             const tileSpanClass =
               projectFilter === "Flagships" ? project.spanClass : "lg:col-span-6";
@@ -246,9 +223,7 @@ export function BentoProjectsSection({
                     }
                     onActionBurst?.(
                       e.currentTarget,
-                      isConqLit
-                        ? "conqueror"
-                        : isArm
+                      isArm
                         ? "armament"
                         : observationOn
                         ? "observation"
@@ -259,18 +234,15 @@ export function BentoProjectsSection({
                     onSelectProject(project);
                   }}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
+                    if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                       e.preventDefault();
                       onSelectProject(project);
                     }
                   }}
+                  data-dominion=""
                   className={`bento-tile gear-reactive-frame rubber-card group relative flex h-full w-full cursor-pointer flex-col justify-between overflow-visible rounded-[24px] border-[3px] p-6 text-left transition-[transform,box-shadow,border-color,background-color,opacity] duration-300 ${
-                    isKnockedOut ? "haki-knocked-out" : ""
-                  } ${
                     isArm
                       ? "haki-armament-surface"
-                      : isConqLit
-                      ? "haki-conqueror-surface bg-surface"
                       : observationOn
                       ? "haki-observation-surface bg-surface"
                       : project.tone === "primary"
@@ -278,7 +250,6 @@ export function BentoProjectsSection({
                       : "border-border-ink bg-surface-alt shadow-[6px_7px_0_var(--color-shadow-cel)]"
                   }`}
                 >
-                  <ConquerorLightningOverlay active={isConqLit} burstKey={conqBurstKey} />
                   <ArmamentShineOverlay active={isArm} />
                   <ObservationFutureSightOverlay
                     active={observationOn && !isArm}
@@ -292,8 +263,6 @@ export function BentoProjectsSection({
                         className={`rounded-lg border px-2.5 py-0.5 font-mono text-[10px] font-extrabold uppercase ${
                           isArm
                             ? "border-[#A855F7]/60 bg-black/60 text-[#FCD34D]"
-                            : isConqLit
-                            ? "border-[#DC2626] bg-[#DC2626] text-white"
                             : "border-border-ink bg-surface text-accent"
                         }`}
                       >
@@ -639,8 +608,6 @@ export function RoadPoneglyphEventsSection({
   subtitle,
   observationOn,
   armamentOn,
-  conquerorOn,
-  conqBurstKey,
   onSelectEvent,
   onHoverReadout,
   onActionBurst,
@@ -652,13 +619,11 @@ export function RoadPoneglyphEventsSection({
   subtitle: string;
   observationOn: boolean;
   armamentOn: boolean;
-  conquerorOn: boolean;
-  conqBurstKey: number;
   onSelectEvent: (ev: MockupEvent) => void;
   onHoverReadout?: (text: string) => void;
   onActionBurst?: (
     el: Element | null,
-    variant: "conqueror" | "armament" | "dawn" | "eclipse" | "observation"
+    variant: "armament" | "dawn" | "eclipse" | "observation"
   ) => void;
 }) {
   return (
@@ -666,7 +631,7 @@ export function RoadPoneglyphEventsSection({
       id={sectionId}
       className="border-t-[3px] border-border-ink bg-surface-alt/65 py-18 sm:py-24"
     >
-      <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto voyage-content max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <RubberScrollReveal direction="left">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
@@ -692,8 +657,6 @@ export function RoadPoneglyphEventsSection({
 
         <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-2">
           {MOCKUP_EVENTS.map((ev, idx) => {
-            const isKnockedOut = conquerorOn && !ev.isFeaturedWin;
-            const isConqLit = conquerorOn && ev.isFeaturedWin;
             const isArm = armamentOn;
 
             return (
@@ -712,25 +675,18 @@ export function RoadPoneglyphEventsSection({
                     if (isArm) {
                       fireArmamentClang(e.currentTarget, "BUSOSHOKU KOKA!");
                     }
-                    onActionBurst?.(
-                      e.currentTarget,
-                      isConqLit ? "conqueror" : isArm ? "armament" : "dawn"
-                    );
+                    onActionBurst?.(e.detail ? e.currentTarget : null, isArm ? "armament" : "dawn");
                     onSelectEvent(ev);
                   }}
+                  data-dominion=""
                   className={`poneglyph-slab gear-reactive-frame rubber-card group relative flex h-full w-full flex-col justify-between overflow-visible rounded-2xl p-6 text-left transition-[transform,box-shadow,border-color,background-color,opacity] duration-300 ${
-                    isKnockedOut ? "haki-knocked-out" : ""
-                  } ${
                     isArm
                       ? "haki-armament-surface"
-                      : isConqLit
-                      ? "haki-conqueror-surface"
                       : observationOn
                       ? "haki-observation-surface"
                       : ""
                   }`}
                 >
-                  <ConquerorLightningOverlay active={isConqLit} burstKey={conqBurstKey} />
                   <ArmamentShineOverlay active={isArm} />
 
                   <span
@@ -915,7 +871,7 @@ export function WantedCredentialsRopeSection({
   onHoverReadout?: (text: string) => void;
   onActionBurst?: (
     el: Element | null,
-    variant: "conqueror" | "armament" | "dawn" | "eclipse" | "observation"
+    variant: "armament" | "dawn" | "eclipse" | "observation"
   ) => void;
 }) {
   const [copiedCert, setCopiedCert] = useState<string | null>(null);
@@ -1040,11 +996,12 @@ export function WantedCredentialsRopeSection({
               onSelectCert(cert);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
+              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                 e.preventDefault();
                 onSelectCert(cert);
               }
             }}
+            data-dominion=""
             className={`poster-swing gear-reactive-frame relative flex h-full w-full cursor-pointer flex-col justify-between overflow-visible rounded-xl border-[3px] p-5 pt-7 text-center transition-[transform,box-shadow,border-color,background-color] duration-300 ${
               armamentOn
                 ? "haki-armament-surface"
@@ -1185,7 +1142,7 @@ export function WantedCredentialsRopeSection({
       id={sectionId}
       className="relative border-t-[3px] border-border-ink bg-canvas py-18 sm:py-24"
     >
-      <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto voyage-content max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <RubberScrollReveal direction="up">
           <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
             <div>
@@ -1385,252 +1342,6 @@ export function WantedCredentialsRopeSection({
             )}
           </div>
         )}
-      </div>
-    </section>
-  );
-}
-
-/* =========================================================
-   4. PLANNED ROADMAP — VERIFIED VOYAGE STAMPS (Mockup 3 Style Retained!)
-   ========================================================= */
-export function VoyageStampsTodoSection({
-  sectionId,
-  eyebrow,
-  title,
-  subtitle,
-  mode = "stamp",
-  observationOn,
-  armamentOn = false,
-  onHoverReadout,
-}: {
-  sectionId: string;
-  eyebrow: string;
-  title: string;
-  subtitle: string;
-  mode?: "stamp" | "vote";
-  observationOn: boolean;
-  armamentOn?: boolean;
-  onHoverReadout?: (text: string) => void;
-}) {
-  const [filter, setFilter] = useState<"All" | "Certification" | "Project" | "Activity">("All");
-  const [stampedDone, setStampedDone] = useState<Record<string, boolean>>({});
-  const [votes, setVotes] = useState<Record<string, number>>(() =>
-    Object.fromEntries(MOCKUP_PLANNED_TODOS.map((t) => [t.id, t.initialVotes]))
-  );
-  const [votedIds, setVotedIds] = useState<Record<string, boolean>>({});
-
-  const visibleItems =
-    filter === "All"
-      ? MOCKUP_PLANNED_TODOS
-      : MOCKUP_PLANNED_TODOS.filter((item) => item.category === filter);
-
-  const completedCount = Object.values(stampedDone).filter(Boolean).length;
-
-  return (
-    <section
-      id={sectionId}
-      className="border-y-[3px] border-border-ink bg-surface-alt/70 py-18 sm:py-24"
-    >
-      <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
-        <RubberScrollReveal direction="up">
-          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
-            <div>
-              <span className="inline-flex items-center gap-2 rounded-full border-2 border-border-ink bg-surface px-3.5 py-1 font-mono text-xs font-extrabold text-punch">
-                <Stamp className="h-3.5 w-3.5" />
-                {eyebrow}
-              </span>
-              <h2 className="mt-3 font-display text-[36px] leading-[1.05] font-extrabold tracking-[-0.03em] text-ink sm:text-[50px]">
-                {title}
-              </h2>
-              <p className="gear-scalable-copy mt-2 max-w-[54ch] text-sm font-medium text-muted sm:text-base">
-                {subtitle}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {(["All", "Certification", "Project", "Activity"] as const).map((cat) => {
-                const active = filter === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={(e) => {
-                      setFilter(cat);
-                      fireGear5Pop(e.currentTarget, { sfxText: "SANTORYU!!" });
-                    }}
-                    className={`rubber-pill rounded-full border-2 px-3.5 py-1.5 font-mono text-xs font-extrabold transition-colors ${
-                      active
-                        ? "border-border-ink bg-accent text-on-accent shadow-[3px_3px_0_var(--color-shadow-cel)]"
-                        : "border-border-ink bg-surface text-ink hover:bg-surface-alt"
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </RubberScrollReveal>
-
-        <RubberScrollReveal direction="pop" delayMs={80}>
-          <div
-            className={`gear-reactive-frame relative mt-9 overflow-hidden rounded-[26px] border-[3.5px] border-border-ink bg-surface shadow-[10px_11px_0_var(--color-shadow-cel)] ${
-              armamentOn ? "haki-armament-surface" : ""
-            }`}
-          >
-            <ArmamentShineOverlay active={armamentOn} />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 bottom-0 left-1/2 hidden w-4 -translate-x-1/2 border-x-2 border-dashed border-border-subtle bg-surface-alt/90 lg:block"
-            />
-
-            <div
-              className={`relative z-10 flex flex-wrap items-center justify-between gap-2 border-b-[2.5px] border-border-ink px-6 py-3.5 font-mono text-xs font-extrabold ${
-                armamentOn ? "bg-black/60 text-white" : "bg-surface-alt text-ink"
-              }`}
-            >
-              <span>CAPTAIN&apos;S NEXT QUESTS · VOYAGE STAMPS ROADMAP</span>
-              <span className="text-accent tabular-nums">
-                {mode === "vote"
-                  ? "CLICK ANY STAMP TO UPVOTE WHAT SHIPS NEXT"
-                  : `${completedCount}/${MOCKUP_PLANNED_TODOS.length} QUESTS STAMPED CLEARED`}
-              </span>
-            </div>
-
-            <div className="relative z-10 grid grid-cols-1 divide-y-2 divide-dashed divide-border-subtle lg:grid-cols-2 lg:divide-y-0">
-              {visibleItems.map((todo, idx) => {
-                const isDone = !!stampedDone[todo.id];
-                const isVoted = !!votedIds[todo.id];
-                const rot = idx % 2 === 0 ? "-rotate-6" : "rotate-6";
-
-                return (
-                  <button
-                    key={todo.id}
-                    type="button"
-                    onMouseEnter={() =>
-                      onHoverReadout?.(`QUEST · ${todo.progressPct}% · Target ${todo.targetWindow}`)
-                    }
-                    onMouseLeave={() => onHoverReadout?.("OBSERVATION · X-RAY INVERT")}
-                    onClick={(e) => {
-                      if (mode === "vote") {
-                        setVotedIds((prev) => {
-                          const next = !prev[todo.id];
-                          setVotes((v) => ({
-                            ...v,
-                            [todo.id]: (v[todo.id] ?? todo.initialVotes) + (next ? 1 : -1),
-                          }));
-                          return { ...prev, [todo.id]: next };
-                        });
-                      } else {
-                        setStampedDone((prev) => ({ ...prev, [todo.id]: !prev[todo.id] }));
-                      }
-                      fireGear5Pop(e.currentTarget, {
-                        sfxText: isDone ? "GOMU GOMU NO!" : "SUUUUPER!!",
-                        withBurst: true,
-                        intensity: "soft",
-                      });
-                    }}
-                    className={`logbook-row group relative flex items-center justify-between gap-5 border-border-subtle p-6 text-left transition-colors sm:p-7 ${
-                      armamentOn ? "hover:bg-white/5" : "hover:bg-surface-alt/65"
-                    } ${idx < visibleItems.length - 2 ? "lg:border-b-2 lg:border-dashed" : ""}`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] font-extrabold">
-                        <span className="rounded-md border border-border-ink bg-surface-alt px-2 py-0.5 uppercase text-accent">
-                          {todo.category}
-                        </span>
-                        <span className={armamentOn ? "text-[#C4B5FD]" : "text-muted"}>
-                          {todo.targetWindow}
-                        </span>
-                        <span>·</span>
-                        <span className="text-punch">{todo.status}</span>
-                      </div>
-
-                      <h3
-                        className={`mt-2 font-display text-lg font-extrabold sm:text-xl ${
-                          isDone
-                            ? "text-muted line-through"
-                            : armamentOn
-                            ? "text-white"
-                            : "text-ink"
-                        }`}
-                      >
-                        {todo.title}
-                      </h3>
-                      <p
-                        className={`mt-1.5 text-xs leading-relaxed sm:text-sm ${
-                          armamentOn ? "text-white/75" : "text-muted"
-                        }`}
-                      >
-                        {todo.note}
-                      </p>
-
-                      <div className="mt-3 flex items-center gap-2.5">
-                        <div className="h-2.5 flex-1 overflow-hidden rounded-full border border-border-ink bg-surface-alt">
-                          <div
-                            className="h-full w-full origin-left rounded-full bg-accent transition-transform duration-300"
-                            style={{ transform: `scaleX(${(isDone ? 100 : todo.progressPct) / 100})` }}
-                          />
-                        </div>
-                        <span
-                          className={`font-mono text-[10px] font-extrabold tabular-nums ${
-                            armamentOn ? "text-[#FCD34D]" : "text-ink"
-                          }`}
-                        >
-                          {isDone ? "100%" : `${todo.progressPct}%`}
-                        </span>
-                      </div>
-
-                      {observationOn && (
-                        <div className="mt-2 font-mono text-[10px] font-extrabold text-[#D91B7A]">
-                          X-RAY: Click to {mode === "vote" ? "upvote priority" : "slam voyage stamp"}
-                        </div>
-                      )}
-                    </div>
-
-                    <div
-                      className={`relative flex h-24 w-24 shrink-0 flex-col items-center justify-center rounded-full border-[3px] border-dashed p-2 text-center transition-transform duration-300 ${rot} ${
-                        mode === "vote"
-                          ? isVoted
-                            ? "animate-g5-boing border-[#DC2626] bg-[#DC2626]/12 text-[#DC2626]"
-                            : "border-accent bg-surface-alt text-accent group-hover:scale-105"
-                          : isDone
-                          ? "animate-g5-boing border-[var(--color-feedback-succ)] bg-[var(--color-feedback-succ)]/12 text-[var(--color-feedback-succ)]"
-                          : "border-accent bg-surface-alt text-accent group-hover:scale-105"
-                      }`}
-                    >
-                      {mode === "vote" ? (
-                        <>
-                          <ThumbsUp className="h-5 w-5" />
-                          <span className="mt-0.5 font-mono text-xs font-extrabold tabular-nums">
-                            +{votes[todo.id] ?? todo.initialVotes}
-                          </span>
-                          <span className="font-mono text-[8px] font-extrabold uppercase">
-                            {isVoted ? "VOTED!!" : "VOTE NEXT"}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          {isDone ? (
-                            <CheckCircle2 className="h-6 w-6" />
-                          ) : (
-                            <BadgeCheck className="h-6 w-6" />
-                          )}
-                          <span className="mt-0.5 font-mono text-[9px] leading-tight font-extrabold uppercase">
-                            {isDone ? "CLEARED!!" : todo.stampText}
-                          </span>
-                          <span className="font-mono text-[8px] font-bold opacity-80">
-                            {todo.targetWindow}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </RubberScrollReveal>
       </div>
     </section>
   );

@@ -20,7 +20,6 @@ export interface MockupProject {
   bounty: string;
   kind: "sunny" | "logpose" | "poneglyph" | "grandline";
   hakiType: HakiKind;
-  crewRole: "captain" | "swordsman" | "navigator" | "shipwright";
   category: ProjectCategory;
   ownership: ProjectOwnership;
   isEmperorTier: boolean;
@@ -67,78 +66,14 @@ export interface MockupCertificate {
   verifiedSkills: string[];
 }
 
-export interface MockupPlannedTodo {
-  id: string;
-  title: string;
-  category: "Certification" | "Project" | "Activity";
-  targetWindow: string;
-  status: "In Progress" | "Up Next" | "Queued";
-  progressPct: number;
-  note: string;
-  initialVotes: number;
-  stampText: string;
-}
-
 export interface MockupGearSpec {
   level: GearLevel;
   code: string;
   shortCode: string;
   shortTip: string;
-  name: string;
   callout: string;
-  tagline: string;
-  domain: string;
-  behaviorDesc: string;
   accentHex: string;
-  stats: { label: string; value: string }[];
-  skills: { name: string; metric: string; note: string }[];
 }
-
-export interface BountyEra {
-  id: string;
-  arc: string;
-  year: string;
-  bounty: string;
-  role: string;
-  callout: string;
-  milestone: string;
-  unlocked: string[];
-}
-
-export interface CrewMatcherRole {
-  id: "captain" | "swordsman" | "navigator" | "shipwright";
-  character: string;
-  title: string;
-  callout: string;
-  color: string;
-  focus: string;
-  skills: string[];
-}
-
-/**
- * Authentic One Piece manga/anime callouts (zero random Japanese katakana!)
- * Used with Dela Gothic One (`font-sfx`) and Straw Hat Gold / Crimson palette.
- */
-export const ONE_PIECE_CALLOUTS = {
-  gomu: "GOMU GOMU NO!",
-  santoryu: "SANTORYU!!",
-  shishishi: "SHI SHI SHI!",
-  suuuuper: "SUUUUPER!!",
-  zehahaha: "ZEHAHAHA!!",
-  coupDeBurst: "COUP DE BURST!",
-  yohohoho: "YOHOHOHO!",
-  bigNews: "BIG NEWS!!",
-  gearSecond: "GEAR SECOND!",
-  honeFuusen: "HONE FUUSEN!",
-  boundman: "BOUNDMAN!!",
-  kongGun: "KONG GUN!!",
-  nika: "SUN GOD NIKA!",
-  drums: "DOOM DUT DA DA!",
-  koka: "BUSOSHOKU KOKA!",
-  shambles: "ROOM · SHAMBLES!",
-  mugiwara: "MUGIWARA!!",
-  purupuru: "PURU PURU PURU!",
-} as const;
 
 export const MOCKUP_NOW_STATUS = {
   building: "Gear 5 Interactive Portfolio V5",
@@ -151,88 +86,6 @@ export const MOCKUP_NOW_STATUS = {
   linkedin: "https://www.linkedin.com/in/reynard-john-rabanal/",
 };
 
-export const BOUNTY_ERAS: BountyEra[] = [
-  {
-    id: "east-blue",
-    arc: "East Blue · PUP Year 1",
-    year: "2023",
-    bounty: "฿ 30,000,000-",
-    role: "BSIT President's Lister",
-    callout: "GOMU GOMU NO!",
-    milestone: "Entered PUP Sta. Mesa BSIT, maintaining a 1.18 GWA across DSA, OS, and DBMS foundations.",
-    unlocked: ["Java", "MySQL", "DSA"],
-  },
-  {
-    id: "enies-lobby",
-    arc: "Enies Lobby · Systems",
-    year: "2025",
-    bounty: "฿ 300,000,000-",
-    role: "Full-Stack & Desktop Builder",
-    callout: "GEAR SECOND!",
-    milestone: "Shipped PUP Library (Java/JDBC), Laravel CRM, CV webcam prototypes, and joined GDG PUP.",
-    unlocked: ["Next.js", "Laravel", "OpenCV"],
-  },
-  {
-    id: "wano",
-    arc: "Wano · AI & Web3",
-    year: "2026 H1",
-    bounty: "฿ 1,500,000,000-",
-    role: "Hackathon Lead & GDG PUP Dev",
-    callout: "SANTORYU!!",
-    milestone: "Led Aniverse Nexus (Polkadot) & AccessPulse (SparkFest), shipped PUP-iFinder, Kublian, and GDG PUP Nexus.",
-    unlocked: ["Gemini AI", "Flutter", "Solidity"],
-  },
-  {
-    id: "yonko",
-    arc: "New World · Production",
-    year: "2026 H2",
-    bounty: "฿ 3,000,000,000-",
-    role: "Full-Stack & AI Product Engineer",
-    callout: "SHI SHI SHI!",
-    milestone: "Scaled SnappyStrip (368 organic clicks week 1), DeskAtlas zero-hold bookings, GlassFit 3D/CV, and ISC2 CC.",
-    unlocked: ["Supabase RLS", "Cloudflare R2", "ISC2 CC"],
-  },
-];
-
-export const CREW_MATCHER_ROLES: CrewMatcherRole[] = [
-  {
-    id: "captain",
-    character: "Luffy · Captain",
-    title: "Full-Stack Product & UI",
-    callout: "GOMU GOMU NO!",
-    color: "#DC2626",
-    focus: "End-to-end Next.js & TypeScript web products shipped for real users and live events.",
-    skills: ["Next.js", "TypeScript", "Tailwind CSS", "TanStack Query"],
-  },
-  {
-    id: "swordsman",
-    character: "Zoro · Swordsman",
-    title: "AI, Vision & Security",
-    callout: "SANTORYU!!",
-    color: "#15803D",
-    focus: "Structured Gemini PDF/evidence pipelines, OpenCV/YOLOv8 computer vision, and defensive security labs.",
-    skills: ["Gemini API", "FastAPI", "OpenCV / YOLOv8", "ISC2 CC"],
-  },
-  {
-    id: "navigator",
-    character: "Nami · Navigator",
-    title: "Data, Auth & Zero-Hold Backends",
-    callout: "COUP DE BURST!",
-    color: "#D97706",
-    focus: "Relational modeling, PostgreSQL exclusion locks, Supabase RLS, MySQL procedures, and Prisma APIs.",
-    skills: ["PostgreSQL", "Supabase RLS", "MySQL", "Cloudflare R2"],
-  },
-  {
-    id: "shipwright",
-    character: "Franky · Shipwright",
-    title: "Mobile & Web3 Systems",
-    callout: "SUUUUPER!!",
-    color: "#0284C7",
-    focus: "Cross-platform Flutter civic/health MVPs and wallet-connected Polkadot EVM & Stellar dApps.",
-    skills: ["Flutter / Dart", "Solidity", "Polkadot / Stellar", "Firebase"],
-  },
-];
-
 export const MOCKUP_PROJECTS: MockupProject[] = [
   {
     id: "snappystrip",
@@ -242,7 +95,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 1,500,000,000",
     kind: "sunny",
     hakiType: "conqueror",
-    crewRole: "captain",
     category: "Full-Stack",
     ownership: "Author",
     isEmperorTier: true,
@@ -269,7 +121,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 1,350,000,000",
     kind: "logpose",
     hakiType: "armament",
-    crewRole: "navigator",
     category: "Full-Stack",
     ownership: "Contributor",
     isEmperorTier: true,
@@ -295,7 +146,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 1,280,000,000",
     kind: "grandline",
     hakiType: "conqueror",
-    crewRole: "shipwright",
     category: "Web3 & Security",
     ownership: "Lead",
     isEmperorTier: true,
@@ -322,7 +172,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 1,180,000,000",
     kind: "poneglyph",
     hakiType: "observation",
-    crewRole: "swordsman",
     category: "AI & Vision",
     ownership: "Contributor",
     isEmperorTier: true,
@@ -349,7 +198,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 980,000,000",
     kind: "poneglyph",
     hakiType: "observation",
-    crewRole: "swordsman",
     category: "AI & Vision",
     ownership: "Lead",
     isEmperorTier: true,
@@ -375,7 +223,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 940,000,000",
     kind: "sunny",
     hakiType: "conqueror",
-    crewRole: "captain",
     category: "Full-Stack",
     ownership: "Contributor",
     isEmperorTier: true,
@@ -401,7 +248,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 860,000,000",
     kind: "logpose",
     hakiType: "observation",
-    crewRole: "shipwright",
     category: "Mobile",
     ownership: "Lead",
     isEmperorTier: false,
@@ -427,7 +273,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 820,000,000",
     kind: "poneglyph",
     hakiType: "armament",
-    crewRole: "shipwright",
     category: "Mobile",
     ownership: "Contributor",
     isEmperorTier: false,
@@ -453,7 +298,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 780,000,000",
     kind: "poneglyph",
     hakiType: "armament",
-    crewRole: "swordsman",
     category: "Web3 & Security",
     ownership: "Author",
     isEmperorTier: false,
@@ -480,7 +324,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 740,000,000",
     kind: "grandline",
     hakiType: "armament",
-    crewRole: "navigator",
     category: "Full-Stack",
     ownership: "Contributor",
     isEmperorTier: false,
@@ -506,7 +349,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 680,000,000",
     kind: "logpose",
     hakiType: "armament",
-    crewRole: "navigator",
     category: "Full-Stack",
     ownership: "Contributor",
     isEmperorTier: false,
@@ -532,7 +374,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 620,000,000",
     kind: "poneglyph",
     hakiType: "armament",
-    crewRole: "navigator",
     category: "Full-Stack",
     ownership: "Author",
     isEmperorTier: false,
@@ -558,7 +399,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 540,000,000",
     kind: "sunny",
     hakiType: "observation",
-    crewRole: "swordsman",
     category: "AI & Vision",
     ownership: "Author",
     isEmperorTier: false,
@@ -584,7 +424,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 520,000,000",
     kind: "sunny",
     hakiType: "observation",
-    crewRole: "swordsman",
     category: "AI & Vision",
     ownership: "Author",
     isEmperorTier: false,
@@ -611,7 +450,6 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
     bounty: "฿ 560,000,000",
     kind: "logpose",
     hakiType: "observation",
-    crewRole: "shipwright",
     category: "Mobile",
     ownership: "Author",
     isEmperorTier: false,
@@ -818,194 +656,48 @@ export const MOCKUP_CERTIFICATES: MockupCertificate[] = [
   },
 ];
 
-export const MOCKUP_PLANNED_TODOS: MockupPlannedTodo[] = [
-  {
-    id: "todo-cks",
-    title: "AWS Developer Associate + Terraform",
-    category: "Certification",
-    targetWindow: "Q2 2026",
-    status: "In Progress",
-    progressPct: 72,
-    note: "Finishing Infrastructure-as-Code labs and automated multi-region failover drills.",
-    initialVotes: 18,
-    stampText: "72% READY",
-  },
-  {
-    id: "todo-webgl-sea",
-    title: "3D Thousand Sunny WebGL Playground",
-    category: "Project",
-    targetWindow: "Q2 2026",
-    status: "In Progress",
-    progressPct: 55,
-    note: "Interactive mini-ocean shader where visitors sail a cel-shaded ship between portfolio islands.",
-    initialVotes: 34,
-    stampText: "BUILDING",
-  },
-  {
-    id: "todo-oss-pack",
-    title: "Publish Open-Source React Sakuga Hooks",
-    category: "Project",
-    targetWindow: "Q3 2026",
-    status: "Up Next",
-    progressPct: 30,
-    note: "Package the Gear 5 spring scroll, Haki X-Ray lens, and comic impact hooks into a tiny npm library.",
-    initialVotes: 27,
-    stampText: "UP NEXT",
-  },
-  {
-    id: "todo-hack-host",
-    title: "Host a 24h Anime-UI Creative Jam",
-    category: "Activity",
-    targetWindow: "Q3 2026",
-    status: "Up Next",
-    progressPct: 20,
-    note: "Organize a weekend design-engineering jam with local builders focused on playful, accessible web craft.",
-    initialVotes: 22,
-    stampText: "PLANNED",
-  },
-  {
-    id: "todo-rust-wasm",
-    title: "Rust + WebAssembly Physics Engine Study",
-    category: "Certification",
-    targetWindow: "Q4 2026",
-    status: "Queued",
-    progressPct: 10,
-    note: "Porting custom 2D spring & particle simulations to WASM for ultra-smooth 120Hz displays.",
-    initialVotes: 15,
-    stampText: "QUEUED",
-  },
-  {
-    id: "todo-tech-talk",
-    title: "Record Interactive CSS & Motion Video Series",
-    category: "Activity",
-    targetWindow: "Q4 2026",
-    status: "Queued",
-    progressPct: 15,
-    note: "Short Josh-Comeau-style visual explainers breaking down cubic-bezier physics and cel-shading on the web.",
-    initialVotes: 29,
-    stampText: "QUEUED",
-  },
-];
-
 export const MOCKUP_GEARS: MockupGearSpec[] = [
   {
     level: 0,
     code: "BASE",
     shortCode: "BASE",
     shortTip: "Base Plain",
-    name: "Plain Mode · Calm Baseline",
     callout: "MUGIWARA!!",
-    tagline: "Most normal, restrained baseline — clean motion with zero excessive animations.",
-    domain: "Plain & Focused",
-    behaviorDesc:
-      "Most plain mode: zero scroll skew or speedlines, subtle hover lifts, and crisp ~340ms ease-out Voyage Map scrolling.",
     accentHex: "#475569",
-    stats: [
-      { label: "Scroll Speed", value: "Snappy" },
-      { label: "Motion", value: "Plain" },
-      { label: "Mode", value: "Baseline" },
-    ],
-    skills: [
-      { name: "Clean Hierarchy", metric: "17.2:1 AA", note: "Zero idle clutter so your work reads effortlessly" },
-      { name: "Semantic Tokens", metric: "4px Grid", note: "Instant Gear 5 Dawn ↔ Blackbeard Eclipse parity" },
-      { name: "Keyboard Ready", metric: "WCAG AA", note: "Full focus management & accessible navigation" },
-    ],
   },
   {
     level: 2,
     code: "GEAR 2",
     shortCode: "G2",
     shortTip: "Super Speed",
-    name: "Jet Velocity · Instant Soru",
     callout: "GEAR SECOND!",
-    tagline: "0ms instant Voyage Map teleportation, Soru speed-warp lines & glowing pink steam hover aura!",
-    domain: "Speed & Frontend Performance",
-    behaviorDesc:
-      "Instant 0ms Voyage Map Soru warp with full-screen speed streaks, plus stationary light-pink glow & flowing steam around hovered containers!",
     accentHex: "#E11D48",
-    stats: [
-      { label: "Map Warp", value: "0ms Instant" },
-      { label: "Hover Aura", value: "Pink Steam" },
-      { label: "Steam FX", value: "ACTIVE" },
-    ],
-    skills: [
-      { name: "Next.js & TypeScript", metric: "368/468 CTR", note: "Technical SEO, Core Web Vitals & responsive React 19 UIs" },
-      { name: "Tailwind & TanStack", metric: "GDG PUP", note: "Production component architecture & Figma-accurate builds" },
-      { name: "Flutter Mobile", metric: "Cross-Platform", note: "Civic-tech & privacy-first mobile prototypes shipped fast" },
-    ],
   },
   {
     level: 3,
     code: "GEAR 3",
     shortCode: "G3",
     shortTip: "Giant Inflate",
-    name: "Giant · Bone Balloon Mode",
     callout: "HONE FUUSEN!",
-    tagline: "Inflates typography & blows up hovered cards/buttons like a giant rubber balloon!",
-    domain: "Scale & Backend Architecture",
-    behaviorDesc:
-      "Enlarges key copy, thickens manga borders, AND inflates hovered cards, pills & posters like Luffy's Bone Balloon!",
     accentHex: "#D97706",
-    stats: [
-      { label: "Hover Scale", value: "Balloon+" },
-      { label: "Zero Holds", value: "btree_gist" },
-      { label: "Scale Mode", value: "GIGANT" },
-    ],
-    skills: [
-      { name: "Supabase & PostgreSQL", metric: "RLS + ACID", note: "Zero-hold exclusion locks, Prisma ORM & atomic RPCs" },
-      { name: "Cloudflare R2 & AWS", metric: "Temp Media", note: "Presigned object storage, cron cleanup & edge deploys" },
-      { name: "MySQL, FastAPI & Java", metric: "Multi-Stack", note: "Stored procedures, REST APIs, Laravel & JDBC systems" },
-    ],
   },
   {
     level: 4,
     code: "GEAR 4",
     shortCode: "G4",
     shortTip: "Spring Bounce",
-    name: "Boundman · Crimson Haki Armor",
     callout: "BOUNDMAN!!",
-    tagline: "Obsidian + fiery crimson-red Haki flame trim with coiled Kong Gun spring recoil!",
-    domain: "Security & AI Systems",
-    behaviorDesc:
-      "Coats frames in authentic red-and-black Gear 4 Haki armor, cocks hovered cards like coiled springs, and unleashes heavy Kong Gun press recoil!",
     accentHex: "#B91C1C",
-    stats: [
-      { label: "Armor Trim", value: "Red + Ink" },
-      { label: "Cert Grade", value: "ISC2 CC" },
-      { label: "AI Stack", value: "Gemini+CV" },
-    ],
-    skills: [
-      { name: "ISC2 CC & Defense Labs", metric: "Accredited", note: "IDS evasion simulation, RLS policies & auth hardening" },
-      { name: "Gemini Structured AI", metric: "Strict JSON", note: "PDF COR extraction, evidence structuring & safe routing" },
-      { name: "OpenCV & YOLOv8", metric: "Real-Time CV", note: "Room segmentation, lighting estimation & MediaPipe tracking" },
-    ],
   },
   {
     level: 5,
     code: "GEAR 5",
     shortCode: "G5",
     shortTip: "Drums of Liberation",
-    name: "Sun God Nika · Drums of Liberation",
     callout: "SHI SHI SHI!",
-    tagline: "Replaces the Drums toggle — awakens whole-site DOOM·DUT·DA·DA rhythm & Toon-Force!",
-    domain: "Web3, 3D & Creative Builds",
-    behaviorDesc:
-      "Awakens the Drums of Liberation across the entire site: every card, heading, poster & button dances in staggered rhythm (+ optional beat audio)!",
     accentHex: "#6D28D9",
-    stats: [
-      { label: "Drums", value: "ACTIVE!!" },
-      { label: "Physics", value: "Toon Force" },
-      { label: "Web3 + 3D", value: "ACTIVE" },
-    ],
-    skills: [
-      { name: "Solidity, Polkadot & Stellar", metric: "On-Chain", note: "Gacha NFT contracts, Freighter auth & game loops" },
-      { name: "Three.js & R3F", metric: "Parametric 3D", note: "Interactive 3D room overlays, cutouts & BOM quotes" },
-      { name: "Sakuga Canvas VFX", metric: "60fps Craft", note: "Playful micro-interactions, springs & Web Audio beats" },
-    ],
   },
 ];
-
-export const PLAYABLE_GEARS = MOCKUP_GEARS.filter((g) => g.level !== 0);
 
 /* =========================================================
    V6 DATA: DATED SEA CHART ACTIVITIES (Luma + Google Calendar)

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import type { HakiKind } from "./portfolioData";
 import {
   GEAR_ACTIVATION_DURATIONS,
   renderArmamentSweepFrame,
@@ -253,19 +252,18 @@ export function ConquerorLightningOverlay({
 
 /**
  * FULL-VIEWPORT HAKI / ACTION IMPACT OVERLAY
- * Supports Gear 5 Awakening Frame-by-Frame Impact Sequence (`gear5-impact`), Conqueror's Crimson Lightning,
+ * Supports Gear 5 Awakening Frame-by-Frame Impact Sequence (`gear5-impact`),
  * Armament Busoshoku Steel-Clang Wave, Observation Eye-Glint Sonar, Gear 2 Flowing Anime Steam,
  * Gear 3 Bone Balloon Air-Pressure Pulse, Gear 4 Boundman Spiral Transformation, Dawn & Eclipse!
  */
 export function ConquerorImpactOverlay({
   tick,
   label,
-  variant = "conqueror",
+  variant,
 }: {
   tick: number;
   label?: string;
-  variant?:
-    | "conqueror"
+  variant:
     | "gear5-impact"
     | "armament"
     | "observation"
@@ -283,7 +281,6 @@ export function ConquerorImpactOverlay({
     if (v === "gear3") return GEAR_ACTIVATION_DURATIONS.gear3;
     if (v === "gear4") return GEAR_ACTIVATION_DURATIONS.gear4;
     if (v === "gear5-impact") return GEAR_ACTIVATION_DURATIONS.gear5;
-    if (v === "conqueror") return 480;
     if (v === "armament") return GEAR_ACTIVATION_DURATIONS.armament;
     return 320;
   };
@@ -394,40 +391,7 @@ export function ConquerorImpactOverlay({
         const cy = h / 2;
         const maxR = Math.hypot(w, h) * 0.65;
 
-        if (variant === "conqueror") {
-          const washAlpha = progress < 0.25 ? 0.28 : 0.14 * scale;
-          ctx.fillStyle = `rgba(220, 38, 38, ${washAlpha})`;
-          ctx.fillRect(0, 0, w, h);
-
-          ctx.save();
-          for (let i = 0; i < 28; i++) {
-            const angle = (i / 28) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
-            const innerR = Math.min(w, h) * (0.22 + Math.random() * 0.16);
-            ctx.beginPath();
-            ctx.moveTo(cx + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR);
-            ctx.lineTo(cx + Math.cos(angle) * maxR, cy + Math.sin(angle) * maxR);
-            ctx.strokeStyle = i % 3 === 0 ? "#EF4444" : "#DC2626";
-            ctx.lineWidth = (i % 2 === 0 ? 5.5 : 2.5) * scale;
-            ctx.stroke();
-          }
-          ctx.restore();
-
-          const bolts = progress < 0.65 ? 9 : 5;
-          for (let b = 0; b < bolts; b++) {
-            const angle = Math.random() * Math.PI * 2;
-            const startR = Math.min(w, h) * (0.14 + Math.random() * 0.16);
-            const endR = maxR * (0.72 + Math.random() * 0.28);
-            drawJaggedBolt(
-              ctx,
-              cx + Math.cos(angle) * startR,
-              cy + Math.sin(angle) * startR,
-              cx + Math.cos(angle + (Math.random() - 0.5) * 0.45) * endR,
-              cy + Math.sin(angle + (Math.random() - 0.5) * 0.45) * endR,
-              36 * scale,
-              (3.2 + Math.random() * 2.2) * scale
-            );
-          }
-        } else if (variant === "observation") {
+        if (variant === "observation") {
           ctx.fillStyle = `rgba(109, 40, 217, ${0.12 * scale})`;
           ctx.fillRect(0, 0, w, h);
 
@@ -488,7 +452,6 @@ export function ConquerorImpactOverlay({
 
   const showCenterLabel =
     Boolean(label) &&
-    variant !== "conqueror" &&
     variant !== "armament" &&
     variant !== "observation";
 
@@ -756,24 +719,3 @@ export function GlobalObservationCursor({
     </div>
   );
 }
-
-/**
- * Backward-compatible hook (kept lightweight so any consumer continues working seamlessly)
- */
-export function useObservationReticle() {
-  const [cursor] = useState({ x: 0, y: 0, inside: false });
-  const handlers = {};
-  return { cursor, handlers };
-}
-
-export function getHakiSurfaceClass(kind: HakiKind, isSurging = false): string {
-  if (kind === "armament") return "haki-armament-surface";
-  if (kind === "conqueror") {
-    return isSurging
-      ? "haki-conqueror-surface haki-conqueror-tremor"
-      : "haki-conqueror-surface";
-  }
-  return "haki-observation-surface";
-}
-
-export const ImpactFrameOverlay = ConquerorImpactOverlay;

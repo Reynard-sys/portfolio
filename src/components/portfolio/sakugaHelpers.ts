@@ -367,12 +367,3 @@ export function fireArmamentClang(el: Element | null, sfxText = "BUSOSHOKU KOKA!
     size: "md",
   });
 }
-
-export function fireKiraSpark(el: Element | null) {
-  if (typeof window === "undefined" || !el) return;
-  const fx = window.SakugaFX;
-  if (!fx || fx.calm || !fx.at) return;
-  const c = fx.at(el, 0.85, 0.2);
-  fx.kira?.(c.x, c.y, { r: 16, life: 0.85 });
-  fx.ticks?.(c.x + 8, c.y - 8, { dir: -0.75, n: 3, r: 6, len: 14, life: 0.4 });
-}

@@ -91,7 +91,6 @@ export default function RootLayout({
         <Script src="/sakuga/input.js" strategy="afterInteractive" />
         <Script src="/sakuga/toast.js" strategy="afterInteractive" />
         <Script src="/sakuga/tooltip.js" strategy="afterInteractive" />
-        <Script src="/sakuga/progress.js" strategy="afterInteractive" />
       </body>
     </html>
   );

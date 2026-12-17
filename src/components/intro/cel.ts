@@ -3,7 +3,6 @@ export type Pen = CanvasRenderingContext2D;
 export type Point = [number, number];
 export const ink = "#211532",
   white = "#fffef7",
-  shade = "#bfc4e8",
   gold = "#ffcf30";
 export const rad = Math.PI / 180;
 

@@ -28,6 +28,8 @@ const SCROLL_OP_CALLOUTS = [
   "COUP DE BURST!",
 ];
 
+export const chapterProbe = () => window.innerHeight * 0.35;
+
 /**
  * Global GPU-composited Gear 5 Scroll Stage + Unified Middle-Right Voyage Map Dock
  * (includes docked Gear Shifter Base/G2–G5 + Exclusive Haki Radio Switcher so
@@ -52,13 +54,12 @@ export function Gear5ScrollStage({
   onSelectHaki?: (next: HakiKind | null, el: Element | null) => void;
   drumSound?: boolean;
   onToggleDrumSound?: () => void;
-  variant?: "clouds" | "manga" | "spine";
   chapters?: Array<{ id: string; label: string; short?: string; gearTag?: string }>;
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const topProgressRef = useRef<HTMLDivElement | null>(null);
-  const desktopSpineRef = useRef<HTMLDivElement | null>(null);
   const desktopPctRef = useRef<HTMLSpanElement | null>(null);
+  const mobileTriggerRef = useRef<HTMLButtonElement>(null);
   const mobileBtnPctRef = useRef<HTMLSpanElement | null>(null);
   const mobileSheetPctRef = useRef<HTMLSpanElement | null>(null);
   const mobileSheetBarRef = useRef<HTMLDivElement | null>(null);
@@ -75,6 +76,10 @@ export function Gear5ScrollStage({
   const isGear2 = gearMode === 2;
   const activeGearSpec =
     MOCKUP_GEARS.find((g) => g.level === gearMode) ?? MOCKUP_GEARS[0];
+
+  const mapColors = {
+    "--voyage-gear": gearMode ? activeGearSpec.accentHex : undefined,
+  } as React.CSSProperties;
 
   useEffect(() => {
     if (!mobileDockOpen) return;
@@ -148,9 +153,6 @@ export function Gear5ScrollStage({
       const pctText = `${Math.round(frac * 100)}%`;
       if (topProgressRef.current) {
         topProgressRef.current.style.transform = `scaleX(${scaleVal})`;
-      }
-      if (desktopSpineRef.current) {
-        desktopSpineRef.current.style.transform = `scaleY(${scaleVal})`;
       }
       if (desktopPctRef.current) {
         desktopPctRef.current.textContent = pctText;
@@ -254,22 +256,22 @@ export function Gear5ScrollStage({
       }
     };
 
-    const updateScrollHud = () => {
-      scrollHudRaf = 0;
+    const updateScrollHud = (scrolling = false) => {
       const y = window.scrollY;
       const frac = Math.max(0, Math.min(1, y / cachedDocH));
       applyProgressDom(frac);
 
       if (chapters.length > 0 && cachedChapterTops.length > 0) {
-        const probe = y + window.innerHeight * 0.35;
+        const probe = y + chapterProbe();
         let current = 0;
         for (let i = 0; i < cachedChapterTops.length; i++) {
           if (cachedChapterTops[i] <= probe) {
             current = i;
           }
         }
+        if (y >= cachedDocH - 1) current = chapters.length - 1;
         setActiveChapter((prev) => {
-          if (prev !== current && !reduced && gearMode !== 0 && y > 120) {
+          if (scrolling && prev !== current && !reduced && gearMode !== 0 && y > 120) {
             setBounceHint(SCROLL_OP_CALLOUTS[current % SCROLL_OP_CALLOUTS.length]);
             window.clearTimeout(hintTimer);
             hintTimer = window.setTimeout(() => setBounceHint(null), 600);
@@ -290,7 +292,10 @@ export function Gear5ScrollStage({
       }
 
       if (!scrollHudRaf) {
-        scrollHudRaf = requestAnimationFrame(updateScrollHud);
+        scrollHudRaf = requestAnimationFrame(() => {
+          scrollHudRaf = 0;
+          updateScrollHud(true);
+        });
       }
       if (!reduced && (!(isCoarsePointer && gearMode === 0) || speedLinesOn)) {
         ensureSpringRunning();
@@ -305,12 +310,12 @@ export function Gear5ScrollStage({
         resizeRaf = 0;
         if (document.documentElement.dataset.themeSwitching === "true") return;
         measureLayout();
-        applyProgressDom(Math.max(0, Math.min(1, window.scrollY / cachedDocH)));
+        updateScrollHud();
       });
     };
 
     measureLayout();
-    applyProgressDom(Math.max(0, Math.min(1, window.scrollY / cachedDocH)));
+    updateScrollHud();
 
     const ro =
       typeof ResizeObserver !== "undefined"
@@ -445,12 +450,12 @@ export function Gear5ScrollStage({
       {chapters.length > 0 && (
         <aside
           aria-label="Voyage map, Gear shifter, and Haki radio dock"
-          className="fixed top-1/2 right-3.5 z-40 hidden -translate-y-1/2 xl:block"
+          className="voyage-dock fixed right-3.5 z-40 hidden -translate-y-1/2 xl:block"
         >
-          <div className="relative w-[196px] rounded-2xl border-[2.5px] border-border-ink bg-surface/[0.97] p-2.5 shadow-[5px_6px_0_var(--color-shadow-cel)]">
+          <div style={mapColors} className="voyage-map voyage-rail relative w-[196px] rounded-2xl border-[2.5px] border-border-ink bg-surface/[0.97] p-2.5 shadow-[5px_6px_0_var(--color-shadow-cel)]">
             {/* Header strip */}
-            <div className="mb-1.5 flex items-center justify-between border-b border-border-subtle px-1.5 pb-1.5 font-mono text-[9px] font-extrabold uppercase tracking-wider text-muted">
-              <span className="inline-flex items-center gap-1">
+            <div className="voyage-progress mb-1.5 flex items-center justify-between border-b border-border-subtle px-1.5 pb-1.5 font-mono text-[9px] font-extrabold uppercase tracking-wider text-muted">
+              <span className="voyage-label inline-flex items-center gap-1">
                 VOYAGE MAP
                 {isGear2 && (
                   <span className="rounded bg-[#E11D48] px-1 py-0.5 text-[8px] text-white">
@@ -465,12 +470,11 @@ export function Gear5ScrollStage({
             <div className="relative flex flex-col gap-1">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute top-3.5 right-[18px] bottom-3.5 w-[2px] overflow-hidden rounded-full bg-border-subtle"
+                className="voyage-spine pointer-events-none absolute inset-y-3 right-[16.5px] w-[3px] overflow-hidden rounded-full bg-border-subtle"
               >
                 <div
-                  ref={desktopSpineRef}
-                  className="h-full w-full origin-top rounded-full bg-accent"
-                  style={{ transform: "scaleY(0)" }}
+                  className="voyage-route h-full w-full origin-top rounded-full"
+                  style={{ transform: `scaleY(${activeChapter / Math.max(1, chapters.length - 1)})` }}
                 />
               </div>
 
@@ -479,15 +483,18 @@ export function Gear5ScrollStage({
                 return (
                   <button
                     key={ch.id}
+                    aria-label={ch.label}
+                    data-passed={idx < activeChapter || undefined}
+                    aria-current={isCurrent ? "location" : undefined}
                     type="button"
                     onClick={() => scrollToSection(ch.id, gearMode)}
-                    className={`group relative z-10 grid w-full grid-cols-[1fr_20px] items-center gap-1.5 rounded-xl px-2 py-1.5 text-left font-mono text-[10px] font-extrabold transition-colors ${
+                    className={`voyage-stop group relative z-10 grid w-full grid-cols-[1fr_20px] items-center gap-1.5 rounded-xl px-2 py-1.5 text-left font-mono text-[10px] font-extrabold transition-colors ${
                       isCurrent
-                        ? "bg-accent text-on-accent shadow-[2px_2px_0_var(--color-stroke-ink)]"
+                        ? "shadow-[2px_2px_0_var(--color-stroke-ink)]"
                         : "text-muted hover:bg-surface-alt hover:text-ink"
                     }`}
                   >
-                    <span className="flex items-center justify-between gap-1 truncate">
+                    <span className="voyage-label flex items-center justify-between gap-1 truncate">
                       <span className="truncate">{ch.short ?? ch.label}</span>
                       {ch.gearTag && (
                         <span
@@ -502,13 +509,7 @@ export function Gear5ScrollStage({
                       )}
                     </span>
                     <span className="flex items-center justify-center">
-                      <span
-                        className={`h-2.5 w-2.5 rounded-full border-2 transition-transform ${
-                          isCurrent
-                            ? "scale-125 border-on-accent bg-punch"
-                            : "border-border-ink bg-surface group-hover:border-accent"
-                        }`}
-                      />
+                      <span className="voyage-dot" aria-hidden="true" />
                     </span>
                   </button>
                 );
@@ -518,7 +519,7 @@ export function Gear5ScrollStage({
             {/* Docked Global Gear Shifter right below Voyage Map! */}
             {onSelectGear && (
               <div className="mt-2.5 border-t border-border-subtle pt-2">
-                <div className="mb-1.5 flex items-center justify-between px-1 font-mono text-[9px] font-extrabold uppercase tracking-wider text-muted">
+                <div className="voyage-label mb-1.5 flex items-center justify-between px-1 font-mono text-[9px] font-extrabold uppercase tracking-wider text-muted">
                   <span className="inline-flex items-center gap-1">
                     <Flame className="h-3 w-3 text-punch" />
                     GEARS
@@ -558,7 +559,7 @@ export function Gear5ScrollStage({
                     </sakuga-tooltip>
                   )}
                 </div>
-                <div className="grid grid-cols-5 gap-1">
+                <div className="voyage-options grid grid-cols-5 gap-1">
                   {MOCKUP_GEARS.map((g) => {
                     const active = g.level === gearMode;
                     return (
@@ -591,8 +592,8 @@ export function Gear5ScrollStage({
             {/* Docked Exclusive Haki Radio Switcher right below Gears! */}
             {onSelectHaki && (
               <div className="mt-2.5 border-t border-border-subtle pt-2">
-                <div className="mb-1.5 flex items-center justify-between px-1 font-mono text-[9px] font-extrabold uppercase tracking-wider text-muted">
-                  <span>HAKI RADIO</span>
+                <div className="voyage-label mb-1.5 flex items-center justify-between px-1 font-mono text-[9px] font-extrabold uppercase tracking-wider text-muted">
+                  <span>{activeHaki === "conqueror" ? "King’s Dominion" : "HAKI RADIO"}</span>
                   {activeHaki && (
                     <button
                       type="button"
@@ -606,7 +607,7 @@ export function Gear5ScrollStage({
                 <div
                   role="radiogroup"
                   aria-label="Global Haki mode"
-                  className="grid grid-cols-3 gap-1"
+                  className="voyage-options grid grid-cols-3 gap-1"
                 >
                   {(
                     [
@@ -627,7 +628,7 @@ export function Gear5ScrollStage({
                       {
                         id: "conqueror",
                         label: "Conq",
-                        tip: "Flagship Spotlight",
+                        tip: "King’s Dominion",
                         icon: Zap,
                         activeClass: "border-[#DC2626] bg-[#DC2626] text-white",
                       },
@@ -647,8 +648,11 @@ export function Gear5ScrollStage({
                           type="button"
                           role="radio"
                           aria-checked={checked}
+                          aria-label={h.id === "conqueror"
+                            ? "Conqueror’s Haki · King’s Dominion"
+                            : h.id === "observation" ? "Observation" : "Armament"}
                           onClick={(e) =>
-                            onSelectHaki(checked ? null : h.id, e.currentTarget)
+                            onSelectHaki(checked ? null : h.id, e.detail || h.id === "conqueror" ? e.currentTarget : null)
                           }
                           className={`flex w-full flex-col items-center justify-center gap-0.5 rounded-lg border py-1.5 font-mono text-[8.5px] font-extrabold transition-colors ${
                             checked
@@ -657,7 +661,7 @@ export function Gear5ScrollStage({
                           }`}
                         >
                           <Icon className="h-3 w-3" />
-                          <span>{h.label}</span>
+                          <span className="voyage-label">{h.label}</span>
                         </button>
                       </sakuga-tooltip>
                     );
@@ -674,6 +678,7 @@ export function Gear5ScrollStage({
         <>
           <button
             type="button"
+            ref={mobileTriggerRef}
             aria-expanded={mobileDockOpen}
             aria-controls="mobile-voyage-dock"
             aria-label={
@@ -737,8 +742,8 @@ export function Gear5ScrollStage({
                 role="dialog"
                 aria-modal="true"
                 aria-label="Voyage Map, Gear Shifter, and Haki Radio"
-                style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
-                className="fixed inset-x-3 z-[75] mx-auto max-h-[82dvh] max-w-md overflow-y-auto overscroll-contain rounded-2xl border-[3px] border-border-ink bg-surface p-3.5 shadow-[6px_7px_0_var(--color-shadow-cel)] xl:hidden"
+                style={{ ...mapColors, bottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+                className="voyage-map fixed inset-x-3 z-[75] mx-auto max-h-[82dvh] max-w-md overflow-y-auto overscroll-contain rounded-2xl border-[3px] border-border-ink bg-surface p-3.5 shadow-[6px_7px_0_var(--color-shadow-cel)] xl:hidden"
               >
                 {/* Sheet Header */}
                 <div className="mb-3 flex items-center justify-between gap-2 border-b border-border-subtle pb-2.5">
@@ -774,7 +779,7 @@ export function Gear5ScrollStage({
                     <div className="mb-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-alt">
                       <div
                         ref={mobileSheetBarRef}
-                        className="h-full w-full origin-left rounded-full bg-accent"
+                        className="voyage-route h-full w-full origin-left rounded-full"
                         style={{ transform: "scaleX(0)" }}
                       />
                     </div>
@@ -784,25 +789,21 @@ export function Gear5ScrollStage({
                         return (
                           <button
                             key={ch.id}
+                            data-passed={idx < activeChapter || undefined}
+                            aria-current={isCurrent ? "location" : undefined}
                             type="button"
                             onClick={() => {
                               setMobileDockOpen(false);
                               scrollToSection(ch.id, gearMode);
                             }}
-                            className={`flex min-h-[38px] items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left font-mono text-[11px] font-extrabold transition-colors active:scale-[0.98] ${
+                            className={`voyage-stop flex min-h-[38px] items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left font-mono text-[11px] font-extrabold transition-colors active:scale-[0.98] ${
                               isCurrent
-                                ? "border-border-ink bg-accent text-on-accent shadow-[2px_2px_0_var(--color-stroke-ink)]"
+                                ? "border-border-ink shadow-[2px_2px_0_var(--color-stroke-ink)]"
                                 : "border-border-subtle bg-surface-alt text-ink"
                             }`}
                           >
                             <span className="truncate">{ch.short ?? ch.label}</span>
-                            <span
-                              className={`h-2 w-2 shrink-0 rounded-full border ${
-                                isCurrent
-                                  ? "border-on-accent bg-punch"
-                                  : "border-border-ink bg-surface"
-                              }`}
-                            />
+                            <span className="voyage-dot" aria-hidden="true" />
                           </button>
                         );
                       })}
@@ -882,7 +883,7 @@ export function Gear5ScrollStage({
                 {onSelectHaki && (
                   <div className="mt-3 border-t border-border-subtle pt-3">
                     <div className="mb-2 flex items-center justify-between font-mono text-[10px] font-extrabold tracking-wider text-muted uppercase">
-                      <span>HAKI RADIO</span>
+                      <span>{activeHaki === "conqueror" ? "King’s Dominion" : "HAKI RADIO"}</span>
                       {activeHaki && (
                         <button
                           type="button"
@@ -917,7 +918,7 @@ export function Gear5ScrollStage({
                           {
                             id: "conqueror",
                             label: "Conqueror",
-                            sub: "Spotlight",
+                            sub: "Dominion",
                             icon: Zap,
                             activeClass: "border-[#DC2626] bg-[#DC2626] text-white",
                           },
@@ -931,9 +932,13 @@ export function Gear5ScrollStage({
                             type="button"
                             role="radio"
                             aria-checked={checked}
-                            onClick={(e) =>
-                              onSelectHaki(checked ? null : h.id, e.currentTarget)
-                            }
+                            onClick={(e) => {
+                              onSelectHaki(checked ? null : h.id, e.detail || h.id === "conqueror" ? e.currentTarget : null);
+                              if (h.id === "conqueror" && !checked) {
+                                setMobileDockOpen(false);
+                                mobileTriggerRef.current?.focus({ preventScroll: true });
+                              }
+                            }}
                             className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl border-2 px-1.5 py-2 font-mono transition-[transform,background-color,border-color,color] duration-150 active:scale-95 ${
                               checked
                                 ? `${h.activeClass} shadow-[2px_2px_0_var(--color-stroke-ink)]`

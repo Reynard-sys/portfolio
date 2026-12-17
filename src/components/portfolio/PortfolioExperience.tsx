@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Flame, Github, Linkedin, Shield } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import { DevilFruitThemeSwitch } from "@/components/DevilFruitThemeSwitch";
@@ -10,11 +10,13 @@ import {
   ConquerorImpactOverlay,
   GlobalObservationCursor,
 } from "@/components/portfolio/HakiEffects";
+import { useDominion, type DominionWave } from "./useDominion";
 import { HeroPortraitFrame } from "@/components/portfolio/HeroPortraitFrame";
 import {
   ElasticHeroWords,
   Gear5ScrollStage,
   RubberBounceDivider,
+  chapterProbe,
 } from "@/components/portfolio/RubberScroll";
 import {
   MOCKUP_GEARS,
@@ -124,7 +126,7 @@ export function PortfolioExperience() {
   const [activeHaki, setActiveHaki] = useState<HakiKind | null>(null);
   const [armamentVisualOn, setArmamentVisualOn] = useState(false);
   const armamentCommitTimerRef = useRef<number | null>(null);
-  const [conqBurstKey, setConqBurstKey] = useState(0);
+  const [wave, setWave] = useState<DominionWave | null>(null);
   const [obsBurstKey, setObsBurstKey] = useState(0);
   const [hoverReadout, setHoverReadout] = useState("OBSERVATION · X-RAY INVERT");
 
@@ -140,7 +142,6 @@ export function PortfolioExperience() {
     tick: number;
     label: string;
     variant:
-    | "conqueror"
     | "gear5-impact"
     | "armament"
     | "observation"
@@ -158,11 +159,35 @@ export function PortfolioExperience() {
   const observationOn = activeHaki === "observation";
   const armamentOn = armamentVisualOn;
   const conquerorOn = activeHaki === "conqueror";
+  const { fieldRef, trailRef } = useDominion(conquerorOn, wave);
+
+  // Haki details and Gear Third typography can resize cards above the reader.
+  const chapterAnchor = useRef<{ section: HTMLElement; top: number } | null>(null);
+  const rememberChapter = () => {
+    chapterAnchor.current = null;
+    const probe = chapterProbe();
+    for (let i = CHAPTERS.length - 1; i > 0; i--) {
+      const section = document.getElementById(CHAPTERS[i].id);
+      if (!section) continue;
+      const top = section.getBoundingClientRect().top;
+      if (top <= probe) {
+        chapterAnchor.current = { section, top };
+        break;
+      }
+    }
+  };
+
+  useLayoutEffect(() => {
+    const anchor = chapterAnchor.current;
+    if (!anchor) return;
+    chapterAnchor.current = null;
+    const delta = Math.round(anchor.section.getBoundingClientRect().top) - Math.round(anchor.top);
+    if (delta) window.scrollBy({ top: delta, behavior: "instant" });
+  }, [activeHaki, armamentVisualOn, gearMode]);
 
   const triggerImpact = (
     el: Element | null,
     variant:
-      | "conqueror"
       | "armament"
       | "observation"
       | "gear2"
@@ -176,8 +201,22 @@ export function PortfolioExperience() {
       sfxText: label || (isDark ? "ZEHAHAHA!!" : "GOMU GOMU NO!"),
       withBurst: true,
       withDonut: true,
-      intensity: variant === "conqueror" ? "loud" : "soft",
+      intensity: "soft",
       silentText: Boolean(label),
+    });
+  };
+
+  const releaseWave = (el: Element | null) => {
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const card = el.matches("[data-dominion]");
+    const source = card ? el : document.querySelector("[data-dominion-portrait]");
+    const rect = source?.getBoundingClientRect();
+    const y = rect && rect.top + rect.height * (card ? 0.5 : 0.22);
+    const visible = y !== undefined && y > 76 && y < innerHeight;
+    setWave({
+      x: visible && rect ? rect.left + rect.width / 2 : innerWidth / 2,
+      y: visible ? y : innerHeight / 2,
+      card,
     });
   };
 
@@ -187,14 +226,13 @@ export function PortfolioExperience() {
       armamentCommitTimerRef.current = null;
     }
 
+    rememberChapter();
     setActiveHaki(next);
+    if (next === "conqueror") releaseWave(el);
+    else setWave(null);
 
     if (next === "armament") {
-      const reducedMotion =
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-      if (reducedMotion) {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         setArmamentVisualOn(true);
         return;
       }
@@ -207,6 +245,7 @@ export function PortfolioExperience() {
       }));
       armamentCommitTimerRef.current = window.setTimeout(() => {
         armamentCommitTimerRef.current = null;
+        rememberChapter();
         setArmamentVisualOn(true);
       }, GEAR_ACTIVATION_DURATIONS.armamentCommitMs);
       return;
@@ -217,10 +256,7 @@ export function PortfolioExperience() {
     if (next === "observation") {
       setObsBurstKey((k) => k + 1);
       triggerImpact(el, "observation");
-    } else if (next === "conqueror") {
-      setConqBurstKey((k) => k + 1);
-      triggerImpact(el, "conqueror");
-    } else if (impact.variant === "armament") {
+    } else if (next === "conqueror" || impact.variant === "armament") {
       setImpact({ tick: 0, label: "", variant: isDark ? "eclipse" : "dawn" });
     }
   };
@@ -257,6 +293,7 @@ export function PortfolioExperience() {
       unlockSiteAudio();
     }
     syncSiteAudio(next === 5 ? "drums" : "lofi", drumSound);
+    if (next !== gearMode) rememberChapter();
     setGearMode(next);
     const spec = MOCKUP_GEARS.find((g) => g.level === next);
     if (next === 2) {
@@ -310,9 +347,14 @@ export function PortfolioExperience() {
       onSelectHaki={handleSelectHaki}
       drumSound={drumSound && audioPlaybackState !== "waiting-gesture"}
       onToggleDrumSound={handleToggleSiteSound}
-      variant="manga"
       chapters={CHAPTERS}
     >
+      {conquerorOn && (
+        <>
+          <canvas ref={fieldRef} aria-hidden="true" className="dominion-field" />
+          <canvas ref={trailRef} aria-hidden="true" className="dominion-trail" />
+        </>
+      )}
       <ConquerorImpactOverlay
         tick={impact.tick}
         label={impact.label}
@@ -340,10 +382,10 @@ export function PortfolioExperience() {
               <StrawHatJollyRoger className="h-9 w-9" isDark={isDark} />
             </span>
             <div>
-              <div className="font-display text-lg font-extrabold tracking-tight text-ink">
+              <div className="font-display text-sm leading-tight font-extrabold tracking-tight text-ink sm:text-lg">
                 REYNARD RABANAL
               </div>
-              <div className="font-mono text-[10px] font-bold text-punch">
+              <div className="hidden font-mono text-[10px] font-bold text-punch min-[460px]:block">
                 FULL-STACK &amp; AI ENGINEER
               </div>
             </div>
@@ -392,8 +434,9 @@ export function PortfolioExperience() {
           id="gl-top"
           className="border-b-[3px] border-border-ink bg-canvas py-10 sm:py-16"
         >
-          <div className="mx-auto grid max-w-[1360px] grid-cols-1 items-center gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
+          <div className="voyage-content mx-auto grid max-w-[1360px] grid-cols-1 items-center gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
             <div
+              data-dominion=""
               className={`manga-panel-skew gear-reactive-frame relative flex flex-col justify-between rounded-xl p-6 sm:p-9 lg:col-span-7 ${armamentOn ? "haki-armament-surface" : ""
                 }`}
             >
@@ -487,12 +530,11 @@ export function PortfolioExperience() {
 
             <div className="lg:col-span-5">
               <HeroPortraitFrame
-                variant="wanted-manga"
                 isDark={isDark}
                 drumsOn={gearMode === 5}
                 armamentOn={armamentOn}
                 observationOn={observationOn}
-                onActionImpact={(el, lbl) => triggerImpact(el, "conqueror", lbl)}
+                onReleaseHaki={conquerorOn ? releaseWave : undefined}
               />
             </div>
           </div>
@@ -514,16 +556,14 @@ export function PortfolioExperience() {
           isDark={isDark}
           eyebrow="SECTION 02 · PUBLIC REPOS, COMMITTED BUILDS & SHIP VITALS"
           title="Shipped Projects"
-          subtitle="Filter flagship systems or browse all 15 public, contributed, and local builds. Toggle Haki powers for X-Ray telemetry, hardened proof, or Conqueror flagship spotlight."
+          subtitle="Explore the flagships or browse all 15 projects. Open a case study for the architecture, tradeoffs, and results."
           observationOn={observationOn}
           armamentOn={armamentOn}
-          conquerorOn={conquerorOn}
-          conqBurstKey={conqBurstKey}
           obsBurstKey={obsBurstKey}
           includeNowTile
           onSelectProject={setSelectedProject}
           onHoverReadout={setHoverReadout}
-          onActionBurst={(el, variant) => triggerImpact(el, variant)}
+          onActionBurst={conquerorOn ? releaseWave : triggerImpact}
         />
 
         <RubberBounceDivider
@@ -545,11 +585,9 @@ export function PortfolioExperience() {
           subtitle="SparkFest 2026, Polkadot Hackathon, InnOlympics 2026, and GDG on Campus PUP leadership — summarized with concise STAR/CAR impact."
           observationOn={observationOn}
           armamentOn={armamentOn}
-          conquerorOn={conquerorOn}
-          conqBurstKey={conqBurstKey}
           onSelectEvent={setSelectedEvent}
           onHoverReadout={setHoverReadout}
-          onActionBurst={(el, variant) => triggerImpact(el, variant)}
+          onActionBurst={conquerorOn ? releaseWave : triggerImpact}
         />
 
         <RubberBounceDivider
@@ -573,7 +611,7 @@ export function PortfolioExperience() {
           armamentOn={armamentOn}
           onSelectCert={setSelectedCert}
           onHoverReadout={setHoverReadout}
-          onActionBurst={(el, variant) => triggerImpact(el, variant)}
+          onActionBurst={conquerorOn ? releaseWave : triggerImpact}
         />
 
         <RubberBounceDivider
@@ -611,7 +649,7 @@ export function PortfolioExperience() {
           isDark={isDark}
           drumsOn={gearMode === 5}
           armamentOn={armamentOn}
-          mockupBadge="Reynard John B. Rabanal · Quezon City, PH"
+          contactSignature="Reynard John B. Rabanal · Quezon City, PH"
           onImpact={(el, lbl) => triggerImpact(el, isDark ? "eclipse" : "dawn", lbl)}
         />
       </main>

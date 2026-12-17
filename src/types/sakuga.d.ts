@@ -6,14 +6,6 @@ export interface SakugaButtonElement extends HTMLElement {
   impact: () => void;
 }
 
-export interface SakugaToggleElement extends HTMLElement {
-  checked: boolean;
-}
-
-export interface SakugaTabsElement extends HTMLElement {
-  selected: number;
-}
-
 export interface SakugaInputElement extends HTMLElement {
   value: string;
 }
@@ -21,14 +13,6 @@ export interface SakugaInputElement extends HTMLElement {
 export interface SakugaToastElement extends HTMLElement {
   show: (message: string) => void;
   hide: () => void;
-}
-
-export interface SakugaProgressElement extends HTMLElement {
-  value: number;
-  done: boolean;
-  set: (n: number, instant?: boolean) => void;
-  reset: () => void;
-  setDetached?: (detached: boolean) => void;
 }
 
 export interface SakugaFXGlobal {
@@ -76,20 +60,6 @@ declare global {
           },
           SakugaButtonElement
         >;
-        "sakuga-toggle": DetailedHTMLProps<
-          HTMLAttributes<SakugaToggleElement> & {
-            label?: string;
-            checked?: boolean;
-            name?: string;
-          },
-          SakugaToggleElement
-        >;
-        "sakuga-tabs": DetailedHTMLProps<
-          HTMLAttributes<SakugaTabsElement> & {
-            label?: string;
-          },
-          SakugaTabsElement
-        >;
         "sakuga-input": DetailedHTMLProps<
           HTMLAttributes<SakugaInputElement> & {
             label?: string;
@@ -114,17 +84,6 @@ declare global {
             placement?: "top" | "bottom";
           },
           HTMLElement
-        >;
-        "sakuga-progress": DetailedHTMLProps<
-          HTMLAttributes<SakugaProgressElement> & {
-            value?: number | string;
-            label?: string;
-            "done-label"?: string;
-            "no-check"?: boolean | string;
-            "hide-pct"?: boolean | string;
-            demo?: boolean | string;
-          },
-          SakugaProgressElement
         >;
       }
     }

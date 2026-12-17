@@ -4,8 +4,6 @@ import { useEffect, useState } from "react";
 import { preloadSiteLofi } from "@/lib/siteAudio";
 
 const CRITICAL_IMAGES = [
-  "/images/strawhat-jolly-roger.svg",
-  "/images/sunny-ship-wheel.svg",
   "/images/thousand-sunny.png",
   "/images/portrait-default.webp",
   "/images/portrait-default-armament.webp",
@@ -58,7 +56,6 @@ function waitForSakuga(timeoutMs = 1800): Promise<void> {
   }
   return Promise.race([
     Promise.all([
-      customElements.whenDefined("sakuga-progress"),
       customElements.whenDefined("sakuga-button"),
       customElements.whenDefined("sakuga-tooltip"),
     ]).then(() => undefined),
