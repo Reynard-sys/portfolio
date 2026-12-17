@@ -13,12 +13,6 @@ const CRITICAL_IMAGES = [
   "/images/portrait-gear5.webp",
   "/images/portrait-armament.webp",
   "/images/portrait-gear5-observation.webp",
-  "/images/intro-luffy/sheet-1-boing.webp",
-  "/images/intro-luffy/sheet-2-snatch.webp",
-  "/images/intro-luffy/sheet-3-tornado.webp",
-  "/images/intro-luffy/sheet-5-laugh.webp",
-  "/images/intro-luffy/sheet-6-batswing.webp",
-  "/images/intro-luffy/sheet-7-looneyrun.webp",
 ];
 
 function preloadImage(src: string, timeoutMs = 2400): Promise<void> {
