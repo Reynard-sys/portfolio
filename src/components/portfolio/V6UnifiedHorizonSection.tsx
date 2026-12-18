@@ -12,7 +12,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  INITIAL_BOUNTY_SUGGESTIONS,
   UNDATED_VOYAGE_PLANS,
   type BountySuggestion,
   type BountyTipKind,
@@ -56,7 +55,7 @@ export function V6UnifiedHorizonSection({
   const [pinnedTargetId, setPinnedTargetId] = useState<string>(UNDATED_VOYAGE_PLANS[0].id);
   const [suggestionsByPlan, setSuggestionsByPlan] = useState<
     Record<string, BountySuggestion[]>
-  >(INITIAL_BOUNTY_SUGGESTIONS);
+  >({});
   const [extraBoostsM, setExtraBoostsM] = useState<Record<string, number>>({});
 
   // Raise-Bounty-With-Suggestion Modal state
@@ -542,6 +541,9 @@ export function V6UnifiedHorizonSection({
                 </div>
 
                 <div className="space-y-2.5">
+                  {getTips(modalPlan.id).length === 0 && (
+                    <p className="text-sm text-muted">No tips yet for this target.</p>
+                  )}
                   {getTips(modalPlan.id).map((tip) => (
                     <div
                       key={tip.id}

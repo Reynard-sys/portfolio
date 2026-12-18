@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 import { ExternalLink, Github, MapPin, Trophy, X } from "lucide-react";
-import type { MockupCertificate, MockupEvent, MockupProject } from "./portfolioData";
+import type { PortfolioCertificate, PortfolioEvent, PortfolioProject } from "./portfolioData";
 
 export function V4DetailModals({
   selectedProject,
@@ -12,9 +12,9 @@ export function V4DetailModals({
   onCloseEvent,
   onCloseCert,
 }: {
-  selectedProject: MockupProject | null;
-  selectedEvent: MockupEvent | null;
-  selectedCert: MockupCertificate | null;
+  selectedProject: PortfolioProject | null;
+  selectedEvent: PortfolioEvent | null;
+  selectedCert: PortfolioCertificate | null;
   onCloseProject: () => void;
   onCloseEvent: () => void;
   onCloseCert: () => void;

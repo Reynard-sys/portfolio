@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Flame, Github, Linkedin, Shield } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import { DevilFruitThemeSwitch } from "@/components/DevilFruitThemeSwitch";
@@ -19,13 +19,13 @@ import {
   chapterProbe,
 } from "@/components/portfolio/RubberScroll";
 import {
-  MOCKUP_GEARS,
-  MOCKUP_NOW_STATUS,
+  PORTFOLIO_GEARS,
+  PORTFOLIO_NOW_STATUS,
   type GearLevel,
   type HakiKind,
-  type MockupCertificate,
-  type MockupEvent,
-  type MockupProject,
+  type PortfolioCertificate,
+  type PortfolioEvent,
+  type PortfolioProject,
 } from "@/components/portfolio/portfolioData";
 import {
   BentoProjectsSection,
@@ -52,6 +52,7 @@ import {
   unlockSiteAudio,
   type AudioPlaybackState,
 } from "@/lib/siteAudio";
+import type { HakiActivation } from "@/lib/hakiActivationEffects";
 import { GEAR_ACTIVATION_DURATIONS } from "@/lib/gearActivationEffects";
 import type { SakugaButtonElement } from "@/types/sakuga";
 import { IntroExperienceHost } from "@/components/intro/IntroExperienceHost";
@@ -124,24 +125,16 @@ export function PortfolioExperience() {
   }, []);
 
   const [activeHaki, setActiveHaki] = useState<HakiKind | null>(null);
-  const [armamentVisualOn, setArmamentVisualOn] = useState(false);
-  const armamentCommitTimerRef = useRef<number | null>(null);
+  const [hakiReady, setHakiReady] = useState(true);
   const [wave, setWave] = useState<DominionWave | null>(null);
   const [obsBurstKey, setObsBurstKey] = useState(0);
   const [hoverReadout, setHoverReadout] = useState("OBSERVATION · X-RAY INVERT");
-
-  useEffect(() => {
-    return () => {
-      if (armamentCommitTimerRef.current !== null) {
-        window.clearTimeout(armamentCommitTimerRef.current);
-      }
-    };
-  }, []);
 
   const [impact, setImpact] = useState<{
     tick: number;
     label: string;
     variant:
+    | HakiActivation
     | "gear5-impact"
     | "armament"
     | "observation"
@@ -152,18 +145,20 @@ export function PortfolioExperience() {
     | "eclipse";
   }>({ tick: 0, label: "", variant: "dawn" });
 
-  const [selectedProject, setSelectedProject] = useState<MockupProject | null>(null);
-  const [selectedEvent, setSelectedEvent] = useState<MockupEvent | null>(null);
-  const [selectedCert, setSelectedCert] = useState<MockupCertificate | null>(null);
+  const [selectedProject, setSelectedProject] = useState<PortfolioProject | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<PortfolioEvent | null>(null);
+  const [selectedCert, setSelectedCert] = useState<PortfolioCertificate | null>(null);
 
-  const observationOn = activeHaki === "observation";
-  const armamentOn = armamentVisualOn;
+  // Another impact (e.g. a Gear change) can interrupt the cut before its reveal.
+  const revealed = hakiReady || (impact.variant !== "pulse" && impact.variant !== "ink");
+  const observationOn = revealed && activeHaki === "observation";
+  const armamentOn = revealed && activeHaki === "armament";
   const conquerorOn = activeHaki === "conqueror";
   const { fieldRef, trailRef } = useDominion(conquerorOn, wave);
 
   // Haki details and Gear Third typography can resize cards above the reader.
   const chapterAnchor = useRef<{ section: HTMLElement; top: number } | null>(null);
-  const rememberChapter = () => {
+  const rememberChapter = useCallback(() => {
     chapterAnchor.current = null;
     const probe = chapterProbe();
     for (let i = CHAPTERS.length - 1; i > 0; i--) {
@@ -175,7 +170,12 @@ export function PortfolioExperience() {
         break;
       }
     }
-  };
+  }, []);
+
+  const revealHaki = useCallback(() => {
+    rememberChapter();
+    setHakiReady(true);
+  }, [rememberChapter]);
 
   useLayoutEffect(() => {
     const anchor = chapterAnchor.current;
@@ -183,7 +183,7 @@ export function PortfolioExperience() {
     chapterAnchor.current = null;
     const delta = Math.round(anchor.section.getBoundingClientRect().top) - Math.round(anchor.top);
     if (delta) window.scrollBy({ top: delta, behavior: "instant" });
-  }, [activeHaki, armamentVisualOn, gearMode]);
+  }, [activeHaki, revealed, gearMode]);
 
   const triggerImpact = (
     el: Element | null,
@@ -221,42 +221,27 @@ export function PortfolioExperience() {
   };
 
   const handleSelectHaki = (next: HakiKind | null, el: Element | null) => {
-    if (armamentCommitTimerRef.current !== null) {
-      window.clearTimeout(armamentCommitTimerRef.current);
-      armamentCommitTimerRef.current = null;
-    }
-
     rememberChapter();
     setActiveHaki(next);
     if (next === "conqueror") releaseWave(el);
     else setWave(null);
 
-    if (next === "armament") {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        setArmamentVisualOn(true);
-        return;
-      }
-
-      setArmamentVisualOn(false);
+    if (next === "observation") setObsBurstKey((key) => key + 1);
+    const animate =
+      (next === "observation" || next === "armament") &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setHakiReady(!animate);
+    if (animate) {
       setImpact((prev) => ({
         tick: prev.tick + 1,
         label: "",
-        variant: "armament",
+        variant: next === "observation" ? "pulse" : "ink",
       }));
-      armamentCommitTimerRef.current = window.setTimeout(() => {
-        armamentCommitTimerRef.current = null;
-        rememberChapter();
-        setArmamentVisualOn(true);
-      }, GEAR_ACTIVATION_DURATIONS.armamentCommitMs);
-      return;
-    }
-
-    setArmamentVisualOn(false);
-
-    if (next === "observation") {
-      setObsBurstKey((k) => k + 1);
-      triggerImpact(el, "observation");
-    } else if (next === "conqueror" || impact.variant === "armament") {
+    } else if (
+      next === "conqueror" ||
+      impact.variant === "ink" || impact.variant === "pulse" ||
+      impact.variant === "armament" || impact.variant === "observation"
+    ) {
       setImpact({ tick: 0, label: "", variant: isDark ? "eclipse" : "dawn" });
     }
   };
@@ -295,7 +280,7 @@ export function PortfolioExperience() {
     syncSiteAudio(next === 5 ? "drums" : "lofi", drumSound);
     if (next !== gearMode) rememberChapter();
     setGearMode(next);
-    const spec = MOCKUP_GEARS.find((g) => g.level === next);
+    const spec = PORTFOLIO_GEARS.find((g) => g.level === next);
     if (next === 2) {
       setImpact((prev) => ({
         tick: prev.tick + 1,
@@ -359,6 +344,7 @@ export function PortfolioExperience() {
         tick={impact.tick}
         label={impact.label}
         variant={impact.variant}
+        onHakiReveal={revealHaki}
       />
       <GlobalObservationCursor active={observationOn} readout={hoverReadout} />
       <IntroExperienceHost
@@ -507,7 +493,7 @@ export function PortfolioExperience() {
                 </sakuga-button>
 
                 <a
-                  href={MOCKUP_NOW_STATUS.github}
+                  href={PORTFOLIO_NOW_STATUS.github}
                   target="_blank"
                   rel="noreferrer"
                   className="rubber-pill inline-flex items-center gap-2 rounded-xl border-[2.5px] border-border-ink bg-surface px-4 py-2.5 font-mono text-xs font-extrabold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] hover:bg-accent hover:text-on-accent"
@@ -517,7 +503,7 @@ export function PortfolioExperience() {
                 </a>
 
                 <a
-                  href={MOCKUP_NOW_STATUS.linkedin}
+                  href={PORTFOLIO_NOW_STATUS.linkedin}
                   target="_blank"
                   rel="noreferrer"
                   className="rubber-pill inline-flex items-center gap-2 rounded-xl border-[2.5px] border-border-ink bg-surface-alt px-4 py-2.5 font-mono text-xs font-extrabold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] hover:bg-accent hover:text-on-accent"
@@ -661,7 +647,7 @@ export function PortfolioExperience() {
           </p>
           <div className="flex flex-wrap items-center gap-4 font-mono text-xs font-bold">
             <a
-              href={MOCKUP_NOW_STATUS.github}
+              href={PORTFOLIO_NOW_STATUS.github}
               target="_blank"
               rel="noreferrer"
               className="text-ink hover:text-accent"
@@ -670,7 +656,7 @@ export function PortfolioExperience() {
             </a>
             <span>·</span>
             <a
-              href={MOCKUP_NOW_STATUS.linkedin}
+              href={PORTFOLIO_NOW_STATUS.linkedin}
               target="_blank"
               rel="noreferrer"
               className="text-ink hover:text-accent"
@@ -679,10 +665,10 @@ export function PortfolioExperience() {
             </a>
             <span>·</span>
             <a
-              href={`mailto:${MOCKUP_NOW_STATUS.email}`}
+              href={`mailto:${PORTFOLIO_NOW_STATUS.email}`}
               className="text-ink hover:text-accent"
             >
-              {MOCKUP_NOW_STATUS.email}
+              {PORTFOLIO_NOW_STATUS.email}
             </a>
           </div>
         </div>

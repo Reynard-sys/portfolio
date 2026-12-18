@@ -12,7 +12,7 @@ export type ProjectCategory = "Full-Stack" | "AI & Vision" | "Web3 & Security" |
 export type ProjectOwnership = "Author" | "Lead" | "Contributor";
 export type CertificateType = "Learning Cert" | "Hackathon Cert" | "Recognition";
 
-export interface MockupProject {
+export interface PortfolioProject {
   id: string;
   title: string;
   epithet: string;
@@ -37,7 +37,7 @@ export interface MockupProject {
   tone: "primary" | "quiet";
 }
 
-export interface MockupEvent {
+export interface PortfolioEvent {
   id: string;
   title: string;
   eventType: "Hackathon" | "Tech Conference" | "Dev Jam" | "Workshop";
@@ -52,7 +52,7 @@ export interface MockupEvent {
   stack: string[];
 }
 
-export interface MockupCertificate {
+export interface PortfolioCertificate {
   id: string;
   title: string;
   issuer: string;
@@ -66,7 +66,7 @@ export interface MockupCertificate {
   verifiedSkills: string[];
 }
 
-export interface MockupGearSpec {
+export interface GearSpec {
   level: GearLevel;
   code: string;
   shortCode: string;
@@ -75,7 +75,7 @@ export interface MockupGearSpec {
   accentHex: string;
 }
 
-export const MOCKUP_NOW_STATUS = {
+export const PORTFOLIO_NOW_STATUS = {
   building: "Gear 5 Interactive Portfolio V5",
   location: "Manila · UTC+8",
   availability: "Open for Full-Stack & Frontend Roles",
@@ -86,7 +86,7 @@ export const MOCKUP_NOW_STATUS = {
   linkedin: "https://www.linkedin.com/in/reynard-john-rabanal/",
 };
 
-export const MOCKUP_PROJECTS: MockupProject[] = [
+export const PORTFOLIO_PROJECTS: PortfolioProject[] = [
   {
     id: "snappystrip",
     title: "SnappyStrip Photobooth",
@@ -469,7 +469,7 @@ export const MOCKUP_PROJECTS: MockupProject[] = [
   },
 ];
 
-export const MOCKUP_EVENTS: MockupEvent[] = [
+export const PORTFOLIO_EVENTS: PortfolioEvent[] = [
   {
     id: "event-sparkfest-2026",
     title: "SparkFest 2026 Hackathon",
@@ -536,7 +536,7 @@ export const MOCKUP_EVENTS: MockupEvent[] = [
   },
 ];
 
-export const MOCKUP_CERTIFICATES: MockupCertificate[] = [
+export const PORTFOLIO_CERTIFICATES: PortfolioCertificate[] = [
   {
     id: "cert-isc2-cc",
     title: "ISC2 Certified in Cybersecurity (CC)",
@@ -656,7 +656,7 @@ export const MOCKUP_CERTIFICATES: MockupCertificate[] = [
   },
 ];
 
-export const MOCKUP_GEARS: MockupGearSpec[] = [
+export const PORTFOLIO_GEARS: GearSpec[] = [
   {
     level: 0,
     code: "BASE",
@@ -1024,7 +1024,7 @@ export const UNDATED_VOYAGE_PLANS: UndatedVoyagePlan[] = [
 ];
 
 /* =========================================================
-   UNIFIED MOCKUP: BOUNTY SUGGESTIONS / TIPS (Required to Raise Bounty!)
+   BOUNTY SUGGESTIONS AND GUESTBOOK ENTRIES
    ========================================================= */
 export type BountyTipKind = "Feature Idea" | "Study Tip" | "Resource" | "Tool Rec";
 
@@ -1037,96 +1037,6 @@ export interface BountySuggestion {
   boostM: number;
 }
 
-export const INITIAL_BOUNTY_SUGGESTIONS: Record<string, BountySuggestion[]> = {
-  "plan-aws-pro": [
-    {
-      id: "bs-1",
-      author: "Nico Robin",
-      kind: "Study Tip",
-      comment:
-        "Focus heavily on AWS Organizations SCPs, Transit Gateway routing, and multi-region failover — those show up constantly on SAP-C02!",
-      time: "1d ago",
-      boostM: 50,
-    },
-    {
-      id: "bs-2",
-      author: "Franky",
-      kind: "Resource",
-      comment:
-        "Pair Adrian Cantrill's architecture diagrams with real Terraform modules so every scenario sticks in muscle memory.",
-      time: "3d ago",
-      boostM: 50,
-    },
-  ],
-  "plan-cka": [
-    {
-      id: "bs-3",
-      author: "Trafalgar Law",
-      kind: "Tool Rec",
-      comment:
-        "Set up kubectl aliases (`k`, `kgp`, `kdesc`) and practice etcd snapshot/restore twice until you can do it blindfolded.",
-      time: "2d ago",
-      boostM: 50,
-    },
-  ],
-  "plan-sunny-webgl": [
-    {
-      id: "bs-4",
-      author: "Nami",
-      kind: "Feature Idea",
-      comment:
-        "Add a live weather switcher (Calm Belt, Grand Line Storm, Dawn Sunset) so the ocean shader & lighting transform dynamically!",
-      time: "5h ago",
-      boostM: 50,
-    },
-    {
-      id: "bs-5",
-      author: "Usopp",
-      kind: "Feature Idea",
-      comment:
-        "Pressing Spacebar should fire a real 3D Coup de Burst jet launch over the waves with comic speedlines!",
-      time: "2d ago",
-      boostM: 50,
-    },
-  ],
-  "plan-sakuga-npm": [
-    {
-      id: "bs-6",
-      author: "Sanji",
-      kind: "Feature Idea",
-      comment:
-        "Ship a `useReducedMotionSpring` helper and live interactive storybook sliders so devs can tune squash-and-stretch visually.",
-      time: "1d ago",
-      boostM: 50,
-    },
-  ],
-  "plan-rust-wasm": [
-    {
-      id: "bs-7",
-      author: "Roronoa Zoro",
-      kind: "Resource",
-      comment:
-        "Benchmark `Float32Array` shared memory views between JS and WASM — avoiding per-frame serialization makes 120Hz effortless.",
-      time: "4d ago",
-      boostM: 50,
-    },
-  ],
-  "plan-anime-jam": [
-    {
-      id: "bs-8",
-      author: "Brook",
-      kind: "Feature Idea",
-      comment:
-        "Include a 'Best Tactile Micro-Interaction' award category alongside Best Visuals so creative coding details shine!",
-      time: "1w ago",
-      boostM: 50,
-    },
-  ],
-};
-
-/* =========================================================
-   V6 DATA: FULL GUESTBOOK ARCHIVE SEED ENTRIES
-   ========================================================= */
 export interface GuestbookEntry {
   id: string;
   name: string;
@@ -1135,70 +1045,3 @@ export interface GuestbookEntry {
   time: string;
   crewTag?: string;
 }
-
-export const INITIAL_GUESTBOOK_ENTRIES: GuestbookEntry[] = [
-  {
-    id: "g1",
-    name: "Trafalgar Law",
-    role: "Staff Architect",
-    msg: "ROOM · SHAMBLES! The Observation X-Ray invert lens is dead-on and super fast.",
-    time: "2h ago",
-    crewTag: "Heart Pirates",
-  },
-  {
-    id: "g2",
-    name: "Nami",
-    role: "Design Lead",
-    msg: "Obsessed with the sticky vertical sea chart — seeing the Thousand Sunny sailing on open water on Day 2 is genius!",
-    time: "6h ago",
-    crewTag: "Navigator",
-  },
-  {
-    id: "g3",
-    name: "Franky",
-    role: "Creative Dev",
-    msg: "SUUUUPER!! Gear 4 crimson armor spring recoil hits like a Kong Gun!",
-    time: "1d ago",
-    crewTag: "Shipwright",
-  },
-  {
-    id: "g4",
-    name: "Nico Robin",
-    role: "Principal Engineer",
-    msg: "Making the Road Poneglyph event cards light in Gear 5 mode makes Armament Haki hardening crystal clear now.",
-    time: "2d ago",
-    crewTag: "Archaeologist",
-  },
-  {
-    id: "g5",
-    name: "Roronoa Zoro",
-    role: "TypeScript Lead",
-    msg: "Cleanest Bento grid on the Grand Line. Got lost looking for Gear 2, ended up warping at 0ms.",
-    time: "3d ago",
-    crewTag: "Swordsman",
-  },
-  {
-    id: "g6",
-    name: "Usopp",
-    role: "Product Designer",
-    msg: "8,000 devs approved this Wanted Credentials rigging line! Love copying cert IDs in Armament mode.",
-    time: "5d ago",
-    crewTag: "Sniper",
-  },
-  {
-    id: "g7",
-    name: "Sanji",
-    role: "Frontend Chef",
-    msg: "The typography and spacing are plated to perfection — zero AI-slop anywhere on this deck.",
-    time: "1w ago",
-    crewTag: "All Blue",
-  },
-  {
-    id: "g8",
-    name: "Brook",
-    role: "Audio & Motion Dev",
-    msg: "YOHOHOHO! Enabling the Gear 5 Drums beat audio made my whole screen dance — even though I have no ears!",
-    time: "2w ago",
-    crewTag: "Musician",
-  },
-];

@@ -35,7 +35,6 @@ export const GEAR_ACTIVATION_DURATIONS = {
   gear4: 1520,
   gear5: 1280,
   armament: 720,
-  armamentCommitMs: 285,
 } as const;
 
 function clamp01(v: number): number {
@@ -3110,12 +3109,11 @@ export function renderGear5ImpactFrame(
 }
 
 // ============================================================================
-// ARMAMENT HAKI (BUSOSHOKU KOKA): FULL-SCREEN LEFT-TO-RIGHT HARDENING SWEEP
+// ARMAMENT HAKI: CARD ACTION SWEEP (the Haki Radio uses Ink)
 // ============================================================================
 // Pure directional left-to-right obsidian lacquer wave (zero circles, zero text):
 //   - Phase 1 (0..295ms): Leading Busoshoku Koka wavefront sweeps left -> right
 //     across the entire viewport and page, coating it in glossy obsidian steel.
-//   - Commit (~285ms): Portfolio components harden behind the obsidian sheet.
 //   - Phase 2 (315..720ms): Trailing metallic release seam glides left -> right,
 //     peeling the obsidian veil off the page background and leaving the hardening
 //     exclusively on the components.

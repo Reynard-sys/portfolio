@@ -14,8 +14,7 @@ import {
   X,
 } from "lucide-react";
 import {
-  INITIAL_GUESTBOOK_ENTRIES,
-  MOCKUP_NOW_STATUS,
+  PORTFOLIO_NOW_STATUS,
   type GearLevel,
   type GuestbookEntry,
 } from "./portfolioData";
@@ -142,7 +141,7 @@ export function Gear5HeaderControl({
    Shows latest 3 messages on card + searchable full Ship's Logbook modal!
    ========================================================= */
 export function CrewGuestbookWidget({ armamentOn = false }: { armamentOn?: boolean }) {
-  const [entries, setEntries] = useState<GuestbookEntry[]>(INITIAL_GUESTBOOK_ENTRIES);
+  const [entries, setEntries] = useState<GuestbookEntry[]>([]);
   const [name, setName] = useState("");
   const [msg, setMsg] = useState("");
   const [showAllModal, setShowAllModal] = useState(false);
@@ -205,20 +204,22 @@ export function CrewGuestbookWidget({ armamentOn = false }: { armamentOn?: boole
                 Grand Line Crew Guestbook
               </h3>
             </div>
-            <button
-              type="button"
-              onClick={(e) => {
-                fireGear5Pop(e.currentTarget, { sfxText: "BIG NEWS!!" });
-                setShowAllModal(true);
-              }}
-              className={`rubber-pill inline-flex items-center gap-1 rounded-full border-2 px-2.5 py-1 font-mono text-[10px] font-extrabold transition-colors ${
-                armamentOn
-                  ? "border-[#FCD34D]/70 bg-black/55 text-[#FCD34D] hover:bg-[#FCD34D] hover:text-black"
-                  : "border-border-ink bg-surface-alt text-accent hover:bg-accent hover:text-on-accent"
-              }`}
-            >
-              <span>VIEW ALL ({entries.length})</span>
-            </button>
+            {entries.length > 0 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  fireGear5Pop(e.currentTarget, { sfxText: "BIG NEWS!!" });
+                  setShowAllModal(true);
+                }}
+                className={`rubber-pill inline-flex items-center gap-1 rounded-full border-2 px-2.5 py-1 font-mono text-[10px] font-extrabold transition-colors ${
+                  armamentOn
+                    ? "border-[#FCD34D]/70 bg-black/55 text-[#FCD34D] hover:bg-[#FCD34D] hover:text-black"
+                    : "border-border-ink bg-surface-alt text-accent hover:bg-accent hover:text-on-accent"
+                }`}
+              >
+                <span>VIEW ALL ({entries.length})</span>
+              </button>
+            )}
           </div>
 
           <form onSubmit={handleSign} className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
@@ -287,26 +288,32 @@ export function CrewGuestbookWidget({ armamentOn = false }: { armamentOn?: boole
         </div>
 
         {/* Dedicated Footer Option to Inspect All Guestbook Messages */}
-        <div className="relative z-10 mt-4 flex items-center justify-between gap-2 border-t-2 border-dashed border-border-subtle pt-3.5">
-          <span
-            className={`font-mono text-[10px] font-bold ${
-              armamentOn ? "text-[#C4B5FD]" : "text-muted"
-            }`}
-          >
-            Showing latest {previewEntries.length} of {entries.length} logs
-          </span>
-          <button
-            type="button"
-            onClick={(e) => {
-              fireGear5Pop(e.currentTarget, { sfxText: "SHI SHI SHI!", withDonut: true });
-              setShowAllModal(true);
-            }}
-            className="rubber-pill inline-flex items-center gap-1.5 rounded-xl border-2 border-border-ink bg-surface-alt px-3.5 py-1.5 font-mono text-[11px] font-extrabold text-ink shadow-[3px_3px_0_var(--color-shadow-cel)] hover:bg-accent hover:text-on-accent"
-          >
-            <MessageSquarePlus className="h-3.5 w-3.5" />
-            Read All {entries.length} Messages →
-          </button>
-        </div>
+        {entries.length > 0 ? (
+          <div className="relative z-10 mt-4 flex items-center justify-between gap-2 border-t-2 border-dashed border-border-subtle pt-3.5">
+            <span
+              className={`font-mono text-[10px] font-bold ${
+                armamentOn ? "text-[#C4B5FD]" : "text-muted"
+              }`}
+            >
+              Showing latest {previewEntries.length} of {entries.length} logs
+            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                fireGear5Pop(e.currentTarget, { sfxText: "SHI SHI SHI!", withDonut: true });
+                setShowAllModal(true);
+              }}
+              className="rubber-pill inline-flex items-center gap-1.5 rounded-xl border-2 border-border-ink bg-surface-alt px-3.5 py-1.5 font-mono text-[11px] font-extrabold text-ink shadow-[3px_3px_0_var(--color-shadow-cel)] hover:bg-accent hover:text-on-accent"
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5" />
+              Read All {entries.length} {entries.length === 1 ? "Message" : "Messages"} →
+            </button>
+          </div>
+        ) : (
+          <p className={`relative z-10 text-sm ${armamentOn ? "text-white/80" : "text-muted"}`}>
+            No messages yet. Notes stay on this page until you reload.
+          </p>
+        )}
       </div>
 
       {/* ALL GUESTBOOK MESSAGES ARCHIVE MODAL */}
@@ -438,11 +445,7 @@ export function CrewGuestbookWidget({ armamentOn = false }: { armamentOn?: boole
 }
 
 /* =========================================================
-   7. FUSED CONTACT & CREW SECTION (Retained in EVERY Mockup!)
-   Combines:
-   - Mockup 2's World Economic Journal / BIG NEWS!! email dispatch design
-   - Mockup 1's interactive ringing Den Den Mushi + 1-click Copy Email pill
-   - Mockup 3's signable Grand Line Crew Guestbook!
+   7. CONTACT AND CREW
    ========================================================= */
 export function FusedBigNewsDenDenContactSection({
   sectionId,
@@ -484,12 +487,12 @@ export function FusedBigNewsDenDenContactSection({
     >
       <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-          {/* Left (5 cols): Grand Line Crew Guestbook (Mockup 3) */}
+          {/* Left (5 cols): Grand Line Crew Guestbook */}
           <div className="lg:col-span-5">
             <CrewGuestbookWidget armamentOn={armamentOn} />
           </div>
 
-          {/* Right (7 cols): Mockup 2 Big News Editorial Email Dispatch + Mockup 1 Ringing Den Den Mushi & Copy Email */}
+          {/* Right (7 cols): Big News dispatch and email contact */}
           <div className="lg:col-span-7">
             <div
               className={`manga-panel-skew gear-reactive-frame relative rounded-2xl p-6 sm:p-8 ${
@@ -497,7 +500,7 @@ export function FusedBigNewsDenDenContactSection({
               }`}
             >
               <ArmamentShineOverlay active={armamentOn} />
-              {/* Mockup 2 World Economic Journal Masthead */}
+              {/* World Economic Journal Masthead */}
               <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 border-b-[3px] border-border-ink pb-4">
                 <div className="flex items-center gap-3">
                   <Newspaper className="h-7 w-7 text-accent" />
@@ -520,7 +523,7 @@ export function FusedBigNewsDenDenContactSection({
               </div>
 
               <div className="relative z-10 mt-6 grid grid-cols-1 items-center gap-6 md:grid-cols-12">
-                {/* Mockup 1 Interactive Ringing Den Den Mushi + 1-Click Copy Email */}
+                {/* Interactive Ringing Den Den Mushi + 1-Click Copy Email */}
                 <div
                   className={`flex min-w-0 flex-col items-center overflow-visible rounded-2xl border-2 p-4 text-center md:col-span-5 ${
                     armamentOn
@@ -574,7 +577,7 @@ export function FusedBigNewsDenDenContactSection({
 
                   <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 font-mono text-[10px] font-extrabold">
                     <a
-                      href={MOCKUP_NOW_STATUS.github}
+                      href={PORTFOLIO_NOW_STATUS.github}
                       target="_blank"
                       rel="noreferrer"
                       className="rounded-lg border border-border-ink bg-surface px-2.5 py-1 text-ink hover:bg-accent hover:text-on-accent"
@@ -582,7 +585,7 @@ export function FusedBigNewsDenDenContactSection({
                       GitHub
                     </a>
                     <a
-                      href={MOCKUP_NOW_STATUS.linkedin}
+                      href={PORTFOLIO_NOW_STATUS.linkedin}
                       target="_blank"
                       rel="noreferrer"
                       className="rounded-lg border border-border-ink bg-surface px-2.5 py-1 text-ink hover:bg-accent hover:text-on-accent"
@@ -590,10 +593,10 @@ export function FusedBigNewsDenDenContactSection({
                       LinkedIn
                     </a>
                     <a
-                      href={`tel:${MOCKUP_NOW_STATUS.phone.replace(/\s+/g, "")}`}
+                      href={`tel:${PORTFOLIO_NOW_STATUS.phone.replace(/\s+/g, "")}`}
                       className="rounded-lg border border-border-ink bg-surface px-2.5 py-1 text-ink hover:bg-accent hover:text-on-accent"
                     >
-                      {MOCKUP_NOW_STATUS.phone}
+                      {PORTFOLIO_NOW_STATUS.phone}
                     </a>
                   </div>
                 </div>
@@ -688,7 +691,7 @@ export function FusedBigNewsDenDenContactSection({
 }
 
 /* =========================================================
-   8. QUICK COPY EMAIL PILL (Retained from Mockup 1!)
+   8. QUICK COPY EMAIL PILL
    ========================================================= */
 export function QuickCopyEmailPill({
   armamentOn = false,
@@ -710,7 +713,7 @@ export function QuickCopyEmailPill({
         type="button"
         onClick={(e) => {
           try {
-            navigator.clipboard?.writeText(MOCKUP_NOW_STATUS.email);
+            navigator.clipboard?.writeText(PORTFOLIO_NOW_STATUS.email);
           } catch {
             // ignore
           }
@@ -741,7 +744,7 @@ export function QuickCopyEmailPill({
                 armamentOn ? "text-[#FBBF24]" : "text-accent"
               }`}
             />
-            <span className="truncate">{MOCKUP_NOW_STATUS.email}</span>
+            <span className="truncate">{PORTFOLIO_NOW_STATUS.email}</span>
           </>
         )}
       </button>

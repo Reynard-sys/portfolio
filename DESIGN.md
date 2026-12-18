@@ -430,9 +430,9 @@ Every custom animation follows the core rules of `.agents/skills/sakuga-vfx/SKIL
 
 ## 10. Locked-In Portfolio Design Direction (V5 Canonical Decisions)
 
-All future mockup iterations and the final production build MUST retain and enforce the following user-approved features, interaction standards, and One Piece theming decisions:
+The portfolio must retain the following user-approved features, interaction standards, and One Piece theming decisions:
 
-### Core Retained Features (Required Across Every Mockup)
+### Core Retained Features
 - **Global Site Gear Shifter (Base + Gears 2–5):** Accessible both in the Hero HUD and docked right beside the sticky Voyage Map so visitors can shift site behavior from anywhere on the page:
   - **Base (Default — Plain):** Most normal, restrained mode — zero scroll skew, zero speedlines or floating scroll SFX, subtle plain hover lifts, and snappy `~340ms` ease-out Voyage Map scrolling.
   - **Gear 2 (Jet Velocity — Instant Soru):** True `0ms` instant Voyage Map teleportation with full-screen crimson-pink Soru vertical speed-warp streaks, `24ms` UI snaps, horizontal Soru hover afterimage trails, and rising steam puffs.
@@ -444,7 +444,7 @@ All future mockup iterations and the final production build MUST retain and enfo
   - **Armament Haki (Busoshoku Koka):** Glossy obsidian hardening sweep with electric Ryuo aura, forged steel corner rivets, metallic clang spark bursts on click, and technical proofs / copyable commands / credential IDs across the whole site.
   - **Conqueror’s Haki (King’s Dominion)** gathers at the eyes of the wanted portrait or at the center of the viewport. A crimson wash and sweeping white shock front carry long, black forks with incandescent edges across the page. Cards recoil as the wave reaches them. The light cools to red and the branches thin and break away. **Unleash Haki** replays the 1.24-second release. Hovering, focusing a card with the keyboard, or holding it on touch triggers the Egghead effect. Ivory-edged lightning and a white pressure wave rise from a crimson flare beneath the selected card. The other cards tilt away and catch the red light. A short black lightning stroke with a glowing red rim follows the mouse, stretches with swipe speed, and retracts within 175 ms of stopping. Reduced motion keeps a thin crimson outline.
   - **Voyage Map** fills earlier stops, marks the current stop with a diamond and leaves later stops hollow. Haki sets the stop color, falling back to the active Gear and then the theme accent. Gear also tints the start of the route.
-- **Signature Sections:** Asymmetric Bento Projects, Road Poneglyph Featured Events, Wanted Credentials Line (clothespin pirate rope), Stampable Voyage Stamps Roadmap (Mockup 3 style), **Grand Line Crew Guestbook** (Mockup 3), and **Fused Den Den Mushi + Big News Dispatch Contact** (Mockup 1's ringing interactive Den Den Mushi & 1-click Copy Email pill fused with Mockup 2's World Economic Journal editorial dispatch design).
+- **Signature Sections:** Asymmetric Bento Projects, Road Poneglyph Featured Events, Wanted Credentials Line (clothespin pirate rope), Stampable Voyage Stamps Roadmap, **Grand Line Crew Guestbook**, and **Fused Den Den Mushi + Big News Dispatch Contact** (ringing interactive Den Den Mushi & 1-click Copy Email pill fused with the World Economic Journal editorial dispatch design).
 - **Authentic One Piece Manga Callouts:** Replace random Japanese katakana with iconic One Piece references (`GOMU GOMU NO!`, `SANTORYU!`, `SHI SHI SHI!`, `SUUUUPER!`, `ZEHAHAHA!`, `KUROUZU!`, `BIG NEWS!`, `COUP DE BURST!`, `YOHOHOHO!`, `MUGIWARA!`) rendered in `Dela Gothic One` (`font-sfx`) using One Piece Gold (`#F59E0B`) and Crimson (`#DC2626`) manga-ink styling.
 - **Cinematic Theme Transitions:**
   - **Light → Dark (`Black Vortex`):** Swirling pitch-obsidian and violet Yami Yami vortex tendrils devour the viewport, flash only `ZEHAHAHA!!`, flip to Blackbeard Dark Mode behind the void, and shatter outward with Gura Gura ice-white cracks.

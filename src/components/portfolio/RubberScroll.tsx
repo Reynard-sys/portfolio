@@ -12,7 +12,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { MOCKUP_GEARS, type GearLevel, type HakiKind } from "./portfolioData";
+import { PORTFOLIO_GEARS, type GearLevel, type HakiKind } from "./portfolioData";
 import { GearHoverEffects } from "./GearHoverEffects";
 import { scrollToSection } from "./sakugaHelpers";
 
@@ -75,7 +75,7 @@ export function Gear5ScrollStage({
   const isGear4 = gearMode === 4;
   const isGear2 = gearMode === 2;
   const activeGearSpec =
-    MOCKUP_GEARS.find((g) => g.level === gearMode) ?? MOCKUP_GEARS[0];
+    PORTFOLIO_GEARS.find((g) => g.level === gearMode) ?? PORTFOLIO_GEARS[0];
 
   const mapColors = {
     "--voyage-gear": gearMode ? activeGearSpec.accentHex : undefined,
@@ -560,7 +560,7 @@ export function Gear5ScrollStage({
                   )}
                 </div>
                 <div className="voyage-options grid grid-cols-5 gap-1">
-                  {MOCKUP_GEARS.map((g) => {
+                  {PORTFOLIO_GEARS.map((g) => {
                     const active = g.level === gearMode;
                     return (
                       <sakuga-tooltip
@@ -853,7 +853,7 @@ export function Gear5ScrollStage({
                     </div>
 
                     <div className="grid grid-cols-5 gap-1.5">
-                      {MOCKUP_GEARS.map((g) => {
+                      {PORTFOLIO_GEARS.map((g) => {
                         const active = g.level === gearMode;
                         return (
                           <button
@@ -934,7 +934,7 @@ export function Gear5ScrollStage({
                             aria-checked={checked}
                             onClick={(e) => {
                               onSelectHaki(checked ? null : h.id, e.detail || h.id === "conqueror" ? e.currentTarget : null);
-                              if (h.id === "conqueror" && !checked) {
+                              if (!checked) {
                                 setMobileDockOpen(false);
                                 mobileTriggerRef.current?.focus({ preventScroll: true });
                               }

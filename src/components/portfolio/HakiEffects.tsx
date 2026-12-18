@@ -2,6 +2,14 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
+  HAKI_ACTIVATIONS,
+  measureHakiTargets,
+  renderInk,
+  renderPulse,
+  type HakiActivation,
+  type HakiTargets,
+} from "@/lib/hakiActivationEffects";
+import {
   GEAR_ACTIVATION_DURATIONS,
   renderArmamentSweepFrame,
   renderGear2SteamFrame,
@@ -253,17 +261,20 @@ export function ConquerorLightningOverlay({
 /**
  * FULL-VIEWPORT HAKI / ACTION IMPACT OVERLAY
  * Supports Gear 5 Awakening Frame-by-Frame Impact Sequence (`gear5-impact`),
- * Armament Busoshoku Steel-Clang Wave, Observation Eye-Glint Sonar, Gear 2 Flowing Anime Steam,
+ * Armament Ink, Observation Pulse, card action feedback, Gear 2 Flowing Anime Steam,
  * Gear 3 Bone Balloon Air-Pressure Pulse, Gear 4 Boundman Spiral Transformation, Dawn & Eclipse!
  */
 export function ConquerorImpactOverlay({
   tick,
   label,
   variant,
+  onHakiReveal,
 }: {
+  onHakiReveal: () => void;
   tick: number;
   label?: string;
   variant:
+    | HakiActivation
     | "gear5-impact"
     | "armament"
     | "observation"
@@ -276,41 +287,42 @@ export function ConquerorImpactOverlay({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [visible, setVisible] = useState(false);
 
-  const getVariantDuration = (v: typeof variant) => {
-    if (v === "gear2") return GEAR_ACTIVATION_DURATIONS.gear2;
-    if (v === "gear3") return GEAR_ACTIVATION_DURATIONS.gear3;
-    if (v === "gear4") return GEAR_ACTIVATION_DURATIONS.gear4;
-    if (v === "gear5-impact") return GEAR_ACTIVATION_DURATIONS.gear5;
-    if (v === "armament") return GEAR_ACTIVATION_DURATIONS.armament;
-    return 320;
-  };
+  const activation = variant === "pulse" || variant === "ink" ? HAKI_ACTIVATIONS[variant] : null;
+  const duration = activation?.duration ?? (
+    variant === "gear5-impact" ? GEAR_ACTIVATION_DURATIONS.gear5 :
+    variant === "gear2" || variant === "gear3" || variant === "gear4" || variant === "armament"
+      ? GEAR_ACTIVATION_DURATIONS[variant]
+      : 320
+  );
 
   useEffect(() => {
-    if (tick === 0) {
+    if (!tick || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setVisible(false);
-      return;
-    }
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
+      if (activation) onHakiReveal();
       return;
     }
 
     setVisible(true);
-    const duration = getVariantDuration(variant);
+    // The Haki reveal and cleanup follow the painted frames, even on slow devices.
+    if (activation) return;
     const timer = window.setTimeout(() => setVisible(false), duration);
     return () => window.clearTimeout(timer);
-  }, [tick, variant]);
+  }, [tick, variant, activation, duration, onHakiReveal]);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || !tick) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) {
+      if (activation) onHakiReveal();
+      setVisible(false);
+      return;
+    }
 
-    const duration = getVariantDuration(variant);
+    let targets: HakiTargets | null = null;
+    const invalidateTargets = () => { targets = null; };
+    let revealed = false;
     let rafId = 0;
     let lastDraw = 0;
     const start = performance.now();
@@ -328,9 +340,12 @@ export function ConquerorImpactOverlay({
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      invalidateTargets();
     };
     resize();
     window.addEventListener("resize", resize, { passive: true });
+
+    if (activation) window.addEventListener("scroll", invalidateTargets, { passive: true });
 
     const isFluidGearCut =
       variant === "gear2" ||
@@ -345,6 +360,28 @@ export function ConquerorImpactOverlay({
       const elapsed = now - start;
       if (elapsed >= duration) {
         ctx.clearRect(0, 0, w, h);
+        if (activation) {
+          if (!revealed) onHakiReveal();
+          setVisible(false);
+        }
+        return;
+      }
+
+      if (activation) {
+        targets ??= measureHakiTargets(w, h);
+        const t = elapsed / duration;
+        ctx.clearRect(0, 0, w, h);
+        ctx.save();
+        const render = variant === "pulse" ? renderPulse : renderInk;
+        render({ c: ctx, w, h, t, ...targets });
+        ctx.restore();
+        if (!revealed && t >= activation.reveal) {
+          revealed = true;
+          onHakiReveal();
+          // Re-sample the cards once their extra details have changed the grid.
+          invalidateTargets();
+        }
+        rafId = requestAnimationFrame(draw);
         return;
       }
 
@@ -445,8 +482,9 @@ export function ConquerorImpactOverlay({
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
+      window.removeEventListener("scroll", invalidateTargets);
     };
-  }, [visible, variant, tick]);
+  }, [visible, variant, tick, activation, duration, onHakiReveal]);
 
   if (!visible) return null;
 

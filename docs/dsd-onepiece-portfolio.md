@@ -154,7 +154,7 @@ All interactive states (default, hover, focus, active, disabled, loading, empty,
 
 ## 5. V5 Locked-In Product & Interaction Direction
 
-Every portfolio mockup and the final production build adheres to these locked-in product decisions:
+The portfolio follows these product decisions.
 
 1. **Always-Available Global Controls (Voyage Map + Hero):** The aligned middle-right Voyage Map docks compact **Gear Shifter (`Base`, `G2`, `G3`, `G4`, `G5`)** and **Exclusive Haki Radio (`Observation`, `Armament`, `Conqueror`)** controls so visitors can shift modes anywhere on the site.
 2. **Upgraded Gears 2–5:**

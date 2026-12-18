@@ -8,7 +8,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
-  Code2,
   Compass,
   Copy,
   ExternalLink,
@@ -30,22 +29,20 @@ import {
 } from "./HakiEffects";
 import { RubberScrollReveal } from "./RubberScroll";
 import {
-  MOCKUP_CERTIFICATES,
-  MOCKUP_EVENTS,
-  MOCKUP_NOW_STATUS,
-  MOCKUP_PROJECTS,
+  PORTFOLIO_CERTIFICATES,
+  PORTFOLIO_EVENTS,
+  PORTFOLIO_NOW_STATUS,
+  PORTFOLIO_PROJECTS,
   type CertificateType,
-  type MockupCertificate,
-  type MockupEvent,
-  type MockupProject,
+  type PortfolioCertificate,
+  type PortfolioEvent,
+  type PortfolioProject,
   type ProjectCategory,
 } from "./portfolioData";
 import { fireArmamentClang, fireGear5Pop } from "./sakugaHelpers";
 
 /* =========================================================
    1. BENTO PROJECTS SECTION (Asymmetric 12-Col Bento Grid)
-   Integrates Exclusive Haki Radio + Optional Playable Micro-Widgets
-   + Optional Crew Role Highlight + Optional Live /now Bento Strip!
    ========================================================= */
 export function BentoProjectsSection({
   sectionId,
@@ -56,7 +53,6 @@ export function BentoProjectsSection({
   observationOn,
   armamentOn,
   obsBurstKey,
-  playableWidgets = false,
   includeNowTile = false,
   onSelectProject,
   onHoverReadout,
@@ -71,9 +67,8 @@ export function BentoProjectsSection({
   observationOn: boolean;
   armamentOn: boolean;
   obsBurstKey: number;
-  playableWidgets?: boolean;
   includeNowTile?: boolean;
-  onSelectProject: (p: MockupProject) => void;
+  onSelectProject: (p: PortfolioProject) => void;
   onHoverReadout?: (text: string) => void;
   onActionBurst?: (
     el: Element | null,
@@ -86,18 +81,12 @@ export function BentoProjectsSection({
     "Flagships" | "All" | ProjectCategory
   >("Flagships");
 
-  // Playable micro-widget states
-  const [springTension, setSpringTension] = useState(340);
-  const [pingMs, setPingMs] = useState<number | null>(34);
-  const [miniQuery, setMiniQuery] = useState("");
-  const [cartQty, setCartQty] = useState(2);
-
   const visibleProjects =
     projectFilter === "Flagships"
-      ? MOCKUP_PROJECTS.filter((p) => p.isEmperorTier)
+      ? PORTFOLIO_PROJECTS.filter((p) => p.isEmperorTier)
       : projectFilter === "All"
-      ? MOCKUP_PROJECTS
-      : MOCKUP_PROJECTS.filter((p) => p.category === projectFilter);
+      ? PORTFOLIO_PROJECTS
+      : PORTFOLIO_PROJECTS.filter((p) => p.category === projectFilter);
 
   const projectFilterOptions: Array<{
     id: "Flagships" | "All" | ProjectCategory;
@@ -105,16 +94,16 @@ export function BentoProjectsSection({
   }> = [
     {
       id: "Flagships",
-      label: `Flagships (${MOCKUP_PROJECTS.filter((p) => p.isEmperorTier).length})`,
+      label: `Flagships (${PORTFOLIO_PROJECTS.filter((p) => p.isEmperorTier).length})`,
     },
-    { id: "All", label: `All (${MOCKUP_PROJECTS.length})` },
+    { id: "All", label: `All (${PORTFOLIO_PROJECTS.length})` },
     { id: "Full-Stack", label: "Full-Stack" },
     { id: "AI & Vision", label: "AI & Vision" },
     { id: "Web3 & Security", label: "Web3 & Security" },
     { id: "Mobile", label: "Mobile" },
   ];
 
-  const handleCopySnippet = (e: React.MouseEvent, project: MockupProject) => {
+  const handleCopySnippet = (e: React.MouseEvent, project: PortfolioProject) => {
     e.stopPropagation();
     try {
       navigator.clipboard?.writeText(project.codeSnippet);
@@ -395,99 +384,6 @@ export function BentoProjectsSection({
                     </div>
                   )}
 
-                  {/* Optional Playable Micro-Widgets */}
-                  {playableWidgets && !isArm && (
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      onKeyDown={(e) => e.stopPropagation()}
-                      className="relative z-10 mt-4 rounded-xl border-2 border-border-ink bg-surface-alt/90 p-3 font-mono text-[11px]"
-                    >
-                      {project.kind === "sunny" && (
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <label className="font-extrabold text-ink">
-                            LIVE SPRING STIFFNESS:{" "}
-                            <span className="text-accent tabular-nums">{springTension}</span>
-                          </label>
-                          <input
-                            type="range"
-                            min={180}
-                            max={520}
-                            value={springTension}
-                            onChange={(e) => setSpringTension(Number(e.target.value))}
-                            className="w-36 accent-[var(--color-accent-primary)]"
-                            aria-label="Tune live spring stiffness"
-                          />
-                        </div>
-                      )}
-                      {project.kind === "logpose" && (
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-extrabold text-ink">
-                            EDGE SYNC:{" "}
-                            <span className="text-accent tabular-nums">{pingMs}ms RTT</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              setPingMs(22 + Math.floor(Math.random() * 24));
-                              fireGear5Pop(e.currentTarget, { sfxText: "COUP DE BURST!" });
-                            }}
-                            className="rubber-pill rounded-lg border-2 border-border-ink bg-surface px-2.5 py-1 text-[10px] font-extrabold text-ink hover:bg-accent hover:text-on-accent"
-                          >
-                            Ping Crew
-                          </button>
-                        </div>
-                      )}
-                      {project.kind === "poneglyph" && (
-                        <div className="flex items-center gap-2">
-                          <Code2 className="h-3.5 w-3.5 shrink-0 text-accent" />
-                          <input
-                            type="text"
-                            value={miniQuery}
-                            onChange={(e) => setMiniQuery(e.target.value)}
-                            placeholder="Try typing: gear5, haki..."
-                            className="w-full rounded-md border border-border-subtle bg-surface px-2 py-1 text-[11px] text-ink placeholder:text-muted"
-                          />
-                          <span className="shrink-0 font-extrabold text-punch">
-                            {miniQuery.trim() ? "18ms" : "120k"}
-                          </span>
-                        </div>
-                      )}
-                      {project.kind === "grandline" && (
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-extrabold text-ink">
-                            SPRING CART ITEMS:{" "}
-                            <span className="text-punch tabular-nums">{cartQty}</span>
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                setCartQty((q) => Math.max(0, q - 1));
-                                fireGear5Pop(e.currentTarget, { sfxText: "YOHOHOHO!" });
-                              }}
-                              className="rubber-pill h-6 w-6 rounded-md border-2 border-border-ink bg-surface font-extrabold text-ink"
-                            >
-                              -
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                setCartQty((q) => q + 1);
-                                fireGear5Pop(e.currentTarget, {
-                                  sfxText: "SUUUUPER!!",
-                                  withDonut: true,
-                                });
-                              }}
-                              className="rubber-pill h-6 w-6 rounded-md border-2 border-border-ink bg-accent font-extrabold text-on-accent"
-                            >
-                              +
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
                   {/* Footer Stack Pills */}
                   <div className="relative z-10 mt-5 flex flex-wrap items-center justify-between gap-2 border-t-2 border-dashed border-current/15 pt-3.5">
                     <div className="flex flex-wrap gap-1.5">
@@ -563,10 +459,10 @@ export function BentoProjectsSection({
               >
                 <ArmamentShineOverlay active={armamentOn} />
                 {[
-                  { k: "CURRENTLY BUILDING", v: MOCKUP_NOW_STATUS.building },
-                  { k: "HOME PORT", v: MOCKUP_NOW_STATUS.location },
-                  { k: "STATUS", v: MOCKUP_NOW_STATUS.availability },
-                  { k: "ON REPEAT", v: MOCKUP_NOW_STATUS.listening },
+                  { k: "CURRENTLY BUILDING", v: PORTFOLIO_NOW_STATUS.building },
+                  { k: "HOME PORT", v: PORTFOLIO_NOW_STATUS.location },
+                  { k: "STATUS", v: PORTFOLIO_NOW_STATUS.availability },
+                  { k: "ON REPEAT", v: PORTFOLIO_NOW_STATUS.listening },
                 ].map((cell) => (
                   <div
                     key={cell.k}
@@ -619,7 +515,7 @@ export function RoadPoneglyphEventsSection({
   subtitle: string;
   observationOn: boolean;
   armamentOn: boolean;
-  onSelectEvent: (ev: MockupEvent) => void;
+  onSelectEvent: (ev: PortfolioEvent) => void;
   onHoverReadout?: (text: string) => void;
   onActionBurst?: (
     el: Element | null,
@@ -656,7 +552,7 @@ export function RoadPoneglyphEventsSection({
         </RubberScrollReveal>
 
         <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {MOCKUP_EVENTS.map((ev, idx) => {
+          {PORTFOLIO_EVENTS.map((ev, idx) => {
             const isArm = armamentOn;
 
             return (
@@ -867,7 +763,7 @@ export function WantedCredentialsRopeSection({
   subtitle: string;
   observationOn: boolean;
   armamentOn: boolean;
-  onSelectCert: (cert: MockupCertificate) => void;
+  onSelectCert: (cert: PortfolioCertificate) => void;
   onHoverReadout?: (text: string) => void;
   onActionBurst?: (
     el: Element | null,
@@ -883,8 +779,8 @@ export function WantedCredentialsRopeSection({
 
   const filteredCerts =
     certFilter === "All"
-      ? MOCKUP_CERTIFICATES
-      : MOCKUP_CERTIFICATES.filter((c) => c.certType === certFilter);
+      ? PORTFOLIO_CERTIFICATES
+      : PORTFOLIO_CERTIFICATES.filter((c) => c.certType === certFilter);
 
   const total = filteredCerts.length;
 
@@ -925,7 +821,7 @@ export function WantedCredentialsRopeSection({
   const rangeStart = clampedStart + 1;
   const rangeEnd = Math.min(total, clampedStart + visibleCount);
 
-  const renderPosterSlot = (cert: MockupCertificate, idx: number, inCarousel: boolean) => {
+  const renderPosterSlot = (cert: PortfolioCertificate, idx: number, inCarousel: boolean) => {
     const tilt = idx % 2 === 0 ? "-rotate-[1.2deg]" : "rotate-[1.2deg]";
     const ropeOutline = isDark ? "#08050E" : "#1B1136";
     const ropeCore = isDark ? "#A855F7" : "#B45309";
@@ -1162,18 +1058,18 @@ export function WantedCredentialsRopeSection({
             <div className="flex flex-wrap items-center gap-2">
               {(
                 [
-                  { id: "All", label: `All (${MOCKUP_CERTIFICATES.length})` },
+                  { id: "All", label: `All (${PORTFOLIO_CERTIFICATES.length})` },
                   {
                     id: "Learning Cert",
-                    label: `Learning (${MOCKUP_CERTIFICATES.filter((c) => c.certType === "Learning Cert").length})`,
+                    label: `Learning (${PORTFOLIO_CERTIFICATES.filter((c) => c.certType === "Learning Cert").length})`,
                   },
                   {
                     id: "Hackathon Cert",
-                    label: `Hackathons (${MOCKUP_CERTIFICATES.filter((c) => c.certType === "Hackathon Cert").length})`,
+                    label: `Hackathons (${PORTFOLIO_CERTIFICATES.filter((c) => c.certType === "Hackathon Cert").length})`,
                   },
                   {
                     id: "Recognition",
-                    label: `Recognition (${MOCKUP_CERTIFICATES.filter((c) => c.certType === "Recognition").length})`,
+                    label: `Recognition (${PORTFOLIO_CERTIFICATES.filter((c) => c.certType === "Recognition").length})`,
                   },
                 ] as const
               ).map((tab) => {
