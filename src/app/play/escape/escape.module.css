@@ -9,6 +9,9 @@
     750 16px/1.45 var(--font-bricolage),
     sans-serif;
   --cyan: #63ffe4;
+  --ivory: #f3efe6;
+  --iron-bg: rgba(7, 13, 27, 0.86);
+  --iron-border: rgba(141, 163, 205, 0.36);
   --title: var(--font-dela), Impact, sans-serif;
 }
 .root canvas {
@@ -32,23 +35,33 @@
 .root button:active {
   translate: 0 2px;
 }
+
+/* ── Intro Screen ── */
 .intro {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, #03081bfc 4%, #040a21c9 38%, #03102811 88%),
+    linear-gradient(90deg, #03081bfc 4%, #040a21d4 44%, #03102822 90%),
     linear-gradient(0deg, #03081b 0%, transparent 37%),
     url(/arcade/prison.webp) center/cover;
   display: flex;
   flex-direction: column;
   align-items: start;
   justify-content: space-between;
-  gap: 30px;
-  padding: 4vh 7vw;
+  gap: 20px;
+  padding: 3.5vh 6vw;
   overflow: auto;
 }
+.intro > a {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1.5px solid #8da3cd;
+  border-radius: 9px;
+  background: #06112bf5;
+}
 .start {
-  max-width: 620px;
+  max-width: 660px;
+  width: 100%;
 }
 .root b,
 .root small,
@@ -65,10 +78,10 @@
 }
 .root h1,
 .root h2 {
-  font: 400 clamp(36px, min(6vw, 9vh), 92px)/1.08 var(--title);
+  font: 400 clamp(34px, min(5.5vw, 8.2vh), 82px)/1.06 var(--title);
   letter-spacing: -0.055em;
   text-transform: uppercase;
-  margin: 16px 0;
+  margin: 12px 0;
   text-shadow: 0 0.06em #243758;
 }
 .root h1 span {
@@ -77,36 +90,116 @@
 }
 .start p,
 .sheet p {
-  max-width: 460px;
-  font-size: clamp(16px, 1.5vw, 21px);
-  margin: 18px 0;
+  max-width: 520px;
+  font-size: clamp(15px, 1.35vw, 19px);
+  margin: 12px 0;
 }
-.start fieldset {
-  margin-top: 24px;
+.bossLadder {
+  margin: 0 0 12px;
+  max-width: 640px;
+  font: 700 11.5px/1.55 var(--font-jetbrains), monospace;
+  letter-spacing: 0.04em;
+  color: #93b5e1;
+}
+.bossLadder b {
+  margin-right: 6px;
+}
+.nextBossLine {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--cyan);
+}
+.fruitGrid {
+  margin-top: 18px;
+  border: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.fruitGrid legend {
+  margin-bottom: 8px;
+}
+.fruitCard {
   display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 3px;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1.5px solid rgba(141, 163, 205, 0.38);
+  border-radius: 9px;
+  background: rgba(6, 15, 34, 0.88);
+  color: #e9f2ff;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    box-shadow 0.16s ease;
 }
-.start legend {
-  margin-bottom: 10px;
+.fruitCard:hover {
+  border-color: var(--fruit-color);
+  background: rgba(11, 23, 49, 0.94);
 }
-.start fieldset button,
-.clock button,
-.controls button {
-  padding: 9px 16px;
-  border: 2px solid #8da3cd;
-  border-radius: 7px;
-  background: #06112bf5;
+.fruitCard[aria-pressed="true"] {
+  border-color: var(--fruit-color);
+  background: rgba(13, 27, 54, 0.96);
+  box-shadow:
+    inset 0 0 0 1px var(--fruit-color),
+    0 0 18px color-mix(in srgb, var(--fruit-color) 28%, transparent);
 }
-.start fieldset button[aria-pressed="true"] {
-  color: #081531;
-  background: var(--cyan);
-  border-color: var(--cyan);
+.fruitCardHead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  margin-bottom: 2px;
+}
+.fruitCardIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fruit-color) 18%, #071124);
+  color: var(--fruit-color);
+  flex-shrink: 0;
+}
+.fruitCardHead strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffffff;
+}
+.fruitCardHead em {
+  margin-left: auto;
+  font: 700 11px/1 var(--font-jetbrains), monospace;
+  font-style: normal;
+  color: var(--fruit-color);
+  letter-spacing: 0.04em;
+}
+.fruitCardLine {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: #c5d8f2;
+  font-weight: 500;
+}
+.fruitCardLine b {
+  font-size: 10.5px;
+  color: var(--fruit-accent);
+  margin-right: 4px;
+  letter-spacing: 0.05em;
 }
 .start p.help {
-  font-size: 16px;
-  color: #c5dbff;
-  margin: 10px 0 23px;
+  font-size: 14.5px;
+  color: #b7d0f2;
+  margin: 10px 0 18px;
+}
+.ctaRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
 }
 .root .go {
   background: #ffcf52;
@@ -120,64 +213,442 @@
 .root .go:hover {
   background: #ffe2a1;
 }
-.start small {
-  margin-left: 20px;
+.keyHelp,
+.touchHelp {
+  color: #9bb7df;
+  line-height: 1.5;
 }
-.root header {
+.touchHelp {
+  display: none;
+}
+
+/* ── Minimalist Hollow Knight HUD ── */
+.hud {
+  position: relative;
   display: flex;
   justify-content: space-between;
-  align-items: start;
-  padding: 18px 3vw;
-  background: linear-gradient(#03071bf5, transparent);
-  position: relative;
+  align-items: flex-start;
+  padding: 14px 2.4vw 0;
+  pointer-events: none;
+  gap: 12px;
+}
+
+/* Top-Left: Soul Vessel + Shade Pip + 9 Masks + Fruit Crest */
+.hkLeft {
+  display: flex;
+  align-items: flex-start;
   gap: 10px;
-  min-height: 125px;
 }
-.health,
-.floor {
+.hkOrbCol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.orbCluster {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.soulOrb {
+  position: relative;
+  width: 56px;
+  height: 56px;
   display: grid;
+  place-items: center;
+  border-radius: 50%;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.7));
+  transition: filter 0.25s ease;
 }
-.health strong {
-  color: #ff535c;
-  font-size: 22px;
-  letter-spacing: 1px;
+.soulOrb[data-ready="true"] {
+  filter: drop-shadow(0 0 11px rgba(99, 255, 228, 0.55))
+    drop-shadow(0 4px 10px rgba(0, 0, 0, 0.7));
 }
-.health span {
-  color: white;
+.soulOrb[data-focus="true"] {
+  filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.85));
 }
-.floor {
+.soulWave {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.soulWave path {
+  animation: waveDrift 2.6s linear infinite;
+}
+.soulWave path:last-child {
+  animation-duration: 3.4s;
+  animation-direction: reverse;
+}
+.orbCount {
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  text-align: center;
-  text-shadow: 0 2px 2px #000;
+  font: 800 13px/1 var(--font-jetbrains), monospace;
+  font-variant-numeric: tabular-nums;
+  color: #f8fbff;
+  text-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.95),
+    0 0 8px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
 }
-.floor b {
-  font-size: 17px;
+.focusRing {
+  filter: drop-shadow(0 0 5px #ffffff);
 }
-.floor progress {
-  width: 100%;
-  height: 12px;
-  accent-color: #ff414a;
+.shadePip {
+  position: absolute;
+  right: -7px;
+  bottom: 2px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  transition: filter 0.2s ease, transform 0.2s ease;
 }
-.clock {
+.shadePip[data-ready="true"] {
+  filter: drop-shadow(0 0 7px rgba(167, 139, 250, 0.9));
+}
+
+/* 9 Carved Bone Masks */
+.maskRow {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font: 800 20px var(--font-jetbrains);
+  gap: 3px;
+  padding-top: 8px;
 }
-.hint {
+.maskPip {
+  width: 17px;
+  height: 21px;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+  transition:
+    transform 0.18s ease,
+    opacity 0.2s ease;
+}
+.maskPip[data-intact="true"] .maskShell {
+  fill: var(--ivory);
+  stroke: #b9b2a3;
+  stroke-width: 1.1;
+}
+.maskPip[data-intact="true"] .maskEye {
+  fill: #090e1a;
+}
+.maskPip[data-intact="false"] {
+  opacity: 0.55;
+}
+.maskPip[data-intact="false"] .maskShell {
+  fill: rgba(7, 12, 24, 0.72);
+  stroke: #5b6d8a;
+  stroke-width: 1.2;
+}
+.maskPip[data-intact="false"] .maskCrack {
+  stroke: #7a8fad;
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.maskPip[data-low="true"] {
+  animation: maskPulse 0.9s ease-in-out infinite;
+}
+.maskPip[data-low="true"] .maskShell {
+  fill: #ffe3e6;
+  stroke: #ff4b5c;
+}
+
+/* Octagonal Devil Fruit Crest */
+.fruitCrestRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fruitCrest {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--fruit-color) 42%, transparent));
+  transition: opacity 0.16s ease, filter 0.16s ease;
+}
+.fruitCrest[data-cooling="true"] {
+  opacity: 0.65;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.75));
+}
+.crestSvg {
   position: absolute;
-  top: 16%;
+  inset: 0;
+}
+.crestGlyph {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: var(--fruit-color);
+}
+.hakiBadge {
+  font: 800 10px/1 var(--font-jetbrains), monospace;
+  letter-spacing: 0.1em;
+  color: #061820;
+  background: var(--cyan);
+  padding: 3px 6px;
+  border-radius: 4px;
+  box-shadow: 0 0 10px rgba(99, 255, 228, 0.7);
+}
+
+/* Top-Right Compact Status */
+.hkRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+.statusStrip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: var(--iron-bg);
+  border: 1px solid var(--iron-border);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+.floorBadge {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.floorBadge strong {
+  font: 800 12px/1 var(--font-jetbrains), monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+.floorBadge em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  color: #c5d7f2;
+}
+.keyPip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(112, 134, 171, 0.35);
+  background: rgba(11, 20, 38, 0.75);
+  color: #54698a;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.keyPip[data-lit="true"] {
+  color: var(--cyan);
+  border-color: var(--cyan);
+  background: rgba(17, 56, 62, 0.7);
+  box-shadow: 0 0 10px rgba(99, 255, 228, 0.55);
+}
+.crewDots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.crewDots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(124, 148, 184, 0.3);
+  border: 1px solid rgba(141, 163, 205, 0.45);
+}
+.crewDots i[data-lit="true"] {
+  background: #ffcf52;
+  border-color: #ffe8a3;
+  box-shadow: 0 0 6px rgba(255, 207, 82, 0.8);
+}
+.timer {
+  font: 800 15px/1 var(--font-jetbrains), monospace;
+  font-variant-numeric: tabular-nums;
+  color: #f4f9ff;
+  min-width: 44px;
+  text-align: right;
+}
+.timer[data-urgent="true"] {
+  color: #ff6b76;
+}
+.iconActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.iconBtn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--iron-border);
+  background: var(--iron-bg);
+  color: #d8e7ff;
+  backdrop-filter: blur(6px);
+}
+.iconBtn:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+/* ── Bottom-Center Gothic Boss Health Bar ── */
+.bossBar {
+  position: absolute;
+  left: 50%;
+  bottom: 86px;
+  transform: translateX(-50%);
+  width: min(540px, 86vw);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  z-index: 4;
+}
+.bossMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px;
+}
+.bossTitleGroup {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+.bossName {
+  font: 800 13px/1 var(--font-jetbrains), monospace;
+  letter-spacing: 0.14em;
+  color: var(--ivory);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+}
+.bossPhase {
+  font: 700 11px/1 var(--font-jetbrains), monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--boss-accent, #d98cff);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+.staggerBadge {
+  font: 800 10.5px/1 var(--font-jetbrains), monospace;
+  letter-spacing: 0.08em;
+  color: #0b1420;
+  background: linear-gradient(90deg, #ffe27a, #63ffe4);
+  padding: 4px 8px;
+  border-radius: 4px;
+  box-shadow: 0 0 14px rgba(255, 226, 122, 0.75);
+  animation: staggerGlow 0.85s ease-in-out infinite alternate;
+}
+.bossTrack {
+  position: relative;
+  height: 13px;
+  border-radius: 3px;
+  background: rgba(6, 9, 18, 0.92);
+  border: 1.5px solid #596985;
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.9),
+    0 4px 16px rgba(0, 0, 0, 0.75),
+    0 0 0 1px rgba(13, 21, 38, 0.9);
+  overflow: hidden;
+}
+.bossTrail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #fff4d1, #ffd266);
+  transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.14s;
+}
+.bossFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--boss-primary, #5b1c8a) 68%, #6a0f24),
+    color-mix(in srgb, var(--boss-primary, #5b1c8a) 45%, #d62849) 62%,
+    color-mix(in srgb, var(--boss-accent, #d580ff) 72%, #ff5a6c)
+  );
+  transition: width 0.14s ease-out;
+}
+.bossFill[data-phase="2"] {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--boss-primary, #5b1c8a) 78%, #5b1046),
+    color-mix(in srgb, var(--boss-primary, #5b1c8a) 40%, #c8246b) 58%,
+    color-mix(in srgb, var(--boss-accent, #d580ff) 85%, #ff6b9e)
+  );
+}
+.bossFill[data-phase="3"] {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--boss-primary, #5b1c8a) 80%, #7d0d2e),
+    color-mix(in srgb, var(--boss-accent, #d580ff) 55%, #d41c4e) 55%,
+    var(--boss-accent, #ff4df0)
+  );
+}
+.bossBar[data-boss="magellan"] .bossFill[data-phase="3"] {
+  background: linear-gradient(90deg, #7d0d2e, #d41c4e 55%, #ff4df0);
+}
+.bossNotch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(10, 15, 28, 0.95);
+  box-shadow: 1px 0 0 rgba(186, 204, 232, 0.35);
+}
+
+/* ── Mid-Floor Checkpoint Toast ── */
+.checkpointToast {
+  position: absolute;
+  top: 76px;
   left: 50%;
   transform: translateX(-50%);
-  background: #02091cdf;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 7px;
+  background: rgba(5, 13, 28, 0.9);
+  border: 1px solid rgba(99, 255, 228, 0.6);
+  box-shadow:
+    0 0 18px rgba(99, 255, 228, 0.25),
+    0 6px 20px rgba(0, 0, 0, 0.7);
+  font: 800 11.5px/1 var(--font-jetbrains), monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cyan);
+  text-shadow: 0 0 8px rgba(99, 255, 228, 0.45);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 5;
+  animation: toastIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.checkpointSigil {
+  width: 8px;
+  height: 8px;
+  background: var(--cyan);
+  transform: rotate(45deg);
+  box-shadow: 0 0 8px rgba(99, 255, 228, 0.9);
+  flex-shrink: 0;
+}
+
+/* ── Floor Hint Banner ── */
+.hint {
+  position: absolute;
+  top: 13%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(3, 10, 26, 0.86);
+  border: 1px solid rgba(141, 163, 205, 0.28);
   padding: 6px 14px;
-  border-radius: 4px;
+  border-radius: 6px;
   text-align: center;
   width: max-content;
-  max-width: 92%;
+  max-width: 90%;
+  font-size: 14px;
+  pointer-events: none;
 }
+
+/* ── On-screen / Touch Controls ── */
 .controls {
   position: absolute;
   bottom: max(12px, env(safe-area-inset-bottom));
@@ -187,16 +658,23 @@
   align-items: end;
 }
 .controls button {
+  padding: 5px;
+  border: 2px solid #8da3cd;
+  border-radius: 7px;
+  background: #06112bf5;
   flex-direction: column;
   width: 80px;
   height: 60px;
-  padding: 5px;
   gap: 2px;
   position: relative;
   font-size: 14px;
   touch-action: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+.controls button[data-cooling="true"] {
+  color: #8ca6c7;
+  border-color: #526587;
 }
 .controls button:nth-child(3) {
   margin-left: auto;
@@ -217,6 +695,8 @@
   border-radius: 4px;
   font-size: 11px;
 }
+
+/* ── Overlays (Pause / Clear / Lost / Won) ── */
 .overlay {
   position: absolute;
   inset: 0;
@@ -224,18 +704,22 @@
   padding: 18px;
   overflow: auto;
   background: #020721b3;
+  z-index: 10;
 }
 .sheet {
   margin: auto;
   background: #08132a;
   border: 2px solid #6285a7;
   border-radius: 13px;
-  padding: clamp(24px, 4vw, 46px);
-  width: min(520px, 100%);
+  padding: clamp(24px, 4vw, 44px);
+  width: min(540px, 100%);
   text-align: center;
 }
 .sheet h2 {
   font-size: clamp(25px, 4vw, 40px);
+}
+.sheet p {
+  margin-inline: auto;
 }
 .links {
   margin-top: 28px;
@@ -243,125 +727,142 @@
   justify-content: space-evenly;
   color: var(--cyan);
 }
+
+/* ── Keyframes ── */
+@keyframes waveDrift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(28px);
+  }
+}
+@keyframes maskPulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 3px rgba(255, 68, 88, 0.45));
+  }
+  50% {
+    filter: drop-shadow(0 0 9px rgba(255, 68, 88, 0.95));
+  }
+}
+@keyframes staggerGlow {
+  from {
+    box-shadow: 0 0 8px rgba(255, 226, 122, 0.55);
+  }
+  to {
+    box-shadow: 0 0 18px rgba(99, 255, 228, 0.9);
+  }
+}
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .soulWave path,
+  .maskPip[data-low="true"],
+  .staggerBadge,
+  .checkpointToast {
+    animation: none;
+  }
+}
+
+/* ── Responsive Breakpoints ── */
 @media (max-width: 760px) {
   .intro {
-    padding: 24px 5vw;
+    padding: 20px 5vw;
     background-position: 60% center;
   }
-  .start fieldset button {
-    font-size: 14px;
-    padding: 9px;
+  .fruitGrid {
+    grid-template-columns: 1fr;
   }
-  .start small {
-    display: block;
-    margin: 18px 0 0;
+  .hud {
+    padding: 10px 3vw 0;
   }
-  .floor {
-    top: 75px;
-    width: 96%;
+  .soulOrb {
+    width: 48px;
+    height: 48px;
   }
-  .floor b {
-    font-size: 14px;
+  .soulOrb svg {
+    width: 48px;
+    height: 48px;
   }
-  .root small {
-    font-size: 11px;
+  .maskRow {
+    gap: 2px;
+    padding-top: 5px;
   }
-  .health strong {
-    font-size: 18px;
+  .maskPip {
+    width: 14px;
+    height: 18px;
+  }
+  .statusStrip {
+    gap: 7px;
+    padding: 5px 8px;
+  }
+  .floorBadge em {
+    display: none;
+  }
+  .crewDots {
+    gap: 3px;
+  }
+  .timer {
+    font-size: 13px;
+    min-width: 38px;
+  }
+  .iconBtn {
+    width: 30px;
+    height: 30px;
+  }
+  .hint {
+    top: 15%;
+    font-size: 13px;
+  }
+  .checkpointToast {
+    top: 64px;
+    font-size: 10.5px;
+    padding: 6px 11px;
+    max-width: 92vw;
+  }
+  .bossBar {
+    bottom: 84px;
+    width: min(500px, 92vw);
+  }
+  .bossMeta {
+    flex-wrap: wrap;
+    gap: 4px;
   }
   .controls {
     inset-inline: 2%;
     gap: 4px;
+    padding-left: 50px;
   }
   .controls button {
-    width: min(17.5vw, 75px);
+    width: 100%;
+    min-width: 0;
     font-size: 12px;
   }
   .controls kbd {
     display: none;
   }
-  .hint {
-    top: 17%;
-    font-size: 13px;
-  }
 }
-@media (max-height: 550px) {
-  .root header {
-    padding: 5px 2vw;
-    min-height: 70px;
-  }
-  .floor {
-    top: 7px;
-    width: 39%;
-  }
-  .floor b,
-  .root small {
-    font-size: 11px;
-  }
-  .health strong {
-    font-size: 15px;
-  }
-  .controls {
-    bottom: 5px;
-  }
+
+@media (min-width: 541px) and (max-width: 760px) {
   .controls button {
-    height: 40px;
-    width: 55px;
-  }
-  .controls span,
-  .controls kbd,
-  .hint {
-    display: none;
+    width: calc((100% - 32px) / 9);
   }
 }
-.health .grit {
-  display: flex;
-  gap: 3px;
-  margin: 2px 0 5px;
-}
-.grit i {
-  height: 6px;
-  width: 14px;
-  background: #223654;
-  outline: 1px solid #6285a7;
-  transform: skew(-12deg);
-}
-.grit i:nth-child(3n) {
-  margin-right: 5px;
-}
-.grit i[data-lit="true"] {
-  background: var(--cyan);
-  box-shadow: 0 0 7px #59fff7;
-}
-.controls button[data-cooling="true"] {
-  color: #8ca6c7;
-  border-color: #526587;
-}
-.clock button {
-  padding: 9px;
-}
-@media (max-width: 760px) {
-  .clock {
-    gap: 5px;
-    font-size: 16px;
-  }
-  .clock button {
-    padding: 6px;
-  }
-  .grit i {
-    width: 11px;
-  }
-  .floor {
-    top: 95px;
-  }
-  .hint {
-    top: 19%;
-  }
-  .controls button {
-    width: 10vw;
-  }
-}
+
 @media (max-width: 540px) and (min-height: 551px) {
+  .bossBar {
+    bottom: 136px;
+  }
   .controls {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
@@ -386,45 +887,52 @@
     grid-column: 4;
   }
 }
+
 @media (max-height: 550px) {
-  .floor {
-    top: 8px;
+  .hud {
+    padding: 6px 2vw 0;
+  }
+  .soulOrb {
+    width: 44px;
+    height: 44px;
+  }
+  .soulOrb svg {
+    width: 44px;
+    height: 44px;
+  }
+  .maskPip {
+    width: 13px;
+    height: 16px;
+  }
+  .bossBar {
+    bottom: 52px;
+    width: min(460px, 76vw);
+  }
+  .checkpointToast {
+    top: 54px;
+    font-size: 10px;
+    padding: 5px 10px;
+  }
+  .controls {
+    bottom: 5px;
   }
   .controls button {
+    height: 40px;
     width: min(10vw, 58px);
   }
-}
-@media (max-width: 760px) {
-  .controls {
-    padding-left: 50px;
-  }
-  .controls button {
-    width: 100%;
-    min-width: 0;
-  }
-}
-@media (min-width: 541px) and (max-width: 760px) {
-  .controls button {
-    width: calc((100% - 32px) / 9);
+  .controls span,
+  .controls kbd,
+  .hint {
+    display: none;
   }
 }
 
-.intro > a {
-  min-height: 42px;
-  padding: 0 14px;
-  border: 2px solid #8da3cd;
-  border-radius: 10px;
-  background: #06112bf5;
-}
-.touchHelp {
-  display: none;
-}
 @media (pointer: coarse) {
   .keyHelp {
     display: none;
   }
   .touchHelp {
     display: block;
-    max-width: 46ch;
+    max-width: 54ch;
   }
 }

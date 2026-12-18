@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { CSSProperties, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -14,14 +14,26 @@ import {
   HeartPulse,
   Volume2,
   VolumeX,
+  KeyRound,
 } from "lucide-react";
-import { Escape, floors, fruits, Fruit, mates, State } from "./engine";
+import {
+  BOSS_CONFIGS,
+  Cue,
+  Escape,
+  floors,
+  fruits,
+  fruitStats,
+  Fruit,
+  mates,
+  State,
+} from "./engine";
 import { soundBank } from "./sound";
 import { draw } from "./paint";
 import s from "./escape.module.css";
 
 const format = (n: number) =>
   Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
+
 const bindings: Record<string, string> = {
   KeyA: "left",
   ArrowLeft: "left",
@@ -41,6 +53,7 @@ const bindings: Record<string, string> = {
   KeyX: "hit",
   KeyC: "cast",
 };
+
 const controls = [
   ["left", ArrowLeft, "Left", "A"],
   ["right", ArrowRight, "Right", "D"],
@@ -53,6 +66,271 @@ const controls = [
   ["hit", Swords, "Slash", "J"],
 ] as const;
 
+const fruitCards: Record<Fruit, { basic: string; haki: string }> = {
+  Rubber: {
+    basic: "Long reach & high pogo",
+    haki: "Red Hawk & Elephant Dive",
+  },
+  Flame: {
+    basic: "Wide scorching sweeps",
+    haki: "Hiken blast & Flame Rocket",
+  },
+  Ice: {
+    basic: "Chilling blade & ice shelves",
+    haki: "Freezing nova & Ice Age",
+  },
+  Lightning: {
+    basic: "Rapid Static & blink-dash",
+    haki: "El Thor bolt & Thunder Dive",
+  },
+};
+
+type CueFn = (cue: Cue, fruit?: Fruit) => void;
+
+function FruitGlyph({ fruit, size = 16 }: { fruit: Fruit; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      {fruit === "Rubber" && (
+        <path
+          d="M12 4a8 8 0 1 1-7.4 5m2.4 3a5 5 0 1 1 5 5 2.6 2.6 0 0 1-2.6-2.6A2.6 2.6 0 0 1 12 11.8"
+          stroke="currentColor"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+      )}
+      {fruit === "Flame" && (
+        <path
+          d="M12.5 2.5C15.5 6.3 18 9 18 13.2a6 6 0 1 1-12 0c0-2.5 1.3-4.7 3.1-6.5.2 1.8 1.2 2.9 2.4 3.2-.6-2.4-.2-5 1-7.4Z"
+          fill="currentColor"
+        />
+      )}
+      {fruit === "Ice" && (
+        <path
+          d="M12 2.5v19M3.8 7.25l16.4 9.5M20.2 7.25l-16.4 9.5M9.5 4.8L12 7l2.5-2.2M9.5 19.2L12 17l2.5 2.2"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+      {fruit === "Lightning" && (
+        <path
+          d="M13.5 2L5 13.5h6.2L9.8 22 19 10.2h-6.1L13.5 2Z"
+          fill="currentColor"
+        />
+      )}
+    </svg>
+  );
+}
+
+function MaskPip({ intact, low }: { intact: boolean; low: boolean }) {
+  return (
+    <svg
+      className={s.maskPip}
+      data-intact={intact}
+      data-low={intact && low}
+      viewBox="0 0 18 22"
+      aria-hidden="true"
+    >
+      <path
+        className={s.maskShell}
+        d="M9 1.5C5.2 1.5 2.4 4.2 2.4 8.6c0 4.4 2.1 8.8 6.6 11.9 4.5-3.1 6.6-7.5 6.6-11.9 0-4.4-2.8-7.1-6.6-7.1Z"
+      />
+      {intact ? (
+        <>
+          <ellipse className={s.maskEye} cx="6.2" cy="10.2" rx="1.65" ry="2.35" />
+          <ellipse className={s.maskEye} cx="11.8" cy="10.2" rx="1.65" ry="2.35" />
+        </>
+      ) : (
+        <path
+          className={s.maskCrack}
+          d="M9.6 2.5L7.6 7.8l2.5 2.1-1.9 4.8 1.5 3.8"
+          fill="none"
+        />
+      )}
+    </svg>
+  );
+}
+
+function SoulOrb({
+  grit,
+  focus,
+  shadeReady,
+  shadeCooldown,
+}: {
+  grit: number;
+  focus: number;
+  shadeReady: boolean;
+  shadeCooldown: number;
+}) {
+  const ratio = Math.max(0, Math.min(1, grit / 9));
+  const ready = grit >= 3;
+  const focusRatio = Math.max(0, Math.min(1, focus / 0.85));
+  const fillY = 50 - ratio * 44;
+  const ringR = 25;
+  const ringC = 2 * Math.PI * ringR;
+  const shadeProgress = shadeReady ? 1 : Math.max(0, Math.min(1, 1 - shadeCooldown / 1.5));
+
+  return (
+    <div className={s.orbCluster}>
+      <div
+        className={s.soulOrb}
+        data-ready={ready}
+        data-focus={focus > 0}
+        aria-label={`${grit} of 9 Haki`}
+      >
+        <svg viewBox="0 0 56 56" width="56" height="56" aria-hidden="true">
+          <defs>
+            <clipPath id="soul-orb-clip">
+              <circle cx="28" cy="28" r="22" />
+            </clipPath>
+            <linearGradient id="soul-liquid" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={ready ? "#93fff0" : "#cde1f7"} />
+              <stop offset="100%" stopColor={ready ? "#22d3be" : "#567496"} />
+            </linearGradient>
+          </defs>
+
+          <circle cx="28" cy="28" r="22.5" fill="#060c1a" />
+
+          <g clipPath="url(#soul-orb-clip)">
+            {ratio > 0 && (
+              <g
+                className={s.soulWave}
+                style={{ transform: `translateY(${fillY}px)` }}
+              >
+                <path
+                  d="M-28 2 Q -14 -3 0 2 T 28 2 T 56 2 T 84 2 V 56 H -28 Z"
+                  fill="url(#soul-liquid)"
+                />
+                <path
+                  d="M-28 4 Q -14 0 0 4 T 28 4 T 56 4 T 84 4 V 56 H -28 Z"
+                  fill={ready ? "rgba(182, 255, 246, 0.35)" : "rgba(214, 232, 255, 0.2)"}
+                />
+              </g>
+            )}
+            <ellipse cx="22" cy="18" rx="6" ry="3.5" fill="rgba(255,255,255,0.12)" transform="rotate(-24 22 18)" />
+          </g>
+
+          {/* Gothic iron bezel */}
+          <circle cx="28" cy="28" r="22.5" fill="none" stroke="#1b263b" strokeWidth="3.5" />
+          <circle
+            cx="28"
+            cy="28"
+            r="23.5"
+            fill="none"
+            stroke={ready ? "#63ffe4" : "#6f86a8"}
+            strokeWidth="1.25"
+            opacity={ready ? 0.95 : 0.7}
+          />
+          {/* Cardinal gothic notches */}
+          <path
+            d="M28 2.5V6.5M28 49.5V53.5M2.5 28H6.5M49.5 28H53.5"
+            stroke="#9fb4d3"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+
+          {/* Sweeping Focus Heal ring */}
+          {focusRatio > 0 && (
+            <circle
+              cx="28"
+              cy="28"
+              r={ringR}
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              strokeDasharray={ringC}
+              strokeDashoffset={ringC * (1 - focusRatio)}
+              transform="rotate(-90 28 28)"
+              className={s.focusRing}
+            />
+          )}
+        </svg>
+        <span className={s.orbCount}>{grit}</span>
+      </div>
+
+      {/* Tiny Shade Cloak pip */}
+      <div
+        className={s.shadePip}
+        data-ready={shadeReady}
+        title={shadeReady ? "Shade Cloak ready (Shift)" : "Shade Cloak recharging"}
+        aria-label={shadeReady ? "Shade Cloak ready" : "Shade Cloak recharging"}
+      >
+        <svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true">
+          <polygon
+            points="9,1.5 16.5,9 9,16.5 1.5,9"
+            fill={shadeReady ? "#a78bfa" : "#111a2e"}
+            stroke={shadeReady ? "#e0d4ff" : "#4b5e7a"}
+            strokeWidth="1.4"
+            opacity={0.45 + shadeProgress * 0.55}
+          />
+          {shadeReady && <polygon points="9,4.6 13.4,9 9,13.4 4.6,9" fill="#63ffe4" />}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+function FruitCrest({
+  fruit,
+  color,
+  accent,
+  cooldown,
+  cooldownMax,
+  hakiReady,
+}: {
+  fruit: Fruit;
+  color: string;
+  accent: string;
+  cooldown: number;
+  cooldownMax: number;
+  hakiReady: boolean;
+}) {
+  const ratio = cooldownMax > 0 ? Math.max(0, Math.min(1, cooldown / cooldownMax)) : 0;
+  const r = 14;
+  const c = 2 * Math.PI * r;
+  return (
+    <div
+      className={s.fruitCrestRow}
+      style={{ "--fruit-color": color, "--fruit-accent": accent } as CSSProperties}
+    >
+      <div
+        className={s.fruitCrest}
+        data-cooling={cooldown > 0}
+        title={`${fruit} · ${cooldown > 0 ? Math.ceil(cooldown) + "s" : "Ready"}`}
+      >
+        <svg className={s.crestSvg} viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
+          <polygon
+            points="11,2 25,2 34,11 34,25 25,34 11,34 2,25 2,11"
+            fill="#091224"
+            stroke={cooldown > 0 ? "#4c6180" : color}
+            strokeWidth="1.8"
+          />
+          {ratio > 0 && (
+            <circle
+              cx="18"
+              cy="18"
+              r={r}
+              fill="none"
+              stroke={color}
+              strokeWidth="2.4"
+              strokeDasharray={c}
+              strokeDashoffset={c * (1 - ratio)}
+              transform="rotate(-90 18 18)"
+              opacity="0.7"
+            />
+          )}
+        </svg>
+        <span className={s.crestGlyph}>
+          <FruitGlyph fruit={fruit} size={15} />
+        </span>
+      </div>
+      {hakiReady && <span className={s.hakiBadge}>HAKI</span>}
+    </div>
+  );
+}
+
 export default function GreatEscape() {
   const [fruit, pick] = useState<Fruit>("Rubber");
   const [game, start] = useState(() => new Escape("Rubber", "preview"));
@@ -62,35 +340,54 @@ export default function GreatEscape() {
   const keys = useRef(new Set<string>());
   const taps = useRef(new Set<string>());
   const audio = useRef<AudioContext | null>(null);
-  const [muted, mute] = useState(false);
+  const sound = useRef<CueFn | null>(null);
+  const mutedRef = useRef(false);
+  const [muted, setMuted] = useState(false);
+
   useEffect(
     () => () => {
       void audio.current?.close();
     },
     [],
   );
+
   const mode = game.state;
+
+  function toggleMute() {
+    const next = !mutedRef.current;
+    mutedRef.current = next;
+    setMuted(next);
+    if (next) void audio.current?.suspend();
+    else void audio.current?.resume();
+  }
+
   function change(state: State) {
     keys.current.clear();
     taps.current.clear();
     game.state = state;
     refresh((n) => n + 1);
   }
+
   function play() {
     const next = new Escape(fruit, String(Math.random()));
     if (window.AudioContext) {
       const ctx = (audio.current ??= new AudioContext());
-      if (!muted) void ctx.resume();
-      next.cue = soundBank(ctx);
+      if (!mutedRef.current) void ctx.resume();
+      sound.current = soundBank(ctx);
+      next.cue = (c, f) => {
+        if (!mutedRef.current) sound.current?.(c, f);
+      };
     }
     next.state = "play";
     start(next);
   }
+
   useEffect(() => {
     try {
       record(Number(localStorage.getItem("arcade:escape:best")) || 0);
     } catch {}
   }, []);
+
   useEffect(() => {
     const el = canvas.current!,
       ctx = el.getContext("2d")!,
@@ -144,8 +441,8 @@ export default function GreatEscape() {
           const n = Math.ceil(game.elapsed);
           record((old) => (!old || n < old ? n : old));
           try {
-            const prev = Number(localStorage.getItem("arcade:escape:best"));
-            if (!prev || n < prev) localStorage.setItem("arcade:escape:best", String(n));
+            const prevBest = Number(localStorage.getItem("arcade:escape:best"));
+            if (!prevBest || n < prevBest) localStorage.setItem("arcade:escape:best", String(n));
           } catch {}
         }
         change(game.state);
@@ -192,13 +489,19 @@ export default function GreatEscape() {
       window.removeEventListener("keyup", up);
     };
   }, [game, mode]);
+
   const [floor, hint] = floors[game.level];
   const rescued = game.saved.length > game.checkpoint.saved.length;
+  const bossMax = game.chief?.max ?? 0;
+  const bossHp = game.chief?.hp ?? 0;
+  const bossPct = bossMax > 0 ? Math.max(0, Math.min(100, (bossHp / bossMax) * 100)) : 0;
+  const bossStagger = game.chief?.stagger ?? 0;
+
   return (
     <main className={s.root} id="main-content">
       <canvas
         ref={canvas}
-        aria-label="Prison platformer. Move with A or D. Space to double jump, J to strike, K for your fruit."
+        aria-label="Prison platformer. Move with A or D. Space to jump, double jump, or wall jump. Shift for Shade Dash. J to attack, K for Devil Fruit, F to focus heal."
       />
       {mode === "intro" ? (
         <section className={s.intro}>
@@ -206,85 +509,219 @@ export default function GreatEscape() {
             <ArrowLeft size={17} /> Arcade
           </Link>
           <div className={s.start}>
-            <b>Impel Down · Prison break</b>
+            <b>Impel Down · Seven-Tier Vertical Prison Break</b>
             <h1>
               The Great <span>Escape</span>
             </h1>
             <p>
-              Break through six prison floors and beat the Warden before the execution bell rings.
+              Ascend seven vertical tiers of buzzsaw chimneys, Dash Crystals, and wall-jump shafts—and
+              topple the 7-Boss Ladder before the execution bell rings.
             </p>
-            <fieldset>
+            <div className={s.bossLadder}>
+              <b>7-Boss Ladder</b> Blugori Alpha → Garmr → Minorhinoceros → Manticore Matriarch →
+              Minotaurus → Vice Warden Hannyabal → Chief Warden Magellan
+            </div>
+            <fieldset className={s.fruitGrid}>
               <legend>Choose a Devil Fruit</legend>
-              {(Object.keys(fruits) as Fruit[]).map((f) => (
-                <button key={f} aria-pressed={fruit === f} onClick={() => pick(f)}>
-                  {f}
-                </button>
-              ))}
+              {(Object.keys(fruits) as Fruit[]).map((f) => {
+                const spec = fruitStats[f];
+                const card = fruitCards[f];
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    className={s.fruitCard}
+                    aria-pressed={fruit === f}
+                    style={
+                      {
+                        "--fruit-color": spec.color,
+                        "--fruit-accent": spec.accent,
+                      } as CSSProperties
+                    }
+                    onClick={() => pick(f)}
+                  >
+                    <span className={s.fruitCardHead}>
+                      <span className={s.fruitCardIcon}>
+                        <FruitGlyph fruit={f} size={15} />
+                      </span>
+                      <strong>{f}</strong>
+                      <em>{spec.name}</em>
+                    </span>
+                    <span className={s.fruitCardLine}>
+                      <b>Strike</b> {card.basic}
+                    </span>
+                    <span className={s.fruitCardLine}>
+                      <b>Haki</b> {card.haki}
+                    </span>
+                  </button>
+                );
+              })}
             </fieldset>
             <p className={s.help}>{fruits[fruit]}</p>
-            <button className={s.go} onClick={play}>
-              Break out <ArrowRight />
-            </button>
-            {best > 0 && <small>Fastest escape · {format(best)}</small>}
+            <div className={s.ctaRow}>
+              <button className={s.go} onClick={play}>
+                Break out <ArrowRight />
+              </button>
+              {best > 0 && <small>Fastest escape · {format(best)}</small>}
+            </div>
           </div>
           <small className={s.touchHelp}>
-            Hold Slash to attack. Tap Jump twice to double jump, then Dive to bounce off guards.
+            Slash &amp; Dive to pogo guards, buzzsaws, or lanterns—and shatter Dash Crystals mid-air
+            to refresh your jump &amp; dash. Wall-jump chimneys, Shade Dash through danger, and hold
+            Heal to focus.
           </small>
           <small className={s.keyHelp}>
-            A / D to move · Space to double jump · J to slash · W / S to aim · Shift to dash · K for
-            fruit · Hold F to heal
+            A/D Move · Space Jump / Double-Jump / Wall-Jump · Shift/L Shade Dash · J/X + W/S 4-Dir
+            Attack &amp; Pogo (Buzzsaws, Crystals, Guards) · K/C + W/S Devil Fruit / Haki Art (3
+            Haki) · F Focus Heal
           </small>
         </section>
       ) : (
         <>
-          <header>
-            <div className={s.health}>
-              <strong>
-                {"♥".repeat(Math.max(0, game.hp))}
-                <span>{"♡".repeat(Math.max(0, 9 - game.hp))}</span>
-              </strong>
-              <small>
-                <span className={s.grit} aria-label={game.grit + " of 9 grit"}>
-                  {Array.from({ length: 9 }, (_, i) => (
-                    <i key={i} data-lit={game.grit > i} />
+          <header className={s.hud}>
+            {/* Top-Left Hollow Knight Minimalist HUD */}
+            <div className={s.hkLeft}>
+              <div className={s.hkOrbCol}>
+                <SoulOrb
+                  grit={game.grit}
+                  focus={game.focus}
+                  shadeReady={game.shadeReady}
+                  shadeCooldown={game.shadeCooldown}
+                />
+                <FruitCrest
+                  fruit={game.fruit}
+                  color={game.spec.color}
+                  accent={game.spec.accent}
+                  cooldown={game.cooldown}
+                  cooldownMax={game.cooldownMax}
+                  hakiReady={game.grit >= 3}
+                />
+              </div>
+
+              <div className={s.maskRow} aria-label={`${game.hp} of 9 masks`}>
+                {Array.from({ length: 9 }, (_, i) => (
+                  <MaskPip key={i} intact={i < game.hp} low={game.hp <= 2} />
+                ))}
+              </div>
+            </div>
+
+            {/* Top-Right Compact Status */}
+            <div className={s.hkRight}>
+              <div className={s.statusStrip}>
+                <span className={s.floorBadge}>
+                  <strong>{game.boss ? "Gates of Justice" : `Floor ${6 - game.level}`}</strong>
+                  {!game.boss && <em>{floor}</em>}
+                </span>
+
+                {!game.boss && (
+                  <span
+                    className={s.keyPip}
+                    data-lit={game.key}
+                    title={game.key ? "Gate key acquired" : `Defeat ${game.activeBossConfig.name}`}
+                    aria-label={game.key ? "Gate key acquired" : "No gate key"}
+                  >
+                    <KeyRound size={14} />
+                  </span>
+                )}
+
+                <span
+                  className={s.crewDots}
+                  title={`${game.saved.length} of 6 crew rescued`}
+                  aria-label={`${game.saved.length} of 6 crew rescued`}
+                >
+                  {Array.from({ length: 6 }, (_, i) => (
+                    <i key={i} data-lit={i < game.saved.length} />
                   ))}
                 </span>
-                {game.saved.length} rescued · {game.kills} defeated
-              </small>
-            </div>
-            <div className={s.floor}>
-              <b>
-                {game.boss ? "Surface" : "Floor " + (6 - game.level)} · {floor}
-              </b>
-              <small>
-                {game.boss
-                  ? ["", "Executioner", "Poison tide", "Absolute Justice"][game.phase]
-                  : game.key
-                    ? "Gate open →"
-                    : "Defeat the key holder →"}
-              </small>
-              {game.chief && game.boss && <progress max={36} value={game.chief.hp} />}
-            </div>
-            <div className={s.clock}>
-              {format(Math.max(0, Math.ceil(game.remaining)))}
-              <button
-                aria-label={muted ? "Enable sound" : "Mute sound"}
-                onClick={() => {
-                  if (muted) void audio.current?.resume();
-                  else void audio.current?.suspend();
-                  mute(!muted);
-                }}
-              >
-                {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-              </button>
-              <button aria-label="Pause" disabled={mode !== "play"} onClick={() => change("pause")}>
-                <Pause size={18} />
-              </button>
+
+                <time className={s.timer} data-urgent={game.remaining <= 45}>
+                  {format(Math.max(0, Math.ceil(game.remaining)))}
+                </time>
+              </div>
+
+              <div className={s.iconActions}>
+                <button
+                  type="button"
+                  className={s.iconBtn}
+                  aria-label={muted ? "Enable sound" : "Mute sound"}
+                  onClick={toggleMute}
+                >
+                  {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                </button>
+                <button
+                  type="button"
+                  className={s.iconBtn}
+                  aria-label="Pause"
+                  disabled={mode !== "play"}
+                  onClick={() => change("pause")}
+                >
+                  <Pause size={16} />
+                </button>
+              </div>
             </div>
           </header>
+
           {mode === "play" && (
             <>
+              {game.checkpointBanner > 0 && (
+                <div className={s.checkpointToast} role="status" aria-live="polite">
+                  <span className={s.checkpointSigil} aria-hidden="true" />
+                  <span>SAFE CELL CHECKPOINT — PROGRESS SAVED</span>
+                </div>
+              )}
+
               {game.local < 4 && <p className={s.hint}>{hint}</p>}
+
+              {/* Bottom-Center Gothic Boss Health Bar */}
+              {game.arenaState === "locked" && bossMax > 0 && (
+                <section
+                  className={s.bossBar}
+                  data-boss={game.activeBossConfig.id}
+                  data-phase={game.phase}
+                  aria-label={`${game.activeBossConfig.name} health`}
+                  style={
+                    {
+                      "--boss-primary": game.activeBossConfig.primary,
+                      "--boss-accent": game.activeBossConfig.accent,
+                    } as CSSProperties
+                  }
+                >
+                  <div className={s.bossMeta}>
+                    <div className={s.bossTitleGroup}>
+                      <span className={s.bossName}>
+                        {game.activeBossConfig.name.toUpperCase()}
+                      </span>
+                      <span className={s.bossPhase}>
+                        {game.activeBossConfig.phaseNames[Math.max(0, game.phase - 1)] ??
+                          game.activeBossConfig.title}
+                      </span>
+                    </div>
+                    {bossStagger > 0 && (
+                      <span className={s.staggerBadge}>STAGGERED — HEAL OR PUNISH</span>
+                    )}
+                  </div>
+                  <div className={s.bossTrack}>
+                    <div className={s.bossTrail} style={{ width: `${bossPct}%` }} />
+                    <div
+                      className={s.bossFill}
+                      data-phase={game.phase}
+                      style={{ width: `${bossPct}%` }}
+                    />
+                    {game.activeBossConfig.phases.map((threshold) => {
+                      const notchPct = (threshold / bossMax) * 100;
+                      if (notchPct <= 0 || notchPct >= 100) return null;
+                      return (
+                        <i
+                          key={threshold}
+                          className={s.bossNotch}
+                          style={{ left: `${notchPct}%` }}
+                        />
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
               <div className={s.controls}>
                 {controls.map(([key, Icon, name, shortcut]) => (
                   <button
@@ -321,6 +758,7 @@ export default function GreatEscape() {
               </div>
             </>
           )}
+
           {mode !== "play" && (
             <section className={s.overlay}>
               <div className={s.sheet}>
@@ -338,11 +776,22 @@ export default function GreatEscape() {
                 </h2>
                 {mode === "clear" && (
                   <>
-                    <p>{rescued ? mates[game.mate].join(" · ") : "A prisoner was left behind."}</p>
                     <p>
-                      Up next · {floors[game.level + 1][0]}
+                      {game.activeBossConfig.name} felled ·{" "}
+                      {rescued ? mates[game.mate].join(" · ") : "A prisoner was left behind."}
+                    </p>
+                    <p>
+                      Up next ·{" "}
+                      {game.level + 1 === 6
+                        ? "Gates of Justice"
+                        : `Floor ${6 - (game.level + 1)} · ${floors[game.level + 1][0]}`}
                       <br />
                       {floors[game.level + 1][1]}
+                      <br />
+                      <small className={s.nextBossLine}>
+                        Boss {game.level + 2}/7 · {BOSS_CONFIGS[game.level + 1].name} —{" "}
+                        {BOSS_CONFIGS[game.level + 1].title}
+                      </small>
                     </p>
                     <button
                       className={s.go}
@@ -357,14 +806,15 @@ export default function GreatEscape() {
                 )}
                 {mode === "pause" && (
                   <>
-                    <p>{hint} </p>
+                    <p>{hint}</p>
                     <p>
-                      Hold J to slash. Aim with W or S. Dive onto guards or spikes to bounce and
-                      refresh your air moves. Slash small shots to parry.
+                      <b>A/D</b> Move · <b>Space</b> Jump, Double-Jump &amp; Wall-Jump Chimneys ·{" "}
+                      <b>Shift/L</b> Shade Dash through hazards.
                     </p>
                     <p>
-                      Shift dashes through danger. Land three blade hits, then stand still and hold
-                      F to heal one heart.
+                      <b>J/X + W/S</b> 4-Dir Attack &amp; Pogo off buzzsaws, Dash Crystals,
+                      lanterns, or guards. <b>K/C + W/S</b> Devil Fruit (or Haki Art at 3+ Haki).
+                      Hold <b>F</b> to Focus Heal.
                     </p>
                     <button className={s.go} onClick={() => change("play")}>
                       Resume

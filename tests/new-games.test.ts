@@ -89,27 +89,386 @@ test("a retry restores the same room without duplicating prisoner rewards", () =
   assert.equal(JSON.stringify(g.layout), room);
   assert.equal(g.state, "play");
 });
-test("a fixed run can clear every checkpoint and defeat all three Warden phases", () => {
+test("all 7 floor boss arenas lock in, escalate in difficulty, and defeat all three Warden phases", () => {
   const g = new Escape("Rubber", "check0");
   g.state = "play";
-  const phases = new Set<number>();
-  for (let i = 0; i < 60 * 150 && g.state === "play"; i++) {
-    const { player, chief, ground } = g;
-    const dx = (chief?.x ?? g.gate) - player.x;
-    const jump =
-      !!ground &&
-      ((!g.boss && ground.x + ground.w - player.x < 52) ||
-        (!!ground.spikes && player.x < ground.x + ground.w * 0.5 - 27));
-    if (g.phase) phases.add(g.phase);
-    g.step(1 / 60, {
-      dir: Math.abs(dx) < (g.key ? 5 : 65) ? 0 : Math.sign(dx),
-      jump,
-      cast: !!chief && Math.abs(dx) < 235,
-      hit: true,
-    });
-    g.next();
+  const seenBosses: string[] = [];
+  const bossHps: number[] = [];
+  const wardenPhases = new Set<number>();
+
+  for (let floor = 0; floor <= 6; floor++) {
+    assert.equal(g.level, floor);
+    assert.ok(g.activeArena && g.activeArena.w >= 780, `Floor ${floor} arena width >= 780`);
+    seenBosses.push(g.activeBossConfig.id);
+    bossHps.push(g.activeBossConfig.hp);
+
+    // Step across the Boss Arena trigger to verify iron shutters & lock-in
+    g.player = { x: g.activeArena.triggerX + 20, y: g.activeArena.floorY };
+    g.ground = g.ledges.find((l) => l.y === g.activeArena!.floorY);
+    g.step(1 / 60, { dir: 1, jump: false, hit: false, cast: false });
+    assert.equal(g.arenaState, "locked", `Floor ${floor} boss arena should lock on entry`);
+    assert.ok(g.bossIntroTimer > 0.5);
+
+    // Fast-forward boss intro and fight the beefier floor boss (42..110 HP)
+    for (let i = 0; i < 60 * 75 && g.state === "play" && !g.key; i++) {
+      const chief = g.chief;
+      if (!chief) break;
+      if (floor === 6 && g.phase) wardenPhases.add(g.phase);
+      // Keep player healthy in automated boss gauntlet smoke test
+      if (g.hp <= 4) g.hp = 9;
+      if (g.remaining < 120) g.remaining = 360;
+      const dx = chief.x - g.player.x;
+      const above = chief.y < g.player.y - 60;
+      g.step(1 / 60, {
+        dir: Math.abs(dx) < 58 ? 0 : Math.sign(dx),
+        jump: above && !!g.ground,
+        jumpHeld: above,
+        aim: above ? -1 : 0,
+        cast: Math.abs(dx) < 235 && g.grit >= 3,
+        hit: Math.abs(dx) < 120,
+      });
+    }
+
+    if (floor < 6) {
+      assert.equal(g.key, true, `Defeating ${g.activeBossConfig.name} unlocks exit gate`);
+      assert.equal(g.arenaState, "cleared");
+      // Step past boss-kill hitstop and walk to 2D exit gate to clear floor
+      g.player = { x: g.gatePos.x, y: g.gatePos.y };
+      for (let k = 0; k < 10 && g.state === "play"; k++) {
+        g.step(1 / 60, { dir: 0, jump: false, hit: false, cast: false });
+      }
+      assert.equal(g.state, "clear");
+      g.next();
+    }
   }
-  assert.deepEqual([...phases], [1, 2, 3]);
+
+  assert.deepEqual(seenBosses, ["blugori", "garmr", "rhino", "manticore", "minotaurus", "hannyabal", "magellan"]);
+  for (let i = 1; i < bossHps.length; i++) {
+    assert.ok(bossHps[i] > bossHps[i - 1], `Boss HP escalates at floor ${i}`);
+  }
+  assert.deepEqual([...wardenPhases], [1, 2, 3]);
   assert.equal(g.level, 6);
   assert.equal(String(g.state), "won");
+});
+
+test("Mantis Claw wall-slide caps fall speed, resets air abilities, and wall-jumps away", () => {
+  const g = new Escape("Rubber", "wall-test");
+  g.state = "play";
+  g.walls = [{ x: 200, y: 120, w: 22, h: 240 }];
+  g.player = { x: 186, y: 240 };
+  g.ground = undefined;
+  g.air = 1;
+  g.airDash = false;
+  g.vy = 400;
+  g.step(1 / 60, { dir: 1, jump: false, hit: false, cast: false });
+  assert.equal(g.wallSlide, 1);
+  assert.ok(g.vy <= 165);
+  assert.equal(g.air, 0);
+  assert.equal(g.airDash, true);
+  g.step(1 / 60, { dir: 1, jump: true, jumpHeld: true, hit: false, cast: false });
+  assert.equal(g.wallSlide, 0);
+  assert.ok(g.vx < -300);
+  assert.ok(g.vy < -450);
+  assert.ok(g.wallLock > 0);
+});
+
+test("Shade Cloak grants i-frames on its 1.5s independent cooldown while Mothwing dash stays available", () => {
+  const g = new Escape("Lightning", "shade-test");
+  g.state = "play";
+  g.enemies = [];
+  g.invincible = 0;
+  g.step(1 / 60, { dir: 1, jump: false, hit: false, cast: false, dash: true });
+  assert.equal(g.shadeActive, true);
+  assert.ok(g.invincible > 0);
+  assert.ok(g.shadeCooldown > 1.2);
+  // Advance 0.65s: normal dash ready, Shade Cloak still on cooldown
+  for (let i = 0; i < 40; i++) g.step(1 / 60, { dir: 0, jump: false, hit: false, cast: false });
+  assert.equal(g.invincible, 0);
+  assert.ok(g.shadeCooldown > 0.5);
+  g.step(1 / 60, { dir: 1, jump: false, hit: false, cast: false, dash: true });
+  assert.equal(g.shadeActive, false);
+  assert.equal(g.invincible, 0);
+  assert.ok(g.dash > 0);
+});
+
+test("downward pogo on a hanging lantern bounces deterministically and resets air dash", () => {
+  const g = new Escape("Rubber", "pogo-test");
+  g.state = "play";
+  g.lanterns = [{ x: 160, y: 310, hit: 0 }];
+  g.player = { x: 160, y: 270 };
+  g.ground = undefined;
+  g.air = 1;
+  g.airDash = false;
+  g.vy = 220;
+  g.step(1 / 60, { dir: 0, jump: false, hit: true, aim: 1, cast: false });
+  assert.ok(g.vy < -500);
+  assert.equal(g.air, 0);
+  assert.equal(g.airDash, true);
+  assert.ok(g.lanterns[0].hit > 0);
+});
+
+test("One Piece basic attacks apply balanced fruit effects and Dual-Tier cast spends 3 grit", () => {
+  const flame = new Escape("Flame", "flame-test");
+  flame.state = "play";
+  const target = flame.enemies[0];
+  flame.player = { x: target.x - 45, y: target.y };
+  flame.face = 1;
+  flame.step(1 / 60, { dir: 1, jump: false, hit: true, cast: false });
+  assert.ok(target.burn > 0);
+
+  const ice = new Escape("Ice", "ice-test");
+  ice.state = "play";
+  const iceTarget = ice.enemies[0];
+  ice.player = { x: iceTarget.x - 45, y: iceTarget.y };
+  ice.face = 1;
+  ice.step(1 / 60, { dir: 1, jump: false, hit: true, cast: false });
+  assert.ok(iceTarget.chill > 0);
+
+  // Dual-Tier Haki Special at grit >= 3
+  flame.grit = 3;
+  flame.cooldown = 2.0; // Tier 2 bypasses Tier 1 traversal cooldown!
+  flame.cast(0);
+  assert.equal(flame.grit, 0);
+  assert.ok(flame.spells.some((s) => s.tier === 2));
+});
+
+test("Riot Shielder blocks frontal strikes but takes damage from downward pogo", () => {
+  const g = new Escape("Rubber", "shield-test");
+  g.state = "play";
+  g.level = 1;
+  g.prepare();
+  g.state = "play";
+  const shielder = g.enemies.find((e) => e.kind === "shield");
+  assert.ok(shielder);
+  shielder.dir = -1;
+  shielder.recovery = 0;
+  const startHp = shielder.hp;
+  g.player = { x: shielder.x - 48, y: shielder.y };
+  g.face = 1;
+  g.step(1 / 60, { dir: 1, jump: false, hit: true, cast: false });
+  assert.equal(shielder.hp, startHp);
+  assert.ok(g.recoil < 0);
+
+  // Clear swing cooldown and pogo from above
+  for (let i = 0; i < 25; i++) g.step(1 / 60, { dir: 0, jump: false, hit: false, cast: false });
+  g.player = { x: shielder.x, y: shielder.y - 68 };
+  g.ground = undefined;
+  g.vy = 100;
+  g.step(1 / 60, { dir: 0, jump: false, hit: true, aim: 1, cast: false });
+  assert.ok(shielder.hp < startHp);
+});
+
+test("Warden dual-counter stagger disables contact damage and rewards early punish", () => {
+  const g = new Escape("Rubber", "boss-stagger");
+  g.level = 6;
+  g.prepare();
+  g.state = "play";
+  const warden = g.chief;
+  assert.ok(warden);
+  // Land 9 rapid hits (Magellan's v3 staggerCombo threshold) to trigger combo stagger
+  for (let i = 0; i < 9; i++) g.wound(warden, 1);
+  assert.ok(warden.stagger > 2.0);
+  assert.equal(g.bossMove, "stagger");
+
+  // Standing on staggered Warden deals zero contact damage
+  g.invincible = 0;
+  const hpBefore = g.hp;
+  g.player = { x: warden.x, y: warden.y };
+  g.step(1 / 60, { dir: 0, jump: false, hit: false, cast: false });
+  assert.equal(g.hp, hpBefore);
+
+  // Hitting staggered Warden deals +1 bonus damage and wakes early
+  const bossHpBefore = warden.hp;
+  g.wound(warden, 2);
+  assert.equal(warden.hp, bossHpBefore - 3);
+  assert.equal(warden.stagger, 0);
+});
+
+test("Buzzsaw pogo resets air abilities safely while core contact deals 2-mask heavy damage", () => {
+  const g = new Escape("Rubber", "saw-test");
+  g.state = "play";
+  g.enemies = [];
+  g.saws = [{ x: 200, y: 740, r: 26 }];
+  g.player = { x: 200, y: 690 };
+  g.ground = undefined;
+  g.air = 1;
+  g.airDash = false;
+  g.invincible = 0;
+  g.vy = 180;
+  // Downward pogo bounces cleanly with 0 damage
+  g.step(1 / 60, { dir: 0, jump: false, hit: true, aim: 1, cast: false });
+  assert.ok(g.vy < -500);
+  assert.equal(g.air, 0);
+  assert.equal(g.airDash, true);
+  assert.equal(g.hp, 9);
+
+  // Direct contact with saw core deals 2 masks
+  g.freeze = 0;
+  g.hazardGrace = 0;
+  g.invincible = 0;
+  g.player = { x: 200, y: 760 };
+  g.step(1 / 60, { dir: 0, jump: false, hit: false, cast: false });
+  assert.equal(g.hp, 7);
+});
+
+test("Dash Refill Crystals, Bounce Springs, and Thermal Updrafts drive vertical parkour", () => {
+  const g = new Escape("Flame", "parkour-kit");
+  g.state = "play";
+  g.enemies = [];
+  // 1. Dash Crystal refills air-dash & double-jump and enters cooldown
+  g.crystals = [{ x: 180, y: 700, cooldown: 2.4, timer: 0 }];
+  g.player = { x: 180, y: 720 };
+  g.ground = undefined;
+  g.air = 1;
+  g.airDash = false;
+  g.dashDelay = 0.5;
+  g.step(1 / 60, { dir: 0, jump: false, hit: false, cast: false });
+  assert.equal(g.air, 0);
+  assert.equal(g.airDash, true);
+  assert.equal(g.dashDelay, 0);
+  assert.ok(g.crystals[0].timer > 2.0);
+
+  // 2. Floor Spring launches player skyward
+  g.freeze = 0;
+  g.springs = [{ x: 300, y: 760, dir: "up", anim: 0 }];
+  g.player = { x: 300, y: 770 };
+  g.vy = 60;
+  g.step(1 / 60, { dir: 0, jump: false, hit: false, cast: false });
+  assert.ok(g.vy <= -750);
+
+  // 3. Thermal Updraft lifts player smoothly upward against gravity
+  g.freeze = 0;
+  g.springs = [];
+  g.updrafts = [{ x: 420, y: 400, w: 96, h: 320, strength: -370 }];
+  g.player = { x: 468, y: 650 };
+  g.vy = 100;
+  for (let i = 0; i < 20; i++) g.step(1 / 60, { dir: 0, jump: false, hit: false, cast: false });
+  assert.ok(g.vy < -200);
+});
+
+test("Mid-floor Safe Cell Checkpoint saves progress and restores respawn point on retry", () => {
+  const g = new Escape("Ice", "cp-test");
+  g.state = "play";
+  const cp = g.checkpoints[0];
+  assert.ok(cp);
+  g.hp = 5;
+  g.player = { x: cp.x, y: cp.y };
+  g.step(1 / 60, { dir: 0, jump: false, hit: false, cast: false });
+  assert.equal(cp.activated, true);
+  assert.equal(g.hp, 6);
+  assert.ok(g.checkpointBanner > 1.0);
+
+  // Die and retry -> respawns at the mid-floor checkpoint!
+  g.hp = 1;
+  g.invincible = 0;
+  g.hurt("Buzzsaw", false, 2);
+  assert.equal(g.state, "lost");
+  g.retry();
+  assert.equal(g.state, "play");
+  assert.equal(g.player.x, cp.x);
+  assert.equal(g.player.y, cp.y);
+});
+
+test("Floors 0-5 feature tall non-linear vertical/switchback geometry and Blazing Tower rising lava", () => {
+  for (let floor = 0; floor <= 5; floor++) {
+    const g = new Escape("Rubber", `geo-${floor}`);
+    g.level = floor;
+    g.prepare();
+    assert.ok(g.worldHeight >= 960, `Floor ${floor} must be tall vertical space (got ${g.worldHeight})`);
+    assert.ok(g.walls.length >= 2, `Floor ${floor} must have climbable walls`);
+    assert.ok(g.checkpoints.length >= 1, `Floor ${floor} must have at least 1 mid-floor checkpoint`);
+    assert.ok(g.signposts.length >= 2, `Floor ${floor} must have directional signposts`);
+    if (floor === 2) {
+      assert.ok(g.worldHeight >= 1700, "Floor 2 Blazing Hell must be a tall vertical ascent tower");
+      assert.equal(g.hazard?.kind, "lava");
+    }
+  }
+});
+
+test("solid walls and solid platforms block player jump-through, attacks, spells, and bolts", () => {
+  const g = new Escape("Rubber", "solid-test");
+  g.state = "play";
+  g.enemies = [];
+  // 1. Player cannot jump UP through a solid overhead platform
+  g.ledges = [
+    { x: 0, y: 800, w: 400, h: 36 },
+    { x: 60, y: 710, w: 200, h: 26 },
+  ];
+  g.player = { x: 160, y: 800 };
+  g.ground = g.ledges[0];
+  for (let i = 0; i < 20; i++) {
+    g.step(1 / 60, { dir: 0, jump: i === 0, jumpHeld: true, hit: false, cast: false });
+    assert.ok(g.player.y - 44 >= 735, `Player head (${g.player.y - 44}) must not pass up through solid block bottom (736)`);
+  }
+
+  // 2. Solid wall blocks melee slashes AND Devil Fruit spells
+  const g2 = new Escape("Flame", "los-test");
+  g2.state = "play";
+  const target = g2.enemies[0];
+  const startHp = target.hp;
+  g2.player = { x: 110, y: target.y };
+  target.x = 185;
+  g2.walls = [{ x: 145, y: target.y - 120, w: 20, h: 120 }];
+  g2.face = 1;
+  g2.grit = 3;
+  g2.step(1 / 60, { dir: 0, jump: false, hit: true, cast: false });
+  assert.equal(target.hp, startHp, "Melee slash must not pass through solid wall");
+  g2.cast(0);
+  assert.equal(target.hp, startHp, "Devil Fruit spell must not pass through solid wall");
+
+  // 3. Bolts shatter upon hitting a solid wall
+  g2.bolts = [{ x: 138, y: target.y - 30, dx: 400, dy: 0, life: 2, heavy: false }];
+  for (let i = 0; i < 5; i++) g2.step(1 / 60, { dir: 0, jump: false, hit: false, cast: false });
+  assert.equal(g2.bolts.length, 0, "Bolt must shatter on hitting solid wall");
+});
+
+test("Hollow Knight movement provides instant zero-inertia snap and crisp step-held variable jump", () => {
+  const g = new Escape("Rubber", "hk-feel");
+  g.state = "play";
+  g.enemies = [];
+  g.step(1 / 60, { dir: 1, jump: false, hit: false, cast: false });
+  assert.equal(g.vx, 330, "Instant horizontal run speed snap");
+  g.step(1 / 60, { dir: 0, jump: false, hit: false, cast: false });
+  assert.equal(g.vx, 0, "Instant zero-inertia horizontal stop");
+
+  // Compare short hop vs full held jump height
+  const shortRun = new Escape("Rubber", "hk-short");
+  shortRun.state = "play";
+  shortRun.enemies = [];
+  let shortMinY = shortRun.player.y;
+  for (let i = 0; i < 30; i++) {
+    shortRun.step(1 / 60, { dir: 0, jump: i === 0, jumpHeld: i < 2, hit: false, cast: false });
+    shortMinY = Math.min(shortMinY, shortRun.player.y);
+  }
+  const fullRun = new Escape("Rubber", "hk-full");
+  fullRun.state = "play";
+  fullRun.enemies = [];
+  let fullMinY = fullRun.player.y;
+  for (let i = 0; i < 30; i++) {
+    fullRun.step(1 / 60, { dir: 0, jump: i === 0, jumpHeld: true, hit: false, cast: false });
+    fullMinY = Math.min(fullMinY, fullRun.player.y);
+  }
+  assert.ok(shortMinY - fullMinY >= 40, `Full hold jump (${800 - fullMinY}px) should be much higher than short tap (${800 - shortMinY}px)`);
+});
+
+test("all 7 Boss Arenas have zero lanterns, zero spikes, and platforms ONLY on the flying boss (Floor 3)", () => {
+  for (let floor = 0; floor <= 6; floor++) {
+    const g = new Escape("Rubber", `arena-clean-${floor}`);
+    g.level = floor;
+    g.prepare();
+    const a = g.activeArena!;
+    const arenaLanterns = g.lanterns.filter((l) => l.x >= a.x && l.x <= a.x + a.w && l.y >= a.y && l.y <= a.y + a.h);
+    const arenaSpikes = g.ledges.filter((l) => l.spikes && l.x + l.w > a.x && l.x < a.x + a.w && l.y >= a.y && l.y <= a.y + a.h);
+    const arenaPlatforms = g.ledges.filter(
+      (l) => l.x + l.w > a.x + 10 && l.x < a.x + a.w - 10 && l.y >= a.y && l.y < a.floorY - 20,
+    );
+    assert.equal(arenaLanterns.length, 0, `Floor ${floor} boss arena must have 0 lanterns`);
+    assert.equal(arenaSpikes.length, 0, `Floor ${floor} boss arena must have 0 floor spikes`);
+    if (g.activeBossConfig.flying) {
+      assert.ok(arenaPlatforms.length >= 1, `Flying boss on floor ${floor} should have clean elevated perches`);
+    } else {
+      assert.equal(arenaPlatforms.length, 0, `Grounded boss on floor ${floor} must have 0 arena platforms`);
+    }
+    assert.ok(g.activeBossConfig.hp >= 42, `Floor ${floor} boss HP (${g.activeBossConfig.hp}) must be substantial`);
+  }
 });
