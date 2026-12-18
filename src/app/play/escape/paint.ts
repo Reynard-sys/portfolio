@@ -150,6 +150,161 @@ type CamTracker = {
 };
 
 const camTrackers = new WeakMap<Escape, CamTracker>();
+const lowerPlayspaceCache = new WeakMap<Ledge, boolean>();
+
+function makeOffscreenCanvas(w: number, h: number): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  const el = document.createElement("canvas");
+  el.width = Math.max(1, Math.round(w));
+  el.height = Math.max(1, Math.round(h));
+  return el;
+}
+
+function makeRadialSprite(size: number, innerR: number, color: string): HTMLCanvasElement | null {
+  const el = makeOffscreenCanvas(size, size);
+  if (!el) return null;
+  const g = el.getContext("2d");
+  if (!g) return null;
+  const half = size * 0.5;
+  const grad = g.createRadialGradient(half, half, innerR, half, half, half);
+  grad.addColorStop(0, color);
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  return el;
+}
+
+const torchGlowCache = new Map<number, HTMLCanvasElement>();
+function getTorchGlowSprite(level: number, theme: FloorTheme): HTMLCanvasElement | null {
+  const cached = torchGlowCache.get(level);
+  if (cached) return cached;
+  const sprite = makeRadialSprite(128, 4, theme.torchGlow);
+  if (sprite) torchGlowCache.set(level, sprite);
+  return sprite;
+}
+
+type GlowSpriteKind = "saw" | "lanternIdle" | "lanternHit";
+const glowSpriteCache = new Map<GlowSpriteKind, HTMLCanvasElement>();
+function getGlowSprite(kind: GlowSpriteKind): HTMLCanvasElement | null {
+  const cached = glowSpriteCache.get(kind);
+  if (cached) return cached;
+  const sprite =
+    kind === "saw"
+      ? makeRadialSprite(96, 14, "rgba(255, 43, 89, 0.28)")
+      : kind === "lanternHit"
+        ? makeRadialSprite(96, 4, "rgba(130, 255, 240, 0.72)")
+        : makeRadialSprite(96, 4, "rgba(255, 206, 96, 0.42)");
+  if (sprite) glowSpriteCache.set(kind, sprite);
+  return sprite;
+}
+type HaloKind = "normal" | "focus" | "glow";
+const haloSpriteCache = new Map<HaloKind, HTMLCanvasElement>();
+function getHaloSprite(kind: HaloKind): HTMLCanvasElement | null {
+  const cached = haloSpriteCache.get(kind);
+  if (cached) return cached;
+  const color =
+    kind === "focus"
+      ? "rgba(104, 255, 233, 0.22)"
+      : kind === "glow"
+        ? "rgba(255, 224, 128, 0.22)"
+        : "rgba(180, 230, 255, 0.11)";
+  const sprite = makeRadialSprite(128, 4, color);
+  if (sprite) haloSpriteCache.set(kind, sprite);
+  return sprite;
+}
+
+type BgCacheEntry = {
+  w: number;
+  h: number;
+  level: number;
+  hasArt: boolean;
+  canvas: HTMLCanvasElement;
+};
+let bgLayerCache: BgCacheEntry | null = null;
+
+function getBgLayer(
+  w: number,
+  h: number,
+  level: number,
+  theme: FloorTheme,
+  art: HTMLImageElement | null,
+): HTMLCanvasElement | null {
+  const hasArt = Boolean(art && art.naturalWidth > 0);
+  const bw = Math.ceil(w * 1.24);
+  const bh = Math.ceil(h * 1.28);
+  if (
+    bgLayerCache &&
+    bgLayerCache.w === bw &&
+    bgLayerCache.h === bh &&
+    bgLayerCache.level === level &&
+    bgLayerCache.hasArt === hasArt
+  ) {
+    return bgLayerCache.canvas;
+  }
+  const el = makeOffscreenCanvas(bw, bh);
+  if (!el) return null;
+  const g = el.getContext("2d", { alpha: false });
+  if (!g) return null;
+
+  g.fillStyle = "#060916";
+  g.fillRect(0, 0, bw, bh);
+  if (hasArt && art) {
+    const k = Math.max(bw / art.width, bh / art.height);
+    const dw = art.width * k;
+    const dh = art.height * k;
+    g.drawImage(art, (bw - dw) * 0.5, (bh - dh) * 0.5, dw, dh);
+  }
+  const wash = g.createLinearGradient(0, 0, 0, bh);
+  wash.addColorStop(0, theme.washTop);
+  wash.addColorStop(1, theme.washBot);
+  g.fillStyle = wash;
+  g.fillRect(0, 0, bw, bh);
+
+  bgLayerCache = { w: bw, h: bh, level, hasArt, canvas: el };
+  return el;
+}
+
+type VigKind = "normal" | "low" | "magellan";
+let vigCacheW = 0;
+let vigCacheH = 0;
+const vigCache = new Map<VigKind, HTMLCanvasElement>();
+
+function getVignetteCanvas(w: number, h: number, kind: VigKind): HTMLCanvasElement | null {
+  const vw = Math.max(2, Math.ceil(w * 0.5));
+  const vh = Math.max(2, Math.ceil(h * 0.5));
+  if (vigCacheW !== vw || vigCacheH !== vh) {
+    vigCache.clear();
+    vigCacheW = vw;
+    vigCacheH = vh;
+  }
+  const cached = vigCache.get(kind);
+  if (cached) return cached;
+  const el = makeOffscreenCanvas(vw, vh);
+  if (!el) return null;
+  const g = el.getContext("2d");
+  if (!g) return null;
+  const vig = g.createRadialGradient(
+    vw * 0.5,
+    vh * 0.48,
+    Math.min(vw, vh) * 0.34,
+    vw * 0.5,
+    vh * 0.5,
+    Math.max(vw, vh) * 0.72,
+  );
+  vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+  vig.addColorStop(
+    1,
+    kind === "low"
+      ? "rgba(48, 4, 14, 0.58)"
+      : kind === "magellan"
+        ? "rgba(38, 4, 24, 0.58)"
+        : "rgba(4, 6, 16, 0.52)",
+  );
+  g.fillStyle = vig;
+  g.fillRect(0, 0, vw, vh);
+  vigCache.set(kind, el);
+  return el;
+}
 
 function getCamTracker(g: Escape): CamTracker {
   let tr = camTrackers.get(g);
@@ -259,54 +414,56 @@ function drawGothicArches(
   c.strokeStyle = theme.rib;
   c.lineWidth = 3;
 
-  // Vertical fluted gothic columns spanning the entire tower
+  // Vertical fluted gothic columns spanning the entire tower (batched)
+  c.fillStyle = "rgba(5, 7, 18, 0.42)";
   for (let x = offsetX - spacingX; x < w + spacingX; x += spacingX) {
-    c.fillStyle = "rgba(5, 7, 18, 0.42)";
     c.fillRect(x - 14, 0, 28, h);
-    c.strokeRect(x - 14, 0, 28, h);
+  }
+  c.fillStyle = "rgba(5, 8, 20, 0.36)";
+  for (let tierY = offsetY - spacingY; tierY < h + spacingY; tierY += spacingY) {
+    c.fillRect(0, tierY - 8, w, 16);
   }
 
-  // Modular multi-tier vaulted lancet arches scrolling vertically AND horizontally
+  // Batch all column edges, frieze rails, lancet arches & inner ribs into ONE stroke pass
+  c.beginPath();
+  for (let x = offsetX - spacingX; x < w + spacingX; x += spacingX) {
+    c.rect(x - 14, 0, 28, h);
+  }
   for (let tierY = offsetY - spacingY; tierY < h + spacingY; tierY += spacingY) {
-    // Horizontal gallery frieze molding separating tower tiers
-    c.fillStyle = "rgba(5, 8, 20, 0.36)";
-    c.fillRect(0, tierY - 8, w, 16);
-    c.beginPath();
     c.moveTo(0, tierY - 8);
     c.lineTo(w, tierY - 8);
     c.moveTo(0, tierY + 8);
     c.lineTo(w, tierY + 8);
-    c.stroke();
 
     const archTop = tierY + 24;
     const springY = tierY + 138;
 
     for (let x = offsetX - spacingX; x < w + spacingX; x += spacingX) {
-      // Pointed gothic lancet arch
-      c.beginPath();
       c.moveTo(x, springY);
       c.quadraticCurveTo(x + spacingX * 0.12, archTop + 26, x + spacingX * 0.5, archTop);
       c.quadraticCurveTo(x + spacingX * 0.88, archTop + 26, x + spacingX, springY);
-      c.stroke();
 
-      // Inner rib
-      c.beginPath();
       c.moveTo(x + 12, springY + 12);
       c.quadraticCurveTo(x + spacingX * 0.18, archTop + 42, x + spacingX * 0.5, archTop + 18);
       c.quadraticCurveTo(x + spacingX * 0.82, archTop + 42, x + spacingX - 12, springY + 12);
-      c.stroke();
+    }
+  }
+  c.stroke();
 
-      // Keystone diamond
-      c.fillStyle = theme.rib;
-      c.beginPath();
+  // Batch all keystone diamonds into ONE fill pass
+  c.fillStyle = theme.rib;
+  c.beginPath();
+  for (let tierY = offsetY - spacingY; tierY < h + spacingY; tierY += spacingY) {
+    const archTop = tierY + 24;
+    for (let x = offsetX - spacingX; x < w + spacingX; x += spacingX) {
       c.moveTo(x + spacingX * 0.5, archTop - 7);
       c.lineTo(x + spacingX * 0.5 + 7, archTop + 4);
       c.lineTo(x + spacingX * 0.5, archTop + 15);
       c.lineTo(x + spacingX * 0.5 - 7, archTop + 4);
       c.closePath();
-      c.fill();
     }
   }
+  c.fill();
 
   // Floor 6: Monumental Gates of Justice twin pillars & cornice
   if (boss) {
@@ -335,6 +492,7 @@ function drawParallaxPrisonLayer(
   camX: number,
   camY: number,
   t: number,
+  level: number,
   theme: FloorTheme,
   reduce: boolean,
 ) {
@@ -346,31 +504,38 @@ function drawParallaxPrisonLayer(
   const baseRow = Math.floor(pyScroll / spanY) - 1;
   const startX = baseCol * spanX - pxScroll;
   const startY = baseRow * spanY - pyScroll;
+  const torchSprite = getTorchGlowSprite(level, theme);
 
   c.save();
 
-  // Continuous vertical background chains (scroll smoothly in X & Y)
+  // Continuous vertical background chains (batched into 2 total stroke calls!)
+  c.strokeStyle = "rgba(12, 16, 32, 0.82)";
+  c.lineWidth = 4;
+  c.beginPath();
   for (let col = 0, x = startX; x < w + spanX; x += spanX, col++) {
     const worldCol = baseCol + col;
     const sway = reduce ? 0 : Math.sin(t * 1.05 + worldCol * 1.7) * 4;
     const chainX = x + 64;
-
-    c.strokeStyle = "rgba(12, 16, 32, 0.82)";
-    c.lineWidth = 4;
-    c.beginPath();
     c.moveTo(chainX, 0);
     c.quadraticCurveTo(chainX + sway, h * 0.5, chainX, h);
-    c.stroke();
+  }
+  c.stroke();
 
-    // Link highlights scrolled on Y
-    c.strokeStyle = "rgba(116, 132, 174, 0.20)";
-    c.lineWidth = 1.4;
-    const linkStart = -posMod(pyScroll, 18);
+  c.strokeStyle = "rgba(116, 132, 174, 0.20)";
+  c.lineWidth = 1.4;
+  const linkStart = -posMod(pyScroll, 18);
+  const invH = Math.PI / Math.max(1, h);
+  c.beginPath();
+  for (let col = 0, x = startX; x < w + spanX; x += spanX, col++) {
+    const worldCol = baseCol + col;
+    const sway = reduce ? 0 : Math.sin(t * 1.05 + worldCol * 1.7) * 4;
+    const chainX = x + 64;
     for (let ly = linkStart; ly < h + 18; ly += 18) {
-      const bend = sway * Math.sin((ly / Math.max(1, h)) * Math.PI);
-      c.strokeRect(chainX + bend - 3, ly - 5, 6, 10);
+      const bend = sway === 0 ? 0 : sway * Math.sin(ly * invH);
+      c.rect(chainX + bend - 3, ly - 5, 6, 10);
     }
   }
+  c.stroke();
 
   // Modular 2D grid of hanging cages and flickering gothic torch sconces
   for (let row = 0, y = startY; y < h + spanY; y += spanY, row++) {
@@ -389,13 +554,13 @@ function drawParallaxPrisonLayer(
           c.fillRect(cx - 20, cy, 40, 52);
           c.strokeStyle = "rgba(116, 134, 178, 0.24)";
           c.lineWidth = 1.5;
-          c.strokeRect(cx - 20, cy, 40, 52);
+          c.beginPath();
+          c.rect(cx - 20, cy, 40, 52);
           for (let b = -12; b <= 12; b += 8) {
-            c.beginPath();
             c.moveTo(cx + b, cy);
             c.lineTo(cx + b, cy + 52);
-            c.stroke();
           }
+          c.stroke();
           c.beginPath();
           c.moveTo(cx - 22, cy);
           c.lineTo(cx, cy - 12);
@@ -405,20 +570,24 @@ function drawParallaxPrisonLayer(
         }
       }
 
-      // Flickering gothic torch sconce
+      // Flickering gothic torch sconce (cached sprite instead of per-torch radial gradient!)
       const tx = x + 190;
       const ty = y + 145 + ((hash % 3) - 1) * 32;
       if (ty < -60 || ty > h + 60) continue;
 
       const flick = reduce ? 1 : 0.88 + Math.sin(t * 14 + worldCol * 3.1 + worldRow * 2.3) * 0.12;
       const glowR = 54 * flick;
-      const grad = c.createRadialGradient(tx, ty - 6, 3, tx, ty - 6, glowR);
-      grad.addColorStop(0, theme.torchGlow);
-      grad.addColorStop(1, "rgba(0,0,0,0)");
-      c.fillStyle = grad;
-      c.beginPath();
-      c.arc(tx, ty - 6, glowR, 0, Math.PI * 2);
-      c.fill();
+      if (torchSprite) {
+        c.drawImage(torchSprite, tx - glowR, ty - 6 - glowR, glowR * 2, glowR * 2);
+      } else {
+        const grad = c.createRadialGradient(tx, ty - 6, 3, tx, ty - 6, glowR);
+        grad.addColorStop(0, theme.torchGlow);
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        c.fillStyle = grad;
+        c.beginPath();
+        c.arc(tx, ty - 6, glowR, 0, Math.PI * 2);
+        c.fill();
+      }
 
       // Wrought-iron sconce bracket
       c.fillStyle = "#101428";
@@ -511,36 +680,69 @@ function drawFloorAtmosphere(
     c.stroke();
   }
 
-  // Floor-specific drifting particles
-  const count = 34;
-  for (let i = 0; i < count; i++) {
-    const seed = i * 173.3;
-    const speedY = g.level === 2 ? -34 : g.level === 1 ? 26 : g.level === 5 ? 18 : -14;
-    const speedX = g.level === 1 ? -22 : g.level === 3 ? -32 : Math.sin(t + i) * 8;
-    const px = camX + posMod(seed * 13 + t * speedX, viewW);
-    const py = camY + posMod(seed * 7 + t * speedY, viewH);
-
-    if (g.level === 1) {
-      c.fillStyle = "rgba(210, 246, 255, 0.65)";
-      c.save();
-      c.translate(px, py);
-      c.rotate(Math.PI / 4);
-      c.fillRect(-2, -2, 4, 4);
-      c.restore();
-    } else if (g.level === 2) {
-      const r = 1.5 + (i % 3) * 0.8;
-      circle(c, px, py, r, i % 2 ? "#ffd15c" : "#ff6430");
-    } else if (g.level === 3) {
-      c.fillStyle = "rgba(255, 206, 120, 0.32)";
-      c.fillRect(px, py, 10 + (i % 4) * 3, 1.5);
-    } else if (g.level === 4) {
-      circle(c, px, py, 2 + (i % 3), i % 2 ? "rgba(255, 198, 92, 0.35)" : "rgba(155, 240, 96, 0.38)");
-    } else if (g.level === 5) {
-      c.fillStyle = i % 2 ? "rgba(255, 86, 118, 0.55)" : "rgba(255, 190, 204, 0.35)";
-      c.fillRect(px, py, 4, 2);
-    } else {
-      circle(c, px, py, 1.8 + (i % 2), hexToRgba(theme.mote, 0.55));
+  // Floor-specific drifting particles (batched to avoid per-particle save/restore)
+  const count = 28;
+  const speedY = g.level === 2 ? -34 : g.level === 1 ? 26 : g.level === 5 ? 18 : -14;
+  if (g.level === 1) {
+    c.fillStyle = "rgba(210, 246, 255, 0.65)";
+    c.beginPath();
+    for (let i = 0; i < count; i++) {
+      const seed = i * 173.3;
+      const px = camX + posMod(seed * 13 + t * -22, viewW);
+      const py = camY + posMod(seed * 7 + t * speedY, viewH);
+      c.moveTo(px, py - 2.8);
+      c.lineTo(px + 2.8, py);
+      c.lineTo(px, py + 2.8);
+      c.lineTo(px - 2.8, py);
+      c.closePath();
     }
+    c.fill();
+  } else if (g.level === 3) {
+    c.fillStyle = "rgba(255, 206, 120, 0.32)";
+    for (let i = 0; i < count; i++) {
+      const seed = i * 173.3;
+      const px = camX + posMod(seed * 13 + t * -32, viewW);
+      const py = camY + posMod(seed * 7 + t * speedY, viewH);
+      c.fillRect(px, py, 10 + (i % 4) * 3, 1.5);
+    }
+  } else if (g.level === 5) {
+    for (let p = 0; p < 2; p++) {
+      c.fillStyle = p ? "rgba(255, 86, 118, 0.55)" : "rgba(255, 190, 204, 0.35)";
+      for (let i = p; i < count; i += 2) {
+        const seed = i * 173.3;
+        const px = camX + posMod(seed * 13 + t * Math.sin(t + i) * 8, viewW);
+        const py = camY + posMod(seed * 7 + t * speedY, viewH);
+        c.fillRect(px, py, 4, 2);
+      }
+    }
+  } else if (g.level === 2 || g.level === 4) {
+    const colA = g.level === 2 ? "#ff6430" : "rgba(155, 240, 96, 0.38)";
+    const colB = g.level === 2 ? "#ffd15c" : "rgba(255, 198, 92, 0.35)";
+    for (let p = 0; p < 2; p++) {
+      c.fillStyle = p ? colB : colA;
+      c.beginPath();
+      for (let i = p; i < count; i += 2) {
+        const seed = i * 173.3;
+        const px = camX + posMod(seed * 13 + t * Math.sin(t + i) * 8, viewW);
+        const py = camY + posMod(seed * 7 + t * speedY, viewH);
+        const r = g.level === 2 ? 1.5 + (i % 3) * 0.8 : 2 + (i % 3);
+        c.moveTo(px + r, py);
+        c.arc(px, py, r, 0, Math.PI * 2);
+      }
+      c.fill();
+    }
+  } else {
+    c.fillStyle = hexToRgba(theme.mote, 0.55);
+    c.beginPath();
+    for (let i = 0; i < count; i++) {
+      const seed = i * 173.3;
+      const px = camX + posMod(seed * 13 + t * Math.sin(t + i) * 8, viewW);
+      const py = camY + posMod(seed * 7 + t * speedY, viewH);
+      const r = 1.8 + (i % 2);
+      c.moveTo(px + r, py);
+      c.arc(px, py, r, 0, Math.PI * 2);
+    }
+    c.fill();
   }
   c.restore();
 }
@@ -644,6 +846,8 @@ function drawLedge(
   theme: FloorTheme,
   t: number,
   reduce: boolean,
+  camX: number,
+  viewW: number,
   camY: number,
   viewH: number,
 ) {
@@ -742,39 +946,64 @@ function drawLedge(
   const oy = shaking && !reduce ? Math.cos(t * 110) * 1.5 : 0;
   const lx = l.x + ox;
   const ly = l.y + oy;
+  const visLeft = Math.max(0, camX - 48 - lx);
+  const visRight = Math.min(l.w, camX + viewW + 48 - lx);
 
   // Determine if this floor is an anchored lower-spine ground column vs. a finite solid block of exact height lh
   const isSolidFloor = !l.upper && !l.crumble && !l.moveAxis && lh >= 32;
-  const hasLowerPlayspace =
-    isSolidFloor &&
-    (g.ledges.some(
-      (o) =>
-        o !== l &&
-        o.ice === undefined &&
-        o.y > l.y + 14 &&
-        o.x < l.x + l.w - 24 &&
-        o.x + o.w > l.x + 24,
-    ) ||
-      g.updrafts.some(
-        (u) => u.y + u.h > l.y + 14 && u.x < l.x + l.w - 12 && u.x + u.w > l.x + 12,
-      ));
+  let hasLowerPlayspace = false;
+  if (isSolidFloor) {
+    const cached = lowerPlayspaceCache.get(l);
+    if (cached !== undefined) {
+      hasLowerPlayspace = cached;
+    } else {
+      hasLowerPlayspace =
+        g.ledges.some(
+          (o) =>
+            o !== l &&
+            o.ice === undefined &&
+            o.y > l.y + 14 &&
+            o.x < l.x + l.w - 24 &&
+            o.x + o.w > l.x + 24,
+        ) ||
+        g.updrafts.some(
+          (u) => u.y + u.h > l.y + 14 && u.x < l.x + l.w - 12 && u.x + u.w > l.x + 12,
+        );
+      lowerPlayspaceCache.set(l, hasLowerPlayspace);
+    }
+  }
 
   if (isSolidFloor && !hasLowerPlayspace) {
-    // Full lower-spine basalt column anchored cleanly to g.worldHeight + 80
+    // Full lower-spine basalt column anchored cleanly to g.worldHeight + 80 (culled in BOTH X and Y!)
     const colH = Math.max(48, g.worldHeight - ly + 80);
-    box(c, lx, ly, l.w, colH, INK);
+    const drawX = Math.max(lx, camX - 16);
+    const drawW = Math.min(lx + l.w, camX + viewW + 16) - drawX;
+    if (drawW > 0) box(c, drawX, ly, drawW, colH, INK);
+
     const startRow = Math.max(0, Math.floor((camY - 24 - (ly + 14)) / 22));
     const maxBy = Math.min(ly + colH - 6, camY + viewH + 40);
+    const maxBx = Math.min(l.w - 6, visRight);
+
+    // Batch bricks by row color (avoids switching fillStyle twice per brick!)
     for (let row = startRow; ; row++) {
       const by = ly + 14 + row * 22;
       if (by > maxBy) break;
       const stagger = (row % 2) * 18;
-      for (let bx = -stagger; bx < l.w - 6; bx += 42) {
+      const firstK = Math.max(0, Math.floor((visLeft + stagger - 42) / 42));
+      const startBx = -stagger + firstK * 42;
+      c.fillStyle = row % 2 ? theme.stoneA : theme.stoneB;
+      for (let bx = startBx; bx < maxBx; bx += 42) {
         const sx = Math.max(4, bx + 4);
         const sw = Math.min(36, l.w - sx - 4);
         if (sw < 6) continue;
-        box(c, lx + sx, by, sw, 18, row % 2 ? theme.stoneA : theme.stoneB);
-        box(c, lx + sx, by, sw, 2, "rgba(255,255,255,0.06)");
+        c.fillRect(Math.round(lx + sx), Math.round(by), Math.round(sw), 18);
+      }
+      c.fillStyle = "rgba(255,255,255,0.06)";
+      for (let bx = startBx; bx < maxBx; bx += 42) {
+        const sx = Math.max(4, bx + 4);
+        const sw = Math.min(36, l.w - sx - 4);
+        if (sw < 6) continue;
+        c.fillRect(Math.round(lx + sx), Math.round(by), Math.round(sw), 2);
       }
     }
   } else if (l.crumble) {
@@ -782,8 +1011,11 @@ function drawLedge(
     box(c, lx - 2, ly - 1, l.w + 4, lh + 2, INK);
     const innerH = Math.max(6, lh - 12);
     box(c, lx + 2, ly + 6, l.w - 4, innerH, "#24283e");
-    for (let gx = lx + 10; gx < lx + l.w - 8; gx += 14) {
-      box(c, gx, ly + 6, 4, innerH, "#0d1020");
+    c.fillStyle = "#0d1020";
+    const gStart = Math.max(10, Math.floor(visLeft / 14) * 14 + 10);
+    const gEnd = Math.min(l.w - 8, visRight);
+    for (let gx = gStart; gx < gEnd; gx += 14) {
+      c.fillRect(Math.round(lx + gx), Math.round(ly + 6), 4, Math.round(innerH));
     }
     // Mid-height iron cross-brace for heavy grate silhouette
     box(c, lx + 3, ly + 6 + Math.floor(innerH * 0.45), l.w - 6, 2.5, "#3a4364");
@@ -828,28 +1060,43 @@ function drawLedge(
     circle(c, lx + l.w * 0.5, ly + lh * 0.52, 5, GOLD);
     circle(c, lx + l.w * 0.5, ly + lh * 0.52, 2, INK);
   } else {
-    // Non-ground solid stone/iron block (upper perches, floating pads, elevated tower/arena decks)
-    // Exact height lh with dark carved basalt masonry, iron end-caps & heavy shadowed bottom stone soffit/lip
+    // Non-ground solid stone/iron block (culled horizontally!)
     box(c, lx - 2, ly - 1, l.w + 4, lh + 2, INK);
     const bodyTop = ly + 7;
     const bodyH = Math.max(6, lh - 13);
     box(c, lx + 2, bodyTop, l.w - 4, bodyH, theme.stoneA);
 
-    // Carved basalt masonry courses filling the exact block thickness
     const rows = lh >= 32 ? 2 : 1;
     const rowStep = bodyH / rows;
+    const maxBx = Math.min(l.w - 8, visRight);
     for (let row = 0; row < rows; row++) {
       const by = bodyTop + Math.round(row * rowStep) + 1;
       const bh = Math.max(4, Math.round(rowStep) - 2);
       const stagger = (row % 2) * 18;
-      for (let bx = -stagger; bx < l.w - 8; bx += 38) {
+      const firstK = Math.max(0, Math.floor((visLeft + stagger - 38) / 38));
+      const startBx = -stagger + firstK * 38;
+      for (let bx = startBx; bx < maxBx; bx += 38) {
         const sx = Math.max(5, bx + 4);
         const sw = Math.min(32, l.w - sx - 5);
         if (sw < 5) continue;
-        box(c, lx + sx, by, sw, bh, (row + Math.floor((bx + 38) / 38)) % 2 ? theme.stoneB : theme.stoneA);
-        box(c, lx + sx, by, sw, 1.5, "rgba(255,255,255,0.09)");
-        // Dark mortar seam shadow at block bottom
-        box(c, lx + sx, by + bh - 1, sw, 1, "rgba(4,6,16,0.55)");
+        if ((row + Math.floor((bx + 38) / 38)) % 2) {
+          c.fillStyle = theme.stoneB;
+          c.fillRect(Math.round(lx + sx), Math.round(by), Math.round(sw), bh);
+        }
+      }
+      c.fillStyle = "rgba(255,255,255,0.09)";
+      for (let bx = startBx; bx < maxBx; bx += 38) {
+        const sx = Math.max(5, bx + 4);
+        const sw = Math.min(32, l.w - sx - 5);
+        if (sw < 5) continue;
+        c.fillRect(Math.round(lx + sx), Math.round(by), Math.round(sw), 1.5);
+      }
+      c.fillStyle = "rgba(4,6,16,0.55)";
+      for (let bx = startBx; bx < maxBx; bx += 38) {
+        const sx = Math.max(5, bx + 4);
+        const sw = Math.min(32, l.w - sx - 5);
+        if (sw < 5) continue;
+        c.fillRect(Math.round(lx + sx), Math.round(by + bh - 1), Math.round(sw), 1);
       }
     }
 
@@ -863,21 +1110,30 @@ function drawLedge(
     box(c, lx - 3, ly + lh - 6, l.w + 6, 7, INK);
     box(c, lx - 1, ly + lh - 5, l.w + 2, 4, "#0c1024");
     box(c, lx + 1, ly + lh - 6, l.w - 2, 1.5, theme.trim);
-    // Subtle recessed stone cornice dentils along the shadowed soffit face
-    for (let dx = lx + 8; dx < lx + l.w - 10; dx += 24) {
-      box(c, dx, ly + lh - 4, 8, 2, "#1f2742");
+    c.fillStyle = "#1f2742";
+    const dStart = Math.max(8, Math.floor(visLeft / 24) * 24 + 8);
+    const dEnd = Math.min(l.w - 10, visRight);
+    for (let dx = dStart; dx < dEnd; dx += 24) {
+      c.fillRect(Math.round(lx + dx), Math.round(ly + lh - 4), 8, 2);
     }
   }
 
-  // Beveled top rim & crisp iron rivets
+  // Beveled top rim & crisp iron rivets (horizontally culled!)
   box(c, lx - 3, ly - 3, l.w + 6, 10, INK);
   box(c, lx, ly, l.w, 4, l.crumble ? (shaking ? "#ff7654" : "#9ba4c4") : theme.accent);
   box(c, lx, ly + 4, l.w, 3, theme.trim);
   box(c, lx, ly, l.w, 1.5, "rgba(255,255,255,0.45)");
-  for (let rx = lx + 10; rx < lx + l.w - 6; rx += 26) {
-    if (l.moveAxis && Math.abs(rx + 2 - (lx + l.w * 0.5)) < 11) continue;
-    box(c, rx, ly + 8, 4, 3, "#7d88ad");
-    box(c, rx, ly + 8, 2, 1, "#d8e4ff");
+  const rStart = Math.max(10, Math.floor(visLeft / 26) * 26 + 10);
+  const rEnd = Math.min(l.w - 6, visRight);
+  c.fillStyle = "#7d88ad";
+  for (let rx = rStart; rx < rEnd; rx += 26) {
+    if (l.moveAxis && Math.abs(rx + 2 - l.w * 0.5) < 11) continue;
+    c.fillRect(Math.round(lx + rx), Math.round(ly + 8), 4, 3);
+  }
+  c.fillStyle = "#d8e4ff";
+  for (let rx = rStart; rx < rEnd; rx += 26) {
+    if (l.moveAxis && Math.abs(rx + 2 - l.w * 0.5) < 11) continue;
+    c.fillRect(Math.round(lx + rx), Math.round(ly + 8), 2, 1);
   }
 
   // Glowing fracture cracks when crumbling
@@ -929,18 +1185,30 @@ function drawLedge(
   }
 }
 
-function drawWall(c: Pen, w: Wall, theme: FloorTheme) {
-  box(c, w.x - 2, w.y - 2, w.w + 4, w.h + 4, INK);
-  box(c, w.x, w.y, w.w, w.h, theme.stoneA);
+function drawWall(c: Pen, w: Wall, theme: FloorTheme, camY: number, viewH: number) {
+  const visTop = Math.max(w.y, camY - 40);
+  const visBot = Math.min(w.y + w.h, camY + viewH + 40);
+  if (visBot <= visTop) return;
 
-  // Carved stone blocks
-  for (let by = w.y + 4; by < w.y + w.h - 10; by += 24) {
-    box(c, w.x + 2, by, w.w - 4, 20, theme.stoneB);
-    box(c, w.x + 2, by, w.w - 4, 2, "rgba(255,255,255,0.08)");
+  box(c, w.x - 2, visTop - 2, w.w + 4, visBot - visTop + 4, INK);
+  box(c, w.x, visTop, w.w, visBot - visTop, theme.stoneA);
+
+  // Carved stone blocks (vertically culled & color-batched!)
+  const bStart = w.y + 4 + Math.max(0, Math.floor((visTop - (w.y + 4)) / 24)) * 24;
+  const bEnd = Math.min(w.y + w.h - 10, visBot);
+  c.fillStyle = theme.stoneB;
+  for (let by = bStart; by < bEnd; by += 24) {
+    c.fillRect(Math.round(w.x + 2), Math.round(by), Math.round(w.w - 4), 20);
+  }
+  c.fillStyle = "rgba(255,255,255,0.08)";
+  for (let by = bStart; by < bEnd; by += 24) {
+    c.fillRect(Math.round(w.x + 2), Math.round(by), Math.round(w.w - 4), 2);
   }
 
-  // Iron banding straps
-  for (let sy = w.y + 30; sy < w.y + w.h - 20; sy += 68) {
+  // Iron banding straps (vertically culled!)
+  const sStart = w.y + 30 + Math.max(0, Math.floor((visTop - (w.y + 30)) / 68)) * 68;
+  const sEnd = Math.min(w.y + w.h - 20, visBot);
+  for (let sy = sStart; sy < sEnd; sy += 68) {
     box(c, w.x - 1, sy, w.w + 2, 7, "#2c344f");
     box(c, w.x + 3, sy + 2, 3, 3, "#8a96ba");
     box(c, w.x + w.w - 6, sy + 2, 3, 3, "#8a96ba");
@@ -953,63 +1221,70 @@ function drawWall(c: Pen, w: Wall, theme: FloorTheme) {
     );
   };
 
-  // Crisp chalk/cyan climbable grip notches ONLY on safe faces
-  const gripCol = theme.accent;
-  for (let gy = w.y + 10; gy < w.y + w.h - 10; gy += 16) {
-    if (!isSpiked("left", gy + 4)) {
-      box(c, w.x - 1, gy, 3, 8, gripCol);
-      box(c, w.x, gy + 1, 2, 3, WHITE);
-    }
-    if (!isSpiked("right", gy + 4)) {
-      box(c, w.x + w.w - 2, gy, 3, 8, gripCol);
-      box(c, w.x + w.w - 2, gy + 1, 2, 3, WHITE);
-    }
+  // Crisp chalk/cyan climbable grip notches ONLY on safe faces (vertically culled!)
+  const gStart = w.y + 10 + Math.max(0, Math.floor((visTop - (w.y + 10)) / 16)) * 16;
+  const gEnd = Math.min(w.y + w.h - 10, visBot);
+  c.fillStyle = theme.accent;
+  for (let gy = gStart; gy < gEnd; gy += 16) {
+    if (!isSpiked("left", gy + 4)) c.fillRect(Math.round(w.x - 1), Math.round(gy), 3, 8);
+    if (!isSpiked("right", gy + 4)) c.fillRect(Math.round(w.x + w.w - 2), Math.round(gy), 3, 8);
+  }
+  c.fillStyle = WHITE;
+  for (let gy = gStart; gy < gEnd; gy += 16) {
+    if (!isSpiked("left", gy + 4)) c.fillRect(Math.round(w.x), Math.round(gy + 1), 2, 3);
+    if (!isSpiked("right", gy + 4)) c.fillRect(Math.round(w.x + w.w - 2), Math.round(gy + 1), 2, 3);
   }
 
-  // Jagged crimson wall-spike zones protruding 14px outward
+  // Jagged crimson wall-spike zones protruding 14px outward (vertically culled & path-batched!)
   if (w.spikeZones) {
     c.save();
     for (const z of w.spikeZones) {
-      const y0 = Math.max(w.y + 2, z.y0);
-      const y1 = Math.min(w.y + w.h - 2, z.y1);
+      const y0 = Math.max(w.y + 2, z.y0, visTop - 12);
+      const y1 = Math.min(w.y + w.h - 2, z.y1, visBot + 12);
+      if (y1 <= y0) continue;
       const drawSide = (side: "left" | "right") => {
         const dir = side === "left" ? -1 : 1;
         const baseX = side === "left" ? w.x : w.x + w.w;
-        // Dark riveted iron thorn rail along danger zone boundary
+        const tipX = baseX + dir * 14;
         box(c, side === "left" ? baseX - 3 : baseX - 1, y0, 4, y1 - y0, INK);
         box(c, side === "left" ? baseX - 2 : baseX, y0 + 2, 2, Math.max(0, y1 - y0 - 4), "#7e1f38");
 
-        for (let ty = y0 + 6; ty <= y1 - 6; ty += 11) {
-          const tipX = baseX + dir * 14;
-          // Steel thorn base
-          c.beginPath();
+        const firstTy =
+          Math.max(w.y + 2, z.y0) +
+          6 +
+          Math.max(0, Math.floor((y0 - (Math.max(w.y + 2, z.y0) + 6)) / 11)) * 11;
+
+        c.beginPath();
+        for (let ty = firstTy; ty <= y1 - 6; ty += 11) {
           c.moveTo(baseX, ty - 5);
           c.lineTo(tipX, ty);
           c.lineTo(baseX, ty + 5);
           c.closePath();
-          c.fillStyle = "#7a85a8";
-          c.fill();
-          c.strokeStyle = INK;
-          c.lineWidth = 1.6;
-          c.stroke();
+        }
+        c.fillStyle = "#7a85a8";
+        c.fill();
+        c.strokeStyle = INK;
+        c.lineWidth = 1.6;
+        c.stroke();
 
-          // Crimson razor tip
-          c.beginPath();
+        c.beginPath();
+        for (let ty = firstTy; ty <= y1 - 6; ty += 11) {
           c.moveTo(baseX + dir * 6, ty - 2.8);
           c.lineTo(tipX, ty);
           c.lineTo(baseX + dir * 6, ty + 2.8);
           c.closePath();
-          c.fillStyle = "#ff2b59";
-          c.fill();
+        }
+        c.fillStyle = "#ff2b59";
+        c.fill();
 
-          // Specular gleam
-          c.strokeStyle = WHITE;
-          c.lineWidth = 1;
-          c.beginPath();
+        c.beginPath();
+        for (let ty = firstTy; ty <= y1 - 6; ty += 11) {
           c.moveTo(baseX + dir * 3, ty - 2);
           c.lineTo(tipX - dir * 1.5, ty - 0.5);
-          c.stroke();
         }
+        c.strokeStyle = WHITE;
+        c.lineWidth = 1;
+        c.stroke();
       };
 
       if (z.side === "left" || z.side === "both") drawSide("left");
@@ -1019,8 +1294,8 @@ function drawWall(c: Pen, w: Wall, theme: FloorTheme) {
   }
 
   // Top & bottom caps
-  box(c, w.x - 3, w.y - 2, w.w + 6, 5, theme.trim);
-  box(c, w.x - 3, w.y + w.h - 3, w.w + 6, 5, theme.trim);
+  if (w.y >= visTop - 8) box(c, w.x - 3, w.y - 2, w.w + 6, 5, theme.trim);
+  if (w.y + w.h <= visBot + 8) box(c, w.x - 3, w.y + w.h - 3, w.w + 6, 5, theme.trim);
 }
 
 function drawBossShutter(c: Pen, sh: Wall, progress: number) {
@@ -1127,14 +1402,20 @@ function drawSaw(c: Pen, s: Saw, g: Escape, reduce: boolean) {
   c.save();
   c.translate(s.x, s.y);
 
-  // Subtle crimson danger aura
-  const aura = c.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.35);
-  aura.addColorStop(0, "rgba(255, 43, 89, 0.28)");
-  aura.addColorStop(1, "rgba(255, 43, 89, 0)");
-  c.fillStyle = aura;
-  c.beginPath();
-  c.arc(0, 0, r * 1.35, 0, Math.PI * 2);
-  c.fill();
+  // Subtle crimson danger aura (cached sprite!)
+  const auraR = r * 1.35;
+  const sawGlow = getGlowSprite("saw");
+  if (sawGlow) {
+    c.drawImage(sawGlow, -auraR, -auraR, auraR * 2, auraR * 2);
+  } else {
+    const aura = c.createRadialGradient(0, 0, r * 0.4, 0, 0, auraR);
+    aura.addColorStop(0, "rgba(255, 43, 89, 0.28)");
+    aura.addColorStop(1, "rgba(255, 43, 89, 0)");
+    c.fillStyle = aura;
+    c.beginPath();
+    c.arc(0, 0, auraR, 0, Math.PI * 2);
+    c.fill();
+  }
 
   c.rotate(angle);
 
@@ -1612,16 +1893,21 @@ function drawLantern(c: Pen, ln: Lantern, t: number, reduce: boolean) {
     box(c, ln.x - 5, anchorY - 2, 10, 5, "#475378");
   }
 
-  // Warm/cyan radial lantern halo
+  // Warm/cyan radial lantern halo (cached sprite!)
   const glowR = hit ? 56 : 36;
-  const grad = c.createRadialGradient(lx, ly, 3, lx, ly, glowR);
-  grad.addColorStop(0, hit ? "rgba(130, 255, 240, 0.72)" : "rgba(255, 206, 96, 0.42)");
-  grad.addColorStop(0.5, hit ? "rgba(96, 246, 255, 0.25)" : "rgba(255, 168, 64, 0.14)");
-  grad.addColorStop(1, "rgba(0,0,0,0)");
-  c.fillStyle = grad;
-  c.beginPath();
-  c.arc(lx, ly, glowR, 0, Math.PI * 2);
-  c.fill();
+  const lnSprite = getGlowSprite(hit ? "lanternHit" : "lanternIdle");
+  if (lnSprite) {
+    c.drawImage(lnSprite, lx - glowR, ly - glowR, glowR * 2, glowR * 2);
+  } else {
+    const grad = c.createRadialGradient(lx, ly, 3, lx, ly, glowR);
+    grad.addColorStop(0, hit ? "rgba(130, 255, 240, 0.72)" : "rgba(255, 206, 96, 0.42)");
+    grad.addColorStop(0.5, hit ? "rgba(96, 246, 255, 0.25)" : "rgba(255, 168, 64, 0.14)");
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = grad;
+    c.beginPath();
+    c.arc(lx, ly, glowR, 0, Math.PI * 2);
+    c.fill();
+  }
 
   // Gothic lantern frame
   box(c, lx - 10, ly - 14, 20, 26, INK);
@@ -4323,6 +4609,7 @@ export const draw = (
   h: number,
   art: HTMLImageElement | null,
   reduce: boolean,
+  stepDt?: number,
 ) => {
   const c = ctx;
   const theme = THEMES[limit(g.level, 0, THEMES.length - 1)];
@@ -4338,7 +4625,7 @@ export const draw = (
   tracker.lastLocal = g.local;
 
   const camState = tracker.cam;
-  const { camX, camY, zoom, viewW, viewH } = updateCamera(g, camState, w, h, reduce);
+  const { camX, camY, zoom, viewW, viewH } = updateCamera(g, camState, w, h, reduce, stepDt);
 
   // 2D Viewport Culling helpers (X and Y!)
   const inView = (x0: number, y0: number, x1: number, y1: number, pad = 60) =>
@@ -4348,32 +4635,31 @@ export const draw = (
     y0 <= camY + viewH + pad;
 
   // -------------------------------------------------------------------------
-  // LAYER 0: BASE SKY, 2D-SCROLLED ART, GOTHIC WASH & 2D TILED ARCHES
+  // LAYER 0: CACHED PRE-SCALED BACKGROUND + COLOR WASH & 2D TILED ARCHES
   // -------------------------------------------------------------------------
-  c.fillStyle = "#060916";
-  c.fillRect(0, 0, w, h);
-
-  if (art && art.naturalWidth > 0) {
-    const k = Math.max((w * 1.24) / art.width, (h * 1.28) / art.height);
+  const bgLayer = getBgLayer(w, h, g.level, theme, art);
+  if (bgLayer) {
     const tx = g.width > viewW ? limit(camX / Math.max(1, g.width - viewW), 0, 1) : 0.5;
     const ty = g.worldHeight > viewH ? limit(camY / Math.max(1, g.worldHeight - viewH), 0, 1) : 0.5;
-    const parallaxX = -(art.width * k - w) * tx;
-    const parallaxY = -(art.height * k - h) * ty;
-    c.drawImage(art, parallaxX, parallaxY, art.width * k, art.height * k);
+    const parallaxX = Math.round(-(bgLayer.width - w) * tx);
+    const parallaxY = Math.round(-(bgLayer.height - h) * ty);
+    c.drawImage(bgLayer, parallaxX, parallaxY);
+  } else {
+    c.fillStyle = "#060916";
+    c.fillRect(0, 0, w, h);
+    const wash = c.createLinearGradient(0, 0, 0, h);
+    wash.addColorStop(0, theme.washTop);
+    wash.addColorStop(1, theme.washBot);
+    c.fillStyle = wash;
+    c.fillRect(0, 0, w, h);
   }
-
-  const wash = c.createLinearGradient(0, 0, 0, h);
-  wash.addColorStop(0, theme.washTop);
-  wash.addColorStop(1, theme.washBot);
-  c.fillStyle = wash;
-  c.fillRect(0, 0, w, h);
 
   drawGothicArches(c, w, h, camX, camY, theme, g.boss);
 
   // -------------------------------------------------------------------------
   // LAYER 1: 2D PARALLAX CHAINS, HANGING CAGES & FLICKERING TORCH SCONCES
   // -------------------------------------------------------------------------
-  drawParallaxPrisonLayer(c, w, h, camX, camY, t, theme, reduce);
+  drawParallaxPrisonLayer(c, w, h, camX, camY, t, g.level, theme, reduce);
 
   // -------------------------------------------------------------------------
   // WORLD SPACE (LAYERS 2 & 3)
@@ -4398,7 +4684,7 @@ export const draw = (
   // Climbable walls (safe grip notches + crimson spiked wall zones)
   for (const wall of g.walls) {
     if (!inView(wall.x - 16, wall.y, wall.x + wall.w + 16, wall.y + wall.h, 40)) continue;
-    drawWall(c, wall, theme);
+    drawWall(c, wall, theme, camY, viewH);
   }
 
   // Iron Boss Shutters (slamming downward when arena locks)
@@ -4422,7 +4708,7 @@ export const draw = (
       ? g.worldHeight + 80
       : (l.moveAxis === "y" ? Math.max(l.y, by + amp) : l.y) + lh + 20;
     if (!inView(minX, minY, maxX, maxY, 60)) continue;
-    drawLedge(c, l, g, theme, t, reduce, camY, viewH);
+    drawLedge(c, l, g, theme, t, reduce, camX, viewW, camY, viewH);
   }
 
   // Retracting Spikes
@@ -4714,22 +5000,28 @@ export const draw = (
   }
   c.restore();
 
-  // Subtle player lantern halo
+  // Subtle player lantern halo (bounded cached sprite instead of full-screen radial gradient!)
   const screenPx = (g.player.x - camX) * zoom;
   const screenPy = (g.player.y - 28 - camY) * zoom;
   const haloBoost = g.focus > 0 ? 1.55 : g.glow > 0 ? 1.45 : 1;
   const haloR = 135 * zoom * haloBoost;
-  const halo = c.createRadialGradient(screenPx, screenPy, 8, screenPx, screenPy, haloR);
-  const haloCol =
-    g.focus > 0
-      ? "rgba(104, 255, 233, 0.22)"
-      : g.glow > 0
-        ? "rgba(255, 224, 128, 0.22)"
-        : "rgba(180, 230, 255, 0.11)";
-  halo.addColorStop(0, haloCol);
-  halo.addColorStop(1, "rgba(0,0,0,0)");
-  c.fillStyle = halo;
-  c.fillRect(0, 0, w, h);
+  const haloKind: HaloKind = g.focus > 0 ? "focus" : g.glow > 0 ? "glow" : "normal";
+  const haloSprite = getHaloSprite(haloKind);
+  if (haloSprite) {
+    c.drawImage(haloSprite, screenPx - haloR, screenPy - haloR, haloR * 2, haloR * 2);
+  } else {
+    const halo = c.createRadialGradient(screenPx, screenPy, 8, screenPx, screenPy, haloR);
+    const haloCol =
+      g.focus > 0
+        ? "rgba(104, 255, 233, 0.22)"
+        : g.glow > 0
+          ? "rgba(255, 224, 128, 0.22)"
+          : "rgba(180, 230, 255, 0.11)";
+    halo.addColorStop(0, haloCol);
+    halo.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = halo;
+    c.fillRect(screenPx - haloR, screenPy - haloR, haloR * 2, haloR * 2);
+  }
 
   // Off-screen rising lava heat warning bar (bottom screen edge)
   drawOffscreenLavaWarning(c, g, w, h, camY, viewH, t, reduce);
@@ -4737,26 +5029,17 @@ export const draw = (
   // Off-screen unlocked Exit Gate edge arrow
   drawOffscreenExitArrow(c, g, w, h, camX, camY, zoom, t, reduce);
 
-  // Screen-space radial vignette
-  const vig = c.createRadialGradient(
-    w * 0.5,
-    h * 0.48,
-    Math.min(w, h) * 0.34,
-    w * 0.5,
-    h * 0.5,
-    Math.max(w, h) * 0.72,
-  );
-  vig.addColorStop(0, "rgba(0, 0, 0, 0)");
-  vig.addColorStop(
-    1,
+  // Screen-space radial vignette (cached half-res offscreen canvas, rebuilt only on resize!)
+  const vigKind: VigKind =
     g.hp <= 2
-      ? "rgba(48, 4, 14, 0.58)"
+      ? "low"
       : g.activeBossConfig?.id === "magellan" && g.phase === 3 && g.arenaState === "locked"
-        ? "rgba(38, 4, 24, 0.58)"
-        : "rgba(4, 6, 16, 0.52)",
-  );
-  c.fillStyle = vig;
-  c.fillRect(0, 0, w, h);
+        ? "magellan"
+        : "normal";
+  const vigCanvas = getVignetteCanvas(w, h, vigKind);
+  if (vigCanvas) {
+    c.drawImage(vigCanvas, 0, 0, w, h);
+  }
 
   // -------------------------------------------------------------------------
   // LAYER 5: 1.0s HOLLOW KNIGHT-STYLE BOSS TITLE CARD

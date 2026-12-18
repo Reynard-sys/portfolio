@@ -21,6 +21,7 @@ export type CamState = {
   lookY: number;
   anchorY: number;
   arenaBlend: number;
+  fallTime: number;
   init: boolean;
   wasGround: boolean;
   landSquash: number;
@@ -38,10 +39,19 @@ export type CamView = {
   dt: number;
 };
 
+/**
+ * Vertical airborne deadzone around the grounded anchor:
+ * - Full normal jump is ~133px and max Rubber pogo is ~110px, so DEAD_UP = 152px
+ *   keeps the camera rock-steady with ZERO up/down oscillation during jumps and pogo chains.
+ * - DEAD_DOWN = 76px tracks drops smoothly before the player gets near the bottom edge.
+ */
+export const CAM_DEAD_UP = 152;
+export const CAM_DEAD_DOWN = 76;
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 const damp = (cur: number, target: number, lambda: number, dt: number) =>
-  cur + (target - cur) * (1 - Math.exp(-lambda * dt));
+  dt <= 0 ? cur : cur + (target - cur) * (1 - Math.exp(-lambda * dt));
 
 export const createCamState = (): CamState => ({
   x: 0,
@@ -50,6 +60,7 @@ export const createCamState = (): CamState => ({
   lookY: 0,
   anchorY: 0,
   arenaBlend: 0,
+  fallTime: 0,
   init: false,
   wasGround: false,
   landSquash: 0,
@@ -64,12 +75,17 @@ export const updateCamera = (
   w: number,
   h: number,
   reduce: boolean,
-  nowMs?: number,
+  fixedDt?: number,
 ): CamView => {
-  const now = nowMs ?? performance.now();
-  const rawDt = cam.lastTime > 0 ? (now - cam.lastTime) / 1000 : 1 / 60;
-  const dt = clamp(rawDt, 1 / 120, 0.05);
-  cam.lastTime = now;
+  let dt: number;
+  if (fixedDt !== undefined) {
+    dt = clamp(fixedDt, 0, 0.05);
+  } else {
+    const now = performance.now();
+    const rawDt = cam.lastTime > 0 ? (now - cam.lastTime) / 1000 : 1 / 60;
+    dt = clamp(rawDt, 1 / 120, 0.05);
+    cam.lastTime = now;
+  }
 
   const safeW = Math.max(1, w);
   const safeH = Math.max(1, h);
@@ -80,24 +96,75 @@ export const updateCamera = (
   const p = g.player;
   const grounded = Boolean(g.ground);
   const faceSign = g.face < 0 ? -1 : 1;
+  const baseLookY = -viewH * 0.08;
+  const maxLookX = reduce ? 0 : Math.min(60, viewW * 0.065);
+
+  const computeTarget = () => {
+    const followX =
+      viewW >= g.width
+        ? (g.width - viewW) * 0.5
+        : clamp(p.x + cam.lookX - viewW * 0.5, 0, Math.max(0, g.width - viewW));
+    const followY =
+      viewH >= g.worldHeight
+        ? (g.worldHeight - viewH) * 0.5
+        : clamp(cam.anchorY + cam.lookY - viewH * 0.5, 0, Math.max(0, g.worldHeight - viewH));
+
+    let targetX = followX;
+    let targetY = followY;
+
+    if (g.activeArena && cam.arenaBlend > 0.0001) {
+      const arena = g.activeArena;
+      const arenaCamY =
+        viewH >= g.worldHeight
+          ? (g.worldHeight - viewH) * 0.5
+          : clamp(arena.floorY + 84 - viewH, 0, Math.max(0, g.worldHeight - viewH));
+      const focusX = p.x * 0.65 + (g.chief?.x ?? p.x) * 0.35;
+      const arenaCamX =
+        viewW >= arena.w
+          ? arena.x + (arena.w - viewW) * 0.5
+          : clamp(focusX - viewW * 0.5, arena.x, arena.x + arena.w - viewW);
+
+      targetX = followX + (arenaCamX - followX) * cam.arenaBlend;
+      targetY = followY + (arenaCamY - followY) * cam.arenaBlend;
+    }
+
+    return { targetX, targetY };
+  };
 
   if (!cam.init) {
     cam.lastFace = faceSign;
     cam.faceHold = 0;
-    cam.lookX = (reduce ? 0 : cam.lastFace * Math.min(110, viewW * 0.115)) * (g.dash > 0 ? 1.3 : 1);
+    cam.lookX = cam.lastFace * maxLookX;
     cam.anchorY = p.y;
-    cam.lookY = -viewH * 0.06;
+    cam.lookY = baseLookY;
+    cam.fallTime = 0;
     cam.arenaBlend = g.arenaState === "locked" && g.activeArena ? 1 : 0;
     cam.wasGround = grounded;
     cam.landSquash = 0;
+    const { targetX, targetY } = computeTarget();
+    cam.x = targetX;
+    cam.y = targetY;
     cam.init = true;
+    return { camX: cam.x, camY: cam.y, zoom, viewW, viewH, dt };
   }
 
-  // Horizontal lookahead with 0.10s turnaround hysteresis to avoid jitter on quick taps.
+  if (dt <= 0) {
+    if (viewW >= g.width || viewH >= g.worldHeight) {
+      const { targetX, targetY } = computeTarget();
+      if (viewW >= g.width) cam.x = targetX;
+      if (viewH >= g.worldHeight) cam.y = targetY;
+    } else {
+      cam.x = clamp(cam.x, 0, Math.max(0, g.width - viewW));
+      cam.y = clamp(cam.y, 0, Math.max(0, g.worldHeight - viewH));
+    }
+    return { camX: cam.x, camY: cam.y, zoom, viewW, viewH, dt: 0 };
+  }
+
+  // Horizontal lookahead with 0.18s turnaround hysteresis so mid-air pogo taps never whip the camera.
   if (g.face !== 0) {
     if (faceSign !== cam.lastFace) {
       cam.faceHold += dt;
-      if (cam.faceHold >= 0.1) {
+      if (cam.faceHold >= 0.18) {
         cam.lastFace = faceSign;
         cam.faceHold = 0;
       }
@@ -105,66 +172,41 @@ export const updateCamera = (
       cam.faceHold = 0;
     }
   }
-  const activeFace = cam.lastFace;
-  const desiredLookX =
-    (reduce ? 0 : activeFace * Math.min(110, viewW * 0.115)) * (g.dash > 0 ? 1.3 : 1);
-  cam.lookX = damp(cam.lookX, desiredLookX, 3.6, dt);
+  const desiredLookX = cam.lastFace * maxLookX;
+  cam.lookX = damp(cam.lookX, desiredLookX, 3.2, dt);
 
-  // Vertical jump deadzone: anchor Y within [-68, +82] while airborne.
-  const inDeadzone = p.y >= cam.anchorY - 68 && p.y <= cam.anchorY + 82;
-  if (grounded || !inDeadzone) {
-    cam.anchorY = damp(cam.anchorY, p.y, 8.0, dt);
-  }
-
-  let desiredLookY = -viewH * 0.06;
-  if (!reduce) {
-    if (g.vy > 330 || g.diveActive) {
-      desiredLookY = viewH * 0.22;
-    } else if (g.wallSlide !== 0 || g.vy < -210) {
-      desiredLookY = -viewH * 0.17;
+  // Hollow Knight / Celeste-style vertical deadzone:
+  // Stay locked while jumping or pogoing inside [-CAM_DEAD_UP, +CAM_DEAD_DOWN];
+  // push the deadzone edge continuously when climbing or falling past it (smoothed by cam.y).
+  if (grounded) {
+    cam.anchorY = damp(cam.anchorY, p.y, 5.5, dt);
+    cam.fallTime = 0;
+  } else {
+    if (p.y < cam.anchorY - CAM_DEAD_UP) {
+      cam.anchorY = p.y + CAM_DEAD_UP;
+    } else if (p.y > cam.anchorY + CAM_DEAD_DOWN) {
+      cam.anchorY = p.y - CAM_DEAD_DOWN;
+    }
+    if (g.vy > 480 && g.wallSlide === 0) {
+      cam.fallTime += dt;
+    } else {
+      cam.fallTime = 0;
     }
   }
-  const lambdaY = g.vy > 400 ? 11.5 : 5.8;
-  cam.lookY = damp(cam.lookY, desiredLookY, lambdaY, dt);
 
-  const followX =
-    viewW >= g.width
-      ? (g.width - viewW) * 0.5
-      : clamp(p.x + cam.lookX - viewW * 0.5, 0, Math.max(0, g.width - viewW));
-  const followY =
-    viewH >= g.worldHeight
-      ? (g.worldHeight - viewH) * 0.5
-      : clamp(cam.anchorY + cam.lookY - viewH * 0.5, 0, Math.max(0, g.worldHeight - viewH));
+  // Only peek downward during a sustained long shaft fall (>0.38s) or intentional dive slam —
+  // NEVER whip up/down on normal jumps, double jumps, or pogo bounces.
+  const longFallPeek = !reduce && (g.diveActive || cam.fallTime > 0.38);
+  const desiredLookY = longFallPeek ? viewH * 0.1 : baseLookY;
+  cam.lookY = damp(cam.lookY, desiredLookY, longFallPeek ? 4.5 : 4.0, dt);
 
   // Boss arena camera lock blend.
   const arenaLocked = g.arenaState === "locked" && Boolean(g.activeArena);
   cam.arenaBlend = damp(cam.arenaBlend, arenaLocked ? 1 : 0, 4.5, dt);
 
-  let camX = followX;
-  let camY = followY;
-
-  if (g.activeArena && cam.arenaBlend > 0.0001) {
-    const arena = g.activeArena;
-    const arenaCamY =
-      viewH >= g.worldHeight
-        ? (g.worldHeight - viewH) * 0.5
-        : clamp(arena.floorY + 84 - viewH, 0, Math.max(0, g.worldHeight - viewH));
-    const focusX = p.x * 0.6 + (g.chief?.x ?? p.x) * 0.4;
-    const arenaCamX =
-      viewW >= arena.w
-        ? arena.x + (arena.w - viewW) * 0.5
-        : clamp(focusX - viewW * 0.5, arena.x, arena.x + arena.w - viewW);
-
-    camX = followX + (arenaCamX - followX) * cam.arenaBlend;
-    camY = followY + (arenaCamY - followY) * cam.arenaBlend;
-  } else if (cam.arenaBlend > 0.001) {
-    // Ease smoothly back to follow target if activeArena is cleared mid-blend.
-    camX = damp(cam.x, followX, 6.0, dt);
-    camY = damp(cam.y, followY, 6.0, dt);
-  }
-
-  cam.x = camX;
-  cam.y = camY;
+  const { targetX, targetY } = computeTarget();
+  cam.x = damp(cam.x, targetX, 16, dt);
+  cam.y = damp(cam.y, targetY, 12, dt);
 
   if (!cam.wasGround && grounded) {
     cam.landSquash = 1;

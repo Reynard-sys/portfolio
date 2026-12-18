@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { Cup, puzzle, trueCount } from "../src/app/play/davy/tournament";
+import { createCamState, updateCamera } from "../src/app/play/escape/camera";
 import { Escape, fruits, type Fruit } from "../src/app/play/escape/engine";
 import {
   formatGamepadLabel,
@@ -58,6 +59,44 @@ test("a single remaining pirate can play consecutive events until the last wager
     c.wager(c.crew[0]);
   }
   assert.equal(c.screen, "lost");
+});
+test("davy back fight keeps trial and attr valid on the round summary screen after deciding game 3 and final game 5", () => {
+  const c = draft();
+  // Best-of-3 going to deciding Game 3 (win, lose, win -> 2-1, score + enemyScore === schedule.length === 3)
+  const results = [true, false, true];
+  for (const win of results) {
+    const id = c.crew.find((n) => n !== c.rested)!;
+    c.enter(id);
+    const playedTrial = c.trial;
+    const playedAttr = c.attr;
+    c.result(win, "");
+    assert.equal(c.screen, "round");
+    assert.equal(c.trial, playedTrial, "Round summary must keep the just-played trial");
+    assert.equal(c.attr, playedAttr, "Round summary must not crash or shift to next event's stat");
+    c.advance();
+  }
+  assert.equal(String(c.screen), "recruit");
+
+  // Advance to the Final (round 6, best-of-5) and play all 5 games (2-2 -> 3-2)
+  c.wager(c.rivals[0]);
+  for (let r = 1; r < 6; r++) {
+    playEvent(c, true);
+    playEvent(c, true);
+    c.wager(c.rivals[0]);
+  }
+  assert.equal(c.final, true);
+  for (const win of [true, false, true, false, true]) {
+    const id = c.crew.find((n) => n !== c.rested)!;
+    c.enter(id);
+    const playedTrial = c.trial;
+    const playedAttr = c.attr;
+    c.result(win, "");
+    assert.equal(c.screen, "round");
+    assert.equal(c.trial, playedTrial);
+    assert.equal(c.attr, playedAttr);
+    c.advance();
+  }
+  assert.equal(String(c.screen), "won");
 });
 test("treasure clues always have one consistent answer", () => {
   const random = randomStream("treasure");
@@ -688,4 +727,87 @@ test("controller tap latching preserves quick presses across 120Hz+ frames, merg
     dash: true,
     cast: true,
   });
+});
+
+test("camera stays vertically steady during normal jumps and pogo chains while smoothly tracking climbs and falls", () => {
+  // 1. Full normal jump in mid-tower (unclamped camera Y!): camera Y must NOT whip up or down!
+  const g = new Escape("Rubber", "cam-jump");
+  g.level = 2; // Tall worldHeight >= 1700 so camY is completely unclamped
+  g.prepare();
+  g.state = "play";
+  g.enemies = [];
+  g.ledges = [{ x: 0, y: 1000, w: 800, h: 36 }];
+  g.walls = [];
+  g.player = { x: 400, y: 1000 };
+  g.ground = g.ledges[0];
+  const cam = createCamState();
+  const baseView = updateCamera(g, cam, 1280, 720, false, 1 / 60);
+  const startCamY = baseView.camY;
+  assert.ok(startCamY > 100 && startCamY < g.worldHeight - baseView.viewH - 100, "Camera must start unclamped");
+  let minCamY = startCamY;
+  let maxCamY = startCamY;
+
+  for (let i = 0; i < 65; i++) {
+    g.step(1 / 60, { dir: 0, jump: i === 0, jumpHeld: i < 12, hit: false, cast: false });
+    const v = updateCamera(g, cam, 1280, 720, false, 1 / 60);
+    minCamY = Math.min(minCamY, v.camY);
+    maxCamY = Math.max(maxCamY, v.camY);
+  }
+  assert.ok(
+    maxCamY - minCamY < 1,
+    `Normal jump must not bob camera vertically (delta=${(maxCamY - minCamY).toFixed(2)}px)`,
+  );
+
+  // 2. Repeated buzzsaw pogo chain in mid-tower (unclamped camera Y!): ZERO up/down seasickness!
+  const gPogo = new Escape("Rubber", "cam-pogo");
+  gPogo.level = 2;
+  gPogo.prepare();
+  gPogo.state = "play";
+  gPogo.enemies = [];
+  gPogo.ledges = [{ x: 0, y: 1300, w: 800, h: 36 }];
+  gPogo.walls = [];
+  gPogo.saws = [{ x: 400, y: 1050, r: 24 }];
+  gPogo.player = { x: 400, y: 1000 };
+  gPogo.ground = undefined;
+  gPogo.vy = 180;
+  const pogoCam = createCamState();
+  const pogoStart = updateCamera(gPogo, pogoCam, 1280, 720, false, 1 / 60).camY;
+  let pogoMinY = pogoStart;
+  let pogoMaxY = pogoStart;
+  let bounces = 0;
+
+  for (let i = 0; i < 180; i++) {
+    const nearSaw = gPogo.vy > 0 && gPogo.player.y >= 985 && gPogo.player.y <= 1025;
+    const prevVy = gPogo.vy;
+    gPogo.step(1 / 60, { dir: 0, jump: false, hit: nearSaw, aim: nearSaw ? 1 : 0, cast: false });
+    if (prevVy > 0 && gPogo.vy < -400) bounces++;
+    const v = updateCamera(gPogo, pogoCam, 1280, 720, false, 1 / 60);
+    pogoMinY = Math.min(pogoMinY, v.camY);
+    pogoMaxY = Math.max(pogoMaxY, v.camY);
+  }
+  assert.ok(bounces >= 2, `Should perform multiple pogo bounces (got ${bounces})`);
+  assert.ok(
+    pogoMaxY - pogoMinY < 2,
+    `Pogo chain must stay rock-steady vertically (delta=${(pogoMaxY - pogoMinY).toFixed(2)}px)`,
+  );
+
+  // 3. High climb above deadzone smoothly follows player upward
+  const gClimb = new Escape("Rubber", "cam-climb");
+  gClimb.level = 2; // Tall vertical ascent tower (worldHeight >= 1700)
+  gClimb.prepare();
+  gClimb.state = "play";
+  gClimb.enemies = [];
+  gClimb.player = { x: 400, y: 1200 };
+  const climbCam = createCamState();
+  const climbStartY = updateCamera(gClimb, climbCam, 1280, 720, false, 1 / 60).camY;
+  gClimb.ground = undefined;
+  for (let i = 0; i < 40; i++) {
+    gClimb.player.y -= 8; // climbing 320px up a chimney
+    gClimb.vy = -480;
+    updateCamera(gClimb, climbCam, 1280, 720, false, 1 / 60);
+  }
+  assert.ok(
+    climbCam.y < climbStartY - 120,
+    `Camera must follow upward climb past deadzone (${climbStartY.toFixed(1)} -> ${climbCam.y.toFixed(1)})`,
+  );
 });

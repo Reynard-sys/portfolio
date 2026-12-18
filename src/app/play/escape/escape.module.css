@@ -10,7 +10,7 @@
     sans-serif;
   --cyan: #63ffe4;
   --ivory: #f3efe6;
-  --iron-bg: rgba(7, 13, 27, 0.86);
+  --iron-bg: rgba(7, 13, 27, 0.92);
   --iron-border: rgba(141, 163, 205, 0.36);
   --title: var(--font-dela), Impact, sans-serif;
 }
@@ -364,7 +364,6 @@
 .maskPip {
   width: 17px;
   height: 21px;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
   transition:
     transform 0.18s ease,
     opacity 0.2s ease;
@@ -453,7 +452,6 @@
   border-radius: 9px;
   background: var(--iron-bg);
   border: 1px solid var(--iron-border);
-  backdrop-filter: blur(6px);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 .floorBadge {
@@ -534,7 +532,6 @@
   border: 1px solid var(--iron-border);
   background: var(--iron-bg);
   color: #d8e7ff;
-  backdrop-filter: blur(6px);
 }
 .iconBtn:hover {
   border-color: var(--cyan);
@@ -550,7 +547,6 @@
   border: 1px solid rgba(99, 255, 228, 0.55);
   background: var(--iron-bg);
   color: var(--cyan);
-  backdrop-filter: blur(6px);
   box-shadow: 0 0 10px rgba(99, 255, 228, 0.18);
 }
 

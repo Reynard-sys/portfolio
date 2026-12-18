@@ -540,34 +540,56 @@ export default function GreatEscape() {
 
   useEffect(() => {
     const el = canvas.current!,
-      ctx = el.getContext("2d")!,
+      ctx = el.getContext("2d", { alpha: false })!,
       art = new Image();
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const STEP = 1 / 60;
     let w = 1,
       h = 1,
       frame = 0,
       prev = 0,
       acc = 0,
-      hud = 0;
-    const paint = () => {
-      if (w && h) draw(ctx, game, w, h, art, reduce);
+      hud = 0,
+      lastHudKey = "";
+    const hudKey = () =>
+      [
+        game.hp,
+        game.grit,
+        Math.round(game.focus * 20),
+        game.shadeReady ? 1 : 0,
+        Math.round(game.shadeCooldown * 10),
+        Math.round(game.cooldown * 10),
+        game.dashDelay > 0 ? 1 : 0,
+        game.level,
+        game.key ? 1 : 0,
+        game.saved.length,
+        Math.max(0, Math.ceil(game.remaining)),
+        game.checkpointBanner > 0 ? 1 : 0,
+        game.local < 4 ? 1 : 0,
+        game.arenaState,
+        game.phase,
+        game.chief?.hp ?? 0,
+        (game.chief?.stagger ?? 0) > 0 ? 1 : 0,
+      ].join("|");
+    const paint = (stepDt = 0) => {
+      if (w && h) draw(ctx, game, w, h, art, reduce, stepDt);
     };
     function resize() {
-      const dpr = Math.min(2, devicePixelRatio);
+      const dpr = Math.min(1.5, devicePixelRatio || 1);
       w = el.clientWidth;
       h = el.clientHeight;
-      el.width = w * dpr;
-      el.height = h * dpr;
+      el.width = Math.max(1, Math.round(w * dpr));
+      el.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      paint();
+      paint(0);
     }
-    art.onload = paint;
+    art.onload = () => paint(0);
     art.src = "/arcade/prison.webp";
     const observer = new ResizeObserver(resize);
     observer.observe(el);
     resize();
     function tick(now: number) {
-      acc += prev ? Math.min((now - prev) / 1000, 0.1) : 0;
+      acc += prev ? Math.min((now - prev) / 1000, 0.08) : STEP;
       prev = now;
       const held = keys.current;
       const padEvent = padTracker.current.poll(readGamepads());
@@ -582,24 +604,30 @@ export default function GreatEscape() {
         syncGamepadLabel(null);
         setActiveInputMode("keyboard");
       }
-      while (acc >= 1 / 60 && game.state === "play") {
-        const pressed = (k: string) => held.has(k) || taps.current.has(k);
-        const kbInput = {
-          dir: Number(held.has("right")) - Number(held.has("left")),
-          hit: pressed("hit") || pressed("upper") || pressed("dive"),
-          aim: pressed("upper") || pressed("up") ? -1 : pressed("dive") || pressed("down") ? 1 : 0,
-          dash: taps.current.has("dash"),
-          heal: pressed("heal"),
-          jumpHeld: held.has("jump"),
-          jump: taps.current.has("jump"),
-          cast: taps.current.has("cast"),
-        };
-        const padInput = padTracker.current.consumeGameplayInput();
-        game.step(1 / 60, mergeInputs(kbInput, padInput));
-        taps.current.clear();
-        acc -= 1 / 60;
+      let steps = 0;
+      if (acc >= STEP - 0.0012 && game.state === "play") {
+        while (steps < 3 && (steps === 0 ? acc >= STEP - 0.0012 : acc >= STEP) && game.state === "play") {
+          const pressed = (k: string) => held.has(k) || taps.current.has(k);
+          const kbInput = {
+            dir: Number(held.has("right")) - Number(held.has("left")),
+            hit: pressed("hit") || pressed("upper") || pressed("dive"),
+            aim: pressed("upper") || pressed("up") ? -1 : pressed("dive") || pressed("down") ? 1 : 0,
+            dash: taps.current.has("dash"),
+            heal: pressed("heal"),
+            jumpHeld: held.has("jump"),
+            jump: taps.current.has("jump"),
+            cast: taps.current.has("cast"),
+          };
+          const padInput = padTracker.current.consumeGameplayInput();
+          game.step(STEP, mergeInputs(kbInput, padInput));
+          taps.current.clear();
+          acc = Math.max(0, acc - STEP);
+          steps++;
+        }
       }
-      paint();
+      if (steps > 0) {
+        paint(steps * STEP);
+      }
       if (game.state !== "play") {
         if (game.state === "won") {
           const n = Math.ceil(game.elapsed);
@@ -612,8 +640,12 @@ export default function GreatEscape() {
         change(game.state);
         return;
       }
-      if (now - hud > 75) {
-        refresh((n) => n + 1);
+      if (steps > 0 && now - hud > 65) {
+        const nextHudKey = hudKey();
+        if (nextHudKey !== lastHudKey) {
+          lastHudKey = nextHudKey;
+          refresh((n) => n + 1);
+        }
         hud = now;
       }
       frame = requestAnimationFrame(tick);

@@ -126,8 +126,12 @@ export class Cup {
   get finished() {
     return this.score === this.target || this.enemyScore === this.target;
   }
-  get trial() {
-    return this.schedule[this.score + this.enemyScore];
+  get trial(): Trial {
+    const idx =
+      this.screen === "round" && !this.quick
+        ? this.score + this.enemyScore - 1
+        : this.score + this.enemyScore;
+    return this.schedule[Math.max(0, Math.min(this.schedule.length - 1, idx))] ?? "sprint";
   }
   get attr() {
     return trials[this.trial].stat;

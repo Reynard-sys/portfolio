@@ -561,26 +561,59 @@ export class Escape {
     return rects;
   }
 
-  /** Line-of-sight check: returns true if a solid wall or solid platform blocks the segment. */
+  /** Line-of-sight check: returns true if a solid wall or solid platform blocks the segment (zero allocations). */
   private segmentBlocked(x1: number, y1: number, x2: number, y2: number): boolean {
-    const rects = this.getSolidRects();
-    for (const r of rects) {
-      // Inset by 2px vertically/horizontally so targets standing ON a floor or beside an edge don't false-occlude
-      const rx = r.x + 1.5;
-      const ry = r.y + 2;
-      const rw = Math.max(1, r.w - 3);
-      const rh = Math.max(1, r.h - 4);
-      if (segmentIntersectsRect(x1, y1, x2, y2, rx, ry, rw, rh)) return true;
+    for (let i = 0; i < this.walls.length; i++) {
+      const w = this.walls[i];
+      if (segmentIntersectsRect(x1, y1, x2, y2, w.x + 1.5, w.y + 2, Math.max(1, w.w - 3), Math.max(1, w.h - 4))) {
+        return true;
+      }
+    }
+    if (this.activeArena && this.shutterProgress > 0.15) {
+      const shutters = this.activeArena.shutters;
+      for (let i = 0; i < shutters.length; i++) {
+        const sh = shutters[i];
+        const shH = sh.h * this.shutterProgress;
+        if (segmentIntersectsRect(x1, y1, x2, y2, sh.x + 1.5, sh.y + 2, Math.max(1, sh.w - 3), Math.max(1, shH - 4))) {
+          return true;
+        }
+      }
+    }
+    for (let i = 0; i < this.ledges.length; i++) {
+      const l = this.ledges[i];
+      if (l.broken) continue;
+      const lh = l.h ?? 26;
+      if (segmentIntersectsRect(x1, y1, x2, y2, l.x + 1.5, l.y + 2, Math.max(1, l.w - 3), Math.max(1, lh - 4))) {
+        return true;
+      }
     }
     return false;
   }
 
-  /** Point-inside-solid test for projectiles and blinks. */
+  /** Point-inside-solid test for projectiles and blinks (zero allocations). */
   private pointInSolid(x: number, y: number, pad = 2): SolidRect | undefined {
-    const rects = this.getSolidRects();
-    for (const r of rects) {
-      if (x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad) {
-        return r;
+    for (let i = 0; i < this.walls.length; i++) {
+      const w = this.walls[i];
+      if (x >= w.x - pad && x <= w.x + w.w + pad && y >= w.y - pad && y <= w.y + w.h + pad) {
+        return { x: w.x, y: w.y, w: w.w, h: w.h, wall: w };
+      }
+    }
+    if (this.activeArena && this.shutterProgress > 0.15) {
+      const shutters = this.activeArena.shutters;
+      for (let i = 0; i < shutters.length; i++) {
+        const sh = shutters[i];
+        const shH = sh.h * this.shutterProgress;
+        if (x >= sh.x - pad && x <= sh.x + sh.w + pad && y >= sh.y - pad && y <= sh.y + shH + pad) {
+          return { x: sh.x, y: sh.y, w: sh.w, h: shH, wall: sh };
+        }
+      }
+    }
+    for (let i = 0; i < this.ledges.length; i++) {
+      const l = this.ledges[i];
+      if (l.broken) continue;
+      const lh = l.h ?? 26;
+      if (x >= l.x - pad && x <= l.x + l.w + pad && y >= l.y - pad && y <= l.y + lh + pad) {
+        return { x: l.x, y: l.y, w: l.w, h: lh, ledge: l };
       }
     }
     return undefined;
