@@ -52,12 +52,32 @@
   padding: 3.5vh 6vw;
   overflow: auto;
 }
-.intro > a {
+.introTop {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.introTop > a {
   min-height: 40px;
   padding: 0 14px;
   border: 1.5px solid #8da3cd;
   border-radius: 9px;
   background: #06112bf5;
+}
+.padBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1.5px solid rgba(99, 255, 228, 0.55);
+  border-radius: 9px;
+  background: rgba(6, 22, 42, 0.9);
+  color: var(--cyan);
+  font: 800 12px/1 var(--font-jetbrains), monospace;
+  letter-spacing: 0.04em;
+  box-shadow: 0 0 14px rgba(99, 255, 228, 0.16);
 }
 .start {
   max-width: 660px;
@@ -212,6 +232,36 @@
 }
 .root .go:hover {
   background: #ffe2a1;
+}
+.btnKbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #10142d;
+  color: #ffcf52;
+  font: 800 11px/1 var(--font-jetbrains), monospace;
+  letter-spacing: 0.02em;
+}
+.linkKbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(99, 255, 228, 0.65);
+  background: rgba(9, 28, 46, 0.85);
+  color: var(--cyan);
+  font: 800 11px/1 var(--font-jetbrains), monospace;
+}
+.padNote {
+  font-size: 13px !important;
+  color: #9bb7df;
 }
 .keyHelp,
 .touchHelp {
@@ -490,6 +540,19 @@
   border-color: var(--cyan);
   color: var(--cyan);
 }
+.padIcon {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid rgba(99, 255, 228, 0.55);
+  background: var(--iron-bg);
+  color: var(--cyan);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 0 10px rgba(99, 255, 228, 0.18);
+}
 
 /* ── Bottom-Center Gothic Boss Health Bar ── */
 .bossBar {
@@ -695,6 +758,10 @@
   border-radius: 4px;
   font-size: 11px;
 }
+.controls kbd[data-pad="true"] {
+  background: var(--cyan);
+  color: #061322;
+}
 
 /* ── Overlays (Pause / Clear / Lost / Won) ── */
 .overlay {
@@ -816,7 +883,8 @@
     font-size: 13px;
     min-width: 38px;
   }
-  .iconBtn {
+  .iconBtn,
+  .padIcon {
     width: 30px;
     height: 30px;
   }

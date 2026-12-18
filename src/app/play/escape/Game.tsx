@@ -15,6 +15,7 @@ import {
   Volume2,
   VolumeX,
   KeyRound,
+  Gamepad2,
 } from "lucide-react";
 import {
   BOSS_CONFIGS,
@@ -27,6 +28,12 @@ import {
   mates,
   State,
 } from "./engine";
+import {
+  formatGamepadLabel,
+  GamepadTracker,
+  mergeInputs,
+  readGamepads,
+} from "./gamepad";
 import { soundBank } from "./sound";
 import { draw } from "./paint";
 import s from "./escape.module.css";
@@ -55,16 +62,18 @@ const bindings: Record<string, string> = {
 };
 
 const controls = [
-  ["left", ArrowLeft, "Left", "A"],
-  ["right", ArrowRight, "Right", "D"],
-  ["heal", HeartPulse, "Heal", "F"],
-  ["upper", ArrowUpFromLine, "Rise", "W+J"],
-  ["dive", ArrowDownToLine, "Dive", "S+J"],
-  ["dash", ChevronsRight, "Dash", "Shift"],
-  ["cast", Zap, "Fruit", "K"],
-  ["jump", ArrowUp, "Jump", "Space"],
-  ["hit", Swords, "Slash", "J"],
+  ["left", ArrowLeft, "Left", "A", "LS ←"],
+  ["right", ArrowRight, "Right", "D", "LS →"],
+  ["heal", HeartPulse, "Heal", "F", "B"],
+  ["upper", ArrowUpFromLine, "Rise", "W+J", "↑+X"],
+  ["dive", ArrowDownToLine, "Dive", "S+J", "↓+X"],
+  ["dash", ChevronsRight, "Dash", "Shift", "RT"],
+  ["cast", Zap, "Fruit", "K", "RB"],
+  ["jump", ArrowUp, "Jump", "Space", "A"],
+  ["hit", Swords, "Slash", "J", "X"],
 ] as const;
+
+type InputMode = "keyboard" | "gamepad";
 
 const fruitCards: Record<Fruit, { basic: string; haki: string }> = {
   Rubber: {
@@ -157,11 +166,13 @@ function SoulOrb({
   focus,
   shadeReady,
   shadeCooldown,
+  inputMode,
 }: {
   grit: number;
   focus: number;
   shadeReady: boolean;
   shadeCooldown: number;
+  inputMode: InputMode;
 }) {
   const ratio = Math.max(0, Math.min(1, grit / 9));
   const ready = grit >= 3;
@@ -254,7 +265,11 @@ function SoulOrb({
       <div
         className={s.shadePip}
         data-ready={shadeReady}
-        title={shadeReady ? "Shade Cloak ready (Shift)" : "Shade Cloak recharging"}
+        title={
+          shadeReady
+            ? `Shade Cloak ready (${inputMode === "gamepad" ? "RT" : "Shift"})`
+            : "Shade Cloak recharging"
+        }
         aria-label={shadeReady ? "Shade Cloak ready" : "Shade Cloak recharging"}
       >
         <svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true">
@@ -336,9 +351,18 @@ export default function GreatEscape() {
   const [game, start] = useState(() => new Escape("Rubber", "preview"));
   const [, refresh] = useState(0);
   const [best, record] = useState(0);
+  const [gamepadName, setGamepadName] = useState<string | null>(null);
+  const [inputMode, setInputMode] = useState<InputMode>("keyboard");
   const canvas = useRef<HTMLCanvasElement>(null);
   const keys = useRef(new Set<string>());
   const taps = useRef(new Set<string>());
+  const padTracker = useRef(new GamepadTracker());
+  const fruitRef = useRef<Fruit>(fruit);
+  fruitRef.current = fruit;
+  const gameRef = useRef(game);
+  gameRef.current = game;
+  const gamepadNameRef = useRef<string | null>(null);
+  const inputModeRef = useRef<InputMode>("keyboard");
   const audio = useRef<AudioContext | null>(null);
   const sound = useRef<CueFn | null>(null);
   const mutedRef = useRef(false);
@@ -353,6 +377,20 @@ export default function GreatEscape() {
 
   const mode = game.state;
 
+  function setActiveInputMode(next: InputMode) {
+    if (inputModeRef.current !== next) {
+      inputModeRef.current = next;
+      setInputMode(next);
+    }
+  }
+
+  function syncGamepadLabel(next: string | null) {
+    if (gamepadNameRef.current !== next) {
+      gamepadNameRef.current = next;
+      setGamepadName(next);
+    }
+  }
+
   function toggleMute() {
     const next = !mutedRef.current;
     mutedRef.current = next;
@@ -364,12 +402,16 @@ export default function GreatEscape() {
   function change(state: State) {
     keys.current.clear();
     taps.current.clear();
-    game.state = state;
+    padTracker.current.clearTaps();
+    gameRef.current.state = state;
     refresh((n) => n + 1);
   }
 
   function play() {
-    const next = new Escape(fruit, String(Math.random()));
+    keys.current.clear();
+    taps.current.clear();
+    padTracker.current.clearTaps();
+    const next = new Escape(fruitRef.current, String(Math.random()));
     if (window.AudioContext) {
       const ctx = (audio.current ??= new AudioContext());
       if (!mutedRef.current) void ctx.resume();
@@ -387,6 +429,114 @@ export default function GreatEscape() {
       record(Number(localStorage.getItem("arcade:escape:best")) || 0);
     } catch {}
   }, []);
+
+  useEffect(() => {
+    const initial = padTracker.current.poll(readGamepads());
+    if (initial.connected) {
+      syncGamepadLabel(formatGamepadLabel(initial.id));
+      setActiveInputMode("gamepad");
+    }
+
+    function onConnect(e: GamepadEvent) {
+      const pads = readGamepads();
+      const polled = padTracker.current.poll(pads.some(Boolean) ? pads : [e.gamepad]);
+      const label = formatGamepadLabel(polled.connected ? polled.id : e.gamepad.id);
+      syncGamepadLabel(label);
+      setActiveInputMode("gamepad");
+    }
+
+    function onDisconnect() {
+      const polled = padTracker.current.poll(readGamepads());
+      if (polled.connected) {
+        syncGamepadLabel(formatGamepadLabel(polled.id));
+      } else {
+        syncGamepadLabel(null);
+        setActiveInputMode("keyboard");
+        if (gameRef.current.state === "play") change("pause");
+      }
+    }
+
+    window.addEventListener("gamepadconnected", onConnect);
+    window.addEventListener("gamepaddisconnected", onDisconnect);
+    return () => {
+      window.removeEventListener("gamepadconnected", onConnect);
+      window.removeEventListener("gamepaddisconnected", onDisconnect);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (mode === "play" || !gamepadName) return;
+    let frame = 0;
+    const order = Object.keys(fruits) as Fruit[];
+
+    function pollMenu() {
+      const padEvent = padTracker.current.poll(readGamepads());
+      if (!padEvent.connected) {
+        syncGamepadLabel(null);
+        setActiveInputMode("keyboard");
+        return;
+      }
+      if (padEvent.hasActivity) setActiveInputMode("gamepad");
+
+      if (mode === "intro") {
+        if (padEvent.menuDx !== 0 || padEvent.menuDy !== 0) {
+          pick((current) => {
+            const idx = order.indexOf(current);
+            if (idx < 0) return order[0];
+            if (padEvent.menuDy !== 0) return order[(idx + 2) % order.length];
+            return order[(idx + padEvent.menuDx + order.length) % order.length];
+          });
+        }
+        if (padEvent.justPressed.jump || padEvent.justPressed.pause) {
+          play();
+          return;
+        }
+      } else if (mode === "pause") {
+        if (
+          padEvent.justPressed.pause ||
+          padEvent.justPressed.jump ||
+          padEvent.justPressed.heal
+        ) {
+          change("play");
+          return;
+        }
+      } else if (mode === "clear") {
+        if (padEvent.justPressed.jump || padEvent.justPressed.pause) {
+          game.next();
+          change(game.state);
+          return;
+        }
+      } else if (mode === "lost") {
+        if (padEvent.justPressed.jump || padEvent.justPressed.pause) {
+          if (game.retries > 0 && game.remaining > 0) {
+            game.retry();
+            change(game.state);
+          } else {
+            change("intro");
+          }
+          return;
+        }
+        if (padEvent.justPressed.heal) {
+          change("intro");
+          return;
+        }
+      } else if (mode === "won") {
+        if (
+          padEvent.justPressed.jump ||
+          padEvent.justPressed.pause ||
+          padEvent.justPressed.heal
+        ) {
+          change("intro");
+          return;
+        }
+      }
+
+      frame = requestAnimationFrame(pollMenu);
+    }
+
+    frame = requestAnimationFrame(pollMenu);
+    return () => cancelAnimationFrame(frame);
+  }, [game, mode, gamepadName]);
 
   useEffect(() => {
     const el = canvas.current!,
@@ -420,9 +570,21 @@ export default function GreatEscape() {
       acc += prev ? Math.min((now - prev) / 1000, 0.1) : 0;
       prev = now;
       const held = keys.current;
+      const padEvent = padTracker.current.poll(readGamepads());
+      if (padEvent.connected) {
+        syncGamepadLabel(formatGamepadLabel(padEvent.id));
+        if (padEvent.hasActivity) setActiveInputMode("gamepad");
+        if (padEvent.justPressed.pause) {
+          change("pause");
+          return;
+        }
+      } else if (gamepadNameRef.current) {
+        syncGamepadLabel(null);
+        setActiveInputMode("keyboard");
+      }
       while (acc >= 1 / 60 && game.state === "play") {
         const pressed = (k: string) => held.has(k) || taps.current.has(k);
-        game.step(1 / 60, {
+        const kbInput = {
           dir: Number(held.has("right")) - Number(held.has("left")),
           hit: pressed("hit") || pressed("upper") || pressed("dive"),
           aim: pressed("upper") || pressed("up") ? -1 : pressed("dive") || pressed("down") ? 1 : 0,
@@ -431,7 +593,9 @@ export default function GreatEscape() {
           jumpHeld: held.has("jump"),
           jump: taps.current.has("jump"),
           cast: taps.current.has("cast"),
-        });
+        };
+        const padInput = padTracker.current.consumeGameplayInput();
+        game.step(1 / 60, mergeInputs(kbInput, padInput));
         taps.current.clear();
         acc -= 1 / 60;
       }
@@ -457,6 +621,7 @@ export default function GreatEscape() {
     if (mode === "play") frame = requestAnimationFrame(tick);
     function down(e: KeyboardEvent) {
       if (e.code === "Escape" && !e.repeat) {
+        setActiveInputMode("keyboard");
         if (game.state === "play") change("pause");
         else if (game.state === "pause") change("play");
         return;
@@ -464,6 +629,7 @@ export default function GreatEscape() {
       const action = bindings[e.code];
       if (!action || game.state !== "play") return;
       e.preventDefault();
+      setActiveInputMode("keyboard");
       if (!e.repeat) {
         keys.current.add(action);
         taps.current.add(action);
@@ -501,13 +667,21 @@ export default function GreatEscape() {
     <main className={s.root} id="main-content">
       <canvas
         ref={canvas}
-        aria-label="Prison platformer. Move with A or D. Space to jump, double jump, or wall jump. Shift for Shade Dash. J to attack, K for Devil Fruit, F to focus heal."
+        aria-label="Prison platformer. Keyboard: A or D to move, Space to jump, Shift for Shade Dash, J to attack, K for Devil Fruit, F to focus heal. Controller: Left Stick to move and aim, A to jump, X to attack, B to focus heal, RT to dash, RB for Devil Fruit skill, Start to pause."
       />
       {mode === "intro" ? (
         <section className={s.intro}>
-          <Link prefetch={false} href="/#gl-arcade">
-            <ArrowLeft size={17} /> Arcade
-          </Link>
+          <div className={s.introTop}>
+            <Link prefetch={false} href="/#gl-arcade">
+              <ArrowLeft size={17} /> Arcade
+            </Link>
+            {gamepadName && (
+              <span className={s.padBadge} role="status">
+                <Gamepad2 size={15} aria-hidden="true" />
+                <span>{gamepadName}</span>
+              </span>
+            )}
+          </div>
           <div className={s.start}>
             <b>Impel Down · Seven-Tier Vertical Prison Break</b>
             <h1>
@@ -522,7 +696,9 @@ export default function GreatEscape() {
               Minotaurus → Vice Warden Hannyabal → Chief Warden Magellan
             </div>
             <fieldset className={s.fruitGrid}>
-              <legend>Choose a Devil Fruit</legend>
+              <legend>
+                Choose a Devil Fruit{inputMode === "gamepad" ? " · Left Stick / D-Pad" : ""}
+              </legend>
               {(Object.keys(fruits) as Fruit[]).map((f) => {
                 const spec = fruitStats[f];
                 const card = fruitCards[f];
@@ -561,6 +737,7 @@ export default function GreatEscape() {
             <div className={s.ctaRow}>
               <button className={s.go} onClick={play}>
                 Break out <ArrowRight />
+                {inputMode === "gamepad" && <kbd className={s.btnKbd}>A</kbd>}
               </button>
               {best > 0 && <small>Fastest escape · {format(best)}</small>}
             </div>
@@ -571,9 +748,20 @@ export default function GreatEscape() {
             Heal to focus.
           </small>
           <small className={s.keyHelp}>
-            A/D Move · Space Jump / Double-Jump / Wall-Jump · Shift/L Shade Dash · J/X + W/S 4-Dir
-            Attack &amp; Pogo (Buzzsaws, Crystals, Guards) · K/C + W/S Devil Fruit / Haki Art (3
-            Haki) · F Focus Heal
+            {inputMode === "gamepad" ? (
+              <>
+                Left Stick Move &amp; Aim · A Jump / Double-Jump / Wall-Jump · RT Shade Dash · X (+
+                ↑/↓) 4-Dir Attack &amp; Pogo · RB (+ ↑/↓) Devil Fruit / Haki Skill (3 Haki) · Hold B
+                Focus Heal · Start Pause
+              </>
+            ) : (
+              <>
+                A/D Move · Space Jump / Double-Jump / Wall-Jump · Shift/L Shade Dash · J/X + W/S
+                4-Dir Attack &amp; Pogo (Buzzsaws, Crystals, Guards) · K/C + W/S Devil Fruit / Haki
+                Art (3 Haki) · F Focus Heal · Controller: LS Move/Aim, A Jump, X Attack, B Heal, RT
+                Dash, RB Skill
+              </>
+            )}
           </small>
         </section>
       ) : (
@@ -587,6 +775,7 @@ export default function GreatEscape() {
                   focus={game.focus}
                   shadeReady={game.shadeReady}
                   shadeCooldown={game.shadeCooldown}
+                  inputMode={inputMode}
                 />
                 <FruitCrest
                   fruit={game.fruit}
@@ -640,6 +829,15 @@ export default function GreatEscape() {
               </div>
 
               <div className={s.iconActions}>
+                {gamepadName && (
+                  <span
+                    className={s.padIcon}
+                    title={`${gamepadName} connected · LS Move/Aim · A Jump · X Attack · B Heal · RT Dash · RB Skill · Start Pause`}
+                    aria-label={`${gamepadName} connected`}
+                  >
+                    <Gamepad2 size={16} aria-hidden="true" />
+                  </span>
+                )}
                 <button
                   type="button"
                   className={s.iconBtn}
@@ -723,7 +921,7 @@ export default function GreatEscape() {
               )}
 
               <div className={s.controls}>
-                {controls.map(([key, Icon, name, shortcut]) => (
+                {controls.map(([key, Icon, name, shortcut, padShortcut]) => (
                   <button
                     key={key}
                     aria-label={name}
@@ -752,7 +950,9 @@ export default function GreatEscape() {
                           ? Math.floor((game.focus / 0.85) * 100) + "%"
                           : name}
                     </span>
-                    <kbd>{shortcut}</kbd>
+                    <kbd data-pad={inputMode === "gamepad"}>
+                      {inputMode === "gamepad" ? padShortcut : shortcut}
+                    </kbd>
                   </button>
                 ))}
               </div>
@@ -801,23 +1001,45 @@ export default function GreatEscape() {
                       }}
                     >
                       Climb up <ArrowUp />
+                      {inputMode === "gamepad" && <kbd className={s.btnKbd}>A</kbd>}
                     </button>
                   </>
                 )}
                 {mode === "pause" && (
                   <>
                     <p>{hint}</p>
-                    <p>
-                      <b>A/D</b> Move · <b>Space</b> Jump, Double-Jump &amp; Wall-Jump Chimneys ·{" "}
-                      <b>Shift/L</b> Shade Dash through hazards.
-                    </p>
-                    <p>
-                      <b>J/X + W/S</b> 4-Dir Attack &amp; Pogo off buzzsaws, Dash Crystals,
-                      lanterns, or guards. <b>K/C + W/S</b> Devil Fruit (or Haki Art at 3+ Haki).
-                      Hold <b>F</b> to Focus Heal.
-                    </p>
+                    {inputMode === "gamepad" ? (
+                      <>
+                        <p>
+                          <b>Left Stick</b> Move &amp; Aim · <b>A</b> Jump, Double-Jump &amp;
+                          Wall-Jump · <b>RT</b> Shade Dash through hazards.
+                        </p>
+                        <p>
+                          <b>X (+ ↑/↓)</b> 4-Dir Attack &amp; Pogo off buzzsaws, Dash Crystals,
+                          lanterns, or guards. <b>RB (+ ↑/↓)</b> Devil Fruit Skill (or Haki Art at
+                          3+ Haki). Hold <b>B</b> to Focus Heal.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p>
+                          <b>A/D</b> Move · <b>Space</b> Jump, Double-Jump &amp; Wall-Jump Chimneys
+                          · <b>Shift/L</b> Shade Dash through hazards.
+                        </p>
+                        <p>
+                          <b>J/X + W/S</b> 4-Dir Attack &amp; Pogo off buzzsaws, Dash Crystals,
+                          lanterns, or guards. <b>K/C + W/S</b> Devil Fruit (or Haki Art at 3+
+                          Haki). Hold <b>F</b> to Focus Heal.
+                        </p>
+                        <p className={s.padNote}>
+                          <b>Controller</b> Left Stick Move/Aim · <b>A</b> Jump · <b>X</b> Attack ·{" "}
+                          <b>B</b> Heal · <b>RT</b> Dash · <b>RB</b> Skill · <b>Start</b> Pause
+                        </p>
+                      </>
+                    )}
                     <button className={s.go} onClick={() => change("play")}>
                       Resume
+                      {inputMode === "gamepad" && <kbd className={s.btnKbd}>A</kbd>}
                     </button>
                   </>
                 )}
@@ -835,6 +1057,7 @@ export default function GreatEscape() {
                         }}
                       >
                         Retry floor ({game.retries})
+                        {inputMode === "gamepad" && <kbd className={s.btnKbd}>A</kbd>}
                       </button>
                     )}
                   </>
@@ -851,7 +1074,15 @@ export default function GreatEscape() {
                   </p>
                 )}
                 <div className={s.links}>
-                  <button onClick={() => change("intro")}>New run</button>
+                  <button onClick={() => change("intro")}>
+                    New run
+                    {inputMode === "gamepad" && (mode === "won" || (mode === "lost" && (game.retries <= 0 || game.remaining <= 0))) && (
+                      <kbd className={s.linkKbd}>A</kbd>
+                    )}
+                    {inputMode === "gamepad" && mode === "lost" && game.retries > 0 && game.remaining > 0 && (
+                      <kbd className={s.linkKbd}>B</kbd>
+                    )}
+                  </button>
                   <Link prefetch={false} href="/#gl-arcade">
                     Arcade
                   </Link>

@@ -2,6 +2,14 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { Cup, puzzle, trueCount } from "../src/app/play/davy/tournament";
 import { Escape, fruits, type Fruit } from "../src/app/play/escape/engine";
+import {
+  formatGamepadLabel,
+  GAMEPAD_BUTTON,
+  GamepadTracker,
+  mergeInputs,
+  pickGamepad,
+  type GamepadLike,
+} from "../src/app/play/escape/gamepad";
 import { randomStream } from "../src/app/play/voyage";
 
 function draft() {
@@ -471,4 +479,213 @@ test("all 7 Boss Arenas have zero lanterns, zero spikes, and platforms ONLY on t
     }
     assert.ok(g.activeBossConfig.hp >= 42, `Floor ${floor} boss HP (${g.activeBossConfig.hp}) must be substantial`);
   }
+});
+
+function mockPad(opts: {
+  id?: string;
+  index?: number;
+  connected?: boolean;
+  mapping?: string;
+  ax?: number;
+  ay?: number;
+  pressed?: number[];
+  values?: Record<number, number>;
+} = {}): GamepadLike {
+  const buttons = Array.from({ length: 16 }, (_, idx) => {
+    const val = opts.values?.[idx];
+    const isPressed = Boolean(opts.pressed?.includes(idx)) || (val !== undefined && val >= 0.5);
+    return {
+      pressed: isPressed,
+      value: val !== undefined ? val : isPressed ? 1 : 0,
+    };
+  });
+  return {
+    id: opts.id ?? "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02fd)",
+    index: opts.index ?? 0,
+    connected: opts.connected ?? true,
+    mapping: opts.mapping ?? "standard",
+    axes: [opts.ax ?? 0, opts.ay ?? 0, 0, 0],
+    buttons,
+  };
+}
+
+test("controller maps Left Stick move/aim, A jump, X attack, B heal, RT dash, RB skill, and Start pause", () => {
+  const tracker = new GamepadTracker();
+  // Initial discovery poll syncs state without phantom taps
+  const init = tracker.poll([mockPad({ pressed: [GAMEPAD_BUTTON.A] })]);
+  assert.equal(init.connected, true);
+  assert.equal(init.justPressed.jump, false);
+
+  // Neutral baseline
+  tracker.poll([mockPad()]);
+
+  // 1. Left Stick horizontal movement + deadzone + vertical aim separation
+  const g = new Escape("Rubber", "pad-move");
+  g.state = "play";
+  g.enemies = [];
+  // Drift inside deadzone stays stationary
+  tracker.poll([mockPad({ ax: 0.18, ay: 0.3 })]);
+  g.step(1 / 60, tracker.consumeGameplayInput());
+  assert.equal(g.vx, 0, "Small stick drift inside deadzone must not move player");
+
+  // Running right with slight downward thumb tilt (0.3) keeps aim neutral (0)
+  tracker.poll([mockPad({ ax: 0.9, ay: 0.3, pressed: [GAMEPAD_BUTTON.X] })]);
+  const runAttack = tracker.consumeGameplayInput();
+  assert.equal(runAttack.dir, 1);
+  assert.equal(runAttack.hit, true);
+  assert.equal(runAttack.aim, 0, "Slight vertical tilt while running must not trigger down-slash");
+  g.step(1 / 60, runAttack);
+  assert.equal(g.vx, 330);
+  assert.ok(g.swing > 0);
+  assert.equal(g.aim, 0);
+
+  // 2. A Jump (variable hold vs early release)
+  const gJump = new Escape("Rubber", "pad-jump");
+  gJump.state = "play";
+  gJump.enemies = [];
+  const jumpTracker = new GamepadTracker();
+  jumpTracker.poll([mockPad()]);
+  jumpTracker.poll([mockPad({ pressed: [GAMEPAD_BUTTON.A] })]);
+  gJump.step(1 / 60, jumpTracker.consumeGameplayInput());
+  assert.ok(gJump.vy < -450, "Pressing A must trigger jump");
+  // Release A early -> Hollow Knight flat-top cut
+  jumpTracker.poll([mockPad()]);
+  gJump.step(1 / 60, jumpTracker.consumeGameplayInput());
+  assert.ok(gJump.vy >= -45, "Releasing A early must cut jump velocity");
+
+  // 3. X Attack with Left Stick Down -> Downward Pogo on lantern
+  const gPogo = new Escape("Rubber", "pad-pogo");
+  gPogo.state = "play";
+  gPogo.enemies = [];
+  gPogo.lanterns = [{ x: 160, y: 310, hit: 0 }];
+  gPogo.player = { x: 160, y: 270 };
+  gPogo.ground = undefined;
+  gPogo.vy = 200;
+  const pogoTracker = new GamepadTracker();
+  pogoTracker.poll([mockPad()]);
+  pogoTracker.poll([mockPad({ ax: 0.65, ay: 0.72, pressed: [GAMEPAD_BUTTON.X] })]);
+  gPogo.step(1 / 60, pogoTracker.consumeGameplayInput());
+  assert.ok(gPogo.vy < -500, "Stick Down + X must downward pogo");
+  assert.ok(gPogo.lanterns[0].hit > 0);
+
+  // 4. B Hold -> Focus Heal (even with mild stick drift inside deadzone)
+  const gHeal = new Escape("Rubber", "pad-heal");
+  gHeal.state = "play";
+  gHeal.enemies = [];
+  gHeal.hp = 6;
+  gHeal.grit = 6;
+  const healTracker = new GamepadTracker();
+  healTracker.poll([mockPad()]);
+  for (let i = 0; i < 60; i++) {
+    healTracker.poll([mockPad({ ax: 0.12, pressed: [GAMEPAD_BUTTON.B] })]);
+    gHeal.step(1 / 60, healTracker.consumeGameplayInput());
+  }
+  assert.equal(gHeal.hp, 7, "Holding B for 0.85s must Focus Heal +1 mask");
+  assert.equal(gHeal.grit, 3, "Focus Heal must spend 3 Haki");
+
+  // 5. RT Analog Trigger -> Shade Dash with hysteresis
+  const gDash = new Escape("Lightning", "pad-dash");
+  gDash.state = "play";
+  gDash.enemies = [];
+  gDash.invincible = 0;
+  const dashTracker = new GamepadTracker();
+  dashTracker.poll([mockPad()]);
+  // Light touch below threshold (0.2) does NOT dash
+  dashTracker.poll([mockPad({ values: { [GAMEPAD_BUTTON.RT]: 0.2 } })]);
+  gDash.step(1 / 60, dashTracker.consumeGameplayInput());
+  assert.equal(gDash.dash, 0);
+  // Pull past threshold (0.35) triggers Shade Dash
+  dashTracker.poll([mockPad({ values: { [GAMEPAD_BUTTON.RT]: 0.35 } })]);
+  gDash.step(1 / 60, dashTracker.consumeGameplayInput());
+  assert.equal(gDash.shadeActive, true);
+  assert.ok(gDash.dash > 0);
+  // Wobbling down to 0.22 stays held (hysteresis prevents accidental re-trigger)
+  for (let i = 0; i < 40; i++) {
+    dashTracker.poll([mockPad({ values: { [GAMEPAD_BUTTON.RT]: 0.22 } })]);
+    gDash.step(1 / 60, dashTracker.consumeGameplayInput());
+  }
+  assert.equal(gDash.dash, 0, "Holding RT above release threshold must not auto-repeat dash");
+  // Release below 0.15 then pull again -> dashes again
+  dashTracker.poll([mockPad({ values: { [GAMEPAD_BUTTON.RT]: 0.05 } })]);
+  dashTracker.consumeGameplayInput();
+  dashTracker.poll([mockPad({ values: { [GAMEPAD_BUTTON.RT]: 0.4 } })]);
+  gDash.step(1 / 60, dashTracker.consumeGameplayInput());
+  assert.ok(gDash.dash > 0, "Pulling RT again after full release must dash");
+
+  // 6. RB -> Skill (Devil Fruit / Haki Art) with directional aim
+  const gSkill = new Escape("Flame", "pad-skill");
+  gSkill.state = "play";
+  gSkill.enemies = [];
+  gSkill.grit = 3;
+  const skillTracker = new GamepadTracker();
+  skillTracker.poll([mockPad()]);
+  skillTracker.poll([mockPad({ ay: -0.9, pressed: [GAMEPAD_BUTTON.RB] })]);
+  gSkill.step(1 / 60, skillTracker.consumeGameplayInput());
+  assert.equal(gSkill.grit, 0, "Pressing RB at 3 Haki must cast Haki Art");
+  assert.ok(gSkill.vy <= -700, "Stick Up + RB with Flame must launch Flame Rocket upward");
+
+  // 7. Start -> Pause rising-edge detection
+  const pauseEvt = skillTracker.poll([mockPad({ pressed: [GAMEPAD_BUTTON.START] })]);
+  assert.equal(pauseEvt.justPressed.pause, true);
+  const pauseHeld = skillTracker.poll([mockPad({ pressed: [GAMEPAD_BUTTON.START] })]);
+  assert.equal(pauseHeld.justPressed.pause, false);
+});
+
+test("controller tap latching preserves quick presses across 120Hz+ frames, merges with keyboard, and picks active pad", () => {
+  const tracker = new GamepadTracker();
+  tracker.poll([mockPad()]);
+
+  // Simulate 120Hz monitor: button pressed on frame 1, released on frame 2, BEFORE 60Hz physics step consumes
+  tracker.poll([
+    mockPad({
+      ay: 0.85,
+      pressed: [GAMEPAD_BUTTON.A, GAMEPAD_BUTTON.X, GAMEPAD_BUTTON.RB],
+      values: { [GAMEPAD_BUTTON.RT]: 0.8 },
+    }),
+  ]);
+  tracker.poll([mockPad()]); // Released before consume!
+
+  const step1 = tracker.consumeGameplayInput();
+  assert.equal(step1.jump, true, "Latched A tap must not be dropped");
+  assert.equal(step1.jumpHeld, false, "Released A gives crisp short hop");
+  assert.equal(step1.hit, true, "Latched X tap must not be dropped");
+  assert.equal(step1.aim, 1, "Latched aim direction on quick flick-tap must be preserved");
+  assert.equal(step1.dash, true, "Latched RT tap must not be dropped");
+  assert.equal(step1.cast, true, "Latched RB tap must not be dropped");
+
+  // Subsequent step after consume must not double-fire
+  const step2 = tracker.consumeGameplayInput();
+  assert.equal(step2.jump, false);
+  assert.equal(step2.hit, false);
+  assert.equal(step2.dash, false);
+  assert.equal(step2.cast, false);
+
+  // Multi-pad selection switches from idle slot 0 to active slot 1
+  const idleVirtual = mockPad({ index: 0, id: "Virtual HID", mapping: "" });
+  const activeXbox = mockPad({ index: 1, id: "Xbox Controller", ax: 0.8 });
+  const picked = pickGamepad([idleVirtual, activeXbox], 0);
+  assert.equal(picked?.index, 1);
+
+  // Label cleanup
+  assert.equal(
+    formatGamepadLabel("Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02fd)"),
+    "Xbox Wireless Controller",
+  );
+  assert.equal(formatGamepadLabel(""), "Controller");
+
+  // Keyboard + Gamepad merging
+  const merged = mergeInputs(
+    { dir: 0, aim: 0, jump: false, jumpHeld: false, hit: false, heal: false, dash: false, cast: false },
+    { dir: -1, aim: 1, jump: true, jumpHeld: true, hit: true, heal: true, dash: true, cast: true },
+  );
+  assert.deepEqual(merged, {
+    dir: -1,
+    aim: 1,
+    jump: true,
+    jumpHeld: true,
+    hit: true,
+    heal: true,
+    dash: true,
+    cast: true,
+  });
 });
