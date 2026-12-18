@@ -74,9 +74,7 @@ export function PortfolioExperience() {
   const heroBtnRef = useRef<SakugaButtonElement | null>(null);
 
   const [gearMode, setGearMode] = useState<GearLevel>(0);
-  const [gearBurst, setGearBurst] = useState<GearLevel | null>(null);
-  const gearBurstTimerRef = useRef<number | null>(null);
-  const gearBurstRafRef = useRef<number | null>(null);
+  const [gearBurst, setGearBurst] = useState<{ level: GearLevel; duration: number } | null>(null);
   const [drumSound, setDrumSound] = useState(true);
   const [audioPlaybackState, setAudioPlaybackState] =
     useState<AudioPlaybackState>("waiting-gesture");
@@ -112,17 +110,6 @@ export function PortfolioExperience() {
       return next;
     });
   };
-
-  useEffect(() => {
-    return () => {
-      if (gearBurstTimerRef.current !== null) {
-        window.clearTimeout(gearBurstTimerRef.current);
-      }
-      if (gearBurstRafRef.current !== null) {
-        cancelAnimationFrame(gearBurstRafRef.current);
-      }
-    };
-  }, []);
 
   const [activeHaki, setActiveHaki] = useState<HakiKind | null>(null);
   const [hakiReady, setHakiReady] = useState(true);
@@ -246,31 +233,6 @@ export function PortfolioExperience() {
     }
   };
 
-  const triggerGearBurstDom = (level: GearLevel | null, durationMs: number) => {
-    if (gearBurstTimerRef.current !== null) {
-      window.clearTimeout(gearBurstTimerRef.current);
-      gearBurstTimerRef.current = null;
-    }
-    if (gearBurstRafRef.current !== null) {
-      cancelAnimationFrame(gearBurstRafRef.current);
-      gearBurstRafRef.current = null;
-    }
-    if (!level || durationMs <= 0) {
-      setGearBurst(null);
-      return;
-    }
-    // Reset attribute briefly so re-clicking the same gear cleanly replays the CSS keyframes
-    setGearBurst(null);
-    gearBurstRafRef.current = requestAnimationFrame(() => {
-      gearBurstRafRef.current = null;
-      setGearBurst(level);
-      gearBurstTimerRef.current = window.setTimeout(() => {
-        gearBurstTimerRef.current = null;
-        setGearBurst(null);
-      }, durationMs);
-    });
-  };
-
   const handleShiftGear = (next: GearLevel, el: Element | null) => {
     // Unlock AudioContext on this exact click gesture and begin the seamless
     // crossfade between calm Lofi BGM <-> Drums of Liberation immediately!
@@ -280,6 +242,11 @@ export function PortfolioExperience() {
     syncSiteAudio(next === 5 ? "drums" : "lofi", drumSound);
     if (next !== gearMode) rememberChapter();
     setGearMode(next);
+    setGearBurst(
+      next === 2 || next === 3 || next === 4
+        ? { level: next, duration: GEAR_ACTIVATION_DURATIONS[`gear${next}`] }
+        : null
+    );
     const spec = PORTFOLIO_GEARS.find((g) => g.level === next);
     if (next === 2) {
       setImpact((prev) => ({
@@ -287,30 +254,24 @@ export function PortfolioExperience() {
         label: "GEAR SECOND!",
         variant: "gear2",
       }));
-      triggerGearBurstDom(2, GEAR_ACTIVATION_DURATIONS.gear2);
     } else if (next === 3) {
       setImpact((prev) => ({
         tick: prev.tick + 1,
         label: "GEAR THIRD!",
         variant: "gear3",
       }));
-      triggerGearBurstDom(3, GEAR_ACTIVATION_DURATIONS.gear3);
     } else if (next === 4) {
       setImpact((prev) => ({
         tick: prev.tick + 1,
         label: "GEAR FOURTH!",
         variant: "gear4",
       }));
-      triggerGearBurstDom(4, GEAR_ACTIVATION_DURATIONS.gear4);
     } else if (next === 5) {
       setImpact((prev) => ({
         tick: prev.tick + 1,
         label: "GEAR FIFTH!",
         variant: "gear5-impact",
       }));
-      triggerGearBurstDom(null, 0);
-    } else {
-      triggerGearBurstDom(null, 0);
     }
     fireGear5Pop(el, {
       sfxText: spec?.callout ?? "GOMU GOMU NO!",

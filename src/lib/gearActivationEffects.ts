@@ -15,18 +15,9 @@ import {
 } from "@/lib/gear5ImpactPaths";
 
 /**
- * High-craft Canvas 2D anime activation VFX renderers for Luffy's Gears 2, 3, and 4:
- *
- * - Gear 2 (Enies Lobby Rooftop): Flushed rosy-pink pressurized heat glow + dense,
- *   continuous wavy white anime steam plumes billowing rapidly upward across the viewport.
- * - Gear 3 (Bone Balloon): Clean, non-obscuring golden-amber air-pump expansion waves
- *   and deflation hiss wisps synced with the whole-page CSS balloon inflate/deflate ripple.
- * - Gear 4 (Boundman Transformation): Faithful 4-beat anime cut:
- *     1) Armament obsidian-crimson pressure coil & whipping white steam wisps
- *     2) Deep violet Haki backdrop with thick white-and-charcoal smoky tendrils tracing
- *        the symmetrical ornate Boundman flame-spiral crest + dramatic camera pull-back
- *     3) Snap ignition to bold glossy obsidian & crimson-red flame armor markings
- *     4) Blinding white radial burst beams & billowing pale-blue steam parting outward
+ * Gear 2 (Heat) layers rose-lit steam, bright filaments and condensation.
+ * Gear 3 (Lens) pairs two amber pressure waves with the CSS balloon animation.
+ * Gear 4 (Ink) parts cel-shaded smoke around a dark, outlined silhouette.
  */
 
 export const GEAR_ACTIVATION_DURATIONS = {
@@ -128,6 +119,35 @@ function traceSmoothRibbon(
   ctx.closePath();
 }
 
+// Trace a tapered highlight between the current plume's left and right contours.
+function drawSteamFilament(
+  ctx: CanvasRenderingContext2D,
+  from: number,
+  to: number,
+  center: number,
+  width: number,
+  color: string,
+  alpha: number
+) {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  const steps = 24;
+  for (let i = 0; i <= steps * 2; i++) {
+    const u = 1 - Math.abs(i / steps - 1);
+    const sample = (from + (to - from) * u) * STEAM_STEPS;
+    const j = Math.min(STEAM_STEPS - 1, Math.floor(sample));
+    const f = sample - j;
+    const left = steamLeftX[j] + (steamLeftX[j + 1] - steamLeftX[j]) * f;
+    const right = steamRightX[j] + (steamRightX[j + 1] - steamRightX[j]) * f;
+    const y = steamLeftY[j] + (steamLeftY[j + 1] - steamLeftY[j]) * f;
+    const offset = width * Math.sin(u * Math.PI) ** 0.85;
+    ctx.lineTo(left + (right - left) * (center + (i <= steps ? -offset : offset)), y);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
 function drawGear2SteamPlume(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -151,10 +171,12 @@ function drawGear2SteamPlume(
   // Overall opacity envelope (fast surge in, lush sustain, silky evaporation out)
   const fadeIn = smoothstep(0, 0.14, localP);
   const fadeOut = 1 - smoothstep(0.68, 1.0, localP);
-  const env = fadeIn * fadeOut * p.alpha;
+  // Leave more of the portfolio visible through the center of the steam.
+  const density = Math.abs(p.baseX - 0.5) < 0.22 ? 0.52 : 0.91;
+  const env = fadeIn * fadeOut * p.alpha * density;
   if (env <= 0.008) return;
 
-  const baseHalfW = Math.max(12, w * p.halfWidthFrac);
+  const baseHalfW = Math.max(12, w * p.halfWidthFrac) * 0.76;
   const ampScale = Math.min(1.15, Math.max(0.65, w / 1280));
   const amp = p.waveAmp * ampScale;
 
@@ -245,8 +267,30 @@ function drawGear2SteamPlume(
   coreGrad.addColorStop(0.35, `rgba(255, 255, 255, ${(env * 0.95).toFixed(3)})`);
   coreGrad.addColorStop(0.78, `rgba(248, 252, 255, ${(env * 0.78).toFixed(3)})`);
   coreGrad.addColorStop(1, `rgba(255, 255, 255, ${(env * 0.24).toFixed(3)})`);
+  ctx.shadowBlur = Math.min(w, h) * 0.021;
+  ctx.shadowColor = "#fff0dfeb";
   ctx.fillStyle = coreGrad;
   ctx.fill();
+
+  if (p.layer !== "back") {
+    ctx.shadowBlur = 0;
+    drawSteamFilament(ctx, 0.015, 0.94, 0.14, 0.166, "#ff607b", env * 0.42);
+    drawSteamFilament(ctx, 0.065, 0.995, 0.89, 0.12, "#fff6df", env * 0.89);
+
+    // Condensation rises along the two edges at slightly different speeds.
+    ctx.fillStyle = "#fff5df";
+    for (let i = 0; i < 5; i++) {
+      const life = (elapsedSec * (0.8 + 0.09 * i) + i * 0.63 + p.phase) % 1;
+      const j = Math.floor(life * STEAM_STEPS);
+      const edge = i % 2 ? steamLeftX[j] - 9 : steamRightX[j] + 12;
+      const x = edge + 8 * Math.sin(elapsedSec * 4 + p.phase + i);
+      const size = 1.15 + (i % 3);
+      ctx.globalAlpha = env * Math.sin(life * Math.PI);
+      ctx.beginPath();
+      ctx.ellipse(x, yBottom - span * life, size * 0.54, size * (i % 2 ? 1.8 : 3.2), 0.14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   ctx.restore();
 }
 
@@ -263,7 +307,7 @@ export function renderGear2SteamFrame(
   // 1. Flushed rosy-pink pressurized heat-pump aura (like Luffy's glowing pink skin in Gear 2)
   const heatIn = smoothstep(0, 0.14, progress);
   const heatOut = 1 - smoothstep(0.58, 0.96, progress);
-  const heatEnv = heatIn * heatOut;
+  const heatEnv = heatIn * heatOut * 1.9;
   if (heatEnv > 0.005) {
     // Heart-pump double-throb at the start of Gear 2
     const pumpPulse =
@@ -281,6 +325,16 @@ export function renderGear2SteamFrame(
     vig.addColorStop(1, `rgba(225, 29, 72, ${(0.34 * heatEnv * pumpPulse).toFixed(3)})`);
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, w, h);
+
+    const heat = ctx.createLinearGradient(0, 0, 0, h);
+    heat.addColorStop(0, "#ec254800");
+    heat.addColorStop(0.63, "#fa14351f");
+    heat.addColorStop(1, "#ff385ab5");
+    ctx.save();
+    ctx.globalAlpha = heatIn * heatOut;
+    ctx.fillStyle = heat;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
   }
 
   // 2. Back billowing veil plumes
@@ -293,7 +347,7 @@ export function renderGear2SteamFrame(
   // 3. Low-lying pressurized steam bank surging upward from the bottom edge
   const bankIn = smoothstep(0.0, 0.16, progress);
   const bankOut = 1 - smoothstep(0.56, 0.92, progress);
-  const bankEnv = bankIn * bankOut;
+  const bankEnv = bankIn * bankOut * 0.61;
   if (bankEnv > 0.008) {
     const bankLift = smoothstep(0.45, 0.92, progress) * h * 0.34;
     const bankGrad = ctx.createLinearGradient(0, h + 10 - bankLift, 0, h * 0.52 - bankLift);
@@ -387,35 +441,52 @@ export function renderGear3BalloonPulseFrame(
     const p1 = clamp01(progress / 0.46);
     const p2 = clamp01((progress - 0.14) / 0.48);
 
-    const drawPumpRing = (p: number, width: number, color: string, haloColor: string) => {
+    const scale = Math.max(0.61, Math.min(1.45, Math.min(w, h) / 730));
+    const drawPumpRing = (p: number, highlight: string) => {
       if (p <= 0 || p >= 1) return;
-      const eased = easeOutCubic(p);
-      const r = 36 + eased * maxR * 0.96;
+      const r = 36 + easeOutCubic(p) * maxR * 0.96;
       const alpha = (1 - smoothstep(0.42, 1.0, p)) * smoothstep(0, 0.12, p);
       if (alpha <= 0.01) return;
 
       ctx.save();
       ctx.globalAlpha = alpha;
-      // Soft golden air cushion halo
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.strokeStyle = haloColor;
-      ctx.lineWidth = width * 2.4;
-      ctx.stroke();
-
-      // Crisp segmented anime air-puff ring
-      ctx.setLineDash([r * 0.34, r * 0.12, r * 0.18, r * 0.14]);
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, p * 0.6, p * 0.6 + Math.PI * 2);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
+      ctx.translate(cx, cy);
+      ctx.rotate(p * 0.6);
       ctx.lineCap = "round";
-      ctx.stroke();
+
+      // A narrow white ridge between the two amber bands catches the light.
+      const inner = Math.max(0, r - 42 * scale);
+      const outer = r + 42 * scale;
+      const lens = ctx.createRadialGradient(0, 0, inner, 0, 0, outer);
+      lens.addColorStop(0, "#ffc75b00");
+      lens.addColorStop(0.28, "#ffd87a35");
+      lens.addColorStop(0.415, "#be650637");
+      lens.addColorStop(0.48, "#ffc340a6");
+      lens.addColorStop(0.51, "#fffef6fc");
+      lens.addColorStop(0.57, "#fff1a57a");
+      lens.addColorStop(1, "#fff8d800");
+
+      const arc = (radius: number, start: number, end: number, width: number, color: string | CanvasGradient) => {
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, start, end);
+        ctx.lineWidth = width;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      };
+      arc((inner + outer) / 2, 0, Math.PI * 2, outer - inner, lens);
+      arc(r, 0, Math.PI * 2, 1.25 * scale, "#ba6207b3");
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2 + 0.12;
+        arc(r - 4 * scale, a, a + 0.89, 5 * scale, highlight);
+        arc(r - 6 * scale, a + 0.06, a + 0.52, 2 * scale, "#fff");
+        arc(r + 6 * scale, a + 0.21, a + 0.73, 2 * scale, "#fff");
+        arc(r - 14 * scale, a + 0.85, a + 1.31, 1.5 * scale, "#df79067a");
+      }
       ctx.restore();
     };
 
-    drawPumpRing(p1, 5.5, "#F59E0B", "rgba(254, 243, 199, 0.42)");
-    drawPumpRing(p2, 4.0, "#FFFFFF", "rgba(217, 119, 6, 0.28)");
+    drawPumpRing(p1, "#ffae1b");
+    drawPumpRing(p2, "#fffaf2");
   }
 
   // Subtle warm amber vignette pulse peaking right at full balloon inflation (~0.48)
@@ -438,16 +509,28 @@ export function renderGear3BalloonPulseFrame(
       const count = 16;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2 + 0.18;
-        const rOuter = maxR * (0.94 - dp * 0.34);
+        // Measure to the viewport edge so both strokes stay visible on narrow screens.
+        const dx = Math.cos(a);
+        const dy = Math.sin(a);
+        const reach = Math.min(cx / Math.abs(dx), cy / Math.abs(dy));
+        const rOuter = reach * (0.94 - dp * 0.34);
         const rInner = rOuter - Math.min(w, h) * (0.09 + (i % 3) * 0.03) * (1 - dp * 0.4);
+        const width = (i % 2 === 0 ? 3.5 : 2.2) * (1 - dp * 0.35);
         ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(a) * rOuter, cy + Math.sin(a) * rOuter);
-        ctx.lineTo(cx + Math.cos(a) * rInner, cy + Math.sin(a) * rInner);
+        ctx.moveTo(cx + dx * rOuter, cy + dy * rOuter);
+        ctx.lineTo(cx + dx * rInner, cy + dy * rInner);
+        ctx.strokeStyle = `rgba(185, 95, 5, ${dAlpha * 0.34})`;
+        ctx.lineWidth = width + 2.5;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(cx + dx * rInner - dy * 6, cy + dy * rInner + dx * 6);
+        ctx.lineTo(cx + dx * rOuter - dy * 6, cy + dy * rOuter + dx * 6);
         ctx.strokeStyle =
           i % 2 === 0
             ? `rgba(255, 255, 255, ${(0.62 * dAlpha).toFixed(3)})`
             : `rgba(245, 158, 11, ${(0.5 * dAlpha).toFixed(3)})`;
-        ctx.lineWidth = (i % 2 === 0 ? 3.5 : 2.2) * (1 - dp * 0.35);
+        ctx.lineWidth = width;
         ctx.stroke();
       }
       ctx.restore();
@@ -456,147 +539,59 @@ export function renderGear3BalloonPulseFrame(
 }
 
 // ============================================================================
-// GEAR 4: BOUNDMAN WHITE-SMOKE FORMATION (Faithful Anime Video + Reference Frame)
+// GEAR 4: INK — cel-shaded smoke, white inner rim and dark outer contour
 // ============================================================================
-// Renders the exact filled billowing white-and-charcoal-grey smoke mass with
-// blazing pure-white luminous rims that sweeps across the screen, parts around
-// the symmetrical Gear 4 Boundman Haki pattern (twin inward-curling spirals,
-// hourglass collar, 4 rising tendrils, chunky lower lobes, and razor-sharp
-// inward-pointing lower white crescent horns), pulls back dramatically, and
-// bursts outward into pale-lavender steam.
 
-let cachedG4SmokeTile: HTMLCanvasElement | null = null;
-let cachedG4WorkCanvas: HTMLCanvasElement | null = null;
-let cachedG4MaskCanvas: HTMLCanvasElement | null = null;
-let cachedG4BloomCanvas: HTMLCanvasElement | null = null;
+// Load the seamless five-tone tile ahead of the first activation. The solid white
+// smoke mask also works while the texture is loading or if it is unavailable.
+const g4SmokeTile = typeof Image === "undefined" ? null : new Image();
+if (g4SmokeTile) g4SmokeTile.src = "/images/gear4-ink.webp";
 
-/**
- * Builds a seamless 512×512 tileable painted Toei anime smoke cloud texture once.
- * Velvety charcoal-grey cloud pockets + pure white billowing steam crests with
- * zero spotted dots and zero per-frame cost.
- */
-function getG4SmokeTile(): HTMLCanvasElement | null {
-  if (cachedG4SmokeTile) return cachedG4SmokeTile;
-  if (typeof document === "undefined") return null;
-
-  const size = 512;
-  const tile = document.createElement("canvas");
-  tile.width = size;
-  tile.height = size;
-  const tctx = tile.getContext("2d");
-  if (!tctx) return null;
-
-  // Silky bright mist base so grey billows stay atmospheric while edges blaze pure white
-  tctx.fillStyle = "#DFE3EC";
-  tctx.fillRect(0, 0, size, size);
-
-  let seed = 7331;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-
-  const layers = [
-    // Velvety charcoal-slate cloud billows (exact moody smoke core of the attached pic)
-    { count: 16, minR: 115, maxR: 205, rgb: "66, 70, 84", a0: 0.46, a1: 0.18 },
-    // Soft luminous white steam crests separating the grey pockets
-    { count: 18, minR: 92, maxR: 170, rgb: "255, 255, 255", a0: 0.62, a1: 0.26 },
-    // Mid-scale rolling smoke eddies
-    { count: 16, minR: 68, maxR: 138, rgb: "78, 82, 98", a0: 0.36, a1: 0.14 },
-    // Soft bright mist wisps
-    { count: 16, minR: 56, maxR: 118, rgb: "250, 252, 255", a0: 0.50, a1: 0.20 },
-  ];
-
-  for (const layer of layers) {
-    for (let i = 0; i < layer.count; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      const rx = layer.minR + rand() * (layer.maxR - layer.minR);
-      const ry = rx * (0.68 + rand() * 0.64);
-      for (let ox = -size; ox <= size; ox += size) {
-        for (let oy = -size; oy <= size; oy += size) {
-          const px = x + ox;
-          const py = y + oy;
-          if (px + rx < 0 || px - rx > size || py + ry < 0 || py - ry > size) continue;
-          tctx.save();
-          tctx.translate(px, py);
-          tctx.scale(1, ry / rx);
-          const g = tctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-          g.addColorStop(0, `rgba(${layer.rgb}, ${layer.a0})`);
-          g.addColorStop(0.55, `rgba(${layer.rgb}, ${layer.a1})`);
-          g.addColorStop(1, `rgba(${layer.rgb}, 0)`);
-          tctx.fillStyle = g;
-          tctx.beginPath();
-          tctx.arc(0, 0, rx, 0, Math.PI * 2);
-          tctx.fill();
-          tctx.restore();
-        }
-      }
-    }
-  }
-
-  cachedG4SmokeTile = tile;
-  return tile;
+interface G4Buffers {
+  w: number;
+  h: number;
+  workScale: number;
+  workCtx: CanvasRenderingContext2D;
+  maskCtx: CanvasRenderingContext2D;
+  bloomCtx: CanvasRenderingContext2D;
+  glowCtx: CanvasRenderingContext2D;
+  pattern: CanvasPattern | null;
 }
 
-/**
- * Reusable offscreen buffers for seamless Toei-style optical glow compositing:
- *  - workCanvas (1x capped at 1280w): crisp composited white-and-grey smoke mass
- *  - maskCanvas (0.35x): merged inverted silhouette mask for seamless Gaussian inner white rim
- *  - bloomCanvas (0.35x): merged white smoke mask for seamless Gaussian outer radiant bloom
- * Zero overlap seams at tendril/spiral roots and zero concentric stroke banding!
- */
-function getG4Buffers(w: number, h: number): {
-  workCanvas: HTMLCanvasElement;
-  workCtx: CanvasRenderingContext2D;
-  maskCanvas: HTMLCanvasElement;
-  maskCtx: CanvasRenderingContext2D;
-  bloomCanvas: HTMLCanvasElement;
-  bloomCtx: CanvasRenderingContext2D;
-  workScale: number;
-  lowW: number;
-  lowH: number;
-} | null {
+let cachedG4Buffers: G4Buffers | null = null;
+
+function getG4Buffers(w: number, h: number, portrait: number, workScale: number): G4Buffers | null {
   if (typeof document === "undefined") return null;
-  if (!cachedG4WorkCanvas) cachedG4WorkCanvas = document.createElement("canvas");
-  if (!cachedG4MaskCanvas) cachedG4MaskCanvas = document.createElement("canvas");
-  if (!cachedG4BloomCanvas) cachedG4BloomCanvas = document.createElement("canvas");
-
-  const workScale = Math.min(1, 1280 / Math.max(w, 1));
-  const bw = Math.max(1, Math.round(w * workScale));
-  const bh = Math.max(1, Math.round(h * workScale));
-  const lowW = Math.max(1, Math.round(bw * 0.36));
-  const lowH = Math.max(1, Math.round(bh * 0.36));
-
-  if (cachedG4WorkCanvas.width !== bw || cachedG4WorkCanvas.height !== bh) {
-    cachedG4WorkCanvas.width = bw;
-    cachedG4WorkCanvas.height = bh;
+  if (
+    !cachedG4Buffers ||
+    cachedG4Buffers.w !== w ||
+    cachedG4Buffers.h !== h ||
+    cachedG4Buffers.workScale !== workScale
+  ) {
+    const bw = Math.max(1, Math.round(w * workScale));
+    const bh = Math.max(1, Math.round(h * workScale));
+    const makeLayer = (scale: number) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bw * scale));
+      canvas.height = Math.max(1, Math.round(bh * scale));
+      return canvas.getContext("2d");
+    };
+    const workCtx = makeLayer(1);
+    const maskCtx = makeLayer(0.36);
+    const bloomCtx = makeLayer(0.36);
+    const glowCtx = makeLayer(0.36);
+    if (!workCtx || !maskCtx || !bloomCtx || !glowCtx) return null;
+    cachedG4Buffers = { w, h, workScale, workCtx, maskCtx, bloomCtx, glowCtx, pattern: null };
   }
-  if (cachedG4MaskCanvas.width !== lowW || cachedG4MaskCanvas.height !== lowH) {
-    cachedG4MaskCanvas.width = lowW;
-    cachedG4MaskCanvas.height = lowH;
-  }
-  if (cachedG4BloomCanvas.width !== lowW || cachedG4BloomCanvas.height !== lowH) {
-    cachedG4BloomCanvas.width = lowW;
-    cachedG4BloomCanvas.height = lowH;
-  }
 
-  const workCtx = cachedG4WorkCanvas.getContext("2d");
-  const maskCtx = cachedG4MaskCanvas.getContext("2d");
-  const bloomCtx = cachedG4BloomCanvas.getContext("2d");
-  if (!workCtx || !maskCtx || !bloomCtx) return null;
-
-  return {
-    workCanvas: cachedG4WorkCanvas,
-    workCtx,
-    maskCanvas: cachedG4MaskCanvas,
-    maskCtx,
-    bloomCanvas: cachedG4BloomCanvas,
-    bloomCtx,
-    workScale,
-    lowW,
-    lowH,
-  };
+  const buffers = cachedG4Buffers;
+  if (!buffers.pattern && g4SmokeTile?.complete && g4SmokeTile.naturalWidth) {
+    buffers.pattern = buffers.workCtx.createPattern(g4SmokeTile, "repeat");
+    // Preserve the original tile density up to the 1280px reference width.
+    const scale = (1 - 0.42 * portrait) * buffers.workScale * Math.max(1, w / 1280);
+    buffers.pattern?.setTransform(new DOMMatrix().scale(scale));
+  }
+  return buffers;
 }
 
 interface TracePt {
@@ -733,7 +728,7 @@ const G4_SWEEP_LOWER_HOOK: TracePt[] = [
 ];
 
 // Reusable scratch buffers for zero-GC ribbon building
-const G4_RIBBON_STEPS = 40;
+const G4_RIBBON_STEPS = 108;
 const g4Px = new Float32Array(G4_RIBBON_STEPS + 1);
 const g4Py = new Float32Array(G4_RIBBON_STEPS + 1);
 const g4Lx = new Float32Array(G4_RIBBON_STEPS + 1);
@@ -746,6 +741,7 @@ interface G4FrameLayout {
   cy: number;
   sx: number; // horizontal half-extent in canvas coords
   sy: number; // vertical half-extent in canvas coords
+  portrait: number; // blend from the wide composition to a phone close-up
   partOffsetX: number; // horizontal parting slide on exit (> 0 shifts each half outward)
   partOffsetY: number; // upward drift on exit
   tipRetract: number; // 0 = full razor tip, 1 = retracted outward during early entry
@@ -764,6 +760,14 @@ function mapG4Pt(
   // Stored left-half coordinates have nx <= 0; `-nx` is the positive distance from center.
   // side = -1 maps to the LEFT half (pushed further left by partOffsetX on exit);
   // side = +1 maps to the RIGHT half (pushed further right by partOffsetX on exit).
+  if (layout.portrait > 0) {
+    // Open the upper spirals out to the edges. Sweep the lower crescents
+    // back in so the wider framing still shows their curved tips.
+    const arc = smoothstep(0.02, 0.65, ny);
+    const curl = smoothstep(0.1, 0.55, -ny);
+    nx *= 1 + layout.portrait * (0.10 * curl - 0.33 * arc);
+    ny += layout.portrait * 0.09 * curl;
+  }
   out.x = layout.cx + (-nx * layout.sx + layout.partOffsetX) * side;
   out.y = layout.cy + ny * layout.sy + layout.partOffsetY;
 }
@@ -779,8 +783,8 @@ function traceG4MainBodyPath(
   h: number,
   layout: G4FrameLayout
 ) {
-  const lowerSamples = 20;
-  const upperSamples = 38;
+  const lowerSamples = 68;
+  const upperSamples = 152;
   const tmp = { x: 0, y: 0 };
 
   const emitSide = (sign: -1 | 1, reverse: boolean) => {
@@ -792,7 +796,9 @@ function traceG4MainBodyPath(
       const pt = sampleCatmullRom(G4_LOWER_WING_ARC, u);
       const pullWeight = smoothstep(0.35, 1.0, u) * tipPull;
       const nx = pt.x - pullWeight * 0.42;
-      const ny = pt.y - pullWeight * 0.22;
+      // Give the bottom edge a deeper bow while keeping its sharp tip fixed.
+      const bow = layout.portrait * 0.075 * Math.sin(Math.PI * u) ** 2;
+      const ny = pt.y - pullWeight * 0.22 + bow;
       mapG4Pt(nx, ny, sign, layout, tmp);
     };
 
@@ -801,7 +807,9 @@ function traceG4MainBodyPath(
       const pt = sampleCatmullRom(G4_LOBE_TO_NECK_ARC, u);
       const pullWeight = (1 - smoothstep(0.0, 0.28, u)) * tipPull;
       const nx = pt.x - pullWeight * 0.42;
-      const ny = pt.y - pullWeight * 0.22;
+      // Thicken only the crescent, leaving the shoulder and neck unchanged.
+      const bow = layout.portrait * 0.04 * Math.sin(Math.PI * Math.min(1, u * 5)) ** 2;
+      const ny = pt.y - pullWeight * 0.22 - bow;
       mapG4Pt(nx, ny, sign, layout, tmp);
     };
 
@@ -927,7 +935,7 @@ function renderG4SilhouetteParts(
   layout: G4FrameLayout,
   mode: "fill" | "stroke"
 ) {
-  const unit = Math.min(layout.sx, layout.sy);
+  const unit = Math.min(layout.sx, layout.sy) * (1 + 0.42 * layout.portrait);
   const sides: Array<-1 | 1> = [-1, 1];
 
   // 1. Main sweeping lower basin + chunky thumb-lobes + hourglass neck + top bulb
@@ -1092,8 +1100,8 @@ function fillG4WhiteSmokeEnvelope(
   // Beat 1b (0.34 -> 0.96): Ribbons rapidly billow & swell outward into giant smoke clouds!
   const whipFrac = easeOutCubic(clamp01(rawEntryP / 0.56));
   const swellFrac = smoothstep(0.32, 0.96, rawEntryP);
-  const upperHalfW = maxDim * (0.044 + swellFrac * swellFrac * 0.44);
-  const lowerHalfW = maxDim * (0.036 + swellFrac * swellFrac * 0.34);
+  const upperHalfW = maxDim * (0.044 + layout.portrait * 0.024 + swellFrac * swellFrac * 0.44);
+  const lowerHalfW = maxDim * (0.036 + layout.portrait * 0.024 + swellFrac * swellFrac * 0.34);
 
   for (const sign of sides) {
     // Upper sweeping razor-tipped spiral-curl tongue whipping from top-outer corner
@@ -1116,9 +1124,8 @@ function fillG4WhiteSmokeEnvelope(
   }
 }
 
-/**
- * Draws a soft billowing pale-lavender white steam cloud puff.
- */
+// All ambient and release puffs share a single soft gradient.
+let g4Puff: HTMLCanvasElement | null = null;
 function drawG4BurstSteamPuff(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -1127,15 +1134,24 @@ function drawG4BurstSteamPuff(
   alpha: number
 ) {
   if (alpha <= 0.008 || rad <= 2) return;
-  const g = ctx.createRadialGradient(x, y, rad * 0.05, x, y, rad);
-  g.addColorStop(0, `rgba(255, 255, 255, ${(0.78 * alpha).toFixed(3)})`);
-  g.addColorStop(0.48, `rgba(232, 234, 252, ${(0.44 * alpha).toFixed(3)})`);
-  g.addColorStop(0.8, `rgba(196, 198, 236, ${(0.14 * alpha).toFixed(3)})`);
-  g.addColorStop(1, "rgba(196, 198, 236, 0)");
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, rad, 0, Math.PI * 2);
-  ctx.fill();
+  if (!g4Puff) {
+    const puff = document.createElement("canvas");
+    puff.width = puff.height = 128;
+    const c = puff.getContext("2d");
+    if (!c) return;
+    const g = c.createRadialGradient(64, 64, 3.2, 64, 64, 64);
+    g.addColorStop(0, "rgba(255, 255, 255, 0.78)");
+    g.addColorStop(0.48, "rgba(232, 234, 252, 0.44)");
+    g.addColorStop(0.8, "rgba(196, 198, 236, 0.14)");
+    g.addColorStop(1, "rgba(196, 198, 236, 0)");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 128, 128);
+    g4Puff = puff;
+  }
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(g4Puff, x - rad, y - rad, 2 * rad, 2 * rad);
+  ctx.restore();
 }
 
 /**
@@ -1179,12 +1195,24 @@ function drawG4RisingSteamWisp(
   ctx.fill();
 }
 
+function drawG4Contour(
+  ctx: CanvasRenderingContext2D,
+  mask: HTMLCanvasElement,
+  offset: number
+) {
+  ctx.drawImage(mask, 0, offset);
+  ctx.drawImage(mask, 0, -offset);
+  ctx.drawImage(mask, -offset, 0);
+  ctx.drawImage(mask, offset, 0);
+}
+
 export function renderGear4TransformationFrame(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   elapsed: number,
-  duration: number
+  duration: number,
+  renderScale: number
 ) {
   const progress = clamp01(elapsed / duration);
   const elapsedSec = elapsed / 1000;
@@ -1197,8 +1225,8 @@ export function renderGear4TransformationFrame(
   //   0.00 -> 0.30 : Sweeping smoky-white hook-curls whip across & swell into wings
   //   0.14 -> 0.42 : Symmetrical Gear 4 spirals, tendrils & sharp tips carve outward
   //   0.30 -> 0.74 : HERO REFERENCE FRAME — Smooth camera pull-back (1.14 -> 0.98),
-  //                  churning volumetric grey/charcoal clouds inside blazing pure-white
-  //                  glowing rims, living heat-ripple tendrils & violet Haki depth
+  //                  drifting cel-shaded clouds framed by white rims and dark ink
+  //                  with heat-ripple tendrils over the violet Haki backdrop
   //   0.66 -> 0.78 : Boundman Haki pressure lock + crimson-white rim flare
   //   0.74 -> 1.00 : White smoke parts wide outward + pale-lavender radial steam burst
   // ==========================================================================
@@ -1211,18 +1239,18 @@ export function renderGear4TransformationFrame(
   const pullBackT = smoothstep(0.22, 0.74, progress);
   const zoom = 1.16 - pullBackT * 0.18 + exitEase * 0.40;
 
-  // Isotropic-safe pattern scale so twin spirals stay circular on narrow mobile screens too
-  const sx = w * 0.50 * zoom;
-  const sy =
-    w < h
-      ? Math.min(h * 0.50, w * 0.44) * zoom
-      : h * 0.50 * zoom;
+  // Crop the outside wings on phones. Frame the twin curls at full height
+  // and keep their centers in view even at the closest point of the pullback.
+  const portrait = smoothstep(1, 1.75, h / Math.max(1, w));
+  const sx = w * (0.5 + 0.36 * portrait) * zoom;
+  const sy = h * 0.5 * zoom;
 
   const layout: G4FrameLayout = {
     cx,
     cy,
     sx,
     sy,
+    portrait,
     partOffsetX: exitEase * w * 0.32,
     partOffsetY: -exitEase * h * 0.12,
     tipRetract: 1 - easeOutCubic(clamp01((progress - 0.12) / 0.26)),
@@ -1266,6 +1294,13 @@ export function renderGear4TransformationFrame(
   }
 
   // --------------------------------------------------------------------------
+  // Darken the violet underlay to separate it from the light smoke.
+  ctx.save();
+  ctx.globalAlpha = backdropEnv * (0.67 + portrait * 0.19);
+  ctx.fillStyle = "#1b1232";
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+
   // 1b. SOFT AMBIENT BILLOWING STEAM CLOUDS BEHIND THE WHITE SILHOUETTE
   //     Adds atmospheric anime smoke depth rising along the lower & side edges.
   // --------------------------------------------------------------------------
@@ -1288,27 +1323,15 @@ export function renderGear4TransformationFrame(
   }
 
   // --------------------------------------------------------------------------
-  // 2. SEAMLESS TOEI OPTICAL-GLOW COMPOSITED WHITE SMOKE MASS
-  //    a) Build merged white smoke alpha mask on workCanvas (envelope - silhouette cutout)
-  //    b) Capture exact merged cutout on low-res maskCanvas + merged white on bloomCanvas
-  //    c) Fill workCanvas interior with churning 2-layer volumetric grey anime smoke (source-atop)
-  //    d) Blur merged cutout back onto workCanvas (source-atop) -> ZERO-SEAM, ZERO-BANDING
-  //       pure blazing #FFFFFF inner edge fading smoothly into charcoal-grey clouds!
-  //    e) Draw blurred bloomCanvas onto main canvas -> ZERO-SEAM radiant outer white glow!
-  // --------------------------------------------------------------------------
-  const bufs = smokeEnv > 0.008 ? getG4Buffers(w, h) : null;
+  // Both the white rim and the ink outline follow the same merged silhouette.
+  const bufs = smokeEnv > 0.008 ? getG4Buffers(w, h, portrait, renderScale) : null;
   if (bufs) {
-    const {
-      workCanvas,
-      workCtx: sctx,
-      maskCanvas,
-      maskCtx: mctx,
-      bloomCanvas,
-      bloomCtx: bctx,
-      workScale: bScale,
-      lowW,
-      lowH,
-    } = bufs;
+    const { workCtx: sctx, maskCtx: mctx, bloomCtx: bctx, glowCtx, workScale: bScale, pattern } = bufs;
+    const workCanvas = sctx.canvas;
+    const maskCanvas = mctx.canvas;
+    const bloomCanvas = bctx.canvas;
+    const lowW = maskCanvas.width;
+    const lowH = maskCanvas.height;
     const bw = workCanvas.width;
     const bh = workCanvas.height;
 
@@ -1355,63 +1378,60 @@ export function renderGear4TransformationFrame(
     mctx.drawImage(workCanvas, 0, 0, lowW, lowH);
     mctx.restore();
 
-    // 2c. Fill ONLY the white smoke shape with churning 2-layer volumetric grey anime smoke!
+    // Keep both drifting layers inside the shared smoke silhouette.
     sctx.globalCompositeOperation = "source-atop";
-    const tile = getG4SmokeTile();
-    if (tile) {
-      const pat = sctx.createPattern(tile, "repeat");
-      if (pat) {
-        // Layer 1: Primary billowing charcoal/silver smoke drifting smoothly upward
-        const driftX1 = Math.sin(elapsedSec * 1.9) * 44 * bScale;
-        const driftY1 = -elapsedSec * 175 * bScale;
-        sctx.save();
-        sctx.globalAlpha = 0.96;
-        sctx.translate(driftX1, driftY1);
-        sctx.fillStyle = pat;
-        sctx.fillRect(-driftX1, -driftY1, bw, bh);
-        sctx.restore();
-
-        // Layer 2: Larger counter-swirling cloud layer for true volumetric Toei depth
-        const driftX2 = -Math.sin(elapsedSec * 1.4 + 1.1) * 52 * bScale;
-        const driftY2 = -elapsedSec * 96 * bScale;
-        sctx.save();
-        sctx.globalAlpha = 0.56;
-        sctx.translate(driftX2, driftY2);
-        sctx.scale(1.36, 1.36);
-        sctx.fillStyle = pat;
-        sctx.fillRect(-driftX2 / 1.36, -driftY2 / 1.36, bw / 1.36, bh / 1.36);
-        sctx.restore();
-      }
-    }
-
-    // 2d. ZERO-SEAM, ZERO-BANDING GAUSSIAN PURE-WHITE INNER RIM (source-atop!)
-    //     Drawing the merged inverted cutout (`maskCanvas`) with Gaussian blur into `workCanvas`
-    //     makes EVERY single boundary pixel blazing pure #FFFFFF fading organically ~28px
-    //     inward into the velvety dark-grey smoke clouds (while outer viewport borders stay smoky!).
-    const innerWidePx = Math.max(10, Math.round(Math.min(bw, bh) * 0.038));
-    const innerTightPx = Math.max(4, Math.round(Math.min(bw, bh) * 0.014));
-    const supportsFilter = typeof sctx.filter === "string";
-
-    sctx.save();
-    sctx.globalCompositeOperation = "source-atop";
-    if (supportsFilter) {
-      sctx.filter = `blur(${innerWidePx}px)`;
+    if (pattern) {
+      // Layer 1: Primary billowing charcoal/silver smoke drifting smoothly upward
+      const driftX1 = Math.sin(elapsedSec * 1.9) * 44 * bScale;
+      const driftY1 = -elapsedSec * 175 * bScale;
+      sctx.save();
       sctx.globalAlpha = 0.96;
-      sctx.drawImage(maskCanvas, 0, 0, bw, bh);
+      sctx.translate(driftX1, driftY1);
+      sctx.fillStyle = pattern;
+      sctx.fillRect(-driftX1, -driftY1, bw, bh);
+      sctx.restore();
 
-      sctx.filter = `blur(${innerTightPx}px)`;
-      sctx.globalAlpha = 1.0;
-      sctx.drawImage(maskCanvas, 0, 0, bw, bh);
-      sctx.drawImage(maskCanvas, 0, 0, bw, bh);
-      sctx.filter = "none";
-    } else {
-      sctx.shadowColor = "#FFFFFF";
-      sctx.shadowBlur = innerWidePx;
-      sctx.drawImage(maskCanvas, 0, 0, bw, bh);
-      sctx.shadowBlur = innerTightPx;
-      sctx.drawImage(maskCanvas, 0, 0, bw, bh);
+      // A faint, larger second layer moves against the primary drift.
+      const driftX2 = -Math.sin(elapsedSec * 1.4 + 1.1) * 52 * bScale;
+      const driftY2 = -elapsedSec * 96 * bScale;
+      sctx.save();
+      sctx.globalAlpha = 0.08;
+      sctx.translate(driftX2, driftY2);
+      sctx.scale(1.36, 1.36);
+      sctx.fillStyle = pattern;
+      sctx.fillRect(-driftX2 / 1.36, -driftY2 / 1.36, bw / 1.36, bh / 1.36);
+      sctx.restore();
     }
-    sctx.restore();
+
+    // Keep all blur passes at mask size, including the shadow fallback.
+    const maskScale = lowW / w;
+    const innerWidePx = Math.max(10, minDim * 0.015) * maskScale;
+    const innerTightPx = Math.max(4, minDim * 0.005) * maskScale;
+    const supportsFilter = typeof glowCtx.filter === "string";
+    glowCtx.clearRect(0, 0, lowW, lowH);
+    glowCtx.save();
+    if (supportsFilter) {
+      glowCtx.filter = `blur(${innerWidePx}px)`;
+      glowCtx.globalAlpha = 0.96;
+      glowCtx.drawImage(maskCanvas, 0, 0);
+      glowCtx.filter = `blur(${innerTightPx}px)`;
+      glowCtx.globalAlpha = 1;
+      glowCtx.drawImage(maskCanvas, 0, 0);
+      glowCtx.drawImage(maskCanvas, 0, 0);
+    } else {
+      glowCtx.shadowColor = "#FFFFFF";
+      glowCtx.shadowBlur = innerWidePx;
+      glowCtx.drawImage(maskCanvas, 0, 0);
+      glowCtx.shadowBlur = innerTightPx;
+      glowCtx.drawImage(maskCanvas, 0, 0);
+    }
+    glowCtx.restore();
+
+    // Offset the inverse mask inside the smoke so the rim follows all the
+    // spiral joins without drawing outlines across overlapping shapes.
+    const rim = Math.max(1, minDim * bScale * (0.008 + portrait * 0.006));
+    drawG4Contour(glowCtx, maskCanvas, rim * lowW / bw);
+    sctx.drawImage(glowCtx.canvas, 0, 0, bw, bh);
 
     // Brighten the white smoke smoothly during the peak Haki lock flash
     if (lockPulse > 0.02) {
@@ -1422,44 +1442,55 @@ export function renderGear4TransformationFrame(
     sctx.restore();
 
     // ------------------------------------------------------------------------
-    // 3. ZERO-SEAM RADIANT OUTER ANIME BLOOM + COMPOSITE WHITE SMOKE ONTO SCREEN!
+    // 3. Composite the light and ink around the smoke.
     // ------------------------------------------------------------------------
-    const outerWidePx = Math.max(10, Math.round(minDim * 0.030));
-    const outerTightPx = Math.max(4, Math.round(minDim * 0.010));
+    const outerWidePx = Math.max(10, minDim * 0.03) * maskScale;
+    const outerTightPx = Math.max(4, minDim * 0.01) * maskScale;
 
+    // Merge the short crimson flash and white haze before scaling to the screen.
+    glowCtx.clearRect(0, 0, lowW, lowH);
+    if (lockPulse > 0.06) {
+      glowCtx.save();
+      glowCtx.globalAlpha = lockPulse * 0.55;
+      glowCtx.shadowColor = "rgba(239, 68, 68, 0.95)";
+      glowCtx.shadowBlur = Math.max(14, minDim * 0.04) * maskScale;
+      glowCtx.drawImage(bloomCanvas, 0, 0);
+      glowCtx.restore();
+    }
+
+    glowCtx.save();
+    if (supportsFilter) {
+      glowCtx.filter = `blur(${outerWidePx}px)`;
+      glowCtx.globalAlpha = 0.02;
+      glowCtx.drawImage(bloomCanvas, 0, 0);
+      glowCtx.filter = `blur(${outerTightPx}px)`;
+      glowCtx.globalAlpha = 0.04;
+    } else {
+      glowCtx.shadowColor = "rgba(255, 255, 255, 0.96)";
+      glowCtx.shadowBlur = outerWidePx;
+      glowCtx.globalAlpha = 0.06;
+    }
+    glowCtx.drawImage(bloomCanvas, 0, 0);
+    glowCtx.restore();
     ctx.save();
     ctx.globalAlpha = smokeEnv;
+    ctx.drawImage(glowCtx.canvas, 0, 0, w, h);
 
-    // 3a. Optional brief crimson Haki heat aura behind the white bloom at peak lock (0:06->0:07)
-    if (lockPulse > 0.06) {
-      ctx.save();
-      ctx.globalAlpha = smokeEnv * lockPulse * 0.55;
-      ctx.shadowColor = "rgba(239, 68, 68, 0.95)";
-      ctx.shadowBlur = Math.max(14, minDim * 0.04);
-      ctx.drawImage(bloomCanvas, 0, 0, w, h);
-      ctx.restore();
-    }
+    // The bloom pass is finished. Reuse its mask for the outer ink line,
+    // compositing underneath the smoke before applying the shared fade.
+    bctx.save();
+    bctx.globalCompositeOperation = "source-in";
+    bctx.fillStyle = "#130d27";
+    bctx.fillRect(0, 0, lowW, lowH);
+    bctx.restore();
+    sctx.save();
+    sctx.globalCompositeOperation = "destination-over";
+    glowCtx.clearRect(0, 0, lowW, lowH);
+    const outline = Math.max(1.5, minDim * bScale * (0.004 + portrait * 0.002));
+    drawG4Contour(glowCtx, bloomCanvas, outline * lowW / bw);
+    sctx.drawImage(glowCtx.canvas, 0, 0, bw, bh);
+    sctx.restore();
 
-    // 3b. Silky radiant pure-white outer bloom bleeding off the merged white smoke onto the screen
-    ctx.save();
-    if (supportsFilter) {
-      ctx.filter = `blur(${outerWidePx}px)`;
-      ctx.globalAlpha = smokeEnv * 0.62;
-      ctx.drawImage(bloomCanvas, 0, 0, w, h);
-
-      ctx.filter = `blur(${outerTightPx}px)`;
-      ctx.globalAlpha = smokeEnv * 0.88;
-      ctx.drawImage(bloomCanvas, 0, 0, w, h);
-      ctx.filter = "none";
-    } else {
-      ctx.shadowColor = "rgba(255, 255, 255, 0.96)";
-      ctx.shadowBlur = outerWidePx;
-      ctx.globalAlpha = smokeEnv * 0.85;
-      ctx.drawImage(bloomCanvas, 0, 0, w, h);
-    }
-    ctx.restore();
-
-    // 3c. Crisp composited volumetric white-and-grey anime smoke cleanly over the screen!
     ctx.drawImage(workCanvas, 0, 0, w, h);
     ctx.restore();
   }

@@ -48,7 +48,7 @@ export function Gear5ScrollStage({
 }: {
   children: React.ReactNode;
   gearMode?: GearLevel;
-  gearBurst?: GearLevel | null;
+  gearBurst?: { level: GearLevel; duration: number } | null;
   onSelectGear?: (next: GearLevel, el: Element | null) => void;
   activeHaki?: HakiKind | null;
   onSelectHaki?: (next: HakiKind | null, el: Element | null) => void;
@@ -95,6 +95,23 @@ export function Gear5ScrollStage({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileDockOpen]);
+
+  // Replay the card keyframes without rerendering the portfolio at both ends.
+  useEffect(() => {
+    const stage = rootRef.current;
+    if (!stage || !gearBurst) return;
+    let timer: number | undefined;
+    const reset = () => { stage.dataset.gearBurst = "none"; };
+    const frame = requestAnimationFrame(() => {
+      stage.dataset.gearBurst = String(gearBurst.level);
+      timer = window.setTimeout(reset, gearBurst.duration);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      reset();
+    };
+  }, [gearBurst]);
 
   // Tag only currently visible <section> elements with data-in-view="true"
   // so infinite Gear 5 drum animations pause off-screen (zero wasted GPU layers!).
@@ -344,7 +361,7 @@ export function Gear5ScrollStage({
       ref={rootRef}
       data-drums={isGear5 ? "on" : "off"}
       data-gear={gearMode}
-      data-gear-burst={gearBurst ? String(gearBurst) : "none"}
+      data-gear-burst="none"
       data-haki={activeHaki ?? "none"}
       className="g5-scroll-stage relative min-h-screen"
     >
@@ -859,7 +876,16 @@ export function Gear5ScrollStage({
                           <button
                             key={g.level}
                             type="button"
-                            onClick={(e) => onSelectGear(g.level, e.currentTarget)}
+                            onClick={(e) => {
+                              if (g.level === 4) {
+                                // The full-screen cut replaces the burst at the sheet button.
+                                setMobileDockOpen(false);
+                                mobileTriggerRef.current?.focus({ preventScroll: true });
+                                onSelectGear(4, null);
+                              } else {
+                                onSelectGear(g.level, e.currentTarget);
+                              }
+                            }}
                             className={`flex min-h-[42px] items-center justify-center rounded-xl border-2 px-1 py-1.5 font-mono text-xs font-extrabold transition-[transform,background-color,border-color,color] duration-150 active:scale-95 ${
                               active
                                 ? "border-border-ink text-white shadow-[2px_2px_0_var(--color-stroke-ink)]"

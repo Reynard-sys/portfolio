@@ -331,12 +331,18 @@ export function ConquerorImpactOverlay({
 
     let w = window.innerWidth;
     let h = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    let dpr = 1;
+    // The smoke and its masks share a pixel budget. Positions remain in CSS
+    // pixels and the title stays at the screen's native resolution.
+    let gear4Pixels = 320_000;
+    let slowFrames = 0;
 
     const resize = () => {
       w = window.innerWidth;
       h = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+      dpr = variant === "gear4"
+        ? Math.min(1, Math.sqrt(gear4Pixels / Math.max(1, w * h)))
+        : Math.min(window.devicePixelRatio || 1, maxDpr);
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -388,6 +394,15 @@ export function ConquerorImpactOverlay({
       const shouldDraw = isFluidGearCut ? true : now - lastDraw >= 36 || lastDraw === 0;
 
       if (shouldDraw) {
+        // Step down once during sustained jank. Ignore isolated startup delays
+        // and avoid resizing in the middle of the final smoke burst.
+        if (variant === "gear4" && lastDraw && elapsed < duration * 0.65) {
+          slowFrames = now - lastDraw > 30 ? slowFrames + 1 : 0;
+          if (slowFrames === 3 && canvas.width * canvas.height > 130_000) {
+            gear4Pixels = 128_000;
+            resize();
+          }
+        }
         lastDraw = now;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
@@ -411,7 +426,7 @@ export function ConquerorImpactOverlay({
         }
 
         if (variant === "gear4") {
-          renderGear4TransformationFrame(ctx, w, h, elapsed, duration);
+          renderGear4TransformationFrame(ctx, w, h, elapsed, duration, dpr);
           rafId = requestAnimationFrame(draw);
           return;
         }
