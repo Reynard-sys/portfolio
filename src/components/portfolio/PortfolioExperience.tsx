@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Flame, Github, Linkedin, Shield } from "lucide-react";
+import { Gamepad2, Flame, Github, Linkedin, Shield } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import { DevilFruitThemeSwitch } from "@/components/DevilFruitThemeSwitch";
 import { StrawHatJollyRoger } from "@/components/portfolio/OnePieceArt";
@@ -11,6 +11,7 @@ import {
   GlobalObservationCursor,
 } from "@/components/portfolio/HakiEffects";
 import { useDominion, type DominionWave } from "./useDominion";
+import { GrandLineArcade } from "./GrandLineArcade";
 import { HeroPortraitFrame } from "@/components/portfolio/HeroPortraitFrame";
 import {
   ElasticHeroWords,
@@ -60,6 +61,7 @@ import { IntroExperienceHost } from "@/components/intro/IntroExperienceHost";
 const CHAPTERS = [
   { id: "gl-top", label: "Hero & Gears", short: "01 · Hero" },
   { id: "gl-projects", label: "Featured Projects", short: "02 · Projects" },
+  { id: "gl-arcade", label: "Grand Line Arcade", short: "02+ · Arcade" },
   { id: "gl-events", label: "Hackathons & Events", short: "03 · Events" },
   { id: "gl-certs", label: "Wanted Certs Line", short: "04 · Certs" },
   { id: "gl-seachart", label: "Voyage Sea Chart", short: "05 · Sea Chart" },
@@ -316,20 +318,21 @@ export function PortfolioExperience() {
 
       {/* UNIFIED SHONEN MASTHEAD HEADER */}
       <header className="sticky top-0 z-40 h-[76px] border-b-[3px] border-border-ink bg-canvas">
-        <div className="mx-auto flex h-full max-w-[1360px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-full max-w-[1360px] items-center justify-between gap-1.5 px-3 min-[410px]:gap-3 min-[410px]:px-4 sm:px-6 lg:px-8">
           <a
             href="#gl-top"
             onClick={(e) => {
               e.preventDefault();
               scrollToSection("gl-top", gearMode);
             }}
-            className="flex items-center gap-3"
+            className="flex items-center gap-1.5 min-[410px]:gap-3"
+            aria-label="Reynard Rabanal, home"
           >
             <span className="grid h-11 w-11 -rotate-3 place-items-center rounded-xl border-[3px] border-border-ink bg-surface shadow-[4px_4px_0_var(--color-shadow-cel)]">
               <StrawHatJollyRoger className="h-9 w-9" isDark={isDark} />
             </span>
-            <div>
-              <div className="font-display text-sm leading-tight font-extrabold tracking-tight text-ink sm:text-lg">
+            <div className="hidden min-[360px]:block">
+              <div className="font-display text-xs leading-tight font-extrabold tracking-tight text-ink min-[410px]:text-sm sm:text-lg">
                 REYNARD RABANAL
               </div>
               <div className="hidden font-mono text-[10px] font-bold text-punch min-[460px]:block">
@@ -338,7 +341,7 @@ export function PortfolioExperience() {
             </div>
           </a>
 
-          <nav aria-label="Portfolio sections" className="hidden items-center gap-4 xl:gap-5 lg:flex">
+          <nav aria-label="Portfolio sections" className="hidden items-center gap-1 min-[1140px]:gap-2 xl:gap-4 lg:flex">
             {[
               { id: "gl-projects", label: "Projects" },
               { id: "gl-events", label: "Events" },
@@ -361,7 +364,22 @@ export function PortfolioExperience() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5">
+            <a
+              href="#gl-arcade"
+              aria-label="Play games at the Grand Line Arcade"
+              title="Grand Line Arcade"
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                scrollToSection("gl-arcade", gearMode);
+                document.getElementById("arcade-title")?.focus({ preventScroll: true });
+              }}
+              className="rubber-pill inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border-2 border-border-ink bg-accent px-2.5 font-display text-xs font-extrabold text-on-accent shadow-[2px_2px_0_var(--color-shadow-cel)] hover:-translate-y-0.5"
+            >
+              <Gamepad2 className="size-4" />
+              <span className="hidden min-[480px]:inline lg:max-[1139px]:hidden">Arcade</span>
+            </a>
             <Gear5HeaderControl
               gearMode={gearMode}
               soundOn={drumSound}
@@ -512,6 +530,8 @@ export function PortfolioExperience() {
           onHoverReadout={setHoverReadout}
           onActionBurst={conquerorOn ? releaseWave : triggerImpact}
         />
+
+        <GrandLineArcade />
 
         <RubberBounceDivider
           targetId="gl-events"

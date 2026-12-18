@@ -112,6 +112,14 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Respect direct game exits even before React hydrates the portfolio. */
+html:has(#gl-arcade:target) {
+  scroll-behavior: auto;
+}
+html:has(#gl-arcade:target) [data-site-intro] {
+  display: none;
+}
+
 button,
 a,
 [role="button"] {

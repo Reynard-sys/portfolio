@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAssetPreloader } from "@/lib/preloadAssets";
 import { unlockSiteAudio, type AudioPlaybackState } from "@/lib/siteAudio";
@@ -19,6 +19,11 @@ export function IntroExperienceHost({
   const isDark = theme === "blackbeard";
 
   const [active, setActive] = useState(true);
+  // Game exits return directly to the chapter, including on a full page load.
+  useLayoutEffect(() => {
+    if (window.location.hash === "#gl-arcade") setActive(false);
+  }, []);
+
   const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {

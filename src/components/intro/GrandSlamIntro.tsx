@@ -257,6 +257,7 @@ export function GrandSlamIntro({
       className="fixed inset-0 z-[900] flex flex-col items-center justify-center overflow-hidden select-none"
       role="dialog"
       aria-modal="true"
+      data-site-intro=""
       aria-label="Loading Grand Line portfolio"
     >
       <canvas
