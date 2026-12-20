@@ -36,6 +36,7 @@ import {
 } from "./gamepad";
 import { soundBank } from "./sound";
 import { draw } from "./paint";
+import { drawCover } from "./runner";
 import s from "./escape.module.css";
 
 const format = (n: number) =>
@@ -95,6 +96,24 @@ const fruitCards: Record<Fruit, { basic: string; haki: string }> = {
 };
 
 type CueFn = (cue: Cue, fruit?: Fruit) => void;
+
+function Cover({ fruit }: { fruit: Fruit }) {
+  const art = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const el = art.current;
+    const c = el?.getContext("2d");
+    if (!el || !c) return;
+    const observer = new ResizeObserver(() => {
+      const size = Math.min(2048, Math.round(el.clientWidth * Math.max(1.5, devicePixelRatio)));
+      el.width = el.height = size;
+      c.setTransform(size / 640, 0, 0, size / 640, 0, 0);
+      drawCover(c, fruit, fruitStats[fruit].color, fruitStats[fruit].accent);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fruit]);
+  return <canvas className={s.cover} ref={art} width={640} height={640} aria-hidden="true" />;
+}
 
 function FruitGlyph({ fruit, size = 16 }: { fruit: Fruit; size?: number }) {
   return (
@@ -541,7 +560,9 @@ export default function GreatEscape() {
   useEffect(() => {
     const el = canvas.current!,
       ctx = el.getContext("2d", { alpha: false })!,
-      art = new Image();
+      art = new Image(),
+      tribunal = new Image(),
+      masonry = new Image();
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const STEP = 1 / 60;
     let w = 1,
@@ -572,7 +593,7 @@ export default function GreatEscape() {
         (game.chief?.stagger ?? 0) > 0 ? 1 : 0,
       ].join("|");
     const paint = (stepDt = 0) => {
-      if (w && h) draw(ctx, game, w, h, art, reduce, stepDt);
+      if (w && h) draw(ctx, game, w, h, art, reduce, stepDt, tribunal, masonry);
     };
     function resize() {
       const dpr = Math.min(1.5, devicePixelRatio || 1);
@@ -585,6 +606,9 @@ export default function GreatEscape() {
     }
     art.onload = () => paint(0);
     art.src = "/arcade/prison.webp";
+    tribunal.src = "/arcade/tribunal.webp";
+    masonry.onload = () => paint(0);
+    masonry.src = "/arcade/masonry.webp";
     const observer = new ResizeObserver(resize);
     observer.observe(el);
     resize();
@@ -679,7 +703,7 @@ export default function GreatEscape() {
     window.addEventListener("keyup", up);
     return () => {
       cancelAnimationFrame(frame);
-      art.onload = null;
+      masonry.onload = art.onload = null;
       observer.disconnect();
       window.removeEventListener("blur", pause);
       document.removeEventListener("visibilitychange", pause);
@@ -716,9 +740,12 @@ export default function GreatEscape() {
           </div>
           <div className={s.start}>
             <b>Impel Down · Seven-Tier Vertical Prison Break</b>
-            <h1>
-              The Great <span>Escape</span>
-            </h1>
+            <div className={s.masthead}>
+              <h1>
+                The Great <span>Escape</span>
+              </h1>
+              <Cover fruit={fruit} />
+            </div>
             <p>
               Ascend seven vertical tiers of buzzsaw chimneys, Dash Crystals, and wall-jump shafts—and
               topple the 7-Boss Ladder before the execution bell rings.
@@ -900,9 +927,9 @@ export default function GreatEscape() {
                 </div>
               )}
 
-              {game.local < 4 && <p className={s.hint}>{hint}</p>}
+              {game.local < 4 && game.arenaState !== "locked" && <p className={s.hint}>{hint}</p>}
 
-              {/* Bottom-Center Gothic Boss Health Bar */}
+              {/* Boss Health Bar */}
               {game.arenaState === "locked" && bossMax > 0 && (
                 <section
                   className={s.bossBar}
@@ -931,11 +958,11 @@ export default function GreatEscape() {
                     )}
                   </div>
                   <div className={s.bossTrack}>
-                    <div className={s.bossTrail} style={{ width: `${bossPct}%` }} />
+                    <div className={s.bossTrail} style={{ transform: `scaleX(${bossPct / 100})` }} />
                     <div
                       className={s.bossFill}
                       data-phase={game.phase}
-                      style={{ width: `${bossPct}%` }}
+                      style={{ transform: `scaleX(${bossPct / 100})` }}
                     />
                     {game.activeBossConfig.phases.map((threshold) => {
                       const notchPct = (threshold / bossMax) * 100;

@@ -587,10 +587,10 @@ test("controller maps Left Stick move/aim, A jump, X attack, B heal, RT dash, RB
   jumpTracker.poll([mockPad({ pressed: [GAMEPAD_BUTTON.A] })]);
   gJump.step(1 / 60, jumpTracker.consumeGameplayInput());
   assert.ok(gJump.vy < -450, "Pressing A must trigger jump");
-  // Release A early -> Hollow Knight flat-top cut
+  // Releasing A trims the ascent while preserving a useful short hop.
   jumpTracker.poll([mockPad()]);
   gJump.step(1 / 60, jumpTracker.consumeGameplayInput());
-  assert.ok(gJump.vy >= -45, "Releasing A early must cut jump velocity");
+  assert.ok(gJump.vy > -340 && gJump.vy < -210, "Releasing A should give a short, curved ascent");
 
   // 3. X Attack with Left Stick Down -> Downward Pogo on lantern
   const gPogo = new Escape("Rubber", "pad-pogo");
@@ -810,4 +810,23 @@ test("camera stays vertically steady during normal jumps and pogo chains while s
     climbCam.y < climbStartY - 120,
     `Camera must follow upward climb past deadzone (${climbStartY.toFixed(1)} -> ${climbCam.y.toFixed(1)})`,
   );
+});
+
+test("Hannyabal drops the windup cue when the scorching spiral starts", () => {
+  const g = new Escape("Rubber", "ring-telegraph");
+  g.level = 5;
+  g.prepare();
+  const boss = g.chief!;
+  g.state = "play";
+  g.arenaState = "locked";
+  g.bossIntroTimer = 0;
+  g.bossMove = "scorchingSpiral";
+  g.bossDiveTargetX = boss.x;
+  g.bossTimer = boss.windup = 0.1;
+  const idle = { dir: 0, jump: false, hit: false, cast: false };
+  g.step(1 / 60, idle);
+  assert.ok(boss.windup > 0 && boss.windup < 0.1);
+  for (let i = 0; i < 8; i++) g.step(1 / 60, idle);
+  assert.equal(g.bossSubPhase, 1);
+  assert.equal(boss.windup, 0);
 });
