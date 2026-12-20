@@ -1,5 +1,9 @@
 import { randomStream, sample } from "../voyage";
-import { BOSS_BY_ID, BOSS_CONFIGS, getBossPhase, type BossConfig, type BossId, type BossMove } from "./bosses";
+import {
+  BOSS_BY_ID, BOSS_CONFIGS, bossMovePose, CLEAVE_STEP, cleaveReach, getBossPhase, lungeSpeed, lungeTime,
+  type ActiveBossMove, type BossConfig, type BossExposedKind, type BossId, type BossMove, type BossMovePose,
+} from "./bosses";
+import { bossIsAirborneScripted, stepBossAI } from "./bossAI";
 import {
   buildFloorBlueprint,
   type BossArenaSpec,
@@ -24,10 +28,14 @@ import {
 export {
   BOSS_BY_ID,
   BOSS_CONFIGS,
+  bossMovePose,
   getBossPhase,
+  type ActiveBossMove,
   type BossConfig,
+  type BossExposedKind,
   type BossId,
   type BossMove,
+  type BossMovePose,
   type BossArenaSpec,
   type Checkpoint,
   type DashCrystal,
@@ -48,12 +56,12 @@ export {
 };
 
 export const floors = [
-  ["Eternal Hell", "Scale the spiked prison chimney and face Blugori Alpha."],
+  ["Eternal Hell", "Jump across the gap. Kick off alternating walls to reach Blugori Alpha."],
   ["Frozen Hell", "Ascend the zigzag ice tower and duel Garmr of the Wolf Unit."],
   ["Blazing Hell", "Outrun rising lava up the vertical spire to Minorhinoceros."],
   ["Starvation Hell", "Drop into the sawblade pit, climb out, and hunt the Manticore."],
   ["Beast Hell", "Chain Dash Crystals across the sky-shaft to Awakened Minotaurus."],
-  ["Crimson Hell", "Conquer the White Palace spire and best Vice Warden Hannyabal."],
+  ["Crimson Hell", "Climb the Crimson Spire and best Vice Warden Hannyabal."],
   ["Gates of Justice", "The grand finale: survive Chief Warden Magellan’s Hell’s Judgment."],
 ];
 
@@ -152,11 +160,56 @@ export type BossBlast = {
   warn: number;
   active: number;
   color: string;
-  kind: "cyclone" | "focus" | "tendril";
+  kind: "cyclone" | "focus" | "tendril" | "breath" | "tidalWall" | "clap" | "mane";
   dir?: number;
   width?: number;
   height?: number;
+  vx?: number;
+  angle?: number;
+  sweepTo?: number;
+  spread?: number;
   dmg: number;
+};
+
+export type SnareLine = {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  warn: number;
+  active: number;
+  color: string;
+  dmg: number;
+};
+
+export type ArenaTrap = {
+  kind: "caltrop" | "slag" | "chloroMine";
+  x: number;
+  y: number;
+  r: number;
+  warn: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  hp?: number;
+  blastR?: number;
+  dmg: number;
+};
+
+export type BossMirage = {
+  kind: "wolf" | "manticore";
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  dir: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  pogoable: boolean;
+  warn?: number;
+  targetX?: number;
+  targetY?: number;
 };
 
 export type Enemy = Point & {
@@ -185,6 +238,9 @@ export type Enemy = Point & {
   stagger: number;
   rolling?: boolean;
   sweepActive?: number;
+  pogoable?: boolean;
+  armoredFront?: boolean;
+  ripBackBlindspot?: boolean;
 };
 
 export type Bolt = Point & {
@@ -198,16 +254,33 @@ export type Bolt = Point & {
   bounces?: number;
   floorY?: number;
   dmg?: number;
-  kind?: "normal" | "yoyo" | "boomerang" | "spiral" | "needle";
+  kind?:
+    | "pulse"
+    | "spit"
+    | "normal"
+    | "wave"
+    | "spear"
+    | "yoyo"
+    | "boomerang"
+    | "spiral"
+    | "needle"
+    | "crescent"
+    | "boulder"
+    | "cinder"
+    | "shackle"
+    | "fang";
   originX?: number;
   originY?: number;
   age?: number;
   returnAt?: number;
+  pauseDur?: number;
   returning?: boolean;
   ang?: number;
   angVel?: number;
   radialSpd?: number;
   delay?: number;
+  deflectable?: boolean;
+  friendly?: boolean;
 };
 
 export type Input = {
@@ -251,7 +324,7 @@ export type Impact = Point & {
   age: number;
   angle: number;
   color: string;
-  kind?: "slash" | "parry" | "pogo" | "clink" | "roar" | "crystal";
+  kind?: "dust" | "slam" | "slash" | "parry" | "pogo" | "clink" | "roar" | "crystal";
 };
 
 export type SpellEffect = Point & {
@@ -270,19 +343,21 @@ export const limit = (x: number, min: number, max: number) => Math.min(max, Math
 
 type SolidRect = { x: number; y: number; w: number; h: number; wall?: Wall; ledge?: Ledge };
 
-// Authentic Hollow Knight (HeroController) Movement Constants
+// World units per second. A held wall kick spans the 144–170 unit shafts near its apex.
 const RUN_SPEED = 330;
 const GRAVITY = 2100;
 const MAX_FALL = 880;
 const JUMP_SPEED = -495;
 const JUMP_HOLD_MAX = 0.15;
+// Releasing jump leaves enough lift for a short arc instead of an abrupt stop.
+const JUMP_CUT_SPEED = -315;
 const DOUBLE_JUMP_SPEED = -460;
 const DOUBLE_JUMP_HOLD_MAX = 0.115;
-const WALL_SLIDE_SPEED = 140;
-const WALL_JUMP_VX = 350;
-const WALL_JUMP_VY = -495;
-const WALL_JUMP_HOLD_MAX = 0.13;
-const WALL_LOCK_TIME = 0.085;
+const WALL_SLIDE_SPEED = 105;
+const WALL_JUMP_VX = 390;
+const WALL_JUMP_VY = -540;
+const WALL_JUMP_HOLD_MAX = 0.12;
+const WALL_LOCK_TIME = 0.07;
 const DASH_SPEED = 840;
 const DASH_DURATION = 0.185;
 const DASH_COOLDOWN = 0.56;
@@ -374,6 +449,10 @@ export class Escape {
   checkpoints: Checkpoint[] = [];
   pillars: Pillar[] = [];
   blasts: BossBlast[] = [];
+  snareLines: SnareLine[] = [];
+  traps: ArenaTrap[] = [];
+  mirages: BossMirage[] = [];
+  windForce = 0;
   enemies: Enemy[] = [];
   bolts: Bolt[] = [];
   sparks: (Point & { life: number; color: string; word: string })[] = [];
@@ -447,7 +526,7 @@ export class Escape {
   activeBossConfig!: BossConfig;
 
   bossMove: BossMove = "idle";
-  bossTimer = 0.65;
+  bossTimer = 0.72;
   bossSubPhase = 0;
   bossLastMove: BossMove = "idle";
   bossRepeat = 0;
@@ -456,12 +535,28 @@ export class Escape {
   bossComboDecay = 0;
   bossLastPhase = 1;
   bossDiveTargetX = 500;
+  bossDiveTargetY = 460;
+  bossWindupDuration = 0.44;
+  bossDiveDuration = 0.3;
+  bossDiveAngle = 0;
   bossRoar = 0;
-  private bossRollBounces = 0;
-  private bossSweepStep = 0;
-  private bossFeinted = false;
-  private bossBurstCount = 0;
-  private bossChainStep = 0;
+  bossExposed: BossExposedKind | null = null;
+  bossBoilerCount = 0;
+  bossCooldowns: Record<string, number> = {};
+  bossMeleeStreak = 0;
+  bossLastHeavy = false;
+  bossHoverStreak = 0;
+  bossAnchorX = 0;
+  bossAnchorY = 0;
+  bossPendulumAngle = 0;
+  bossBreathAngle = 0;
+  bossQueuedOpener: ActiveBossMove | null = null;
+  bossRollBounces = 0;
+  bossSweepStep = 0;
+  get sweepStep() { return this.bossSweepStep; }
+  bossFeinted = false;
+  bossBurstCount = 0;
+  bossChainStep = 0;
 
   // Dynamic hazards
   hazard?: RisingHazardSpec;
@@ -529,10 +624,14 @@ export class Escape {
     return this.swing > this.swingDuration - this.spec.contact;
   }
 
+  private kickDust(x: number, y: number, direction: number) {
+    this.effects.push({ kind: "dust", x, y, angle: direction, age: 0, color: "#c2d8ef" });
+  }
+
   private cloneLedge(l: Ledge): Ledge {
     return {
       ...l,
-      h: l.h ?? 26,
+      h: l.foundation ? this.worldHeight + 80 - l.y : l.h ?? 26,
       baseX: l.baseX ?? l.x,
       baseY: l.baseY ?? l.y,
       prevX: l.x,
@@ -725,6 +824,10 @@ export class Escape {
     this.spells = [];
     this.pillars = [];
     this.blasts = [];
+    this.snareLines = [];
+    this.traps = [];
+    this.mirages = [];
+    this.windForce = 0;
     this.struck.clear();
     this.struckLanterns.clear();
     this.struckTotems.clear();
@@ -755,7 +858,7 @@ export class Escape {
     this.shutterProgress = 0;
     this.bossIntroTimer = 0;
     this.bossMove = "idle";
-    this.bossTimer = 0.6;
+    this.bossTimer = 0.72;
     this.bossSubPhase = 0;
     this.bossLastMove = "idle";
     this.bossRepeat = 0;
@@ -764,7 +867,19 @@ export class Escape {
     this.bossComboDecay = 0;
     this.bossLastPhase = 1;
     this.bossDiveTargetX = bp.bossArena.bossSpawn.x;
+    this.bossDiveTargetY = bp.bossArena.floorY;
     this.bossRoar = 0;
+    this.bossExposed = null;
+    this.bossBoilerCount = 0;
+    this.bossCooldowns = {};
+    this.bossMeleeStreak = 0;
+    this.bossLastHeavy = false;
+    this.bossHoverStreak = 0;
+    this.bossAnchorX = 0;
+    this.bossAnchorY = 0;
+    this.bossPendulumAngle = 0;
+    this.bossBreathAngle = 0;
+    this.bossQueuedOpener = null;
     this.bossRollBounces = 0;
     this.bossSweepStep = 0;
     this.bossFeinted = false;
@@ -905,23 +1020,24 @@ export class Escape {
     }
   }
 
-  private registerBossHit(e: Enemy, fromSpell = false) {
+  private registerBossHit(e: Enemy, fromSpell = false, staggerWeight?: number) {
     if (e.kind !== "boss" || e.hp <= 0) return;
     const cfg = this.activeBossConfig;
     if (e.stagger > 0) {
       e.stagger = 0;
       this.bossMove = "idle";
-      this.bossTimer = 0.35;
+      this.bossTimer = 0.45;
       this.bossSubPhase = 0;
+      this.bossExposed = null;
       if (!cfg.flying) e.vy = -380;
       e.push = -Math.sign(this.player.x - e.x || 1) * 260;
       this.pop(e, "PUNISH!", "#ffd85a");
       return;
     }
-    const weight = fromSpell ? 2 : 1;
+    const weight = staggerWeight ?? (fromSpell ? 2 : 1);
     this.bossHits += weight;
     this.bossCombo += weight;
-    this.bossComboDecay = 1.65;
+    this.bossComboDecay = 1.85;
     if (this.bossCombo >= cfg.staggerCombo || this.bossHits >= cfg.staggerTotal) {
       this.bossHits = 0;
       this.bossCombo = 0;
@@ -929,12 +1045,19 @@ export class Escape {
       e.stagger = cfg.staggerDur;
       e.windup = e.lunge = e.parryStance = 0;
       e.rolling = false;
+      e.pogoable = false;
+      e.armoredFront = false;
+      e.ripBackBlindspot = false;
       e.sweepActive = 0;
+      this.windForce = 0;
+      this.bossExposed = null;
       this.bossMove = "stagger";
       this.bossTimer = cfg.staggerDur;
       this.bossSubPhase = 0;
       this.pillars = [];
       this.blasts = [];
+      this.snareLines = [];
+      this.mirages = [];
       this.freeze = Math.max(this.freeze, 0.085);
       this.shake = 0.24;
       this.cue("stagger");
@@ -943,10 +1066,11 @@ export class Escape {
     }
   }
 
-  wound(e: Enemy, n: number, fromSpell = false) {
+  wound(e: Enemy, n: number, fromSpell = false, staggerWeight?: number) {
     if (e.hp <= 0) return;
-    const bonus = e.kind === "boss" && e.stagger > 0 ? 1 : 0;
-    const total = n + bonus;
+    const staggerBonus = e.kind === "boss" && e.stagger > 0 ? 1 : 0;
+    const overheatMult = e.kind === "boss" && this.bossExposed === "overheat" ? 1.5 : 1;
+    const total = Math.ceil((n + staggerBonus) * overheatMult);
     e.hit = 0.13;
     this.effects.push({
       x: e.x,
@@ -958,9 +1082,13 @@ export class Escape {
     });
 
     e.hp -= total;
-    this.pop(e, "−" + total, bonus ? "#ffd85a" : "#ffe665");
+    this.pop(
+      e,
+      "−" + total,
+      staggerBonus || overheatMult > 1 ? "#ffd85a" : "#ffe665",
+    );
     if (e.hp > 0) {
-      this.registerBossHit(e, fromSpell);
+      this.registerBossHit(e, fromSpell, staggerWeight);
       return;
     }
     this.kills++;
@@ -971,6 +1099,11 @@ export class Escape {
     this.pillars = [];
     this.blasts = [];
     this.bolts = [];
+    this.snareLines = [];
+    this.traps = [];
+    this.mirages = [];
+    this.windForce = 0;
+    this.bossExposed = null;
     this.shake = 0.32;
     this.freeze = 0.1;
     if (this.boss) {
@@ -1308,32 +1441,31 @@ export class Escape {
       if (this.segmentBlocked(px, py, e.x, ty)) continue;
       this.struck.add(e);
 
-      // Boss Parry Guard counter
+      // Boss Parry Guard counter (Hannyabal's Usurper Riposte has a backstab blind spot!)
       if (e.parryStance > 0) {
+        const hitFromBehind = e.ripBackBlindspot && Math.sign(p.x - e.x) !== e.dir;
+        if (hitFromBehind) {
+          e.parryStance = 0;
+          e.ripBackBlindspot = false;
+          this.pop(e, "BACKSTAB!", "#69ffe6");
+          this.wound(e, baseDmg + 2, false, 2);
+          this.impact(e, "parry");
+          if (this.aim === 1) this.bounce();
+          continue;
+        }
         e.parryStance = 0;
+        e.ripBackBlindspot = false;
         this.impact({ x: e.x, y: e.y - 52 }, "clink");
         this.recoil = -this.strike * 240;
         this.pop(e, "COUNTER!", "#ff4b6e");
         const dir = Math.sign(p.x - e.x) || 1;
         e.dir = dir;
-        if (e.bossId === "manticore") {
-          for (let i = 0; i < 6; i++) {
-            const a = (i * Math.PI) / 3 + 0.25;
-            this.bolts.push({
-              x: e.x,
-              y: e.y - 36,
-              dx: Math.cos(a) * 250,
-              dy: Math.sin(a) * 250,
-              life: 2.2,
-              heavy: false,
-              color: "#ffd166",
-            });
-          }
-        } else if (e.bossId === "magellan") {
+        if (e.bossId === "magellan") {
           for (const side of [-1, 1]) {
             this.bolts.push({
               x: e.x,
               y: e.y - 22,
+              kind: "wave",
               dx: side * 380,
               dy: 0,
               life: 2.5,
@@ -1349,8 +1481,8 @@ export class Escape {
         continue;
       }
 
-      // Rolling Minorhinoceros deflects frontal slashes, downward pogo bounces safely & damages!
-      if (e.rolling && this.aim !== 1) {
+      // Armored spin/roll deflects frontal slashes, while downward pogo bounces safely & damages!
+      if ((e.rolling || e.armoredFront) && this.aim !== 1) {
         this.impact({ x: e.x, y: e.y - 34 }, "clink");
         this.recoil = -this.strike * 230;
         this.pop(e, "POGO IT!", "#ff9d5c");
@@ -1401,13 +1533,34 @@ export class Escape {
       }
     }
 
-    // Parry non-heavy bolts & pogo yo-yo/boomerang boss weapons!
+    // Parry non-heavy bolts, deflect boulders back into bosses, & pogo yo-yo/boomerang weapons!
     this.bolts = this.bolts.filter((b) => {
-      if ((b.delay ?? 0) > 0) return true;
+      if ((b.delay ?? 0) > 0 || b.friendly) return true;
       const pogoableSpecial = (b.kind === "yoyo" || b.kind === "boomerang") && this.aim === 1;
-      if (b.heavy && !pogoableSpecial) return true;
-      if (!this.reaches(b.x, b.y, 11, 11)) return true;
+      if (b.heavy && !pogoableSpecial && !b.deflectable) return true;
+      if (!this.reaches(b.x, b.y, b.deflectable ? 18 : 11, b.deflectable ? 18 : 11)) return true;
       if (this.segmentBlocked(px, py, b.x, b.y)) return true;
+      if (b.deflectable) {
+        // Failed Champion style: bat slag/boulder BACK into the boss for +3 dmg & bonus stagger!
+        const boss = this.chief;
+        if (boss) {
+          const ang = Math.atan2(boss.y - 48 - b.y, boss.x - b.x);
+          b.dx = Math.cos(ang) * 760;
+          b.dy = Math.sin(ang) * 760;
+        } else {
+          b.dx = this.strike * 720;
+          b.dy = -160;
+        }
+        b.ay = 0;
+        b.friendly = true;
+        b.deflectable = false;
+        b.life = 1.6;
+        b.color = "#69ffe6";
+        this.impact(b, "parry");
+        this.pop(b, "DEFLECT!", "#69ffe6");
+        if (this.aim === 1) this.bounce();
+        return true;
+      }
       if (pogoableSpecial) {
         this.bounce();
         this.impact(b, "pogo");
@@ -1417,6 +1570,34 @@ export class Escape {
       if (this.aim === 1) this.bounce();
       return false;
     });
+
+    // Slash or Pogo Garmr's Rime-Fang Caltrops!
+    this.traps = this.traps.filter((tr) => {
+      if (tr.kind !== "caltrop" || tr.warn > 0) return true;
+      if (!this.reaches(tr.x, tr.y - 18, 22, 22)) return true;
+      if (this.segmentBlocked(px, py, tr.x, tr.y - 18)) return true;
+      if (this.aim === 1) {
+        // Downward pogo bounces cleanly off caltrop without destroying it (or shatters if double hit)
+        this.bounce();
+        this.impact({ x: tr.x, y: tr.y - 18 }, "pogo");
+        return true;
+      }
+      this.grit = Math.min(9, this.grit + 1);
+      this.impact({ x: tr.x, y: tr.y - 18 }, "crystal");
+      this.pop(tr, "SHATTER!", "#9be8ff");
+      return false;
+    });
+
+    // Down-slash Pogo on Phantom Pack spectral wolves & Manticore Mirages!
+    if (this.aim === 1 && !this.bounced) {
+      for (const mr of this.mirages) {
+        if (!mr.pogoable || (mr.warn ?? 0) > 0) continue;
+        if (!this.reaches(mr.x, mr.y - 24, 28, 28)) continue;
+        this.bounce();
+        this.impact({ x: mr.x, y: mr.y - 24 }, "pogo");
+        break;
+      }
+    }
 
     // Hit Haki/Soul Totems
     for (const t of this.totems) {
@@ -1494,926 +1675,7 @@ export class Escape {
   }
 
   private updateBossFSM(e: Enemy, dt: number) {
-    const cfg = this.activeBossConfig;
-    const arena = this.activeArena!;
-    const p = this.player;
-    const dx = p.x - e.x;
-    const absDx = Math.abs(dx);
-    const phase = this.phase;
-    const floorY = arena.floorY;
-    const leftBound = arena.x + 56;
-    const rightBound = arena.x + arena.w - 56;
-    const phaseAccel = 1 - (phase - 1) * 0.1;
-    const windupBase = Math.max(0.24, cfg.windup * phaseAccel);
-    const recovBase = Math.max(0.26, cfg.recovery * phaseAccel);
-    const heavyDmg = cfg.heavyDamage ? 2 : 1;
-
-    // Dramatic phase transition roar
-    if (phase > this.bossLastPhase) {
-      this.bossLastPhase = phase;
-      this.bossMove = "roar";
-      this.bossTimer = 0.52;
-      this.bossSubPhase = 0;
-      e.windup = e.lunge = e.parryStance = 0;
-      e.rolling = false;
-      e.sweepActive = 0;
-      this.bossRoar = 0.52;
-      this.shake = 0.3;
-      this.cue("roar");
-      this.effects.push({ x: e.x, y: e.y - 60, age: 0, angle: 0, color: cfg.accent, kind: "roar" });
-      const pName = cfg.phaseNames[phase - 1] ?? `PHASE ${phase}`;
-      this.pop(e, pName.toUpperCase() + "!", cfg.accent);
-    }
-
-    if (this.bossRoar > 0) this.bossRoar = Math.max(0, this.bossRoar - dt);
-    if (e.sweepActive && e.sweepActive > 0) e.sweepActive = Math.max(0, e.sweepActive - dt);
-    if (this.bossComboDecay > 0) {
-      this.bossComboDecay -= dt;
-      if (this.bossComboDecay <= 0) this.bossCombo = 0;
-    }
-
-    if (this.bossIntroTimer > 0) {
-      e.dir = Math.sign(dx) || -1;
-      return;
-    }
-
-    // Kneeling Stagger (0 contact damage!)
-    if (e.stagger > 0) {
-      e.stagger -= dt;
-      if (e.stagger <= 0) {
-        this.bossMove = "idle";
-        this.bossTimer = 0.32;
-        if (!cfg.flying) e.vy = -380;
-        e.push = -Math.sign(dx || 1) * 240;
-      }
-      return;
-    }
-
-    const chillScale = e.chill > 0 ? 0.65 : 1;
-    const stepDt = dt * chillScale;
-    this.bossTimer -= stepDt;
-
-    if (this.bossMove === "roar") {
-      if (this.bossTimer <= 0) {
-        this.bossMove = "idle";
-        this.bossTimer = 0.3;
-      }
-      return;
-    }
-
-    if (this.bossMove === "idle") {
-      e.dir = Math.sign(dx) || 1;
-      const moveSpd = (cfg.speed[Math.min(phase - 1, cfg.speed.length - 1)] ?? 96) * chillScale;
-      e.x = limit(e.x + (e.dir * moveSpd + e.push) * dt, leftBound, rightBound);
-      if (cfg.flying) {
-        const hoverY = floorY - 140 + Math.sin(this.local * 2.6) * 26;
-        e.y += (hoverY - e.y) * Math.min(1, dt * 4.5);
-      }
-
-      if (this.bossTimer <= 0) {
-        const pool = cfg.movesByPhase[phase] ?? cfg.movesByPhase[1];
-        const weighted = pool.map((m) => {
-          let w = m.w;
-          if (m.rangeMin && absDx < m.rangeMin) w *= 0.35;
-          if (m.rangeMax && absDx > m.rangeMax) w *= 0.35;
-          return { move: m.move, w };
-        });
-        const filtered = weighted.filter((item) => !(item.move === this.bossLastMove && this.bossRepeat >= 1));
-        const activePool = filtered.length ? filtered : weighted;
-        const totalW = activePool.reduce((s, a) => s + a.w, 0);
-        let r = this.random() * totalW;
-        let chosen: BossMove = activePool[0].move;
-        for (const item of activePool) {
-          r -= item.w;
-          if (r <= 0) {
-            chosen = item.move;
-            break;
-          }
-        }
-        this.bossRepeat = chosen === this.bossLastMove ? this.bossRepeat + 1 : 1;
-        this.bossLastMove = chosen;
-        this.bossMove = chosen;
-        this.bossSubPhase = 0;
-        this.bossRollBounces = 0;
-        this.bossSweepStep = 0;
-        this.bossFeinted = false;
-        this.bossBurstCount = 0;
-        this.bossChainStep = 0;
-        e.dir = Math.sign(dx) || 1;
-
-        if (chosen === "lunge" || chosen === "sweep" || chosen === "barrage") {
-          e.windup = windupBase;
-          this.bossTimer = e.windup;
-          this.cue("telegraph");
-        } else if (chosen === "leapSlam") {
-          e.vy = cfg.flying ? -240 : -680;
-          this.bossTimer = cfg.flying ? 0.25 : 0.34;
-          this.cue("leap");
-        } else if (chosen === "wallDive") {
-          const goLeft = Math.abs(e.x - leftBound) < Math.abs(e.x - rightBound);
-          this.bossDiveTargetX = goLeft ? leftBound + 12 : rightBound - 12;
-          e.vy = -660;
-          this.bossTimer = 0.32;
-          this.cue("leap");
-        } else if (chosen === "pillars") {
-          // Sequentially tracked Grimm-style pillars (Manticore & Hannyabal)
-          this.bossTimer = 0.12;
-          this.bossBurstCount = 0;
-          this.cue("telegraph");
-        } else if (chosen === "parry") {
-          e.parryStance = 0.54;
-          this.bossTimer = 0.54;
-          this.cue("telegraph");
-        } else if (chosen === "special") {
-          e.windup = windupBase * 1.1;
-          this.bossTimer = e.windup;
-          this.cue("telegraph");
-          if (cfg.id === "hannyabal") {
-            // Leap toward arena center for Pufferfish Ring!
-            this.bossDiveTargetX = arena.x + arena.w * 0.5;
-            e.vy = -560;
-          }
-        }
-      }
-      return;
-    }
-
-    // 1. CREATIVE SIGNATURE SPECIALS (Unique set-piece per boss!)
-    if (this.bossMove === "special") {
-      // Blugori Alpha: Hornet-style Yo-Yo Harpoon Chain (pogoable both ways!)
-      if (cfg.id === "blugori") {
-        if (this.bossSubPhase === 0) {
-          e.windup = Math.max(0, this.bossTimer);
-          if (this.bossTimer <= 0) {
-            this.bossSubPhase = 1;
-            this.bossTimer = 1.05;
-            this.cue("dash");
-            this.bolts.push({
-              x: e.x + e.dir * 28,
-              y: floorY - 34,
-              dx: e.dir * 620,
-              dy: 0,
-              life: 1.4,
-              heavy: true,
-              color: "#60f6ff",
-              dmg: 2,
-              kind: "yoyo",
-              originX: e.x,
-              originY: floorY - 34,
-              age: 0,
-              returnAt: 0.48,
-              returning: false,
-            });
-          }
-        } else if (this.bossTimer <= 0) {
-          this.bossMove = "idle";
-          this.bossTimer = recovBase;
-        }
-        return;
-      }
-
-      // Garmr: Gossamer-Storm Subzero Frost Cyclone + twin ground waves
-      if (cfg.id === "garmr") {
-        if (this.bossSubPhase === 0) {
-          e.windup = Math.max(0, this.bossTimer);
-          if (this.bossTimer <= 0) {
-            this.bossSubPhase = 1;
-            this.bossTimer = 1.1;
-            this.cue("roar");
-            this.blasts.push({
-              x: e.x,
-              y: floorY - 46,
-              r: 132,
-              warn: 0.34,
-              active: 0.78,
-              color: "#9be8ff",
-              kind: "cyclone",
-              dmg: 2,
-            });
-            for (const side of [-1, 1]) {
-              this.bolts.push({ x: e.x, y: floorY - 14, dx: side * 280, dy: 0, life: 2.4, heavy: false, color: "#9be8ff" });
-            }
-          }
-        } else if (this.bossTimer <= 0) {
-          this.bossMove = "idle";
-          this.bossTimer = recovBase;
-        }
-        return;
-      }
-
-      // Minorhinoceros: Domino Caldera Fissures marching outward!
-      if (cfg.id === "rhino") {
-        if (this.bossSubPhase === 0) {
-          e.windup = Math.max(0, this.bossTimer);
-          if (this.bossTimer <= 0) {
-            this.bossSubPhase = 1;
-            this.bossTimer = 1.15;
-            this.shake = 0.24;
-            this.cue("slam");
-            for (let i = 1; i <= 3; i++) {
-              const delay = 0.34 + i * 0.2;
-              for (const side of [-1, 1]) {
-                const px = limit(e.x + side * i * 135, arena.x + 60, arena.x + arena.w - 60);
-                this.pillars.push({ x: px, w: 52, warn: delay, active: 0.55, y: floorY, color: "#ff8c4e" });
-              }
-            }
-          }
-        } else if (this.bossTimer <= 0) {
-          this.bossMove = "idle";
-          this.bossTimer = recovBase;
-        }
-        return;
-      }
-
-      // Manticore Matriarch: Orbiting Spiral Dune Constellation!
-      if (cfg.id === "manticore") {
-        if (this.bossSubPhase === 0) {
-          e.windup = Math.max(0, this.bossTimer);
-          if (this.bossTimer <= 0) {
-            this.bossSubPhase = 1;
-            this.bossTimer = 0.85;
-            this.cue("cast");
-            const count = phase >= 2 ? 6 : 4;
-            for (let i = 0; i < count; i++) {
-              const a = (i * Math.PI * 2) / count;
-              this.bolts.push({
-                x: e.x + Math.cos(a) * 34,
-                y: e.y - 34 + Math.sin(a) * 34,
-                dx: Math.cos(a) * 160,
-                dy: Math.sin(a) * 160,
-                life: 3.0,
-                heavy: false,
-                color: "#ffd166",
-                kind: "spiral",
-                originX: e.x,
-                originY: e.y - 34,
-                ang: a,
-                angVel: 2.35,
-                radialSpd: 145,
-                age: 0,
-              });
-            }
-          }
-        } else if (this.bossTimer <= 0) {
-          this.bossMove = "idle";
-          this.bossTimer = recovBase;
-        }
-        return;
-      }
-
-      // Minotaurus: Earthshaker Full-Floor Fissure Wave!
-      if (cfg.id === "minotaurus") {
-        if (this.bossSubPhase === 0) {
-          e.windup = Math.max(0, this.bossTimer);
-          if (this.bossTimer <= 0) {
-            this.bossSubPhase = 1;
-            this.bossTimer = 1.25;
-            this.shake = 0.28;
-            this.cue("slam");
-            const dir = Math.sign(p.x - e.x) || 1;
-            for (let i = 0; i < 5; i++) {
-              const px = limit(e.x + dir * (110 + i * 155), arena.x + 64, arena.x + arena.w - 64);
-              this.pillars.push({ x: px, w: 54, warn: 0.42 + i * 0.18, active: 0.55, y: floorY, color: "#9bf060" });
-            }
-          }
-        } else if (this.bossTimer <= 0) {
-          this.bossMove = "idle";
-          this.bossTimer = recovBase;
-        }
-        return;
-      }
-
-      // Vice Warden Hannyabal: Grimm Pufferfish Center Fireball Ring!
-      if (cfg.id === "hannyabal") {
-        if (this.bossSubPhase === 0) {
-          e.x += (this.bossDiveTargetX - e.x) * Math.min(1, dt * 8);
-          e.y += (floorY - 128 - e.y) * Math.min(1, dt * 8);
-          e.vy = 0;
-          if (this.bossTimer <= 0) {
-            this.bossSubPhase = 1;
-            this.bossTimer = 0.05;
-            this.bossBurstCount = 0;
-            this.cue("roar");
-          }
-        } else if (this.bossSubPhase === 1) {
-          e.vy = 0;
-          e.y = floorY - 128;
-          if (this.bossTimer <= 0) {
-            this.bossBurstCount++;
-            const highWave = this.bossBurstCount % 2 === 0;
-            // Alternating high/low symmetrical streams (jumpable gaps!)
-            for (const side of [-1, 1]) {
-              const angles = highWave ? [-0.28, 0.05, 0.36] : [-0.14, 0.18, 0.44];
-              for (const ang of angles) {
-                this.bolts.push({
-                  x: e.x + side * 24,
-                  y: e.y - 24,
-                  dx: side * Math.cos(ang) * 285,
-                  dy: Math.sin(ang) * 285,
-                  life: 2.6,
-                  heavy: false,
-                  color: "#ff4e72",
-                });
-              }
-            }
-            this.cue("cast");
-            if (this.bossBurstCount >= 5) {
-              this.bossSubPhase = 2;
-              this.bossTimer = recovBase * 1.1;
-            } else {
-              this.bossTimer = 0.38;
-            }
-          }
-        } else if (this.bossTimer <= 0) {
-          this.bossMove = "idle";
-          this.bossTimer = recovBase;
-        }
-        return;
-      }
-
-      // Chief Warden Magellan: Pure Vessel Expanding Focus Sphere + 4 Delayed Secondary Blasts!
-      if (cfg.id === "magellan") {
-        if (this.bossSubPhase === 0) {
-          e.windup = Math.max(0, this.bossTimer);
-          if (this.bossTimer <= 0) {
-            this.bossSubPhase = 1;
-            this.bossTimer = 1.45;
-            this.cue("roar");
-            const col = phase >= 3 ? "#ff3b6b" : "#d580ff";
-            // Primary giant focus sphere centered on Magellan
-            this.blasts.push({
-              x: e.x,
-              y: floorY - 56,
-              r: 172,
-              warn: 0.62,
-              active: 0.45,
-              color: col,
-              kind: "focus",
-              dmg: 2,
-            });
-            // 4 delayed secondary blasts scattered across arena
-            for (let i = 0; i < 4; i++) {
-              const bx = arena.x + 120 + ((arena.w - 240) * (i + 0.5)) / 4 + (this.random() * 60 - 30);
-              const by = floorY - 55 - (i % 2) * 85;
-              this.blasts.push({
-                x: bx,
-                y: by,
-                r: 82,
-                warn: 0.95 + i * 0.14,
-                active: 0.36,
-                color: col,
-                kind: "focus",
-                dmg: 2,
-              });
-            }
-          }
-        } else if (this.bossTimer <= 0) {
-          this.bossMove = "idle";
-          this.bossTimer = recovBase;
-        }
-        return;
-      }
-    }
-
-    // 2. LUNGE (Creative per-boss charge moves!)
-    if (this.bossMove === "lunge") {
-      if (this.bossSubPhase === 0) {
-        e.windup = Math.max(0, this.bossTimer);
-        if (cfg.flying) e.y += (floorY - 38 - e.y) * Math.min(1, dt * 8);
-        if (this.bossTimer <= 0) {
-          this.bossSubPhase = 1;
-          const dur = cfg.rollBounce ? 0.55 : cfg.id === "blugori" ? 0.38 : cfg.id === "hannyabal" ? 0.28 : 0.25;
-          e.lunge = dur;
-          e.rolling = Boolean(cfg.rollBounce);
-          this.bossTimer = dur;
-          this.cue("dash");
-        }
-      } else if (this.bossSubPhase === 1) {
-        e.lunge = Math.max(0, this.bossTimer);
-        const speed = cfg.id === "blugori" ? 600 : cfg.rollBounce ? 680 : 810 + phase * 42;
-        const nextX = e.x + e.dir * speed * dt;
-        const hitWall = nextX <= leftBound || nextX >= rightBound;
-        e.x = limit(nextX, leftBound, rightBound);
-
-        // Garmr: delayed erupting ice trail behind spear lunge!
-        if (cfg.id === "garmr" && Math.floor(this.bossTimer * 12) !== Math.floor((this.bossTimer + stepDt) * 12)) {
-          this.pillars.push({ x: e.x - e.dir * 26, w: 34, warn: 0.45, active: 0.42, y: floorY, color: "#9be8ff" });
-        }
-        // Manticore: low scorpion swoop drops vertical stinger needles behind!
-        if (cfg.id === "manticore" && Math.floor(this.bossTimer * 10) !== Math.floor((this.bossTimer + stepDt) * 10)) {
-          this.bolts.push({
-            x: e.x - e.dir * 18,
-            y: e.y - 36,
-            dx: 0,
-            dy: 320,
-            delay: 0.35,
-            life: 1.6,
-            heavy: false,
-            color: "#ffd166",
-            kind: "needle",
-          });
-        }
-        // Magellan: lingering corrosive venom trail
-        if (cfg.id === "magellan" && Math.floor(this.bossTimer * 15) !== Math.floor((this.bossTimer + stepDt) * 15)) {
-          this.bolts.push({
-            x: e.x - e.dir * 20,
-            y: floorY - 12,
-            dx: 0,
-            dy: 0,
-            life: 0.85,
-            heavy: false,
-            color: phase >= 3 ? "#ff3b6b" : "#d580ff",
-          });
-        }
-
-        if (hitWall && cfg.rollBounce && this.bossRollBounces < phase + 1) {
-          this.bossRollBounces++;
-          e.dir *= -1;
-          this.bossTimer = 0.48;
-          e.lunge = 0.48;
-          if (this.bossRollBounces % 2 === 0) e.vy = -500;
-          this.shake = 0.14;
-          this.cue("slam");
-        } else if (hitWall && cfg.id === "blugori") {
-          // Wall-bonk drops 2 ceiling boulders!
-          this.bossSubPhase = 2;
-          e.lunge = 0;
-          this.bossTimer = 0.72;
-          this.shake = 0.2;
-          this.cue("slam");
-          for (const off of [-140, 140]) {
-            this.bolts.push({
-              x: limit(p.x + off, leftBound, rightBound),
-              y: arena.y + 24,
-              dx: 0,
-              dy: 120,
-              ay: 620,
-              life: 1.8,
-              heavy: true,
-              color: "#60f6ff",
-              dmg: 2,
-            });
-          }
-          this.pop(e, "DAZED!", "#76ffdb");
-        } else if (hitWall && cfg.id === "minotaurus" && phase >= 2 && this.bossChainStep === 0) {
-          // Minotaurus rebounds off the wall into an aerial center dunk!
-          this.bossChainStep = 1;
-          this.bossMove = "leapSlam";
-          this.bossSubPhase = 0;
-          e.lunge = 0;
-          e.vy = -680;
-          this.bossTimer = 0.28;
-          this.cue("leap");
-          return;
-        } else if (this.bossTimer <= 0) {
-          e.rolling = false;
-          e.lunge = 0;
-          // Hannyabal Grimm Dash-Uppercut -> rises and explodes into 5 raining fireballs!
-          if (cfg.id === "hannyabal") {
-            this.bossSubPhase = 3;
-            e.vy = -660;
-            this.bossTimer = 0.3;
-            e.sweepActive = 0.25;
-            this.cue("slash");
-            return;
-          }
-          // Magellan Phase 3: Double reverse Hydra lunge!
-          if (cfg.id === "magellan" && phase >= 3 && this.bossChainStep === 0) {
-            this.bossChainStep = 1;
-            e.dir = Math.sign(p.x - e.x) || -e.dir;
-            this.bossSubPhase = 0;
-            e.windup = 0.22;
-            this.bossTimer = 0.22;
-            this.cue("telegraph");
-            return;
-          }
-          this.bossSubPhase = 2;
-          this.bossTimer = recovBase;
-        }
-      } else if (this.bossSubPhase === 3) {
-        // Hannyabal Dash-Uppercut apex fireball burst!
-        if (this.bossTimer <= 0) {
-          this.bossSubPhase = 2;
-          this.bossTimer = recovBase;
-          this.cue("cast");
-          for (let i = -2; i <= 2; i++) {
-            this.bolts.push({
-              x: e.x,
-              y: e.y - 50,
-              dx: i * 115,
-              dy: -240 - Math.abs(i) * 35,
-              ay: 740,
-              life: 2.2,
-              heavy: false,
-              color: "#ff4e72",
-            });
-          }
-        }
-      } else if (this.bossTimer <= 0) {
-        this.bossMove = "idle";
-        this.bossTimer = recovBase * 0.85;
-      }
-      return;
-    }
-
-    // 3. SWEEP (Double Cleave / Minotaurus Fast-Fast-Delayed 3-Hit / Hannyabal Converging Boomerangs / Magellan Hell's Judgment Tendril Wave!)
-    if (this.bossMove === "sweep") {
-      if (this.bossSubPhase === 0) {
-        e.windup = Math.max(0, this.bossTimer);
-        if (this.bossTimer <= 0) {
-          this.bossSubPhase = 1;
-          this.bossTimer = 0.18;
-          e.sweepActive = 0.18;
-          this.cue("slash");
-
-          if (cfg.id === "magellan") {
-            // Hell's Judgment: Massive Pure Vessel Void-Tendril sweeping lower-arena wave!
-            this.bossTimer = 0.95;
-            this.shake = 0.26;
-            this.cue("roar");
-            this.blasts.push({
-              x: e.x,
-              y: floorY,
-              r: 0,
-              width: 680,
-              height: 92,
-              dir: e.dir,
-              warn: 0.42,
-              active: 0.72,
-              color: "#ff3b6b",
-              kind: "tendril",
-              dmg: 2,
-            });
-            return;
-          }
-
-          const reach = cfg.id === "minotaurus" ? 175 : 152;
-          e.x = limit(e.x + e.dir * 68, leftBound, rightBound);
-          if (Math.sign(p.x - e.x || e.dir) === e.dir && Math.abs(p.x - e.x) < reach && Math.abs(p.y - e.y) < 92) {
-            this.hurt(`${cfg.name} cleave`, false, heavyDmg);
-          }
-
-          if (cfg.id === "rhino") {
-            // Molten horn flip sends rising crescent lava wave
-            this.bolts.push({
-              x: e.x + e.dir * 24,
-              y: floorY - 24,
-              dx: e.dir * 310,
-              dy: -160,
-              ay: 360,
-              life: 2.0,
-              heavy: true,
-              color: "#ff8c4e",
-              dmg: 2,
-            });
-          } else if (cfg.id === "hannyabal") {
-            // Mantis-Lords style Twin Converging Boomerang Fire-Sickles!
-            e.push = -e.dir * 320;
-            for (const yOff of [26, 86]) {
-              this.bolts.push({
-                x: e.x + e.dir * 24,
-                y: floorY - yOff,
-                dx: e.dir * 420,
-                dy: 0,
-                life: 2.2,
-                heavy: false,
-                color: "#ff4e72",
-                kind: "boomerang",
-                originX: e.x,
-                originY: floorY - yOff,
-                age: 0,
-                returnAt: 0.65,
-                returning: false,
-              });
-            }
-          } else if (cfg.id === "minotaurus" && this.bossSweepStep === 2) {
-            // 3rd delayed finisher slam unleashes ground shockwaves!
-            this.shake = 0.22;
-            this.cue("slam");
-            for (const side of [-1, 1]) {
-              this.bolts.push({
-                x: e.x,
-                y: floorY - 14,
-                dx: side * 340,
-                dy: 0,
-                life: 2.8,
-                heavy: true,
-                color: "#9bf060",
-                dmg: 2,
-              });
-            }
-          }
-        }
-      } else if (this.bossSubPhase === 1) {
-        if (this.bossTimer <= 0) {
-          const maxSteps = cfg.id === "minotaurus" ? 3 : cfg.id === "blugori" && phase >= 2 ? 2 : 1;
-          this.bossSweepStep++;
-          if (this.bossSweepStep < maxSteps) {
-            e.dir = Math.sign(p.x - e.x) || e.dir;
-            this.bossSubPhase = 0;
-            // Fast-fast-DELAYED rhythm on Minotaurus 3rd hit!
-            const nextWindup = cfg.id === "minotaurus" && this.bossSweepStep === 2 ? 0.36 : 0.2;
-            e.windup = nextWindup;
-            this.bossTimer = nextWindup;
-            this.cue("telegraph");
-          } else {
-            this.bossSubPhase = 2;
-            this.bossTimer = recovBase;
-          }
-        }
-      } else if (this.bossTimer <= 0) {
-        this.bossMove = "idle";
-        this.bossTimer = recovBase * 0.85;
-      }
-      return;
-    }
-
-    // 4. LEAP SLAM (Twin Shockwaves / Manticore Mirage Fakeout / Minotaurus 6-Boulder Rain / Magellan Pure Vessel Soul Pillars!)
-    if (this.bossMove === "leapSlam") {
-      if (this.bossSubPhase === 0) {
-        e.x = limit(e.x + Math.sign(p.x - e.x) * 230 * dt, leftBound, rightBound);
-        if (this.bossTimer <= 0 || e.y <= floorY - 250) {
-          this.bossSubPhase = 1;
-          e.vy = 0;
-          this.bossDiveTargetX = limit(p.x, leftBound + 20, rightBound - 20);
-          this.bossTimer = windupBase * 0.92;
-          this.cue("telegraph");
-        }
-      } else if (this.bossSubPhase === 1) {
-        e.vy = 0;
-        if (cfg.id === "manticore" && phase >= 2 && !this.bossFeinted && this.bossTimer <= windupBase * 0.45 && this.random() < 0.5) {
-          this.bossFeinted = true;
-          e.x = limit(p.x + (this.random() < 0.5 ? -145 : 145), leftBound + 20, rightBound - 20);
-          this.bossDiveTargetX = limit(p.x, leftBound + 20, rightBound - 20);
-          this.bossTimer = 0.26;
-          this.effects.push({ x: e.x, y: e.y - 30, age: 0, angle: 0, color: cfg.accent, kind: "parry" });
-        }
-        if (this.bossTimer <= 0) {
-          this.bossSubPhase = 2;
-          e.vy = 840;
-          this.bossTimer = 0.62;
-        }
-      } else if (this.bossSubPhase === 2) {
-        e.x = limit(e.x + (this.bossDiveTargetX - e.x) * Math.min(1, dt * 8), leftBound, rightBound);
-        if (e.y >= floorY) {
-          e.y = floorY;
-          e.vy = 0;
-          this.bossSubPhase = 3;
-          this.bossTimer = recovBase;
-          this.shake = 0.24;
-          this.cue("slam");
-
-          if (cfg.id === "magellan") {
-            // Pure Vessel Soul Pillars: evenly spaced arena-wide venom pillars with crisp safe gaps!
-            const spacing = 168;
-            const startOff = (e.x - arena.x) % spacing;
-            for (let px = arena.x + 70 + (startOff % 84); px < arena.x + arena.w - 60; px += spacing) {
-              this.pillars.push({
-                x: px,
-                w: 50,
-                warn: 0.48,
-                active: 0.65,
-                y: floorY,
-                color: phase >= 3 ? "#ff3b6b" : "#d580ff",
-              });
-            }
-          } else {
-            const waveSpeed = cfg.id === "blugori" ? 275 : 320 + phase * 18;
-            for (const side of [-1, 1]) {
-              this.bolts.push({
-                x: e.x,
-                y: floorY - 14,
-                dx: side * waveSpeed,
-                dy: 0,
-                life: 3.2,
-                heavy: true,
-                color: cfg.accent,
-                dmg: heavyDmg,
-              });
-            }
-          }
-
-          if (cfg.id === "rhino") {
-            for (const off of [-115, 115]) {
-              this.pillars.push({ x: limit(e.x + off, leftBound, rightBound), w: 50, warn: 0.52, active: 0.65, y: floorY, color: cfg.accent });
-            }
-          }
-          if (cfg.slamDebris) {
-            const count = phase >= 3 ? 6 : phase === 2 ? 5 : 3;
-            for (let i = 0; i < count; i++) {
-              const rx = arena.x + 90 + ((arena.w - 180) * (i + 0.5)) / count + (this.random() * 44 - 22);
-              this.bolts.push({
-                x: rx,
-                y: arena.y + 20,
-                dx: 0,
-                dy: 140,
-                ay: 560,
-                delay: i * 0.08,
-                life: 2.0,
-                heavy: true,
-                color: "#9bf060",
-                dmg: 2,
-              });
-            }
-          }
-        }
-      } else if (this.bossTimer <= 0) {
-        this.bossMove = "idle";
-        this.bossTimer = recovBase * 0.85;
-      }
-      return;
-    }
-
-    // 5. WALL DIVE (Garmr Double Ricochet Dive / Hannyabal Pinwheel Dive!)
-    if (this.bossMove === "wallDive") {
-      if (this.bossSubPhase === 0) {
-        e.x += (this.bossDiveTargetX - e.x) * Math.min(1, dt * 10);
-        if (this.bossTimer <= 0 || Math.abs(e.x - this.bossDiveTargetX) < 16) {
-          this.bossSubPhase = 1;
-          e.vy = 0;
-          e.dir = e.x < arena.x + arena.w * 0.5 ? 1 : -1;
-          this.bossDiveTargetX = limit(p.x, leftBound, rightBound);
-          this.bossTimer = windupBase * 0.82;
-          this.cue("telegraph");
-        }
-      } else if (this.bossSubPhase === 1) {
-        e.vy = 0;
-        if (this.bossTimer <= 0) {
-          this.bossSubPhase = 2;
-          this.bossTimer = 0.55;
-          this.cue("dash");
-        }
-      } else if (this.bossSubPhase === 2) {
-        const ang = Math.atan2(floorY - e.y, this.bossDiveTargetX - e.x);
-        const spd = cfg.id === "hannyabal" ? 820 : 740;
-        e.x = limit(e.x + Math.cos(ang) * spd * dt, leftBound, rightBound);
-        e.y = Math.min(floorY, e.y + Math.max(300, Math.sin(ang) * spd) * dt);
-        if (e.y >= floorY || this.bossTimer <= 0) {
-          e.y = floorY;
-          e.vy = 0;
-          this.shake = 0.18;
-          this.cue("slam");
-          if (cfg.id === "hannyabal") {
-            for (const side of [-1, 1]) {
-              this.bolts.push({ x: e.x, y: floorY - 14, dx: side * 320, dy: 0, life: 2.6, heavy: true, color: cfg.accent, dmg: 2 });
-            }
-          }
-          // Garmr Phase 2 chains a second opposite-wall ricochet dive!
-          if (cfg.id === "garmr" && phase >= 2 && this.bossChainStep === 0) {
-            this.bossChainStep = 1;
-            const goLeft = e.x > arena.x + arena.w * 0.5;
-            this.bossDiveTargetX = goLeft ? leftBound + 12 : rightBound - 12;
-            this.bossSubPhase = 0;
-            e.vy = -660;
-            this.bossTimer = 0.3;
-            this.cue("leap");
-            return;
-          }
-          this.bossSubPhase = 3;
-          this.bossTimer = recovBase;
-        }
-      } else if (this.bossTimer <= 0) {
-        this.bossMove = "idle";
-        this.bossTimer = recovBase * 0.85;
-      }
-      return;
-    }
-
-    // 6. BARRAGE (Garmr Grimm Alternating High-Low Spears / Rhino Mortar Rain / Manticore Homing / Minotaurus Bouncing Boulders / Magellan Pure Vessel 7-Dagger Fan!)
-    if (this.bossMove === "barrage") {
-      if (this.bossSubPhase === 0) {
-        e.windup = Math.max(0, this.bossTimer);
-        if (this.bossTimer <= 0) {
-          this.bossSubPhase = 1;
-          const a = Math.atan2(p.y - 26 - (e.y - 50), p.x - e.x);
-
-          if (cfg.id === "garmr") {
-            // Grimm Fire-Bats pattern: 4 staggered spears alternating LOW -> HIGH -> LOW -> HIGH!
-            const count = phase >= 2 ? 4 : 3;
-            for (let i = 0; i < count; i++) {
-              const high = i % 2 === 1;
-              this.bolts.push({
-                x: e.x + e.dir * 20,
-                y: floorY - (high ? 92 : 26),
-                dx: e.dir * 330,
-                dy: 0,
-                delay: i * 0.2,
-                life: 2.8,
-                heavy: false,
-                color: "#9be8ff",
-              });
-            }
-          } else if (cfg.id === "rhino") {
-            const count = phase >= 2 ? 7 : 5;
-            for (let i = 0; i < count; i++) {
-              const spd = 120 + i * 52;
-              this.bolts.push({
-                x: e.x,
-                y: e.y - 54,
-                dx: e.dir * spd,
-                dy: -490 - (i % 3) * 45,
-                ay: 840,
-                delay: i * 0.06,
-                life: 2.8,
-                heavy: true,
-                color: cfg.accent,
-                dmg: 2,
-              });
-            }
-          } else if (cfg.id === "manticore") {
-            const count = 3 + phase;
-            for (let i = 0; i < count; i++) {
-              const offset = (i - (count - 1) / 2) * 0.3;
-              this.bolts.push({
-                x: e.x,
-                y: e.y - 40,
-                dx: Math.cos(a + offset) * 215,
-                dy: Math.sin(a + offset) * 215,
-                life: 3.0,
-                heavy: false,
-                color: cfg.accent,
-                turnRate: 1.45,
-              });
-            }
-          } else if (cfg.id === "minotaurus") {
-            for (let i = 0; i < 5; i++) {
-              this.bolts.push({
-                x: e.x,
-                y: floorY - 26,
-                dx: e.dir * (175 + i * 56),
-                dy: -380 - i * 28,
-                ay: 820,
-                bounces: 2,
-                floorY,
-                life: 3.0,
-                heavy: false,
-                color: cfg.accent,
-              });
-            }
-          } else if (cfg.id === "magellan") {
-            // Pure Vessel 7-Dagger Fan Arc (tuned for Shade Cloak dash-through!)
-            const count = phase >= 2 ? 7 : 5;
-            for (let i = 0; i < count; i++) {
-              const frac = (i / (count - 1)) * 2 - 1;
-              const ang = a + frac * 0.72;
-              this.bolts.push({
-                x: e.x,
-                y: e.y - 54,
-                dx: Math.cos(ang) * 320,
-                dy: Math.sin(ang) * 320,
-                delay: i * 0.04,
-                life: 2.8,
-                heavy: false,
-                color: phase >= 3 ? "#ff3b6b" : "#d580ff",
-              });
-            }
-          } else {
-            for (let i = -2; i <= 2; i++) {
-              this.bolts.push({
-                x: e.x,
-                y: e.y - 50,
-                dx: Math.cos(a + i * 0.25) * 265,
-                dy: Math.sin(a + i * 0.25) * 265,
-                life: 2.8,
-                heavy: false,
-                color: cfg.accent,
-              });
-            }
-          }
-          this.bossTimer = recovBase;
-        }
-      } else if (this.bossTimer <= 0) {
-        this.bossMove = "idle";
-        this.bossTimer = recovBase * 0.85;
-      }
-      return;
-    }
-
-    // 7. SEQUENTIAL TRACKED PILLARS (Grimm Flame Pillars / Sirocco Sand Spires — rewards micro-walking & Focus heal!)
-    if (this.bossMove === "pillars") {
-      if (this.bossTimer <= 0) {
-        this.bossBurstCount++;
-        const px = limit(p.x, arena.x + 68, arena.x + arena.w - 68);
-        this.pillars.push({ x: px, w: 54, warn: 0.56, active: 0.65, y: floorY, color: cfg.accent });
-        this.cue("telegraph");
-        if (this.bossBurstCount >= 4) {
-          this.bossMove = "idle";
-          this.bossTimer = 0.62;
-        } else {
-          this.bossTimer = 0.48;
-        }
-      }
-      return;
-    }
-
-    // 8. PARRY STANCE
-    if (this.bossMove === "parry") {
-      e.parryStance = Math.max(0, this.bossTimer);
-      if (this.bossTimer <= 0) {
-        this.bossMove = "idle";
-        this.bossTimer = recovBase * 0.85;
-      }
-    }
+    stepBossAI(this, e, dt);
   }
 
   step(dt: number, input: Input) {
@@ -2424,7 +1686,7 @@ export class Escape {
       this.queuedHit = 0.11;
       this.queuedAim = input.aim ?? 0;
     }
-    if (input.jump) this.buffer = 0.115;
+    if (input.jump) this.buffer = 0.135;
     if (input.dash) this.queuedDash = 0.11;
     if (input.cast) {
       this.queuedCast = 0.105;
@@ -2436,7 +1698,7 @@ export class Escape {
       return;
     }
 
-    this.effects = this.effects.filter((f) => (f.age += dt) < (f.kind === "roar" ? 0.44 : 0.22));
+    this.effects = this.effects.filter((f) => (f.age += dt) < (f.kind === "roar" || f.kind === "slam" ? 0.44 : 0.22));
     this.spells = this.spells.filter((s) => (s.age += dt) < s.duration);
     this.shake = Math.max(0, this.shake - dt);
     this.dashDelay = Math.max(0, this.dashDelay - dt);
@@ -2499,7 +1761,10 @@ export class Escape {
       if (l.crumble) {
         if (l.broken) {
           l.respawnTimer = (l.respawnTimer ?? 0) - dt;
-          if (l.respawnTimer <= 0) {
+          // Wait for an unobstructed opening instead of spawning around the runner.
+          const occupied = this.player.x + 11 > l.x && this.player.x - 11 < l.x + l.w &&
+            this.player.y > l.y && this.player.y - 44 < l.y + (l.h ?? 26);
+          if (l.respawnTimer <= 0 && !occupied) {
             l.broken = false;
             l.crumbleTimer = 0;
           }
@@ -2516,7 +1781,9 @@ export class Escape {
         }
       }
     }
-    if (this.ground && (!this.ledges.includes(this.ground) || this.ground.broken)) this.ground = undefined;
+    if (this.ground?.broken || (this.ground?.ice !== undefined && this.ground.ice <= 0)) {
+      this.ground = undefined;
+    }
 
     const p = this.player;
     if (this.ground && this.ground.prevX !== undefined && this.ground.prevY !== undefined) {
@@ -2555,7 +1822,7 @@ export class Escape {
     if (input.dir && this.dash <= 0 && this.wallLock <= 0) this.face = input.dir;
 
     if (this.ground) {
-      this.grace = 0.08;
+      this.grace = 0.1;
       this.air = 0;
       this.airDash = true;
       this.wallSlide = 0;
@@ -2613,19 +1880,40 @@ export class Escape {
       }
     }
 
+    const halfW = 11;
+    const isSpikedAt = (w: Wall | undefined, side: "left" | "right") =>
+      w?.spikeZones?.some(z => (z.side === side || z.side === "both") && p.y - 9 > z.y0 && p.y - 39 < z.y1);
+
     if (this.dash <= 0) {
-      // Authentic Hollow Knight: 100% instant horizontal snap (zero inertia!) on normal ground & air!
+      // Keep direction changes immediate, except on the frozen floor.
       if (this.wallLock <= 0 && !this.diveActive) {
         const targetVx = input.dir * RUN_SPEED * (inUpdraft ? 1.12 : 1);
-        if (this.level === 1 && this.ground) {
+        if (this.level === 1 && this.ground && !this.ground.moveAxis && !this.ground.crumble) {
           this.vx += (targetVx - this.vx) * Math.min(1, dt * 14);
         } else {
           this.vx = targetVx;
         }
       }
 
-      // Authentic Hollow Knight Mantis Claw Wall-Jump (step-held variable height + crisp 0.085s lock!)
-      const activeWall = this.wallSlide !== 0 ? this.wallSlide : this.wallCoyote > 0 ? this.lastWallDir : 0;
+      // Look ahead one step so a jump pressed just before contact kicks
+      // off the wall instead of consuming the player's remaining air jump.
+      let activeWall = this.wallSlide || (this.wallCoyote > 0 ? this.lastWallDir : 0);
+      if (this.buffer > 0 && !this.ground && !this.wallLock && !this.diveActive) {
+        for (const r of this.getSolidRects()) {
+          if (!r.wall && r.h < 60) continue;
+          if (p.y < r.y + 10 || p.y - 38 >= r.y + r.h) continue;
+          const side = p.x < r.x ? 1 : -1;
+          const gap = side > 0 ? r.x - p.x - halfW : p.x - halfW - r.x - r.w;
+          if (gap < 0 || gap > (input.dir === side ? 10 : 3)) continue;
+          activeWall = isSpikedAt(r.wall, side > 0 ? "left" : "right") ? 0 : side;
+          break;
+        }
+      }
+      // Reserve a late press for landing, even if an air jump is available.
+      // One frame of falling at terminal speed covers just under 15 units.
+      const landingSoon = this.buffer > 0 && !this.ground && this.vy > 0 &&
+        this.ledges.some(l => !l.broken && l.y >= p.y && l.y - p.y <= Math.min(16, this.vy * 0.065) &&
+          p.x > l.x && p.x < l.x + l.w);
       if (this.buffer > 0 && activeWall !== 0 && !this.ground) {
         const kickDir = -activeWall;
         this.vx = kickDir * WALL_JUMP_VX;
@@ -2641,8 +1929,9 @@ export class Escape {
         this.cutJump = true;
         this.air = 0;
         this.airDash = true;
+        this.kickDust(p.x + halfW * activeWall, p.y - 10, kickDir);
         this.cue("wallJump");
-      } else if (this.buffer > 0 && (this.grace > 0 || this.air < (this.saved.includes(2) ? 2 : 1))) {
+      } else if (this.buffer > 0 && !landingSoon && (this.grace > 0 || this.air < (this.saved.includes(2) ? 2 : 1))) {
         const isDouble = this.grace <= 0;
         if (isDouble) this.air++;
         this.buffer = this.grace = 0;
@@ -2654,9 +1943,8 @@ export class Escape {
         this.cutJump = true;
         this.cue("leap");
       } else if (this.cutJump && input.jumpHeld === false) {
-        // Instant Hollow Knight early-release flat-top cancel!
         this.jumpHold = 0;
-        this.vy = Math.max(-45, this.vy);
+        this.vy = Math.max(JUMP_CUT_SPEED, this.vy);
         this.cutJump = false;
       }
 
@@ -2742,19 +2030,28 @@ export class Escape {
     // 100% SOLID 2-AXIS AABB RESOLUTION (Walls + Shutters + Solid Platforms!)
     // ═══════════════════════════════════════════════════════════════
     const solidRects = this.getSolidRects();
-    const halfW = 11;
+    // Step over a lip only when the full standing rectangle above it
+    // is clear. This also handles a dash that would otherwise clip the edge.
+    const prevX = p.x;
+    const windVx = this.dash > 0 ? 0 : this.windForce;
+    let resolvedX = limit(prevX + (this.vx + this.recoil + windVx) * dt, 18, this.width - 18);
+    if (this.vy >= 0 && !this.diveActive && resolvedX !== prevX) {
+      for (const r of solidRects) {
+        const rise = p.y - r.y;
+        if (rise <= 0 || rise > 10 || r.ledge?.spikes || r.wall?.spikeZones) continue;
+        const crosses = (prevX + halfW <= r.x && resolvedX + halfW > r.x) ||
+          (prevX - halfW >= r.x + r.w && resolvedX - halfW < r.x + r.w);
+        if (!crosses) continue;
+        const blocked = solidRects.some(o => o.y < r.y && o.y + o.h > r.y - 44 &&
+          o.x < resolvedX + halfW && o.x + o.w > resolvedX - halfW);
+        if (!blocked) p.y = r.y;
+        break;
+      }
+    }
     const bodyTop = p.y - 44;
     const bodyBot = p.y - 3;
-    const bodyMidY = p.y - 24;
 
-    const isSpikedAt = (w: Wall | undefined, side: "left" | "right", yPos: number) => {
-      if (!w?.spikeZones) return false;
-      return w.spikeZones.some((z) => (z.side === side || z.side === "both") && yPos >= z.y0 - 4 && yPos <= z.y1 + 4);
-    };
-
-    // PASS 1: Horizontal X movement & solid side collision
-    const prevX = p.x;
-    let resolvedX = limit(prevX + (this.vx + this.recoil) * dt, 18, this.width - 18);
+    // PASS 1: Horizontal movement and solid sides
     let touchingWall: -1 | 0 | 1 = 0;
 
     for (const r of solidRects) {
@@ -2769,7 +2066,7 @@ export class Escape {
           this.dash = 0;
           this.shadeActive = false;
         }
-        if (!this.ground && climbable && !isSpikedAt(r.wall, "left", bodyMidY)) touchingWall = 1;
+        if (!this.ground && climbable && !isSpikedAt(r.wall, "left")) touchingWall = 1;
       } else if (prevX - halfW >= r.x + r.w - 6 && resolvedX - halfW <= r.x + r.w) {
         resolvedX = r.x + r.w + halfW;
         this.vx = Math.max(0, this.vx);
@@ -2777,14 +2074,14 @@ export class Escape {
           this.dash = 0;
           this.shadeActive = false;
         }
-        if (!this.ground && climbable && !isSpikedAt(r.wall, "right", bodyMidY)) touchingWall = -1;
+        if (!this.ground && climbable && !isSpikedAt(r.wall, "right")) touchingWall = -1;
       } else if (!this.ground && this.dash <= 0 && climbable) {
-        if (Math.abs(resolvedX + halfW - r.x) <= 4 && input.dir >= 0 && !isSpikedAt(r.wall, "left", bodyMidY)) {
+        if (Math.abs(resolvedX + halfW - r.x) <= 4 && input.dir >= 0 && !isSpikedAt(r.wall, "left")) {
           touchingWall = 1;
         } else if (
           Math.abs(resolvedX - halfW - (r.x + r.w)) <= 4 &&
           input.dir <= 0 &&
-          !isSpikedAt(r.wall, "right", bodyMidY)
+          !isSpikedAt(r.wall, "right")
         ) {
           touchingWall = -1;
         }
@@ -2794,11 +2091,11 @@ export class Escape {
     p.x = resolvedX;
     this.recoil *= Math.exp(-dt * 12);
 
-    // Silky Hollow Knight Mantis Claw Wall-Slide latch (even while slight upward momentum!)
+    // Restore air abilities on a safe grip, without interrupting the ascent.
     if (!this.ground && this.dash <= 0 && touchingWall !== 0 && this.vy > -120 && !this.diveActive && this.wallLock <= 0) {
       this.wallSlide = touchingWall;
       this.lastWallDir = touchingWall;
-      this.wallCoyote = 0.09;
+      this.wallCoyote = 0.11;
       if (this.vy > WALL_SLIDE_SPEED) this.vy = WALL_SLIDE_SPEED;
       this.air = 0;
       this.airDash = true;
@@ -2808,6 +2105,7 @@ export class Escape {
 
     // PASS 2: Vertical Y movement & solid top/bottom collision (ZERO jumping up through platforms!)
     const lastY = p.y;
+    const wasGrounded = Boolean(this.ground);
     p.y += this.vy * dt;
     this.ground = undefined;
 
@@ -2836,8 +2134,10 @@ export class Escape {
         if (p.x + halfW <= r.x + 1 || p.x - halfW >= r.x + r.w - 1) continue;
         if (lastY <= r.y + 8 && p.y >= r.y) {
           p.y = r.y;
+          if (!wasGrounded && this.vy > 325) this.kickDust(p.x, p.y, 0);
           this.vy = 0;
           this.wallSlide = 0;
+          this.wallCoyote = 0;
           if (r.ledge) {
             this.ground = r.ledge;
             if (r.ledge.crumble && (!r.ledge.crumbleTimer || r.ledge.crumbleTimer <= 0)) {
@@ -2848,7 +2148,7 @@ export class Escape {
             }
           } else {
             // Standing on top of a solid stone wall counts as grounded!
-            this.ground = { x: r.x, y: r.y, w: r.w, h: r.h };
+            this.ground = r.wall;
           }
           if (this.diveActive) {
             this.resolveDiveSlam();
@@ -2871,7 +2171,7 @@ export class Escape {
       if (sp.anim > 0.08) continue;
       if (Math.abs(p.x - sp.x) > 22 || Math.abs(p.y - 16 - sp.y) > 22) continue;
       if (sp.dir === "up" && this.vy >= -80) {
-        this.vy = -920;
+        this.vy = -(sp.speed ?? 920);
         this.jumpHold = 0;
         this.ground = undefined;
         this.wallSlide = 0;
@@ -2984,26 +2284,6 @@ export class Escape {
       this.hurt("Molten lava", true, 1);
     }
 
-    // Magellan Phase 3 periodic Ceiling Justice Beams (clean flat floor!)
-    if (this.activeBossConfig?.id === "magellan" && this.phase === 3 && this.arenaState === "locked" && this.activeArena) {
-      this.collapse -= dt;
-      if (this.collapse <= 0) {
-        this.collapse = 1.7;
-        this.bolts.push({
-          x: this.impactX,
-          y: this.activeArena.y + 8,
-          dx: 0,
-          dy: 540,
-          life: 1.4,
-          heavy: true,
-          color: "#ff4b6e",
-          dmg: 2,
-        });
-      } else if (this.collapse > 0.85) {
-        this.impactX = limit(p.x, this.activeArena.x + 56, this.activeArena.x + this.activeArena.w - 56);
-      }
-    }
-
     // Update Active Boss Pillars
     this.pillars = this.pillars.filter((pl) => {
       if (pl.warn > 0) {
@@ -3018,13 +2298,13 @@ export class Escape {
       return pl.active > 0;
     });
 
-    // Update Creative Boss Blasts (Frost Cyclone, Magellan Focus Spheres, Hell's Judgment Tendril Wave!)
+    // Update Bespoke Boss Blasts (Breath Cone, Kinjite Tidal Wall, Demon Claws, Gauntlet Clap, Mane Burst!)
     this.blasts = this.blasts.filter((bl) => {
       if (bl.warn > 0) {
         bl.warn -= dt;
         if (bl.warn <= 0) {
           this.cue("slam");
-          this.shake = Math.max(this.shake, 0.2);
+          this.shake = Math.max(this.shake, 0.18);
         }
         return true;
       }
@@ -3038,6 +2318,33 @@ export class Escape {
         if (hRight > x0 && hLeft < x1 && hBot > bl.y - h && hTop < bl.y) {
           this.hurt("Hell's Judgment", false, bl.dmg);
         }
+      } else if (bl.kind === "tidalWall") {
+        const vx = bl.vx ?? (bl.dir ?? 1) * 400;
+        bl.x += vx * dt;
+        const hw = (bl.width ?? 46) * 0.5;
+        const bh = bl.height ?? 390;
+        if (hRight > bl.x - hw && hLeft < bl.x + hw && hBot > bl.y - bh && hTop < bl.y) {
+          this.hurt("Kinjite Tidal Wall", false, bl.dmg);
+        }
+        if (this.activeArena && (bl.x < this.activeArena.x - 40 || bl.x > this.activeArena.x + this.activeArena.w + 40)) {
+          return false;
+        }
+      } else if (bl.kind === "breath") {
+        // Garmr sweeping glacial breath cone: sweeps smoothly from angle -> sweepTo over 1.0s
+        const dir = bl.dir ?? 1;
+        const curAng = bl.angle ?? 0;
+        const targetAng = bl.sweepTo ?? -0.96;
+        bl.angle = curAng + (targetAng - curAng) * Math.min(1, dt * 1.45);
+        this.bossBreathAngle = bl.angle;
+        const pxRel = (p.x - bl.x) * dir;
+        const pyRel = p.y - 24 - bl.y;
+        const dist = Math.hypot(pxRel, pyRel);
+        if (pxRel > 12 && dist < bl.r) {
+          const pAng = Math.atan2(pyRel, pxRel);
+          if (Math.abs(pAng - bl.angle) < (bl.spread ?? 0.22)) {
+            this.hurt("Garmr Glacial Breath", false, bl.dmg);
+          }
+        }
       } else {
         const dist = Math.hypot(p.x - bl.x, p.y - 24 - bl.y);
         if (dist < bl.r - 10) {
@@ -3045,6 +2352,97 @@ export class Escape {
         }
       }
       return bl.active > 0;
+    });
+
+    // Update Manticore Silksong-style Venom-Silk Snare Lines
+    this.snareLines = this.snareLines.filter((sn) => {
+      if (sn.warn > 0) {
+        sn.warn -= dt;
+        if (sn.warn <= 0) this.cue("slash");
+        return true;
+      }
+      sn.active -= dt;
+      if (segmentIntersectsRect(sn.x1, sn.y1, sn.x2, sn.y2, hLeft, hTop, hRight - hLeft, hBot - hTop)) {
+        this.hurt("Venom-Thread Snare", false, sn.dmg);
+      }
+      return sn.active > 0;
+    });
+
+    // Update Arena Traps (Garmr Rime-Fang Caltrops, Rhino/Hannyabal Slag Patches, Magellan Chloro-Ball Mines)
+    this.traps = this.traps.filter((tr) => {
+      if (tr.warn > 0) {
+        tr.warn -= dt;
+        if (tr.warn <= 0) {
+          if (tr.kind === "chloroMine") {
+            // Sequential detonation into a clean circular gas dome!
+            this.cue("slam");
+            this.shake = Math.max(this.shake, 0.14);
+            this.blasts.push({
+              x: tr.x,
+              y: tr.y,
+              r: tr.blastR ?? 88,
+              warn: 0,
+              active: tr.life,
+              color: tr.color,
+              kind: "focus",
+              dmg: tr.dmg,
+            });
+            return false;
+          }
+          if (tr.kind === "caltrop") this.cue("slam");
+        }
+        return true;
+      }
+      tr.life -= dt;
+      if (tr.kind === "caltrop") {
+        if (hRight > tr.x - 14 && hLeft < tr.x + 14 && hBot > tr.y - 26 && hTop < tr.y) {
+          this.hurt("Rime-Fang Caltrop", false, tr.dmg);
+        }
+      } else if (tr.kind === "slag") {
+        if (hRight > tr.x - tr.r && hLeft < tr.x + tr.r && hBot > tr.y - 14 && hTop < tr.y + 4) {
+          this.hurt("Molten Slag", false, tr.dmg);
+        }
+      }
+      return tr.life > 0;
+    });
+
+    // Update Boss Mirages (Garmr Phantom Pack wolves & Manticore Dune Mirages)
+    this.mirages = this.mirages.filter((mr) => {
+      if ((mr.warn ?? 0) > 0) {
+        mr.warn = (mr.warn ?? 0) - dt;
+        if ((mr.warn ?? 0) <= 0 && mr.targetX !== undefined && mr.targetY !== undefined) {
+          const dxM = mr.targetX - mr.x;
+          const dyM = mr.targetY - mr.y;
+          const len = Math.hypot(dxM, dyM) || 1;
+          mr.vx = (dxM / len) * 860;
+          mr.vy = (dyM / len) * 860;
+          this.cue("dash");
+        }
+        return true;
+      }
+      mr.life -= dt;
+      if (mr.kind === "wolf") {
+        const floorY = this.activeArena?.floorY ?? 460;
+        mr.vy += 1280 * dt;
+        mr.x += mr.vx * dt;
+        mr.y += mr.vy * dt;
+        if (mr.y >= floorY) {
+          mr.y = floorY;
+          mr.vy = -340;
+        }
+      } else {
+        mr.x += mr.vx * dt;
+        mr.y += mr.vy * dt;
+        const floorY = this.activeArena?.floorY ?? 460;
+        if (mr.y >= floorY && mr.vy > 0) return false;
+      }
+      if (Math.abs(p.x - mr.x) < 26 && Math.abs(p.y - 22 - (mr.y - 24)) < 28) {
+        this.hurt(mr.kind === "wolf" ? "Phantom Pack" : "Mirage Dive", false, 1);
+      }
+      if (this.activeArena && (mr.x < this.activeArena.x - 160 || mr.x > this.activeArena.x + this.activeArena.w + 160)) {
+        return false;
+      }
+      return mr.life > 0;
     });
 
     if (this.level === 3 && (this.hunger -= dt) < 0) {
@@ -3102,19 +2500,20 @@ export class Escape {
         if (this.arenaState !== "locked") continue;
         const floorY = this.activeArena?.floorY ?? e.baseY;
         const cfg = this.activeBossConfig;
-        if (!cfg.flying && (e.y < floorY || e.vy < 0)) {
-          const hanging =
-            ((this.bossMove === "leapSlam" || this.bossMove === "wallDive") && this.bossSubPhase === 1) ||
-            (this.bossMove === "special" && cfg.id === "hannyabal" && this.bossSubPhase <= 1);
-          if (!hanging) {
-            e.vy += 1480 * dt;
-            e.y = Math.min(floorY, e.y + e.vy * dt);
-            if (e.y >= floorY) e.vy = 0;
-          }
+        if (!bossIsAirborneScripted(this, e) && (e.y < floorY || e.vy < 0)) {
+          e.vy += 1480 * dt;
+          e.y = Math.min(floorY, e.y + e.vy * dt);
+          if (e.y >= floorY) e.vy = 0;
         }
         this.updateBossFSM(e, dt);
         e.push *= Math.exp(-dt * 10);
-        if (e.stagger <= 0 && this.bossIntroTimer <= 0) {
+        // Zero contact damage during stagger, exposed vulnerability kneels, intro, or spacing reposition!
+        const contactSafe =
+          e.stagger > 0 ||
+          this.bossIntroTimer > 0 ||
+          this.bossExposed !== null ||
+          this.bossMove === "reposition";
+        if (!contactSafe) {
           const contactW = Math.round(21 * cfg.scale);
           const contactH = Math.round(42 * cfg.scale);
           if (Math.abs(p.x - e.x) < contactW && Math.abs(e.y - p.y) < contactH) {
@@ -3151,6 +2550,7 @@ export class Escape {
           this.bolts.push({
             x: e.x,
             y: e.y,
+            kind: "pulse",
             dx: Math.cos(a) * 245,
             dy: Math.sin(a) * 245,
             life: 2.8,
@@ -3209,6 +2609,7 @@ export class Escape {
         this.bolts.push({
           x: e.x,
           y: e.y - 44,
+          kind: "spit",
           dx: Math.cos(a) * 235,
           dy: Math.sin(a) * 235,
           life: 2.8,
@@ -3225,12 +2626,20 @@ export class Escape {
       }
       s.age = (s.age ?? 0) + dt;
 
-      // Yo-Yo Harpoon & Converging Boomerang Sickles reverse cleanly!
-      if ((s.kind === "yoyo" || s.kind === "boomerang") && !s.returning && s.age >= (s.returnAt ?? 0.5)) {
-        s.returning = true;
-        s.dx = -s.dx * 1.15;
+      // Yo-Yo Harpoon (with taut pause window!) & Converging Boomerang Sickles reverse cleanly!
+      if (s.kind === "yoyo" || s.kind === "boomerang") {
+        const retAt = s.returnAt ?? 0.5;
+        const pDur = s.pauseDur ?? 0;
+        if (!s.returning && s.age >= retAt) {
+          if (pDur > 0 && s.age < retAt + pDur) {
+            // Taut pause mid-air — dash in to hit unarmed Blugori!
+            return (s.life -= dt) > 0;
+          }
+          s.returning = true;
+          s.dx = -s.dx * 1.15;
+        }
       }
-      // Orbiting Spiral Constellation (Manticore)
+      // Orbiting Spiral Constellation
       if (s.kind === "spiral" && s.originX !== undefined && s.originY !== undefined) {
         s.ang = (s.ang ?? 0) + (s.angVel ?? 2.3) * dt;
         const rad = 34 + (s.age ?? 0) * (s.radialSpd ?? 140);
@@ -3253,6 +2662,17 @@ export class Escape {
         s.y += dt * s.dy;
       }
 
+      // Friendly deflected boulder slams back into the boss for +3 dmg & huge stagger!
+      if (s.friendly) {
+        const boss = this.chief;
+        if (boss && Math.abs(s.x - boss.x) < 42 && Math.abs(s.y - (boss.y - 48)) < 58) {
+          this.wound(boss, 3, true, 3);
+          this.impact(s, "parry");
+          this.shake = Math.max(this.shake, 0.16);
+          return false;
+        }
+      }
+
       // Check solid wall/platform hit!
       const hitSolid = this.pointInSolid(s.x, s.y, 1);
       if (hitSolid) {
@@ -3269,7 +2689,7 @@ export class Escape {
         }
       }
 
-      if (Math.abs(s.x - p.x) < 19 && s.y > p.y - 46 && s.y < p.y + 4) {
+      if (!s.friendly && Math.abs(s.x - p.x) < 19 && s.y > p.y - 46 && s.y < p.y + 4) {
         this.hurt(s.heavy ? "Heavy attack" : "Boss projectile", false, s.dmg ?? 1);
         return s.kind === "yoyo" || s.kind === "boomerang";
       }

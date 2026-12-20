@@ -1,0 +1,17 @@
+# The Great Escape · Impel Down roster
+
+The game uses seven encounters in its own order. Numbers show the order of play. Each linked name opens the official Japanese character directory or an arc-era source.
+
+| Order | Encounter in the game | Source and role |
+| --- | --- | --- |
+| 1 | Blugori Alpha | The [Blue Gorillas](https://one-piece.com/character/Bulgori/index.html) guard Level 1. The game adds the Alpha title. |
+| 2 | Garmr | The [Army Wolf](https://one-piece.com/character/army_wolf/index.html) guards Level 5. Garmr is the game's name for its pack commander. |
+| 3 | Minorhinoceros | [Minorhinoceros](https://one-piece.com/character/Minorhinoceros/index.html) is one of Sadi's Jailer Beasts. |
+| 4 | Manticore Matriarch | [Manticores](https://one-piece.com/character/Mantycola/index.html) guard Level 2 and mimic human speech. The game adds the Matriarch title. |
+| 5 | Minotaurus | [Minotaurus](https://one-piece.com/character/Minotaur/index.html) patrols Level 3 as a Jailer Beast. |
+| 6 | Vice Warden Hannyabal | [Hannyabal](https://one-piece.com/figure/o485/index.html) served as vice warden during the escape. |
+| 7 | Chief Warden Magellan | [Magellan](https://one-piece.com/comics/o55/) was the warden during the escape. |
+
+The game keeps the [Impel Down arc](https://one-piece.com/story/impel_down/index.html) leadership. The current profiles for [Hannyabal](https://one-piece.com/character/Hannyabal/index.html) and [Magellan](https://one-piece.com/character/Magellan/index.html) reflect the later change in command.
+
+The jailer, riot shielder, beast and flying sentry are game-specific enemies. Other documented prison guards include the [Basilisk](https://one-piece.com/character/Basilisk/index.html) and the [Sphinx](https://one-piece.com/character/Sphinx/index.html), both on Level 2.

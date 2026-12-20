@@ -1,0 +1,338 @@
+import { fruitStats, type Escape } from "./engine";
+
+type Pen = CanvasRenderingContext2D;
+const paper = "#fffbea";
+const ink = "#0a0b20";
+const tau = Math.PI * 2;
+
+// Local +x points away from the emitter. Two curved edges let a streak
+// taper at both ends without changing line width or allocating a path.
+function stroke(c: Pen, x: number, y: number, length: number, width: number, bend: number, color: string) {
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(x, y);
+  c.quadraticCurveTo(x + length * 0.32, y + bend - width, x + length, y);
+  c.quadraticCurveTo(x + length * 0.55, y + bend + width, x, y);
+  c.fill();
+}
+
+function pressure(c: Pen, x: number, rx: number, ry: number, width: number, color: string) {
+  c.fillStyle = color;
+  for (const s of [-1, 1]) {
+    c.beginPath();
+    c.ellipse(x, 0, rx, ry, 0, s * 0.2, s * 2.82, s < 0);
+    c.ellipse(x, 0, Math.max(0.1, rx - width), ry * 0.88, 0, s * 2.82, s * 0.2, s > 0);
+    c.fill();
+  }
+}
+
+export function drawRush(c: Pen, g: Escape, dive: boolean) {
+  c.save();
+  c.translate(g.player.x, g.player.y - 24);
+  if (dive) c.rotate(Math.PI / 2);
+  else c.scale(g.dashDir, 1);
+  const color = dive ? g.spec.color : g.shadeActive ? "#54eeff" : "#bceaff";
+  const length = dive ? 78 : 105;
+  for (const s of [-1, 1]) {
+    c.save();
+    c.scale(1, s);
+    c.fillStyle = color + "58";
+    c.beginPath();
+    c.moveTo(28, 0);
+    c.quadraticCurveTo(17, 30, -length, 22);
+    c.quadraticCurveTo(-length * 0.36, 16, -length * 0.7, 10);
+    c.lineTo(8, 0);
+    c.fill();
+    for (let i = 0; i < 4; i++) {
+      const u = (g.local * 8 + i * 0.37 + s * 0.13 + 1) % 1;
+      stroke(c, 13 - u * 61, 6 + 5 * i, -length * (0.4 + u * 0.45), 4 * (1 - u), 4, i % 2 ? paper : color);
+    }
+    c.restore();
+  }
+  pressure(c, 6, 23, 32, 3, color);
+  c.restore();
+}
+
+// The active frame already reaches the target. Peel the trailing edge away
+// first and carry only thin fragments into the recovery.
+export function drawMelee(c: Pen, g: Escape, reduce: boolean) {
+  const { spec } = g;
+  const age = g.swingDuration - g.swing;
+  const t = age / (spec.contact * 1.55);
+  if (g.swing <= 0 || t >= 1) return;
+  const u = reduce ? 0.35 : 1 - (1 - t) ** 3;
+  const width = reduce ? 0.48 : 1 - t * t;
+  const reach = spec.reach;
+  const side = g.aim ? spec.sideV : spec.sideH;
+  c.save();
+  c.translate(g.player.x, g.player.y - 28);
+  c.scale(g.strike, 1);
+  c.rotate(g.aim * Math.PI / 2);
+  c.scale(1, g.combo);
+  if (g.fruit === "Rubber") {
+    const ring = reach * (0.36 + 0.41 * u);
+    pressure(c, ring, 10, side * (0.52 + u * 0.6), 3.8 * width, spec.accent);
+    for (const s of [-1, 1]) {
+      stroke(c, reach - 10, s * 9, -68 * width, 5 * width, s * 8, spec.color);
+      stroke(c, reach - 19, s * 7, -74 * width, 2 * width, s * 3, paper);
+    }
+  } else {
+    const tail = -side * (1.2 - 1.45 * t * t);
+    const tip = side * (0.78 + 0.44 * u);
+    for (let i = 0; i < 3; i++) {
+      const x = reach - i * 2 * width;
+      const w = (i === 0 ? 31 : i === 1 ? 21 : 9) * width;
+      const start = 12 + t * 45;
+      const end = 29 + t * 32;
+      const mid = (tip + tail) * 0.5;
+      c.fillStyle = i === 0 ? spec.color : i === 1 ? spec.accent : paper;
+      c.beginPath();
+      c.moveTo(start, tail);
+      c.bezierCurveTo(x * 0.8, tail, x, tail * 0.62, x, mid);
+      c.quadraticCurveTo(x, tip * 0.78, end, tip);
+      c.quadraticCurveTo(x - w, tip * 0.78, x - w, mid);
+      c.bezierCurveTo(x - w, tail * 0.62, x * 0.8 - w, tail, start, tail);
+      c.fill();
+    }
+    if (g.fruit === "Lightning") {
+      c.lineJoin = "round";
+      c.beginPath();
+      c.moveTo(28, -10);
+      c.lineTo(44, 6 * u);
+      c.lineTo(39, -9);
+      c.lineTo(reach + 10, 3);
+      c.lineTo(65, 8);
+      c.lineTo(70, 5);
+      c.lineTo(36, side);
+      c.strokeStyle = spec.color;
+      c.lineWidth = 5 * width;
+      c.stroke();
+      c.strokeStyle = paper;
+      c.lineWidth = 2 * width;
+      c.stroke();
+    }
+    if (!reduce) {
+      for (let i = -3; i <= 3; i++) {
+        const x = reach - 5 * i * i + u * (i % 2 ? 16 : 7);
+        const y = i * side * 0.32 + u * 8;
+        if (g.fruit === "Ice") {
+          c.save();
+          c.translate(x, y);
+          c.rotate(i * 0.42 + t);
+          stroke(c, -8, 0, 18, 3 * width, 0, paper);
+          c.rotate(Math.PI / 2);
+          stroke(c, -6, 0, 12, 2 * width, 0, spec.color);
+          c.restore();
+        } else {
+          stroke(c, x, y, -(i % 2 ? 22 : 13) * width, 4 * width, i * 2, i % 2 ? spec.accent : spec.color);
+        }
+      }
+    }
+  }
+  c.restore();
+}
+
+export function drawDust(c: Pen, t: number, direction: number) {
+  const travel = 1 - (1 - t) ** 3;
+  for (let i = 0; i < 6; i++) {
+    c.save();
+    const side = direction || (i % 2 ? -1 : 1);
+    const lift = direction ? 20 * t - i * 3 : -Math.sin(Math.PI * t) * (i + 2);
+    c.translate(side * (5 + (8 + 5 * i) * travel), lift);
+    const size = (1 - t) * (1 - i * 0.085);
+    c.scale(size * side, size);
+    c.rotate(-t * 0.72);
+    c.beginPath();
+    c.moveTo(-14, 1);
+    c.quadraticCurveTo(-5, 0, -3, -5);
+    c.bezierCurveTo(2, -14, 12, -5, 6, 0);
+    c.quadraticCurveTo(4, 3, -14, 1);
+    c.fillStyle = "#b4cbe4d4";
+    c.fill();
+    stroke(c, -5, -2, 12, 2, -8, paper);
+    c.restore();
+  }
+}
+
+export function drawHit(c: Pen, t: number, color: string, reduce: boolean) {
+  const span = reduce ? 0.45 : 1;
+  const travel = 1 - (1 - t) ** 3;
+  const w = 1 - t;
+  c.scale(span, span);
+  if (t < 0.42) {
+    const size = 1 - t / 0.42;
+    c.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const r = size * (i % 2 ? 9 : i % 4 ? 21 : 34);
+      c.lineTo(Math.cos(i * tau / 16) * r, Math.sin(i * tau / 16) * r * 0.76);
+    }
+    c.closePath();
+    c.lineWidth = 4 * size;
+    c.strokeStyle = ink;
+    c.stroke();
+    c.fillStyle = paper;
+    c.fill();
+  }
+  const length = 42 + 32 * travel;
+  stroke(c, -length, 0, length * 2, 11 * w, 0, color);
+  stroke(c, -length, 0, length * 2, 5 * w, 0, paper);
+  if (!reduce) {
+    for (let i = 0; i < 11; i++) {
+      c.rotate(tau / 11);
+      const d = (i % 3 ? 36 : 65) * travel;
+      stroke(c, d, 0, (i % 3 ? 18 : 29) * w, 5 * w, 3 * w, i % 2 ? paper : color);
+    }
+  }
+}
+
+// A narrow ground tell stays readable under a crowd. Keep the endpoint
+// fixed while the inner stroke fills toward it.
+export function drawCharge(c: Pen, length: number, windup: number, reduce: boolean) {
+  const u = reduce ? 1 : Math.max(0, 1 - windup / 0.38);
+  stroke(c, 0, -4, length, 9, 0, "#ff345c99");
+  stroke(c, 0, -4, length * u, 3, 0, "#ffdbba");
+  for (let i = 0; i < 3; i++) {
+    const x = length - 10 - 16 * i;
+    stroke(c, x, -5, -12, 3, -8, i === 0 ? paper : "#ff7991");
+  }
+}
+
+export function drawIce(c: Pen, flyer: boolean) {
+  if (flyer) {
+    c.translate(0, 22);
+    c.scale(0.9, 0.74);
+  }
+  c.strokeStyle = "#c8fcff";
+  c.fillStyle = "#92e8ff4f";
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.moveTo(-19, 0);
+  c.lineTo(-27, -37);
+  c.lineTo(-19, -57);
+  c.lineTo(0, -66);
+  c.lineTo(23, -52);
+  c.lineTo(26, -14);
+  c.lineTo(19, 0);
+  c.closePath();
+  c.fill();
+  c.stroke();
+  for (const s of [-1, 1]) {
+    c.save();
+    c.scale(s, 1);
+    c.fillStyle = s === 1 ? "#abfaff99" : "#5bc7ff88";
+    c.beginPath();
+    c.moveTo(20, -51);
+    c.lineTo(23, -17);
+    c.lineTo(17, -1);
+    c.lineTo(-2, -1);
+    c.lineTo(14, -19);
+    c.fill();
+    stroke(c, 9, -56, 10, 2, 7, paper);
+    c.restore();
+  }
+}
+
+// All casts use the same local axis, including rising attacks. Build the
+// edge at full range early, then let the core narrow and break apart.
+export function drawSpells(c: Pen, g: Escape, reduce: boolean) {
+  for (const s of g.spells) {
+    const p = Math.min(1, s.age / s.duration);
+    const t = reduce ? 0.42 : p;
+    const advance = reduce ? 1 : 1 - (1 - Math.min(1, t * 2.4)) ** 3;
+    const length = (s.aim < 0 ? 260 : s.range) * (0.3 + 0.7 * advance);
+    const width = (s.tier === 2 ? 24 : 16) * (1 - t * t);
+    const { color, accent } = fruitStats[s.fruit];
+    c.save();
+    c.translate(s.x, s.y);
+    c.globalAlpha = (1 - p ** 3) * (reduce ? 0.54 : 1);
+    if (s.aim === 1) {
+      const radius = 25 + 50 * t;
+      c.rotate(Math.PI / 2);
+      pressure(c, 0, radius * 0.45, radius, 5 * (1 - t), color);
+      pressure(c, t * 66, radius * 0.32, radius * 0.77, 3 * (1 - t), paper);
+      c.restore();
+      continue;
+    }
+    if (s.aim < 0) c.rotate(-Math.PI / 2);
+    else c.scale(s.dir, 1);
+
+    if (s.fruit === "Ice") {
+      // Separate facets catch the light in sequence along the ice shelf.
+      for (let i = 0; i < 8; i++) {
+        const u = i / 7;
+        const grow = Math.min(1, Math.max(0, 0.4 + advance * 1.6 - u));
+        const h = (0.9 + (i % 3) * 0.32) * width * 2.25 * grow;
+        if (!h) continue;
+        c.save();
+        c.translate(14 + (length - 24) * u, s.aim ? 0 : 25);
+        c.rotate(s.aim ? 1.2 + (i % 2) * 0.65 : 0.23 + (i % 3) * 0.15);
+        c.beginPath();
+        c.moveTo(-13, 0);
+        c.lineTo(-9, -h * 0.6);
+        c.lineTo(2, -h);
+        c.lineTo(12, -h * 0.41);
+        c.lineTo(11, 0);
+        c.fillStyle = "#3a89c5";
+        c.fill();
+        c.lineWidth = 1.5;
+        c.strokeStyle = accent;
+        c.stroke();
+        c.beginPath();
+        c.moveTo(-9, -h * 0.6);
+        c.lineTo(2, -h);
+        c.lineTo(6, -h * 0.44);
+        c.lineTo(-11, 0);
+        c.fillStyle = color;
+        c.fill();
+        stroke(c, -10, -h * 0.56, 20, 2.5, 5, paper);
+        c.restore();
+      }
+    } else if (s.fruit === "Lightning") {
+      stroke(c, 0, 0, length, width * 2.4, 0, accent + "5c");
+      c.lineJoin = "round";
+      for (let i = 0; i < 3; i++) {
+        c.beginPath();
+        c.moveTo(0, 0);
+        for (let j = 1; j < 10; j++) {
+          const x = j * length / 10;
+          const y = Math.sin(j * 4.7 + i * 3.6 + t * 12) * width * (i ? 1.2 : 0.5);
+          c.lineTo(x, y);
+          if (j % 3 === 0) c.lineTo(x - 7, y * 0.32);
+        }
+        c.lineTo(length, 0);
+        c.strokeStyle = i ? accent : color;
+        c.lineWidth = width * (i ? 0.13 : 0.56);
+        c.stroke();
+        c.strokeStyle = paper;
+        c.lineWidth *= 0.44;
+        c.stroke();
+      }
+    } else if (s.fruit === "Flame") {
+      for (const sign of [-1, 1]) {
+        c.save();
+        c.scale(1, sign);
+        c.fillStyle = color;
+        c.beginPath();
+        c.moveTo(length, 0);
+        c.bezierCurveTo(length - 4, -width * 2.8, length * 0.59, 0, length * 0.32, -width * 2.2);
+        c.quadraticCurveTo(length * 0.4, -width, length * 0.57, -width);
+        c.quadraticCurveTo(length * 0.33, -width * 0.65, 0, -width * 1.2);
+        c.quadraticCurveTo(length * 0.18, 0, 24, 1);
+        c.fill();
+        stroke(c, length - 4, 0, -length * 0.83, width, -width * 0.75, accent);
+        stroke(c, length * 0.9, -width * 1.5, -length * 0.38, 4 * (1 - t), -13, accent);
+        c.restore();
+      }
+      stroke(c, 13, 0, length - 19, width * 0.7, 0, paper);
+    } else {
+      for (const sign of [-1, 1]) {
+        stroke(c, 8, sign * 5, length - 10, width * 0.7, sign * width, color);
+        stroke(c, 8, sign * 5, length - 10, width * 0.24, sign * width, paper);
+      }
+      pressure(c, length * 0.57, 9, width * 1.6, 4, accent);
+      pressure(c, length - 12, 15, width * 1.9, 7, color);
+      stroke(c, 0, 0, length, width * 0.35, 0, accent);
+    }
+    c.restore();
+  }
+}

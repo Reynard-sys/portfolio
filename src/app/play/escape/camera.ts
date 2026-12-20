@@ -22,6 +22,7 @@ export type CamState = {
   anchorY: number;
   arenaBlend: number;
   fallTime: number;
+  climbTime: number;
   init: boolean;
   wasGround: boolean;
   landSquash: number;
@@ -61,6 +62,7 @@ export const createCamState = (): CamState => ({
   anchorY: 0,
   arenaBlend: 0,
   fallTime: 0,
+  climbTime: 0,
   init: false,
   wasGround: false,
   landSquash: 0,
@@ -104,20 +106,18 @@ export const updateCamera = (
       viewW >= g.width
         ? (g.width - viewW) * 0.5
         : clamp(p.x + cam.lookX - viewW * 0.5, 0, Math.max(0, g.width - viewW));
-    const followY =
-      viewH >= g.worldHeight
-        ? (g.worldHeight - viewH) * 0.5
-        : clamp(cam.anchorY + cam.lookY - viewH * 0.5, 0, Math.max(0, g.worldHeight - viewH));
+    // In portrait, leave room below the feet for both rows of touch controls.
+    const margin = Math.max(0, viewH * 0.5 - 400);
+    const followY = clamp(cam.anchorY + cam.lookY - viewH * 0.5,
+      -margin, Math.max(-margin, g.worldHeight + margin - viewH));
 
     let targetX = followX;
     let targetY = followY;
 
     if (g.activeArena && cam.arenaBlend > 0.0001) {
       const arena = g.activeArena;
-      const arenaCamY =
-        viewH >= g.worldHeight
-          ? (g.worldHeight - viewH) * 0.5
-          : clamp(arena.floorY + 84 - viewH, 0, Math.max(0, g.worldHeight - viewH));
+      // On tall screens frame the fight, not the traversal shaft below it.
+      const arenaCamY = arena.floorY - Math.min(viewH - 84, viewH * 0.5 + 186);
       const focusX = p.x * 0.65 + (g.chief?.x ?? p.x) * 0.35;
       const arenaCamX =
         viewW >= arena.w
@@ -137,7 +137,7 @@ export const updateCamera = (
     cam.lookX = cam.lastFace * maxLookX;
     cam.anchorY = p.y;
     cam.lookY = baseLookY;
-    cam.fallTime = 0;
+    cam.fallTime = cam.climbTime = 0;
     cam.arenaBlend = g.arenaState === "locked" && g.activeArena ? 1 : 0;
     cam.wasGround = grounded;
     cam.landSquash = 0;
@@ -172,7 +172,11 @@ export const updateCamera = (
       cam.faceHold = 0;
     }
   }
-  const desiredLookX = cam.lastFace * maxLookX;
+  // A kick alternates facing every half-second. Let the shaft stay framed
+  // between contacts instead of swinging the camera toward each wall.
+  cam.climbTime = grounded ? 0 : g.wallSlide ? 0.58 : Math.max(0, cam.climbTime - dt);
+  const climbing = cam.climbTime > 0;
+  const desiredLookX = climbing ? 0 : cam.lastFace * maxLookX;
   cam.lookX = damp(cam.lookX, desiredLookX, 3.2, dt);
 
   // Hollow Knight / Celeste-style vertical deadzone:
@@ -182,8 +186,9 @@ export const updateCamera = (
     cam.anchorY = damp(cam.anchorY, p.y, 5.5, dt);
     cam.fallTime = 0;
   } else {
-    if (p.y < cam.anchorY - CAM_DEAD_UP) {
-      cam.anchorY = p.y + CAM_DEAD_UP;
+    const headroom = climbing ? 42 : CAM_DEAD_UP;
+    if (p.y < cam.anchorY - headroom) {
+      cam.anchorY = p.y + headroom;
     } else if (p.y > cam.anchorY + CAM_DEAD_DOWN) {
       cam.anchorY = p.y - CAM_DEAD_DOWN;
     }
@@ -205,7 +210,7 @@ export const updateCamera = (
   cam.arenaBlend = damp(cam.arenaBlend, arenaLocked ? 1 : 0, 4.5, dt);
 
   const { targetX, targetY } = computeTarget();
-  cam.x = damp(cam.x, targetX, 16, dt);
+  cam.x = damp(cam.x, targetX, climbing ? 3.6 : 16, dt);
   cam.y = damp(cam.y, targetY, 12, dt);
 
   if (!cam.wasGround && grounded) {

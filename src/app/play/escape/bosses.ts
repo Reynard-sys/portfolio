@@ -7,25 +7,93 @@ export type BossId =
   | "hannyabal"
   | "magellan";
 
+export type BossExposedKind =
+  | "wedged"
+  | "overheat"
+  | "exhausted"
+  | "recoil"
+  | "dazed"
+  | "perched";
+
 export type BossMove =
   | "idle"
-  | "sweep"
-  | "lunge"
-  | "leapSlam"
-  | "wallDive"
-  | "barrage"
-  | "pillars"
-  | "parry"
-  | "special"
   | "stagger"
-  | "roar";
+  | "roar"
+  | "reposition"
+  // Floor 0 — Blugori Alpha (5 bespoke moves)
+  | "keelPlow"
+  | "harpoonReel"
+  | "butcherWedge"
+  | "anchorPendulum"
+  | "prisonBellYank"
+  // Floor 1 — Garmr (5 bespoke moves)
+  | "fangFeint"
+  | "perchPounce"
+  | "glacialBreath"
+  | "rimeCaltrops"
+  | "phantomPack"
+  // Floor 2 — Minorhinoceros (5 bespoke moves)
+  | "hornPlow"
+  | "boilerRicochet"
+  | "gauntletGeysers"
+  | "anvilFlop"
+  | "volcanicUppercut"
+  // Floor 3 — Manticore Matriarch (6 bespoke moves)
+  | "scytheSkim"
+  | "perchPounceManticore"
+  | "venomSnare"
+  | "mirageTwinDive"
+  | "siroccoGale"
+  | "mirageChorus"
+  // Floor 4 — Minotaurus (6 bespoke moves)
+  | "tempoSmash"
+  | "ironBatting"
+  | "seismicVault"
+  | "kanaboCyclone"
+  | "bullGore"
+  | "awakenedFrenzy"
+  // Floor 5 — Vice Warden Hannyabal (6 bespoke moves)
+  | "kashaWheel"
+  | "poleVaultCrescent"
+  | "usurperRiposte"
+  | "scissorWaltz"
+  | "heliLancer"
+  | "scorchingSpiral"
+  // Floor 6 — Chief Warden Magellan (7 bespoke moves)
+  | "hydraTriple"
+  | "venomRoad"
+  | "chloroMines"
+  | "dokuFugu"
+  | "kinjiteWall"
+  | "demonClaws"
+  | "verdictPillars";
+
+export type ActiveBossMove = Exclude<BossMove, "idle" | "stagger" | "roar" | "reposition">;
 
 export type BossMoveWeight = {
-  move: Exclude<BossMove, "idle" | "stagger" | "roar">;
+  move: ActiveBossMove;
   w: number;
   rangeMin?: number;
   rangeMax?: number;
+  /** Per-move cooldown in seconds to prevent spamming signature moves. */
+  cooldown?: number;
+  /** Marks a 2-mask heavy commitment so two heavy moves never chain back-to-back. */
+  heavy?: boolean;
+  /** Marks close melee pressure so bosses interleave spacing/ranged variety. */
+  melee?: boolean;
 };
+
+export type BossMovePose =
+  | "idle"
+  | "roar"
+  | "stagger"
+  | "reposition"
+  | "dash"
+  | "cleave"
+  | "dive"
+  | "channel"
+  | "parry"
+  | "spin";
 
 export type BossConfig = {
   id: BossId;
@@ -33,30 +101,40 @@ export type BossConfig = {
   name: string;
   title: string;
   hp: number;
-  /** HP thresholds where boss advances to Phase 2 (and Phase 3 if length 2). E.g. [9] means <=9 is P2; [29, 14] means <=29 is P2, <=14 is P3. */
+  /** HP thresholds where boss advances to Phase 2 (and Phase 3 if length 2). */
   phases: number[];
   phaseNames: string[];
   staggerCombo: number;
   staggerTotal: number;
   staggerDur: number;
-  /** Walk/hover speed by phase index (0-based: P1, P2, P3). */
+  /** Stalk / hover speed by phase index (0-based: P1, P2, P3). */
   speed: number[];
-  /** Base telegraph windup seconds (scales tighter in higher phases). */
+  /** Neutral breathing window [min, max] seconds between moves by phase index. */
+  neutralDur: [number, number][];
+  /** Preferred dueling distance during neutral footwork (prevents face-hugging spam). */
+  preferredRange: number;
+  /** Allows crisp non-damaging back-hop / flourish when crowded post-punish. */
+  canReposition?: boolean;
+  /** Base telegraph windup seconds (scales gently in higher phases). */
   windup: number;
-  /** Base post-attack recovery seconds (scales tighter in higher phases). */
+  /** Base post-attack recovery seconds (scales gently in higher phases). */
   recovery: number;
   scale: number;
   primary: string;
   accent: string;
   flying?: boolean;
-  /** Rolling charge bounces off walls & is pogo-safe on Minorhinoceros. */
+  /** Rolling shell deflects front slashes & rewards pogoing (Minorhinoceros). */
   rollBounce?: boolean;
-  /** Slams drop ceiling debris in P2+ (Minotaurus). */
+  /** Minorhinoceros internal boiler overheats every N moves -> 1.35s 1.5x vuln kneel. */
+  boilerLimit?: number;
+  /** Slams drop ceiling debris (Minotaurus). */
   slamDebris?: boolean;
-  /** Phase 2+ triggers rising Poison Tide & Phase 3 ceiling collapse (Magellan). */
+  /** Rising poison tide flag (disabled on clean flat arena). */
   poisonTide?: boolean;
-  /** Telegraphed slams/pillars/parry-counters deal 2 masks. */
+  /** Telegraphed slams/cleaves/counters deal 2 masks. */
   heavyDamage: boolean;
+  /** Signature opener triggered immediately after a phase transition roar. */
+  phaseOpeners?: Record<number, ActiveBossMove>;
   movesByPhase: Record<number, BossMoveWeight[]>;
 };
 
@@ -70,26 +148,34 @@ export const BOSS_CONFIGS: BossConfig[] = [
     phases: [21],
     phaseNames: ["Cellblock Butcher", "Blood Frenzy"],
     staggerCombo: 6,
-    staggerTotal: 12,
+    staggerTotal: 11,
     staggerDur: 2.8,
-    speed: [74, 96],
-    windup: 0.44,
-    recovery: 0.50,
+    speed: [76, 94],
+    neutralDur: [
+      [0.72, 1.05],
+      [0.56, 0.84],
+    ],
+    preferredRange: 250,
+    canReposition: true,
+    windup: 0.52,
+    recovery: 0.62,
     scale: 1.65,
     primary: "#386890",
     accent: "#60f6ff",
     heavyDamage: true,
+    phaseOpeners: { 2: "anchorPendulum" },
     movesByPhase: {
       1: [
-        { move: "sweep", w: 3.0, rangeMax: 250 },
-        { move: "leapSlam", w: 2.5 },
-        { move: "lunge", w: 2.2 },
+        { move: "keelPlow", w: 3.0, rangeMin: 110, melee: true },
+        { move: "harpoonReel", w: 2.8, rangeMin: 170, cooldown: 4.5 },
+        { move: "butcherWedge", w: 2.8, rangeMax: 310, heavy: true, melee: true, cooldown: 3.5 },
       ],
       2: [
-        { move: "sweep", w: 2.8, rangeMax: 250 },
-        { move: "leapSlam", w: 2.6 },
-        { move: "lunge", w: 2.6 },
-        { move: "special", w: 2.8 },
+        { move: "keelPlow", w: 2.5, rangeMin: 110, melee: true },
+        { move: "harpoonReel", w: 2.5, rangeMin: 160, cooldown: 4.5 },
+        { move: "butcherWedge", w: 2.5, rangeMax: 310, heavy: true, melee: true, cooldown: 3.5 },
+        { move: "anchorPendulum", w: 2.7, cooldown: 7.0, heavy: true },
+        { move: "prisonBellYank", w: 2.6, cooldown: 8.0 },
       ],
     },
   },
@@ -104,24 +190,32 @@ export const BOSS_CONFIGS: BossConfig[] = [
     staggerCombo: 7,
     staggerTotal: 13,
     staggerDur: 2.7,
-    speed: [96, 122],
-    windup: 0.38,
-    recovery: 0.44,
+    speed: [104, 126],
+    neutralDur: [
+      [0.65, 1.0],
+      [0.48, 0.74],
+    ],
+    preferredRange: 270,
+    canReposition: true,
+    windup: 0.44,
+    recovery: 0.56,
     scale: 1.55,
     primary: "#2a5580",
     accent: "#9be8ff",
     heavyDamage: true,
+    phaseOpeners: { 2: "phantomPack" },
     movesByPhase: {
       1: [
-        { move: "lunge", w: 3.0 },
-        { move: "wallDive", w: 2.8 },
-        { move: "barrage", w: 2.8 },
+        { move: "fangFeint", w: 3.0, rangeMax: 330, melee: true },
+        { move: "perchPounce", w: 2.9, heavy: true, cooldown: 3.2 },
+        { move: "glacialBreath", w: 2.6, rangeMin: 140, cooldown: 5.0 },
       ],
       2: [
-        { move: "lunge", w: 2.8 },
-        { move: "wallDive", w: 3.0 },
-        { move: "barrage", w: 2.8 },
-        { move: "special", w: 2.8 },
+        { move: "fangFeint", w: 2.6, rangeMax: 330, melee: true },
+        { move: "perchPounce", w: 2.7, heavy: true, cooldown: 3.0 },
+        { move: "glacialBreath", w: 2.2, rangeMin: 140, cooldown: 5.0 },
+        { move: "rimeCaltrops", w: 2.6, cooldown: 7.0 },
+        { move: "phantomPack", w: 2.7, cooldown: 8.5, heavy: true },
       ],
     },
   },
@@ -136,27 +230,33 @@ export const BOSS_CONFIGS: BossConfig[] = [
     staggerCombo: 7,
     staggerTotal: 14,
     staggerDur: 2.6,
-    speed: [86, 112],
-    windup: 0.36,
-    recovery: 0.42,
+    speed: [74, 92],
+    neutralDur: [
+      [0.82, 1.06],
+      [0.58, 0.76],
+    ],
+    preferredRange: 290,
+    windup: 0.52,
+    recovery: 0.64,
     scale: 1.75,
     primary: "#7a3022",
     accent: "#ff8c4e",
     rollBounce: true,
+    boilerLimit: 3,
     heavyDamage: true,
+    phaseOpeners: { 2: "anvilFlop" },
     movesByPhase: {
       1: [
-        { move: "lunge", w: 3.2 },
-        { move: "barrage", w: 2.6 },
-        { move: "leapSlam", w: 2.6 },
-        { move: "sweep", w: 2.4, rangeMax: 230 },
+        { move: "hornPlow", w: 3.0, heavy: true, melee: true, cooldown: 3.0 },
+        { move: "boilerRicochet", w: 3.0, cooldown: 4.0 },
+        { move: "gauntletGeysers", w: 2.7, rangeMax: 360, cooldown: 4.5 },
       ],
       2: [
-        { move: "lunge", w: 3.6 },
-        { move: "barrage", w: 2.6 },
-        { move: "leapSlam", w: 2.8 },
-        { move: "special", w: 2.8 },
-        { move: "sweep", w: 2.2, rangeMax: 230 },
+        { move: "hornPlow", w: 2.4, heavy: true, melee: true, cooldown: 3.0 },
+        { move: "boilerRicochet", w: 2.6, cooldown: 4.0 },
+        { move: "gauntletGeysers", w: 2.3, rangeMax: 360, cooldown: 4.5 },
+        { move: "anvilFlop", w: 2.7, heavy: true, cooldown: 6.5 },
+        { move: "volcanicUppercut", w: 2.6, heavy: true, cooldown: 7.5 },
       ],
     },
   },
@@ -170,36 +270,43 @@ export const BOSS_CONFIGS: BossConfig[] = [
     phaseNames: ["Dune Stalker", "Mirage Hunt", "Sirocco Wrath"],
     staggerCombo: 7,
     staggerTotal: 14,
-    staggerDur: 2.6,
-    speed: [108, 130, 152],
-    windup: 0.35,
-    recovery: 0.38,
+    staggerDur: 2.5,
+    speed: [110, 128, 146],
+    neutralDur: [
+      [0.72, 0.96],
+      [0.54, 0.74],
+      [0.42, 0.60],
+    ],
+    preferredRange: 240,
+    canReposition: true,
+    windup: 0.44,
+    recovery: 0.62,
     scale: 1.72,
     primary: "#8a5a26",
     accent: "#ffd166",
     flying: true,
     heavyDamage: true,
+    phaseOpeners: { 2: "mirageTwinDive", 3: "mirageChorus" },
     movesByPhase: {
       1: [
-        { move: "barrage", w: 2.8 },
-        { move: "leapSlam", w: 2.6 },
-        { move: "lunge", w: 2.8 },
-        { move: "special", w: 2.4 },
+        { move: "scytheSkim", w: 3.0, melee: true },
+        { move: "perchPounceManticore", w: 3.0, heavy: true, cooldown: 3.0 },
+        { move: "venomSnare", w: 2.7, cooldown: 6.5 },
       ],
       2: [
-        { move: "barrage", w: 2.4 },
-        { move: "leapSlam", w: 2.8 },
-        { move: "lunge", w: 2.8 },
-        { move: "pillars", w: 2.6 },
-        { move: "special", w: 2.6 },
+        { move: "scytheSkim", w: 2.5, melee: true },
+        { move: "perchPounceManticore", w: 2.5, heavy: true, cooldown: 3.0 },
+        { move: "venomSnare", w: 2.4, cooldown: 6.5 },
+        { move: "mirageTwinDive", w: 2.8, heavy: true, cooldown: 7.5 },
+        { move: "siroccoGale", w: 2.6, cooldown: 8.5 },
       ],
       3: [
-        { move: "barrage", w: 2.4 },
-        { move: "leapSlam", w: 2.8 },
-        { move: "lunge", w: 2.8 },
-        { move: "pillars", w: 2.6 },
-        { move: "special", w: 2.8 },
-        { move: "parry", w: 2.0, rangeMax: 220 },
+        { move: "scytheSkim", w: 2.3, melee: true },
+        { move: "perchPounceManticore", w: 2.2, heavy: true, cooldown: 3.0 },
+        { move: "venomSnare", w: 2.2, cooldown: 6.5 },
+        { move: "mirageTwinDive", w: 2.6, heavy: true, cooldown: 7.0 },
+        { move: "siroccoGale", w: 2.3, cooldown: 8.5 },
+        { move: "mirageChorus", w: 2.8, heavy: true, cooldown: 10.0 },
       ],
     },
   },
@@ -214,33 +321,41 @@ export const BOSS_CONFIGS: BossConfig[] = [
     staggerCombo: 8,
     staggerTotal: 15,
     staggerDur: 2.5,
-    speed: [114, 138, 162],
-    windup: 0.32,
-    recovery: 0.34,
+    speed: [92, 112, 128],
+    neutralDur: [
+      [0.64, 0.88],
+      [0.52, 0.72],
+      [0.44, 0.62],
+    ],
+    preferredRange: 255,
+    windup: 0.44,
+    recovery: 0.62,
     scale: 1.92,
     primary: "#3f5a30",
     accent: "#9bf060",
     slamDebris: true,
     heavyDamage: true,
+    phaseOpeners: { 2: "kanaboCyclone", 3: "awakenedFrenzy" },
     movesByPhase: {
       1: [
-        { move: "sweep", w: 3.2, rangeMax: 260 },
-        { move: "leapSlam", w: 2.8 },
-        { move: "lunge", w: 2.8 },
+        { move: "tempoSmash", w: 3.2, rangeMax: 290, heavy: true, melee: true },
+        { move: "ironBatting", w: 2.8, rangeMin: 160, cooldown: 6.0 },
+        { move: "seismicVault", w: 2.8, heavy: true, cooldown: 4.0 },
       ],
       2: [
-        { move: "sweep", w: 3.0, rangeMax: 260 },
-        { move: "leapSlam", w: 3.0 },
-        { move: "lunge", w: 2.8 },
-        { move: "barrage", w: 2.6 },
-        { move: "special", w: 2.5 },
+        { move: "tempoSmash", w: 2.7, rangeMax: 290, heavy: true, melee: true },
+        { move: "ironBatting", w: 2.6, rangeMin: 150, cooldown: 5.8 },
+        { move: "seismicVault", w: 2.5, heavy: true, cooldown: 4.0 },
+        { move: "kanaboCyclone", w: 2.8, cooldown: 7.5 },
+        { move: "bullGore", w: 2.7, rangeMin: 140, melee: true, cooldown: 6.2 },
       ],
       3: [
-        { move: "sweep", w: 2.8, rangeMax: 260 },
-        { move: "leapSlam", w: 3.0 },
-        { move: "lunge", w: 3.0 },
-        { move: "barrage", w: 2.6 },
-        { move: "special", w: 3.0 },
+        { move: "tempoSmash", w: 2.5, rangeMax: 290, heavy: true, melee: true },
+        { move: "ironBatting", w: 2.4, rangeMin: 150, cooldown: 5.5 },
+        { move: "seismicVault", w: 2.6, heavy: true, cooldown: 4.2 },
+        { move: "kanaboCyclone", w: 2.5, cooldown: 7.2 },
+        { move: "bullGore", w: 2.5, rangeMin: 140, melee: true, cooldown: 6.0 },
+        { move: "awakenedFrenzy", w: 2.8, heavy: true, cooldown: 11.0 },
       ],
     },
   },
@@ -255,33 +370,41 @@ export const BOSS_CONFIGS: BossConfig[] = [
     staggerCombo: 8,
     staggerTotal: 16,
     staggerDur: 2.4,
-    speed: [118, 144, 168],
-    windup: 0.28,
-    recovery: 0.30,
+    speed: [112, 132, 150],
+    neutralDur: [
+      [0.62, 0.80],
+      [0.46, 0.62],
+      [0.36, 0.50],
+    ],
+    preferredRange: 270,
+    canReposition: true,
+    windup: 0.42,
+    recovery: 0.54,
     scale: 1.80,
     primary: "#8c1d3d",
     accent: "#ff4e72",
     heavyDamage: true,
+    phaseOpeners: { 2: "scissorWaltz", 3: "scorchingSpiral" },
     movesByPhase: {
       1: [
-        { move: "lunge", w: 3.0 },
-        { move: "wallDive", w: 2.8 },
-        { move: "sweep", w: 2.8 },
+        { move: "kashaWheel", w: 3.0, melee: true },
+        { move: "poleVaultCrescent", w: 3.0, heavy: true, melee: true },
+        { move: "usurperRiposte", w: 2.2, rangeMax: 260, cooldown: 6.5 },
       ],
       2: [
-        { move: "lunge", w: 2.8 },
-        { move: "wallDive", w: 2.8 },
-        { move: "sweep", w: 2.8 },
-        { move: "pillars", w: 2.8 },
-        { move: "parry", w: 2.2, rangeMax: 220 },
+        { move: "kashaWheel", w: 2.6, melee: true },
+        { move: "poleVaultCrescent", w: 2.6, heavy: true, melee: true },
+        { move: "usurperRiposte", w: 2.0, rangeMax: 260, cooldown: 6.5 },
+        { move: "scissorWaltz", w: 2.8, cooldown: 6.2 },
+        { move: "heliLancer", w: 2.8, heavy: true, cooldown: 5.8 },
       ],
       3: [
-        { move: "lunge", w: 2.8 },
-        { move: "wallDive", w: 2.6 },
-        { move: "sweep", w: 2.6 },
-        { move: "pillars", w: 2.8 },
-        { move: "parry", w: 2.0, rangeMax: 220 },
-        { move: "special", w: 3.2 },
+        { move: "kashaWheel", w: 2.5, melee: true },
+        { move: "poleVaultCrescent", w: 2.5, heavy: true, melee: true },
+        { move: "usurperRiposte", w: 1.9, rangeMax: 260, cooldown: 6.5 },
+        { move: "scissorWaltz", w: 2.6, cooldown: 6.0 },
+        { move: "heliLancer", w: 2.6, heavy: true, cooldown: 5.5 },
+        { move: "scorchingSpiral", w: 2.8, heavy: true, cooldown: 10.0 },
       ],
     },
   },
@@ -295,35 +418,45 @@ export const BOSS_CONFIGS: BossConfig[] = [
     phaseNames: ["Executioner", "Venom Demon", "Hell's Judgment"],
     staggerCombo: 9,
     staggerTotal: 17,
-    staggerDur: 2.5,
-    speed: [108, 136, 164],
-    windup: 0.26,
-    recovery: 0.28,
+    staggerDur: 2.4,
+    speed: [88, 106, 122],
+    neutralDur: [
+      [0.82, 1.02],
+      [0.62, 0.78],
+      [0.48, 0.62],
+    ],
+    preferredRange: 300,
+    windup: 0.44,
+    recovery: 0.60,
     scale: 2.15,
     primary: "#5b1c8a",
     accent: "#d580ff",
     poisonTide: false,
     heavyDamage: true,
+    phaseOpeners: { 2: "kinjiteWall", 3: "verdictPillars" },
     movesByPhase: {
       1: [
-        { move: "lunge", w: 3.0 },
-        { move: "leapSlam", w: 2.8 },
-        { move: "barrage", w: 2.8 },
+        { move: "hydraTriple", w: 3.1, rangeMax: 320, melee: true },
+        { move: "venomRoad", w: 3.0, rangeMin: 150, heavy: true, cooldown: 4.5 },
+        { move: "chloroMines", w: 2.8, cooldown: 7.0 },
+        { move: "dokuFugu", w: 2.1, rangeMax: 260, cooldown: 7.0 },
       ],
       2: [
-        { move: "lunge", w: 2.8 },
-        { move: "leapSlam", w: 2.8 },
-        { move: "barrage", w: 2.6 },
-        { move: "special", w: 3.0 },
-        { move: "parry", w: 2.2, rangeMax: 230 },
+        { move: "hydraTriple", w: 2.6, rangeMax: 320, melee: true },
+        { move: "venomRoad", w: 2.6, rangeMin: 150, heavy: true, cooldown: 4.5 },
+        { move: "chloroMines", w: 2.4, cooldown: 7.0 },
+        { move: "dokuFugu", w: 1.9, rangeMax: 260, cooldown: 7.0 },
+        { move: "kinjiteWall", w: 2.9, heavy: true, cooldown: 9.0 },
+        { move: "demonClaws", w: 2.8, heavy: true, cooldown: 7.5 },
       ],
       3: [
-        { move: "lunge", w: 2.8 },
-        { move: "leapSlam", w: 2.6 },
-        { move: "barrage", w: 2.6 },
-        { move: "special", w: 2.8 },
-        { move: "sweep", w: 3.2 },
-        { move: "parry", w: 2.0, rangeMax: 230 },
+        { move: "hydraTriple", w: 2.5, rangeMax: 320, melee: true },
+        { move: "venomRoad", w: 2.5, rangeMin: 150, heavy: true, cooldown: 4.5 },
+        { move: "chloroMines", w: 2.2, cooldown: 7.0 },
+        { move: "dokuFugu", w: 1.8, rangeMax: 260, cooldown: 7.5 },
+        { move: "kinjiteWall", w: 2.6, heavy: true, cooldown: 9.0 },
+        { move: "demonClaws", w: 2.6, heavy: true, cooldown: 7.5 },
+        { move: "verdictPillars", w: 3.0, heavy: true, cooldown: 11.0 },
       ],
     },
   },
@@ -343,3 +476,66 @@ export function getBossPhase(cfg: BossConfig, hp: number): number {
   if (cfg.phases.length >= 1 && hp <= cfg.phases[0]) return 2;
   return 1;
 }
+
+/** Semantic visual pose bucket for sprite rigs and telegraph renderers. */
+export function bossMovePose(move: BossMove): BossMovePose {
+  switch (move) {
+    case "idle":
+      return "idle";
+    case "roar":
+      return "roar";
+    case "stagger":
+      return "stagger";
+    case "reposition":
+      return "reposition";
+    case "keelPlow":
+    case "fangFeint":
+    case "hornPlow":
+    case "boilerRicochet":
+    case "scytheSkim":
+    case "bullGore":
+    case "venomRoad":
+      return "dash";
+    case "butcherWedge":
+    case "gauntletGeysers":
+    case "volcanicUppercut":
+    case "tempoSmash":
+    case "ironBatting":
+    case "awakenedFrenzy":
+    case "hydraTriple":
+    case "demonClaws":
+      return "cleave";
+    case "anchorPendulum":
+    case "perchPounce":
+    case "anvilFlop":
+    case "perchPounceManticore":
+    case "mirageTwinDive":
+    case "mirageChorus":
+    case "seismicVault":
+    case "poleVaultCrescent":
+    case "heliLancer":
+      return "dive";
+    case "kanaboCyclone":
+    case "kashaWheel":
+      return "spin";
+    case "usurperRiposte":
+    case "dokuFugu":
+      return "parry";
+    default:
+      return "channel";
+  }
+}
+
+export const CLEAVE_STEP = 64;
+export const cleaveReach = (id: BossId) =>
+  id === "minotaurus" ? 180 : id === "magellan" ? 190 : id === "blugori" ? 160 : 152;
+export const lungeTime = (cfg: BossConfig) =>
+  cfg.rollBounce ? 0.56 : cfg.id === "blugori" ? 0.52 : cfg.id === "hannyabal" ? 0.48 : 0.42;
+export const lungeSpeed = (cfg: BossConfig, phase: number) =>
+  cfg.id === "blugori"
+    ? 640
+    : cfg.rollBounce
+      ? 680
+      : cfg.id === "magellan"
+        ? 760 + phase * 30
+        : 720 + phase * 36;

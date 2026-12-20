@@ -14,7 +14,7 @@
   --iron-border: rgba(141, 163, 205, 0.36);
   --title: var(--font-dela), Impact, sans-serif;
 }
-.root canvas {
+.root > canvas {
   width: 100%;
   height: 100%;
   touch-action: none;
@@ -80,8 +80,37 @@
   box-shadow: 0 0 14px rgba(99, 255, 228, 0.16);
 }
 .start {
+  position: relative;
   max-width: 660px;
   width: 100%;
+}
+.cover {
+  position: absolute;
+  top: 47%;
+  left: calc(47vw + 50%);
+  width: min(94vw - 675px, 80vh);
+  height: auto;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+@media (max-width: 970px) {
+  .masthead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 4px 0;
+  }
+  .masthead h1 {
+    margin: 0;
+    font-size: clamp(24px, 8.25vw, 60px);
+  }
+  .cover {
+    position: static;
+    width: 34%;
+    flex: none;
+    margin: -2% -3% -3% 0;
+    transform: none;
+  }
 }
 .root b,
 .root small,
@@ -550,11 +579,11 @@
   box-shadow: 0 0 10px rgba(99, 255, 228, 0.18);
 }
 
-/* ── Bottom-Center Gothic Boss Health Bar ── */
+/* ── Boss Health Bar ── */
 .bossBar {
   position: absolute;
   left: 50%;
-  bottom: 86px;
+  top: 62px;
   transform: translateX(-50%);
   width: min(540px, 86vw);
   pointer-events: none;
@@ -612,20 +641,22 @@
 }
 .bossTrail {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0;
+  transform-origin: left;
   background: linear-gradient(90deg, #fff4d1, #ffd266);
-  transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.14s;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1) 0.14s;
 }
 .bossFill {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0;
+  transform-origin: left;
   background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--boss-primary, #5b1c8a) 68%, #6a0f24),
     color-mix(in srgb, var(--boss-primary, #5b1c8a) 45%, #d62849) 62%,
     color-mix(in srgb, var(--boss-accent, #d580ff) 72%, #ff5a6c)
   );
-  transition: width 0.14s ease-out;
+  transition: transform 0.14s ease-out;
 }
 .bossFill[data-phase="2"] {
   background: linear-gradient(
@@ -829,12 +860,24 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .bossTrail, .bossFill { transition: none; }
   .soulWave path,
   .maskPip[data-low="true"],
   .staggerBadge,
   .checkpointToast {
     animation: none;
   }
+}
+
+/* Keep hazards and the floor clear of the boss meter. */
+@media (min-width: 1400px) and (min-height: 551px) {
+  .bossBar { top: 20px; }
+}
+@media (max-width: 760px), (max-height: 550px) {
+  .bossTitleGroup { width: 100%; justify-content: space-between; }
+  .bossName, .bossPhase { font-size: 10px; letter-spacing: 0.05em; }
+  .bossTrack { height: 8px; }
+  .staggerBadge { display: none; }
 }
 
 /* ── Responsive Breakpoints ── */
@@ -895,7 +938,7 @@
     max-width: 92vw;
   }
   .bossBar {
-    bottom: 84px;
+    top: 66px;
     width: min(500px, 92vw);
   }
   .bossMeta {
@@ -925,7 +968,22 @@
 
 @media (max-width: 540px) and (min-height: 551px) {
   .bossBar {
-    bottom: 136px;
+    top: 116px;
+  }
+  .hud .hkRight {
+    position: absolute;
+    top: 10px;
+    right: 3vw;
+    flex-direction: column-reverse;
+    align-items: flex-end;
+  }
+  .hud .statusStrip {
+    gap: 6px;
+    white-space: nowrap;
+    padding: 3px 6px;
+  }
+  .hud:has(~ .bossBar) :is(.floorBadge, .crewDots, .keyPip) {
+    display: none;
   }
   .controls {
     display: grid;
@@ -952,6 +1010,12 @@
   }
 }
 
+@media (max-width: 440px) and (min-height: 551px) {
+  .hud .crewDots {
+    display: none;
+  }
+}
+
 @media (max-height: 550px) {
   .hud {
     padding: 6px 2vw 0;
@@ -969,7 +1033,7 @@
     height: 16px;
   }
   .bossBar {
-    bottom: 52px;
+    top: 50px;
     width: min(460px, 76vw);
   }
   .checkpointToast {
