@@ -51,6 +51,8 @@ export interface MockupEvent {
   summary: string;
   takeaway: string;
   stack: string[];
+  evidenceImage?: string;
+  evidenceCaption?: string;
 }
 
 export interface MockupCertificate {

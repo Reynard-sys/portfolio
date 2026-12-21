@@ -156,11 +156,7 @@ export function V6UnifiedHorizonSection({
           <RubberScrollReveal direction="up">
             <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
               <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-border-ink bg-surface px-3.5 py-1 font-mono text-xs font-extrabold text-punch">
-                  <Target className="h-3.5 w-3.5" />
-                  UNCLAIMED BOUNTY BOARD · SUGGESTIONS RAISE THE BOUNTY
-                </span>
-                <h2 className="mt-3 font-display text-[34px] leading-[1.05] font-extrabold tracking-[-0.03em] text-ink sm:text-[48px]">
+                <h2 className="font-display text-[34px] leading-[1.05] font-extrabold tracking-[-0.03em] text-ink sm:text-[48px]">
                   Unclaimed Targets — Raise the Bounty
                 </h2>
                 <p className="gear-scalable-copy mt-2 max-w-[62ch] text-sm font-medium text-muted sm:text-base">
@@ -196,85 +192,66 @@ export function V6UnifiedHorizonSection({
             </div>
           </RubberScrollReveal>
 
-          <div
-            className={`gear-reactive-frame relative mt-9 rounded-[28px] border-[3.5px] border-border-ink p-5 shadow-[10px_11px_0_var(--color-shadow-cel)] sm:p-8 ${
-              armamentOn
-                ? "haki-armament-surface"
-                : isDark
-                ? "bg-[#19112A]"
-                : "bg-[#FEF3C7]/75"
-            }`}
-          >
-            {/* Deck Corkboard Header */}
-            <div className="relative z-10 mb-6 flex flex-wrap items-center justify-between gap-3 border-b-[2.5px] border-dashed border-border-ink/40 pb-4 font-mono text-xs font-extrabold">
+          {/* Cross-Guild Wooden Scroll Rack Beam */}
+          <div className="mt-10">
+            <div className="op-scroll-rack-beam relative mx-auto mb-8 flex h-5 items-center justify-between px-6">
               <span
-                className={`inline-flex items-center gap-2 ${
-                  armamentOn ? "text-white" : "text-ink"
-                }`}
-              >
-                <Flame className="h-4 w-4 text-punch" />
-                THOUSAND SUNNY DECK CORKBOARD · SOMEDAY TARGETS (DATE: TBD)
+                aria-hidden="true"
+                className="h-3 w-3 rounded-full border-2 border-[#1B1136] bg-[#FACC15]"
+              />
+              <span className="rounded-sm bg-[#1B1136] px-3 py-0.5 font-mono text-[11px] font-extrabold uppercase tracking-widest text-[#FDE047]">
+                Cross-Guild Target Scrolls · Someday (TBD)
               </span>
               <span
-                className={`rounded-full border-2 px-3 py-1 text-[10px] ${
-                  armamentOn
-                    ? "border-[#FBBF24]/70 bg-black/75 text-[#FDE047]"
-                    : "border-border-ink bg-surface text-accent"
-                }`}
-              >
-                CLICK &ldquo;SUGGEST &amp; RAISE&rdquo; TO ADD YOUR TIP &amp; BOOST BOUNTY
-              </span>
+                aria-hidden="true"
+                className="h-3 w-3 rounded-full border-2 border-[#1B1136] bg-[#FACC15]"
+              />
             </div>
 
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
               {filtered.map((plan, idx) => {
                 const totalBountyM = getBountyM(plan);
                 const tips = getTips(plan.id);
                 const latestTip = tips[0];
                 const isPinned = pinnedTargetId === plan.id;
                 const isJustRaised = justRaisedId === plan.id;
-                const tilt =
-                  idx % 3 === 0
-                    ? "-rotate-[1.1deg]"
-                    : idx % 3 === 1
-                    ? "rotate-[0.9deg]"
-                    : "-rotate-[0.6deg]";
 
                 return (
                   <RubberScrollReveal key={plan.id} delayMs={idx * 60} direction="up">
                     <div
-                      className={`h-full ${tilt} ${
-                        gearMode === 2 ? "" : "transition-transform hover:rotate-0"
+                      onMouseEnter={() =>
+                        onHoverReadout?.(
+                          `UNCLAIMED TARGET · ฿${totalBountyM.toLocaleString()}M · ${tips.length} tips`
+                        )
+                      }
+                      onMouseLeave={() => onHoverReadout?.("OBSERVATION · X-RAY INVERT")}
+                      className={`relative flex h-full flex-col pt-3 ${
+                        isJustRaised ? "animate-g5-boing" : ""
                       }`}
                     >
+                      {/* Hemp Hanging Cord */}
                       <div
-                        onMouseEnter={() =>
-                          onHoverReadout?.(
-                            `UNCLAIMED TARGET · ฿${totalBountyM.toLocaleString()}M · ${tips.length} tips`
-                          )
-                        }
-                        onMouseLeave={() => onHoverReadout?.("OBSERVATION · X-RAY INVERT")}
-                        className={`rubber-card relative flex h-full flex-col justify-between rounded-xl border-[3px] p-5 pt-7 ${
-                          isJustRaised ? "animate-g5-boing" : ""
-                        } ${
+                        aria-hidden="true"
+                        className="mx-auto -mb-1 h-4 w-10 border-x-2 border-t-2 border-dashed border-[#8B5A2B]/70"
+                      />
+
+                      {/* Top Wooden Scroll Dowel */}
+                      <div
+                        aria-hidden="true"
+                        className="op-scroll-dowel relative z-20 -mx-2 h-3.5"
+                      />
+
+                      {/* Unrolled Vertical Parchment Scroll Body */}
+                      <div
+                        className={`op-target-scroll relative flex h-full flex-col justify-between p-5 ${
                           armamentOn
                             ? "haki-armament-surface"
                             : isPinned
-                            ? "border-[#DC2626] bg-surface shadow-[7px_8px_0_#DC2626]"
-                            : "border-border-ink bg-surface shadow-[6px_7px_0_var(--color-shadow-cel)]"
+                            ? "ring-2 ring-[#DC2626]"
+                            : ""
                         }`}
                       >
                         <ArmamentShineOverlay active={armamentOn} />
-
-                        {/* Pushpin Tack */}
-                        <span
-                          aria-hidden="true"
-                          className={`absolute -top-3 left-1/2 z-20 grid h-6 w-6 -translate-x-1/2 place-items-center rounded-full border-2 border-border-ink shadow-[2px_2px_0_var(--color-stroke-ink)] ${
-                            isPinned ? "bg-[#DC2626] text-white" : "bg-[#F59E0B] text-[#1B1136]"
-                          }`}
-                        >
-                          <Pin className="h-3 w-3" />
-                        </span>
 
                         <div className="relative z-10">
                           <div className="flex items-center justify-between gap-2 font-mono text-[9.5px] font-extrabold">
@@ -389,6 +366,12 @@ export function V6UnifiedHorizonSection({
                           </div>
                         </div>
                       </div>
+
+                      {/* Bottom Wooden Scroll Dowel */}
+                      <div
+                        aria-hidden="true"
+                        className="op-scroll-dowel relative z-20 -mx-2 h-3.5"
+                      />
                     </div>
                   </RubberScrollReveal>
                 );
