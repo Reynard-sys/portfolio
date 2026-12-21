@@ -390,6 +390,45 @@
   gap: 3px;
   padding-top: 8px;
 }
+.relicStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 5px;
+  background: linear-gradient(#64779799, #64779799) center / 90% 1px no-repeat;
+}
+.relicStrip span {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  color: #667899;
+  filter: drop-shadow(0 1px 2px #020617);
+}
+.relicStrip i {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  border: 1px solid currentColor;
+  border-radius: 1px;
+  background: #0c1930;
+}
+.relicStrip [data-status="collected"] i {
+  color: #ffcf52;
+  background: currentColor;
+  border-color: #fff3b4;
+  box-shadow: 0 0 6px #ffbd4280;
+}
+.relicStrip [data-status="available"] i {
+  color: #ffae44;
+  border-width: 2px;
+  animation: relicPulse 1.25s ease-in-out infinite alternate;
+}
+.relicStrip [data-status="missed"] {
+  color: #b0c2dc;
+  background: #08132a;
+  border-radius: 3px;
+}
 .maskPip {
   width: 17px;
   height: 21px;
@@ -601,8 +640,33 @@
 }
 .bossTitleGroup {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  min-width: 0;
   gap: 9px;
+}
+.phaseBadge {
+  color: #06112b;
+  background: var(--boss-accent);
+  border-radius: 3px;
+  padding: 3px 5px;
+  font: 800 11px/1 var(--font-jetbrains), monospace;
+}
+.postureTrack {
+  height: 4px;
+  background: #0a1327;
+  box-shadow: 0 0 0 1px #68789880;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.postureTrack i {
+  display: block;
+  height: 100%;
+  background: #ffd166;
+  transform-origin: left;
+  transition: transform 100ms ease-out;
+}
+.postureTrack[data-broken="true"] i {
+  background: var(--cyan);
 }
 .bossName {
   font: 800 13px/1 var(--font-jetbrains), monospace;
@@ -611,6 +675,9 @@
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
 }
 .bossPhase {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font: 700 11px/1 var(--font-jetbrains), monospace;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -618,6 +685,7 @@
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
 }
 .staggerBadge {
+  flex-shrink: 0;
   font: 800 10.5px/1 var(--font-jetbrains), monospace;
   letter-spacing: 0.08em;
   color: #0b1420;
@@ -722,6 +790,27 @@
 }
 
 /* ── Floor Hint Banner ── */
+.relicWarning {
+  position: absolute;
+  top: max(115px, 13%);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  width: max-content;
+  max-width: 92vw;
+  border: 1px solid #ffae44;
+  background: #150f17ed;
+  color: #ffe48c;
+  font: 800 12px/1.4 var(--font-jetbrains), monospace;
+  border-radius: 6px;
+  pointer-events: none;
+}
+.relicWarning svg {
+  flex-shrink: 0;
+}
 .hint {
   position: absolute;
   top: 13%;
@@ -742,12 +831,14 @@
 .controls {
   position: absolute;
   bottom: max(12px, env(safe-area-inset-bottom));
-  inset-inline: 4%;
+  left: max(3%, env(safe-area-inset-left));
+  right: max(3%, env(safe-area-inset-right));
   display: flex;
-  gap: 10px;
+  gap: clamp(4px, 0.8vw, 10px);
   align-items: end;
 }
 .controls button {
+  min-width: 0;
   padding: 5px;
   border: 2px solid #8da3cd;
   border-radius: 7px;
@@ -762,18 +853,28 @@
   user-select: none;
   -webkit-touch-callout: none;
 }
+.controls [data-action="heal"] {
+  margin-left: auto;
+  color: var(--cyan);
+}
+.controls [data-action="parry"] {
+  color: #ffe48c;
+  border-color: #e9b75e;
+}
+.controls [data-action="hit"] {
+  background: #ffcf52;
+  border-color: #ffe289;
+  color: #09162b;
+}
 .controls button[data-cooling="true"] {
   color: #8ca6c7;
   border-color: #526587;
 }
-.controls button:nth-child(3) {
-  margin-left: auto;
-  color: var(--cyan);
-}
-.controls button:last-child {
-  background: #ffcf52;
-  border-color: #ffe289;
-  color: #09162b;
+.controls button[data-ready="true"] {
+  background: #ffe48c;
+  border-color: #fff7d3;
+  color: #08132a;
+  box-shadow: 0 0 12px #ffcf5299;
 }
 .controls kbd {
   position: absolute;
@@ -815,6 +916,51 @@
 .sheet p {
   margin-inline: auto;
 }
+.ledger {
+  margin-top: 20px;
+  text-align: left;
+  border-block: 1px solid var(--iron-border);
+}
+.ledgerHeading,
+.ledger li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+}
+.ledgerHeading,
+.ledger li > span {
+  font: 700 11px/1.4 var(--font-jetbrains), monospace;
+  text-transform: uppercase;
+  color: #bdd2ef;
+}
+.ledger span {
+  margin-left: auto;
+}
+.ledger ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ledger li {
+  border-top: 1px solid #8da3cd30;
+  font-size: 14px;
+  color: #ffae44;
+}
+.ledger li[data-status="collected"] {
+  color: #ffe48c;
+}
+.ledger li[data-status="missed"] {
+  color: #9db2d1;
+}
+.ledger svg {
+  flex-shrink: 0;
+}
+.ledger small {
+  display: block;
+  color: #d0dff6;
+  font-size: 12px;
+}
 .links {
   margin-top: 28px;
   display: flex;
@@ -823,6 +969,10 @@
 }
 
 /* ── Keyframes ── */
+@keyframes relicPulse {
+  from { box-shadow: 0 0 3px #ffae4455; }
+  to { box-shadow: 0 0 8px #ffae44; background: #bb6518; }
+}
 @keyframes waveDrift {
   from {
     transform: translateX(0);
@@ -860,7 +1010,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bossTrail, .bossFill { transition: none; }
+  .bossTrail, .bossFill, .postureTrack i { transition: none; }
+  .relicStrip [data-status="available"] i,
   .soulWave path,
   .maskPip[data-low="true"],
   .staggerBadge,
@@ -874,7 +1025,8 @@
   .bossBar { top: 20px; }
 }
 @media (max-width: 760px), (max-height: 550px) {
-  .bossTitleGroup { width: 100%; justify-content: space-between; }
+  .bossTitleGroup { width: 100%; gap: 6px; }
+  .bossPhase { margin-left: auto; }
   .bossName, .bossPhase { font-size: 10px; letter-spacing: 0.05em; }
   .bossTrack { height: 8px; }
   .staggerBadge { display: none; }
@@ -939,16 +1091,16 @@
   }
   .bossBar {
     top: 66px;
-    width: min(500px, 92vw);
+    width: min(500px, calc(100vw - 160px));
   }
   .bossMeta {
     flex-wrap: wrap;
     gap: 4px;
   }
   .controls {
-    inset-inline: 2%;
+    left: max(2%, env(safe-area-inset-left));
+    right: max(2%, env(safe-area-inset-right));
     gap: 4px;
-    padding-left: 50px;
   }
   .controls button {
     width: 100%;
@@ -960,15 +1112,10 @@
   }
 }
 
-@media (min-width: 541px) and (max-width: 760px) {
-  .controls button {
-    width: calc((100% - 32px) / 9);
-  }
-}
-
 @media (max-width: 540px) and (min-height: 551px) {
   .bossBar {
     top: 116px;
+    width: 92vw;
   }
   .hud .hkRight {
     position: absolute;
@@ -987,7 +1134,10 @@
   }
   .controls {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-areas:
+      "heal . parry upper dive dash"
+      "left right . cast jump hit";
     gap: 6px;
   }
   .controls button {
@@ -995,19 +1145,18 @@
     font-size: 11px;
     height: 54px;
   }
-  .controls button:nth-child(1),
-  .controls button:nth-child(2) {
-    grid-row: 2;
-  }
-  .controls button:nth-child(4) {
-    grid-column: 4;
-  }
-  .controls button:nth-child(6) {
-    grid-column: 6;
-  }
-  .controls button:nth-child(7) {
-    grid-column: 4;
-  }
+  .controls [data-action="left"] { grid-area: left; }
+  .controls [data-action="right"] { grid-area: right; }
+  .controls [data-action="heal"] { grid-area: heal; }
+  .controls [data-action="parry"] { grid-area: parry; }
+  .controls [data-action="upper"] { grid-area: upper; }
+  .controls [data-action="dive"] { grid-area: dive; }
+  .controls [data-action="dash"] { grid-area: dash; }
+  .controls [data-action="cast"] { grid-area: cast; }
+  .controls [data-action="jump"] { grid-area: jump; }
+  .controls [data-action="hit"] { grid-area: hit; }
+  .relicWarning { font-size: 11px; }
+  .sheet { padding: 16px; }
 }
 
 @media (max-width: 440px) and (min-height: 551px) {
@@ -1033,19 +1182,21 @@
     height: 16px;
   }
   .bossBar {
-    top: 50px;
-    width: min(460px, 76vw);
+    top: 56px;
+    width: min(460px, calc(100vw - 150px));
   }
+  .hud:has(~ .bossBar) :is(.floorBadge, .crewDots, .keyPip) { display: none; }
+  .relicWarning { top: 62px; }
   .checkpointToast {
     top: 54px;
     font-size: 10px;
     padding: 5px 10px;
   }
   .controls {
-    bottom: 5px;
+    bottom: max(5px, env(safe-area-inset-bottom));
   }
   .controls button {
-    height: 40px;
+    height: 44px;
     width: min(10vw, 58px);
   }
   .controls span,

@@ -159,3 +159,44 @@ test("the opening route reaches the boss from spawn with guards enabled", () => 
   assert.equal(g.arenaState, "locked");
   assert.equal(g.state, "play");
 });
+
+test("standing idle on safe ground takes zero phantom damage across all 7 floors", () => {
+  for (let level = 0; level <= 6; level++) {
+    const g = new Escape("Rubber", `idle-${level}`);
+    g.level = level;
+    g.prepare();
+    g.state = "play";
+    g.enemies = [];
+    for (let frame = 0; frame < 1500; frame++) {
+      g.step(dt, idle);
+    }
+    assert.equal(g.hp, g.maxHp, `Floor ${level} dealt phantom damage while standing idle (${g.reason})`);
+  }
+});
+
+for (const [level, startX, startY, moveDir] of [
+  [0, 930, 295, -1],
+  [1, 978, 365, 0],
+  [2, 208, 250, 0],
+  [3, 1000, 350, -1],
+  [4, 706, 365, -1],
+  [5, 855, 340, 0],
+  [6, 42, 490, 0],
+] as const) {
+  test(`floor ${level} relic is physically reachable from its staging ledge without locking the boss arena`, () => {
+    const g = traversal(level, startX, startY);
+    assert.ok(g.ground, `Staging ledge for floor ${level} relic must be solid`);
+    assert.ok(g.relicPickup, `Floor ${level} must spawn an unclaimed relic`);
+
+    let usedDouble = false;
+    for (let frame = 0; frame < 90 && g.relicPickup; frame++) {
+      const wantJump = frame === 0 || (!usedDouble && !g.ground && g.vy >= -40);
+      if (wantJump && frame > 0) usedDouble = true;
+      const dir = Math.abs(g.player.x - g.blueprint.relic.x) > 10 ? moveDir : 0;
+      g.step(dt, { ...idle, dir, jump: wantJump, jumpHeld: true });
+    }
+    assert.equal(g.relicLedger[level], "collected", `Floor ${level} relic must be physically collectable`);
+    assert.equal(g.arenaState, "idle", `Collecting floor ${level} relic must not lock the boss arena`);
+    assert.equal(g.hp, g.maxHp, `Collecting floor ${level} relic must take zero hazard damage`);
+  });
+}

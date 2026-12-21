@@ -15,7 +15,29 @@ export type BossExposedKind =
   | "dazed"
   | "perched";
 
+export type BossPhase = 1 | 2 | 3;
+
+export type AntiPogoMove =
+  | "anchorSkyHook"
+  | "frostFangSnap"
+  | "steamVentEruption"
+  | "scorpionTailVault"
+  | "kanaboSkyPunt"
+  | "kessuiHeliParry"
+  | "hydraSkyFangs";
+
+export const ANTI_POGO_MOVES: Readonly<Record<BossId, AntiPogoMove>> = {
+  blugori: "anchorSkyHook",
+  garmr: "frostFangSnap",
+  rhino: "steamVentEruption",
+  manticore: "scorpionTailVault",
+  minotaurus: "kanaboSkyPunt",
+  hannyabal: "kessuiHeliParry",
+  magellan: "hydraSkyFangs",
+};
+
 export type BossMove =
+  | AntiPogoMove
   | "idle"
   | "stagger"
   | "roar"
@@ -68,7 +90,32 @@ export type BossMove =
   | "demonClaws"
   | "verdictPillars";
 
-export type ActiveBossMove = Exclude<BossMove, "idle" | "stagger" | "roar" | "reposition">;
+export type ActiveBossMove = Exclude<BossMove, "idle" | "stagger" | "roar" | "reposition" | AntiPogoMove>;
+
+const counters = new Set<BossMove>(Object.values(ANTI_POGO_MOVES));
+
+export function isAntiPogoMove(move: BossMove): move is AntiPogoMove {
+  return counters.has(move);
+}
+
+/** Only advertise a parry for a strike or projectile, never an arena hazard. */
+export function isMoveParryable(move: BossMove): boolean {
+  switch (move) {
+    case "idle":
+    case "stagger":
+    case "roar":
+    case "reposition":
+    case "kinjiteWall":
+    case "verdictPillars":
+    case "chloroMines":
+    case "venomSnare":
+    case "glacialBreath":
+    case "rimeCaltrops":
+      return false;
+    default:
+      return true;
+  }
+}
 
 export type BossMoveWeight = {
   move: ActiveBossMove;
@@ -101,16 +148,16 @@ export type BossConfig = {
   name: string;
   title: string;
   hp: number;
-  /** HP thresholds where boss advances to Phase 2 (and Phase 3 if length 2). */
-  phases: number[];
-  phaseNames: string[];
+  antiPogoMove: AntiPogoMove;
+  phases: [phase2Hp: number, phase3Hp: number];
+  phaseNames: [string, string, string];
   staggerCombo: number;
   staggerTotal: number;
   staggerDur: number;
   /** Stalk / hover speed by phase index (0-based: P1, P2, P3). */
-  speed: number[];
+  speed: [number, number, number];
   /** Neutral breathing window [min, max] seconds between moves by phase index. */
-  neutralDur: [number, number][];
+  neutralDur: [[number, number], [number, number], [number, number]];
   /** Preferred dueling distance during neutral footwork (prevents face-hugging spam). */
   preferredRange: number;
   /** Allows crisp non-damaging back-hop / flourish when crowded post-punish. */
@@ -134,26 +181,28 @@ export type BossConfig = {
   /** Telegraphed slams/cleaves/counters deal 2 masks. */
   heavyDamage: boolean;
   /** Signature opener triggered immediately after a phase transition roar. */
-  phaseOpeners?: Record<number, ActiveBossMove>;
+  phaseOpeners: Record<2 | 3, ActiveBossMove>;
   movesByPhase: Record<number, BossMoveWeight[]>;
 };
 
 export const BOSS_CONFIGS: BossConfig[] = [
   {
     id: "blugori",
+    antiPogoMove: ANTI_POGO_MOVES.blugori,
     floor: 0,
     name: "Blugori Alpha",
     title: "Horned Butcher",
     hp: 42,
-    phases: [21],
-    phaseNames: ["Cellblock Butcher", "Blood Frenzy"],
+    phases: [27, 13],
+    phaseNames: ["Cellblock Butcher", "Iron Tides", "Blood Frenzy"],
     staggerCombo: 6,
     staggerTotal: 11,
     staggerDur: 2.8,
-    speed: [76, 94],
+    speed: [76, 92, 108],
     neutralDur: [
-      [0.72, 1.05],
-      [0.56, 0.84],
+      [0.76, 1.05],
+      [0.58, 0.84],
+      [0.46, 0.68],
     ],
     preferredRange: 250,
     canReposition: true,
@@ -163,7 +212,7 @@ export const BOSS_CONFIGS: BossConfig[] = [
     primary: "#386890",
     accent: "#60f6ff",
     heavyDamage: true,
-    phaseOpeners: { 2: "anchorPendulum" },
+    phaseOpeners: { 2: "anchorPendulum", 3: "prisonBellYank" },
     movesByPhase: {
       1: [
         { move: "keelPlow", w: 3.0, rangeMin: 110, melee: true },
@@ -175,25 +224,33 @@ export const BOSS_CONFIGS: BossConfig[] = [
         { move: "harpoonReel", w: 2.5, rangeMin: 160, cooldown: 4.5 },
         { move: "butcherWedge", w: 2.5, rangeMax: 310, heavy: true, melee: true, cooldown: 3.5 },
         { move: "anchorPendulum", w: 2.7, cooldown: 7.0, heavy: true },
+      ],
+      3: [
+        { move: "keelPlow", w: 2.3, rangeMin: 110, melee: true },
+        { move: "harpoonReel", w: 2.3, rangeMin: 160, cooldown: 4.5 },
+        { move: "butcherWedge", w: 2.3, rangeMax: 310, heavy: true, melee: true, cooldown: 3.5 },
+        { move: "anchorPendulum", w: 2.7, cooldown: 7.0, heavy: true },
         { move: "prisonBellYank", w: 2.6, cooldown: 8.0 },
       ],
     },
   },
   {
     id: "garmr",
+    antiPogoMove: ANTI_POGO_MOVES.garmr,
     floor: 1,
     name: "Garmr",
     title: "Subzero Pack Commander",
     hp: 52,
-    phases: [26],
-    phaseNames: ["Frost Fang", "Blizzard Hunt"],
+    phases: [34, 16],
+    phaseNames: ["Frost Fang", "Permafrost Hunt", "Blizzard Pack"],
     staggerCombo: 7,
     staggerTotal: 13,
     staggerDur: 2.7,
-    speed: [104, 126],
+    speed: [104, 122, 140],
     neutralDur: [
-      [0.65, 1.0],
-      [0.48, 0.74],
+      [0.66, 0.98],
+      [0.50, 0.74],
+      [0.40, 0.60],
     ],
     preferredRange: 270,
     canReposition: true,
@@ -203,7 +260,7 @@ export const BOSS_CONFIGS: BossConfig[] = [
     primary: "#2a5580",
     accent: "#9be8ff",
     heavyDamage: true,
-    phaseOpeners: { 2: "phantomPack" },
+    phaseOpeners: { 2: "rimeCaltrops", 3: "phantomPack" },
     movesByPhase: {
       1: [
         { move: "fangFeint", w: 3.0, rangeMax: 330, melee: true },
@@ -215,25 +272,33 @@ export const BOSS_CONFIGS: BossConfig[] = [
         { move: "perchPounce", w: 2.7, heavy: true, cooldown: 3.0 },
         { move: "glacialBreath", w: 2.2, rangeMin: 140, cooldown: 5.0 },
         { move: "rimeCaltrops", w: 2.6, cooldown: 7.0 },
+      ],
+      3: [
+        { move: "fangFeint", w: 2.4, rangeMax: 330, melee: true },
+        { move: "perchPounce", w: 2.7, heavy: true, cooldown: 3.0 },
+        { move: "glacialBreath", w: 2.2, rangeMin: 140, cooldown: 5.0 },
+        { move: "rimeCaltrops", w: 2.4, cooldown: 7.0 },
         { move: "phantomPack", w: 2.7, cooldown: 8.5, heavy: true },
       ],
     },
   },
   {
     id: "rhino",
+    antiPogoMove: ANTI_POGO_MOVES.rhino,
     floor: 2,
     name: "Minorhinoceros",
     title: "Armored Boiling Juggernaut",
     hp: 62,
-    phases: [31],
-    phaseNames: ["Iron Hide", "Molten Stampede"],
+    phases: [40, 19],
+    phaseNames: ["Iron Hide", "Pressure Surge", "Molten Stampede"],
     staggerCombo: 7,
     staggerTotal: 14,
     staggerDur: 2.6,
-    speed: [74, 92],
+    speed: [74, 90, 106],
     neutralDur: [
       [0.82, 1.06],
-      [0.58, 0.76],
+      [0.60, 0.78],
+      [0.48, 0.66],
     ],
     preferredRange: 290,
     windup: 0.52,
@@ -244,7 +309,7 @@ export const BOSS_CONFIGS: BossConfig[] = [
     rollBounce: true,
     boilerLimit: 3,
     heavyDamage: true,
-    phaseOpeners: { 2: "anvilFlop" },
+    phaseOpeners: { 2: "anvilFlop", 3: "volcanicUppercut" },
     movesByPhase: {
       1: [
         { move: "hornPlow", w: 3.0, heavy: true, melee: true, cooldown: 3.0 },
@@ -256,17 +321,24 @@ export const BOSS_CONFIGS: BossConfig[] = [
         { move: "boilerRicochet", w: 2.6, cooldown: 4.0 },
         { move: "gauntletGeysers", w: 2.3, rangeMax: 360, cooldown: 4.5 },
         { move: "anvilFlop", w: 2.7, heavy: true, cooldown: 6.5 },
+      ],
+      3: [
+        { move: "hornPlow", w: 2.2, heavy: true, melee: true, cooldown: 3.0 },
+        { move: "boilerRicochet", w: 2.4, cooldown: 4.0 },
+        { move: "gauntletGeysers", w: 2.3, rangeMax: 360, cooldown: 4.5 },
+        { move: "anvilFlop", w: 2.7, heavy: true, cooldown: 6.5 },
         { move: "volcanicUppercut", w: 2.6, heavy: true, cooldown: 7.5 },
       ],
     },
   },
   {
     id: "manticore",
+    antiPogoMove: ANTI_POGO_MOVES.manticore,
     floor: 3,
     name: "Manticore Matriarch",
     title: "Phantom of the Scorched Dunes",
     hp: 70,
-    phases: [46, 23],
+    phases: [46, 21],
     phaseNames: ["Dune Stalker", "Mirage Hunt", "Sirocco Wrath"],
     staggerCombo: 7,
     staggerTotal: 14,
@@ -312,11 +384,12 @@ export const BOSS_CONFIGS: BossConfig[] = [
   },
   {
     id: "minotaurus",
+    antiPogoMove: ANTI_POGO_MOVES.minotaurus,
     floor: 4,
     name: "Minotaurus",
     title: "Awakened Jailer Beast",
     hp: 80,
-    phases: [54, 27],
+    phases: [52, 24],
     phaseNames: ["Jailer Beast", "Iron Rampage", "Awakened Fury"],
     staggerCombo: 8,
     staggerTotal: 15,
@@ -361,11 +434,12 @@ export const BOSS_CONFIGS: BossConfig[] = [
   },
   {
     id: "hannyabal",
+    antiPogoMove: ANTI_POGO_MOVES.hannyabal,
     floor: 5,
     name: "Vice Warden Hannyabal",
     title: "Blood-Flame Usurper",
     hp: 90,
-    phases: [60, 30],
+    phases: [59, 27],
     phaseNames: ["Kessui Duelist", "Crimson Ambition", "Blazing Usurper"],
     staggerCombo: 8,
     staggerTotal: 16,
@@ -410,20 +484,21 @@ export const BOSS_CONFIGS: BossConfig[] = [
   },
   {
     id: "magellan",
+    antiPogoMove: ANTI_POGO_MOVES.magellan,
     floor: 6,
     name: "Chief Warden Magellan",
     title: "Venom Demon of Absolute Justice",
     hp: 110,
-    phases: [74, 37],
+    phases: [72, 33],
     phaseNames: ["Executioner", "Venom Demon", "Hell's Judgment"],
     staggerCombo: 9,
     staggerTotal: 17,
     staggerDur: 2.4,
-    speed: [88, 106, 122],
+    speed: [88, 106, 124],
     neutralDur: [
-      [0.82, 1.02],
-      [0.62, 0.78],
-      [0.48, 0.62],
+      [0.80, 1.00],
+      [0.60, 0.76],
+      [0.46, 0.60],
     ],
     preferredRange: 300,
     windup: 0.44,
@@ -471,9 +546,9 @@ export const BOSS_BY_ID: Record<BossId, BossConfig> = BOSS_CONFIGS.reduce(
 );
 
 /** Returns the 1-based boss phase (1, 2, or 3) for the given remaining HP. */
-export function getBossPhase(cfg: BossConfig, hp: number): number {
-  if (cfg.phases.length >= 2 && hp <= cfg.phases[1]) return 3;
-  if (cfg.phases.length >= 1 && hp <= cfg.phases[0]) return 2;
+export function getBossPhase(cfg: BossConfig, hp: number): BossPhase {
+  if (hp <= cfg.phases[1]) return 3;
+  if (hp <= cfg.phases[0]) return 2;
   return 1;
 }
 
@@ -496,6 +571,9 @@ export function bossMovePose(move: BossMove): BossMovePose {
     case "bullGore":
     case "venomRoad":
       return "dash";
+    case "anchorSkyHook":
+    case "kanaboSkyPunt":
+    case "hydraSkyFangs":
     case "butcherWedge":
     case "gauntletGeysers":
     case "volcanicUppercut":
@@ -505,6 +583,8 @@ export function bossMovePose(move: BossMove): BossMovePose {
     case "hydraTriple":
     case "demonClaws":
       return "cleave";
+    case "frostFangSnap":
+    case "scorpionTailVault":
     case "anchorPendulum":
     case "perchPounce":
     case "anvilFlop":
@@ -515,12 +595,14 @@ export function bossMovePose(move: BossMove): BossMovePose {
     case "poleVaultCrescent":
     case "heliLancer":
       return "dive";
+    case "kessuiHeliParry":
     case "kanaboCyclone":
     case "kashaWheel":
       return "spin";
     case "usurperRiposte":
     case "dokuFugu":
       return "parry";
+    case "steamVentEruption":
     default:
       return "channel";
   }

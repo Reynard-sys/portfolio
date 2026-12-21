@@ -1,4 +1,5 @@
 import { type Pen, type Motion, ink, paper, brass, cel, dot, joint, limb, sat } from "./cel";
+import { eyeGlint, type Glint } from "./bossEffects";
 import type { Enemy } from "./engine";
 import type { BossMove } from "./bosses";
 
@@ -51,27 +52,45 @@ export function drone(c: Pen, e: Enemy, t: number, hurt: boolean) {
 
 export function animal(c: Pen, id: "garmr" | "beast" | "manticore", t: number, m: Motion,
   wind: number, air: boolean, roar: boolean, hurt: boolean, light: string, move: BossMove,
-  cast: boolean, parry: boolean, phase: number, charge: number) {
+  cast: boolean, parry: boolean, phase: number, charge: number, glint: Glint | null, tremor: number) {
   const lion = id === "manticore", wolf = id === "garmr";
-  const coat = hurt ? paper : lion ? "#ed903f" : wolf ? "#bcf2ff" : "#80af99";
+  const coat = hurt ? paper : lion ? "#ed903f" : wolf ? phase === 3 ? "#1c3c6e" : "#bcf2ff" : "#80af99";
   const dark = lion ? "#943137" : wolf ? "#345488" : "#275162";
   const r = m.reach;
   const howl =
     wolf &&
     (roar || move === "glacialBreath" || move === "rimeCaltrops" || move === "phantomPack");
   const spit = !wolf && !lion ? sat(1 - charge / .34) : 0;
-  const bite = roar || cast ? 1 : Math.max(r, spit);
-  const beat = Math.sin(t * (phase === 3 ? 10 : 7));
+  const bite = roar || cast || phase === 3 ? 1 : Math.max(r, spit);
+  const beat = Math.sin(t * (phase === 3 ? 10 : phase === 2 ? 8.5 : 7));
   const float = lion || air;
   const crouch = howl ? 0 : wind;
-  const y = (wolf ? -26 : -23) + m.lift * .52 + Math.sin(t * 4) -
+  const tempo = phase === 3 ? 1.75 : phase === 2 ? 1.35 : 1;
+  const y = (wolf ? -26 : -23) + m.lift * .52 + Math.sin(t * 4 * tempo) * tempo -
     Math.cos(m.stride * 2) * m.gait * 2 + (lion ? beat * 2 : 4 * crouch);
   if (lion) {
+    if (phase === 3) for (const side of [-1, 1]) {
+      joint(c, side * 24, y - 26, side * t * .8);
+      c.strokeStyle = brass;
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.arc(0, 0, 30, 0, Math.PI * 2);
+      c.stroke();
+      for (let i = 0; i < 8; i++) {
+        c.rotate(Math.PI / 4);
+        cel(c, paper, "M0 -35 L3 -30 L0 -25 L-3 -30Z", 1, "#e58125");
+      }
+      c.restore();
+    }
     // Stinger and vanes have separate joints. The wings fan around
     // the mask during the spiral and fold back during the low swoop.
     joint(c, -15, y + 1, .12 * beat + .5 * wind - .32 * r);
     cel(c, "", "M0 0 C-47 -3 -51 -54 -24 -48", 6);
     cel(c, "", "M0 0 C-47 -3 -51 -54 -24 -48", 3.4, brass);
+    if (phase > 1) {
+      const drop = (t * 1.9 + .35) % 1;
+      dot(c, -10, -33 + drop * 35, 3 * (1 - drop), brass);
+    }
     cel(c, "#752335", "M-36 -40 L-44 -48 L-37 -47 L-34 -54 L-26 -52 L-23 -41Z");
     cel(c, "#eb5234", "M-32 -52 Q-10 -59 -10 -33 Q-16 -44 -29 -43Z", 1.6);
     cel(c, paper, "M-31 -51 Q-17 -54 -13 -44 L-22 -49Z", 0);
@@ -81,7 +100,13 @@ export function animal(c: Pen, id: "garmr" | "beast" | "manticore", t: number, m
       c.scale(side, 1);
       c.rotate(-.28 + .47 * beat - .36 * wind + .4 * r);
       if (side === 1) c.scale(.78, .95);
-      cel(c, "#781933", "M0 3 Q2 -21 27 -31 L44 -55 L43 -36 L51 -40 Q49 -24 33 -17 L44 -19 Q39 -7 24 -6 L30 -3 Q19 6 0 8Z", 2);
+      const wing = "M0 3 Q2 -21 27 -31 L44 -55 L43 -36 L51 -40 Q49 -24 33 -17 L44 -19 Q39 -7 24 -6 L30 -3 Q19 6 0 8Z";
+      if (phase > 1) {
+        joint(c, 7 + 3 * beat, -6);
+        cel(c, "#ffdc664a", wing, 1, brass);
+        c.restore();
+      }
+      cel(c, "#781933", wing, 2);
       cel(c, "#ef5825", "M2 -2 Q6 -21 28 -29 L42 -49 L39 -32 L48 -36 L32 -20 L38 -18 L23 -10 L25 -6 L6 4Z", 0);
       for (let i = 0; i < 3; i++) {
         joint(c, 8, -5, i * .34 + .1 * Math.sin(t * 7 - i));
@@ -115,7 +140,7 @@ export function animal(c: Pen, id: "garmr" | "beast" | "manticore", t: number, m
       const footfall = side * pair;
       const x = pair * (wolf ? 17 : 13);
       const step = Math.cos(m.stride) * m.gait * footfall;
-      const footX = x + 5 * side + 10 * step + (pair === 1 ? 16 : -10) * r + pair * 5 * crouch;
+      const footX = x + 5 * side + 10 * step + (pair === 1 ? 16 : -10) * r + pair * (5 * crouch + 3 * (phase - 1));
       const footY = float ? y + 16 + 3 * Math.sin(t * 7 + footfall) - pair * 7 * r :
         -4 - Math.max(0, -footfall * Math.sin(m.stride)) * m.gait * 9 - 9 * r * (pair === 1 ? 1 : 0);
       const fill = side === 1 ? coat : dark;
@@ -123,16 +148,21 @@ export function animal(c: Pen, id: "garmr" | "beast" | "manticore", t: number, m
       joint(c, footX, footY, float ? 0.42 - r : 0);
       cel(c, fill, "M-5 2 Q-6 -5 0 -5 Q8 -5 8 2 Q5 4 -5 3Z", 1.4);
       cel(c, "", "M2 3 L2 0 M5 3 L5 1", 1);
+      if (wolf && phase === 3 && pair === 1) {
+        cel(c, "#87eaff", "M-6 -5 L-8 -17 L-3 -13 L1 -20 L6 -14 L5 -4Z", 1.2);
+        cel(c, paper, "M-3 -11 L1 -18 L3 -14 L-1 -7Z", 0);
+      }
       cel(c, wolf ? "#295d96" : brass, "M-6 -8 L5 -7 L5 -4 L-6 -4Z", 1);
       cel(c, paper, "M1 0 L5 3 L2 3Z M5 -1 L10 3 L7 3Z", .8);
       c.restore();
     }
   }
   const headTilt = howl ? -.75 * (roar || cast ? 1 : wind) : m.lean * .32 - Number(roar) * .52;
-  joint(c, (wolf ? 16 : 10) + r * 10 - wind * 5, y - 14 - Number(roar) * 6 + crouch * 4, headTilt);
+  joint(c, (wolf ? 16 : 10) + r * 10 - wind * 5 + tremor, y - 14 - Number(roar) * 6 + crouch * 4, headTilt);
   if (lion) {
     joint(c, 0, -2, Math.sin(t * 6) * 0.09);
-    cel(c, "#bf4c2b", "M-18 12 Q-24 15 -33 9 Q-27 9 -25 5 Q-36 2 -36 -9 Q-30 -4 -25 -7 Q-30 -12 -27 -22 Q-22 -16 -16 -18 Q-12 -28 1 -26 Q-4 -23 -2 -20 Q14 -27 21 -11 Q27 0 18 9 Q22 11 24 10 Q20 19 11 17 Q10 22 2 24 Q2 20 -3 18 Q-14 21 -23 15Z", 2);
+    if (phase === 3) cel(c, "#f82937", "M-22 14 L-42 10 L-33 4 L-47 -19 L-32 -12 L-36 -32 L-18 -21 L-17 -36 L1 -23 L23 -32 L20 -14 L32 -12 L19 5 L28 16 L4 26Z", 1.5);
+    cel(c, phase === 3 ? "#da2631" : "#bf4c2b", "M-18 12 Q-24 15 -33 9 Q-27 9 -25 5 Q-36 2 -36 -9 Q-30 -4 -25 -7 Q-30 -12 -27 -22 Q-22 -16 -16 -18 Q-12 -28 1 -26 Q-4 -23 -2 -20 Q14 -27 21 -11 Q27 0 18 9 Q22 11 24 10 Q20 19 11 17 Q10 22 2 24 Q2 20 -3 18 Q-14 21 -23 15Z", 2);
     cel(c, "#ffab37", "M-20 7 Q-15 7 -14 5 Q-24 5 -26 -2 Q-18 0 -17 -5 Q-23 -9 -21 -15 Q-17 -11 -11 -14 Q-10 -20 -4 -22 L-6 -17 Q13 -25 20 -9 Q25 2 13 10 Q12 15 3 19 Q4 14 -3 14 Q-12 17 -20 7", 0);
     cel(c, "#ffe384", "M-14 -7 Q-10 -17 1 -16 Q14 -22 18 -9 Q11 -16 4 -12 Q-6 -14 -14 -7", 0);
     c.restore();
@@ -183,7 +213,12 @@ export function animal(c: Pen, id: "garmr" | "beast" | "manticore", t: number, m
       cel(c, "#4374b3", "M3 13 L-11 19 L-8 13 L-25 17 L-20 10 L-36 5 L-24 1 L-42 -12 L-22 -11 L-35 -26 L-14 -20 L-17 -28 L2 -16Z", 2);
       cel(c, "#98e8ff", "M-2 -6 L-30 -23 L-18 -9 L-36 -11 L-18 0 L-29 5 L-13 6 L-20 12 L-7 9Z", 0);
       cel(c, paper, "M-29 -22 L-17 -18 L-8 -11Z M-35 -10 L-22 -8 L-18 -3Z", 0);
-      if (phase > 1) cel(c, light, "M-11 -10 L-14 -34 L-4 -18 L5 -31 L3 -13Z", 1.2);
+      if (phase > 1) for (let i = 0; i < 3; i++) {
+        joint(c, -24 + i * 10, -13, -.8 + i * .33);
+        cel(c, "#69dfff", "M-6 -1 L0 -25 L6 -2 L2 3Z", 1.3);
+        cel(c, paper, "M-4 -3 L0 -22 L0 -6 L3 1Z", 0);
+        c.restore();
+      }
       c.restore();
       cel(c, coat, "M-15 -4 Q-21 -12 -16 -24 Q-10 -21 -5 -14 L6 -14 Q8 -20 14 -22 L13 -10 Q18 -5 16 0 Q19 12 7 16 L2 20 L-1 17 Q-10 21 -18 17 L-14 13 Q-23 12 -27 6 Q-21 7 -18 3 Q-25 1 -26 -5 Q-21 -2 -15 -4Z", 1.9);
       cel(c, dark, "M-14 -19 Q-10 -16 -9 -11 L-13 -9Z M-19 1 Q-14 0 -11 -7 Q-5 -15 11 -10 L15 -4 L6 -2 Q-2 5 -10 3 L-6 8 Q-14 8 -19 1", 0);
@@ -193,6 +228,10 @@ export function animal(c: Pen, id: "garmr" | "beast" | "manticore", t: number, m
       cel(c, "#2062a9", "M-2 -10 L6 -17 L4 -10 L12 -11 L7 -7Z", 0);
       cel(c, paper, "M-15 -22 L-9 -15 L-14 -16Z M-14 -7 L-8 -12 L-3 -10Z M0 1 L7 -1 L3 3Z", 0);
       cel(c, "#368cce", "M-9 2 L-6 1 L-12 9Z M-4 3 L-9 13 L-2 8Z", 0);
+      if (phase > 1) for (let i = 0; i < 3; i++) {
+        const puff = (t * 1.6 + i / 3) % 1;
+        dot(c, 21 + puff * 26, 5 - puff * 10, 6 * (1 - puff), "#c2f8ffad");
+      }
       joint(c, 2, 3, -0.08);
       joint(c, 0, 0, 0.33 * bite);
       cel(c, ink, "M-3 0L21 -1Q18 9 7 8Z");
@@ -211,6 +250,7 @@ export function animal(c: Pen, id: "garmr" | "beast" | "manticore", t: number, m
       cel(c, paper, "M-16 17 L-24 24 L-21 16Z M-9 20 L-13 26 L-13 19Z", 0);
     }
   }
+  eyeGlint(c, wolf ? 4 : 2, wolf ? -3 : 0, glint, t, phase);
   c.restore();
 }
 

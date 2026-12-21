@@ -23,13 +23,15 @@ import {
   retractSpikeState,
 } from "./engine";
 import { CamState, createCamState, updateCamera } from "./camera";
-import { drawBossParry, drawBossTell, drawCleave, drawEruption, drawSlam, drawWave } from "./bossEffects";
+import { drawAntiPogoTell, drawGroundCracks, drawHakiArcs, drawUpwardStrike, drawBossParry, drawBossTell, drawCleave, drawEruption, drawSlam, drawWave } from "./bossEffects";
 import { drawDeck, drawPier, drawRubble, drawSupports } from "./terrain";
-import { drawRail, drawTribunal } from "./tribunal";
+import { phaseColor, drawRail, drawTribunal } from "./tribunal";
+import { drawBrokenSeal, drawChargeSlash, drawGuard, drawPerfectParry, drawRiposte } from "./combatInk";
 import { drawSpells, drawIce, drawCharge, drawRush, drawMelee, drawHit, drawDust } from "./combatInk";
 import { drawRunner, drawJailer, drawRoll } from "./sprites";
 import { projectile, rushArt } from "./signatures";
-import { cel, joint } from "./cel";
+import { collectedRelicCount } from "./relics";
+import { cel, joint, sat } from "./cel";
 
 type Pen = CanvasRenderingContext2D;
 
@@ -183,6 +185,54 @@ function makeRadialSprite(size: number, innerR: number, color: string): HTMLCanv
   return el;
 }
 
+// Bake only palette and shape. Position, extent and animated intensity never enter the cache.
+type Stops = readonly (readonly [number, string])[];
+const ramps = new Map<string, HTMLCanvasElement>();
+function ramp(kind: "x" | "y" | "radial", stops: Stops) {
+  const key = kind + stops.join("|");
+  const cached = ramps.get(key);
+  if (cached) return cached;
+  const el = makeOffscreenCanvas(kind === "y" ? 1 : 192, kind === "x" ? 1 : 192);
+  const g = el?.getContext("2d");
+  if (!g || !el) return;
+  const gradient = kind === "radial" ? g.createRadialGradient(96, 96, 0, 96, 96, 96)
+    : g.createLinearGradient(0, 0, kind === "x" ? 192 : 0, kind === "y" ? 192 : 0);
+  for (const [offset, color] of stops) gradient.addColorStop(offset, color);
+  if (kind === "radial") {
+    g.beginPath();
+    g.arc(96, 96, 96, 0, Math.PI * 2);
+    g.clip();
+  }
+  g.fillStyle = gradient;
+  g.fillRect(0, 0, el.width, el.height);
+  ramps.set(key, el);
+  return el;
+}
+
+function wash(c: Pen, x: number, y: number, w: number, h: number, stops: Stops, horizontal = false, alpha = 1) {
+  const sprite = ramp(horizontal ? "x" : "y", stops);
+  if (!sprite) return;
+  const previous = c.globalAlpha;
+  c.globalAlpha *= alpha;
+  c.drawImage(sprite, x, y, w, h);
+  c.globalAlpha = previous;
+}
+
+function glowAt(c: Pen, x: number, y: number, r: number, stops: Stops, alpha = 1) {
+  const sprite = ramp("radial", stops);
+  if (!sprite) return;
+  const previous = c.globalAlpha;
+  c.globalAlpha *= alpha;
+  c.drawImage(sprite, x - r, y - r, r * 2, r * 2);
+  c.globalAlpha = previous;
+}
+
+const titleScrim: Stops = [[0, "#04061000"], [.28, "#04061094"], [.5, "#040610bd"], [.72, "#04061094"], [1, "#04061000"]];
+function titleRule(c: Pen, x: number, y: number, half: number, color: string) {
+  wash(c, x - half, y - 1, half * 2, 2,
+    [[0, "#ffdc6600"], [.18, color + "d9"], [.5, WHITE], [.82, color + "d9"], [1, "#ffdc6600"]], true);
+}
+
 const torchGlowCache = new Map<number, HTMLCanvasElement>();
 function getTorchGlowSprite(level: number, theme: FloorTheme): HTMLCanvasElement | null {
   const cached = torchGlowCache.get(level);
@@ -192,7 +242,7 @@ function getTorchGlowSprite(level: number, theme: FloorTheme): HTMLCanvasElement
   return sprite;
 }
 
-type GlowSpriteKind = "saw" | "lanternIdle" | "lanternHit";
+type GlowSpriteKind = "saw" | "lanternIdle" | "lanternHit" | "relicBeacon";
 const glowSpriteCache = new Map<GlowSpriteKind, HTMLCanvasElement>();
 function getGlowSprite(kind: GlowSpriteKind): HTMLCanvasElement | null {
   const cached = glowSpriteCache.get(kind);
@@ -202,7 +252,9 @@ function getGlowSprite(kind: GlowSpriteKind): HTMLCanvasElement | null {
       ? makeRadialSprite(96, 14, "rgba(255, 43, 89, 0.28)")
       : kind === "lanternHit"
         ? makeRadialSprite(96, 4, "rgba(130, 255, 240, 0.72)")
-        : makeRadialSprite(96, 4, "rgba(255, 206, 96, 0.42)");
+        : kind === "relicBeacon"
+          ? makeRadialSprite(144, 6, "rgba(255, 214, 96, 0.36)")
+          : makeRadialSprite(96, 4, "rgba(255, 206, 96, 0.42)");
   if (sprite) glowSpriteCache.set(kind, sprite);
   return sprite;
 }
@@ -286,7 +338,7 @@ function getBgLayer(
   return el;
 }
 
-type VigKind = "normal" | "low" | "magellan";
+type VigKind = "normal" | "low" | "parry" | `#${string}`;
 let vigCacheW = 0;
 let vigCacheH = 0;
 const vigCache = new Map<VigKind, HTMLCanvasElement>();
@@ -318,9 +370,7 @@ function getVignetteCanvas(w: number, h: number, kind: VigKind): HTMLCanvasEleme
     1,
     kind === "low"
       ? "rgba(48, 4, 14, 0.58)"
-      : kind === "magellan"
-        ? "rgba(38, 4, 24, 0.58)"
-        : "rgba(4, 6, 16, 0.52)",
+      : kind === "parry" ? "#ffd454a8" : kind === "normal" ? "#04061085" : kind + "a6",
   );
   g.fillStyle = vig;
   g.fillRect(0, 0, vw, vh);
@@ -602,13 +652,7 @@ function drawParallaxPrisonLayer(
       if (torchSprite) {
         c.drawImage(torchSprite, tx - glowR, ty - 6 - glowR, glowR * 2, glowR * 2);
       } else {
-        const grad = c.createRadialGradient(tx, ty - 6, 3, tx, ty - 6, glowR);
-        grad.addColorStop(0, theme.torchGlow);
-        grad.addColorStop(1, "rgba(0,0,0,0)");
-        c.fillStyle = grad;
-        c.beginPath();
-        c.arc(tx, ty - 6, glowR, 0, Math.PI * 2);
-        c.fill();
+        circle(c, tx, ty - 6, glowR, theme.torchGlow);
       }
 
       // Wrought-iron sconce bracket
@@ -651,22 +695,14 @@ function drawFloorAtmosphere(
   c.save();
 
   // Floor mist band
-  const mistGrad = c.createLinearGradient(0, camY + viewH * 0.55, 0, camY + viewH);
-  mistGrad.addColorStop(0, "rgba(0,0,0,0)");
-  mistGrad.addColorStop(1, theme.mist);
-  c.fillStyle = mistGrad;
-  c.fillRect(camX, camY + viewH * 0.55, viewW, viewH * 0.45);
+  wash(c, camX, camY + viewH * .55, viewW, viewH * .45, [[0, "transparent"], [1, theme.mist]]);
 
   // Rising lava underglow (Blazing Hell)
   if (g.hazard?.kind === "lava" && g.danger < camY + viewH + 260) {
     const glowTop = Math.max(camY, g.danger - 240);
     const glowBot = Math.min(camY + viewH, g.danger);
     if (glowBot > glowTop) {
-      const lavaGlow = c.createLinearGradient(0, glowTop, 0, g.danger);
-      lavaGlow.addColorStop(0, "rgba(255, 76, 32, 0)");
-      lavaGlow.addColorStop(1, "rgba(255, 92, 36, 0.36)");
-      c.fillStyle = lavaGlow;
-      c.fillRect(camX, glowTop, viewW, glowBot - glowTop);
+      wash(c, camX, glowTop, viewW, g.danger - glowTop, [[0, "#ff4c2000"], [1, "#ff5c245c"]]);
     }
   }
 
@@ -675,23 +711,18 @@ function drawFloorAtmosphere(
     const vTop = Math.max(camY, g.danger - 200);
     const vBot = Math.min(camY + viewH, g.danger);
     if (vBot > vTop) {
-      const vGrad = c.createLinearGradient(0, vTop, 0, g.danger);
-      vGrad.addColorStop(0, "rgba(183, 80, 253, 0)");
-      vGrad.addColorStop(1, g.phase === 3 ? "rgba(220, 32, 82, 0.34)" : "rgba(148, 56, 224, 0.32)");
-      c.fillStyle = vGrad;
-      c.fillRect(camX, vTop, viewW, vBot - vTop);
+      wash(c, camX, vTop, viewW, g.danger - vTop, [[0, "#b750fd00"], [1, g.phase === 3 ? "#dc205257" : "#9438e052"]]);
     }
   }
 
-  // Magellan Phase 3: Conqueror crimson lightning sky flicker
+  // Arena lightning and accelerated floor motes follow the committed phase.
   if (
-    g.activeBossConfig?.id === "magellan" &&
-    g.phase === 3 &&
+    g.bossLastPhase === 3 &&
     g.arenaState === "locked" &&
     !reduce &&
     Math.sin(t * 7.3) > 0.92
   ) {
-    c.strokeStyle = "rgba(255, 92, 148, 0.42)";
+    c.strokeStyle = phaseColor(g) + "6b";
     c.lineWidth = 2;
     const lx = camX + ((Math.floor(t * 3) * 239) % Math.max(100, Math.floor(viewW)));
     c.beginPath();
@@ -703,6 +734,17 @@ function drawFloorAtmosphere(
   }
 
   // Floor-specific drifting particles (batched to avoid per-particle save/restore)
+  if (g.arenaState === "locked" && g.bossLastPhase > 1) {
+    t *= g.bossLastPhase === 3 ? 1.8 : 1.4;
+    if (!reduce && g.bossLastPhase === 3 && (g.level === 1 || g.level === 3)) {
+      c.fillStyle = phaseColor(g) + "52";
+      for (let i = 0; i < 12; i++) {
+        const x = camX + posMod(i * 149 - t * 260, viewW);
+        const y = camY + posMod(i * 97 + Math.sin(t + i) * 24, viewH);
+        c.fillRect(x, y, 30 + i * 4, 1.4);
+      }
+    }
+  }
   const count = 28;
   const speedY = g.level === 2 ? -34 : g.level === 1 ? 26 : g.level === 5 ? 18 : -14;
   if (g.level === 1) {
@@ -788,12 +830,10 @@ function drawUpdraft(c: Pen, u: Updraft, g: Escape, theme: FloorTheme, reduce: b
   c.save();
   c.translate(cx, u.y + u.h * 0.65);
   c.scale(u.w * 0.54, u.h * 0.68);
-  const plume = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-  plume.addColorStop(0, hexToRgba(baseCol, 0.22));
-  plume.addColorStop(0.65, hexToRgba(baseCol, 0.09));
-  plume.addColorStop(1, hexToRgba(baseCol, 0));
-  c.fillStyle = plume;
-  c.fillRect(-1, -1, 2, 1.55);
+  c.beginPath();
+  c.rect(-1, -1, 2, 1.55);
+  c.clip();
+  glowAt(c, 0, 0, 1, [[0, baseCol + "38"], [.65, baseCol + "17"], [1, baseCol + "00"]]);
   c.restore();
 
   const ribbonCount = Math.max(4, Math.floor(u.w / 18));
@@ -834,18 +874,7 @@ function drawUpdraft(c: Pen, u: Updraft, g: Escape, theme: FloorTheme, reduce: b
 
   // Floor vent grate glow at bottom of updraft
   c.save();
-  const ventGrad = c.createRadialGradient(
-    u.x + u.w * 0.5,
-    u.y + u.h,
-    4,
-    u.x + u.w * 0.5,
-    u.y + u.h,
-    u.w * 0.6,
-  );
-  ventGrad.addColorStop(0, hexToRgba(baseCol, 0.34));
-  ventGrad.addColorStop(1, "rgba(0,0,0,0)");
-  c.fillStyle = ventGrad;
-  c.fillRect(u.x - 12, u.y + u.h - u.w * 0.6, u.w + 24, u.w * 1.2);
+  glowAt(c, cx, u.y + u.h, u.w * .6, [[0, baseCol + "57"], [1, "transparent"]]);
   for (let i = 0; i < 18; i++) {
     const life = posMod(i * 0.618 + t * (0.36 + (i % 4) * 0.1), 1);
     const x = cx + Math.sin(i * 9 + life * 3) * u.w * 0.45;
@@ -908,13 +937,7 @@ function drawLedge(
     // Crisp dark ink casing matching exact AABB
     box(c, l.x - 1, l.y - 1, l.w + 2, lh + 2, INK);
     const bodyH = Math.max(6, lh - 5);
-    const iceGrad = c.createLinearGradient(l.x, l.y, l.x, l.y + lh);
-    iceGrad.addColorStop(0, "#e4ffff");
-    iceGrad.addColorStop(0.28, "#7cf2ff");
-    iceGrad.addColorStop(0.76, "#2c82b0");
-    iceGrad.addColorStop(1, "#16486e");
-    c.fillStyle = iceGrad;
-    c.fillRect(l.x, l.y, l.w, bodyH);
+    wash(c, l.x, l.y, l.w, bodyH, [[0, "#e4ffff"], [.28, "#7cf2ff"], [.76, "#2c82b0"], [1, "#16486e"]]);
 
     // Angled internal glacial crystal facets
     c.fillStyle = "rgba(255, 255, 255, 0.42)";
@@ -1155,13 +1178,7 @@ function drawSaw(c: Pen, s: Saw, g: Escape, reduce: boolean) {
   if (sawGlow) {
     c.drawImage(sawGlow, -auraR, -auraR, auraR * 2, auraR * 2);
   } else {
-    const aura = c.createRadialGradient(0, 0, r * 0.4, 0, 0, auraR);
-    aura.addColorStop(0, "rgba(255, 43, 89, 0.28)");
-    aura.addColorStop(1, "rgba(255, 43, 89, 0)");
-    c.fillStyle = aura;
-    c.beginPath();
-    c.arc(0, 0, auraR, 0, Math.PI * 2);
-    c.fill();
+    circle(c, 0, 0, auraR, "#ff2b5922");
   }
 
   c.rotate(angle);
@@ -1311,13 +1328,7 @@ function drawCrystal(c: Pen, cr: DashCrystal, t: number, reduce: boolean) {
   if (ready) {
     // Soft cyan Haki aura
     const pulse = reduce ? 0.5 : 0.5 + 0.5 * Math.sin(t * 4.4 + cr.x * 0.03);
-    const halo = c.createRadialGradient(cx, cy, 2, cx, cy, 32);
-    halo.addColorStop(0, "rgba(125, 249, 255, 0.45)");
-    halo.addColorStop(1, "rgba(125, 249, 255, 0)");
-    c.fillStyle = halo;
-    c.beginPath();
-    c.arc(cx, cy, 32, 0, Math.PI * 2);
-    c.fill();
+    glowAt(c, cx, cy, 32, [[0, "#7df9ff73"], [1, "#7df9ff00"]]);
 
     // Pulsing outer Haki ring
     c.strokeStyle = `rgba(125, 249, 255, ${0.32 + pulse * 0.45})`;
@@ -1403,14 +1414,7 @@ function drawSpring(c: Pen, sp: Spring, t: number, reduce: boolean) {
 
   // Subtle glow halo when ready / compressed
   const glow = reduce ? 0.22 : 0.2 + 0.12 * Math.sin(t * 5) + ext * 0.35;
-  const grad = c.createRadialGradient(0, -h, 2, 0, -h, 28 + ext * 10);
-  grad.addColorStop(0, `rgba(105, 255, 230, ${glow})`);
-  grad.addColorStop(0.55, `rgba(255, 216, 90, ${glow * 0.6})`);
-  grad.addColorStop(1, "rgba(0,0,0,0)");
-  c.fillStyle = grad;
-  c.beginPath();
-  c.arc(0, -h, 28 + ext * 10, 0, Math.PI * 2);
-  c.fill();
+  glowAt(c, 0, -h, 28 + ext * 10, [[0, "#69ffe6"], [.55, "#ffd85a99"], [1, "transparent"]], glow);
 
   // Metallic zig-zag coiled spring struts
   const coils = 4;
@@ -1439,12 +1443,7 @@ function drawSpring(c: Pen, sp: Spring, t: number, reduce: boolean) {
   // Glowing amber-teal bounce cap
   const capY = -h - 7;
   box(c, -19, capY - 1, 38, 10, INK);
-  const capGrad = c.createLinearGradient(-17, capY, 17, capY);
-  capGrad.addColorStop(0, "#69ffe6");
-  capGrad.addColorStop(0.5, "#ffd85a");
-  capGrad.addColorStop(1, "#69ffe6");
-  c.fillStyle = capGrad;
-  c.fillRect(-17, capY, 34, 8);
+  wash(c, -17, capY, 34, 8, [[0, "#69ffe6"], [.5, "#ffd85a"], [1, "#69ffe6"]], true);
   box(c, -16, capY, 32, 2, WHITE);
 
   // Upward launch shock chevron when triggered
@@ -1523,14 +1522,7 @@ function drawCheckpoint(c: Pen, cp: Checkpoint, t: number, reduce: boolean) {
   // Soft Soul-cyan halo when activated
   if (activated) {
     const pulse = reduce ? 1 : 0.9 + Math.sin(t * 5.2) * 0.1;
-    const halo = c.createRadialGradient(x, lampY, 4, x, lampY, 68 * pulse);
-    halo.addColorStop(0, "rgba(105, 255, 230, 0.56)");
-    halo.addColorStop(0.45, "rgba(105, 255, 230, 0.2)");
-    halo.addColorStop(1, "rgba(105, 255, 230, 0)");
-    c.fillStyle = halo;
-    c.beginPath();
-    c.arc(x, lampY, 68 * pulse, 0, Math.PI * 2);
-    c.fill();
+    glowAt(c, x, lampY, 68 * pulse, [[0, "#69ffe68f"], [.45, "#69ffe633"], [1, "#69ffe600"]]);
   }
 
   // Carved stone plinth & tall wrought-iron lantern post
@@ -1614,14 +1606,7 @@ function drawLantern(c: Pen, ln: Lantern, t: number, reduce: boolean) {
   if (lnSprite) {
     c.drawImage(lnSprite, lx - glowR, ly - glowR, glowR * 2, glowR * 2);
   } else {
-    const grad = c.createRadialGradient(lx, ly, 3, lx, ly, glowR);
-    grad.addColorStop(0, hit ? "rgba(130, 255, 240, 0.72)" : "rgba(255, 206, 96, 0.42)");
-    grad.addColorStop(0.5, hit ? "rgba(96, 246, 255, 0.25)" : "rgba(255, 168, 64, 0.14)");
-    grad.addColorStop(1, "rgba(0,0,0,0)");
-    c.fillStyle = grad;
-    c.beginPath();
-    c.arc(lx, ly, glowR, 0, Math.PI * 2);
-    c.fill();
+    circle(c, lx, ly, glowR, hit ? "#82fff038" : "#ffce6024");
   }
 
   joint(c, lx, ly, -sway * .025);
@@ -1655,13 +1640,7 @@ function drawTotem(c: Pen, tm: Totem, t: number, reduce: boolean) {
 
   if (active || flash) {
     const r = flash ? 54 : 38;
-    const grad = c.createRadialGradient(x, y - 34, 4, x, y - 34, r);
-    grad.addColorStop(0, flash ? "rgba(180, 255, 250, 0.6)" : "rgba(96, 255, 232, 0.28)");
-    grad.addColorStop(1, "rgba(0,0,0,0)");
-    c.fillStyle = grad;
-    c.beginPath();
-    c.arc(x, y - 34, r, 0, Math.PI * 2);
-    c.fill();
+    glowAt(c, x, y - 34, r, [[0, flash ? "#b4fffa99" : "#60ffe847"], [1, "transparent"]]);
   }
 
   box(c, x - 18, y - 8, 36, 8, INK);
@@ -1690,11 +1669,7 @@ function drawBossPillar(c: Pen, pl: Pillar, g: Escape, t: number, reduce: boolea
   const half = pl.w * 0.5;
   if (pl.warn > 0) {
     const urgency = 1 - limit(pl.warn / 0.56, 0, 1);
-    const shaft = c.createLinearGradient(0, 0, 0, -255);
-    shaft.addColorStop(0, hexToRgba(col, 0.3 + urgency * 0.42));
-    shaft.addColorStop(1, hexToRgba(col, 0.06));
-    c.fillStyle = shaft;
-    c.fillRect(-half, -255, pl.w, 255);
+    wash(c, -half, -255, pl.w, 255, [[0, col + "16"], [1, col + "b8"]], false, .42 + urgency * .58);
     box(c, -half, -5, pl.w, 5, col);
     box(c, -half * urgency, -5, pl.w * urgency, 3, WHITE);
     for (const side of [-1, 1]) {
@@ -1725,7 +1700,7 @@ function drawPlayer(
   camState: CamState,
 ) {
   const p = g.player;
-  const dir = g.dash > 0 ? g.dashDir :
+  const dir = g.parryTimer > 0 ? g.face : g.dash > 0 ? g.dashDir :
     g.swing > g.swingDuration * 0.18 ? g.strike : g.wallSlide !== 0 ? -g.wallSlide : g.face;
   joint(c, p.x, p.y);
   c.scale(dir, 1);
@@ -1771,8 +1746,8 @@ function drawEnemy(c: Pen, e: Enemy, g: Escape, t: number, reduce: boolean) {
     c.fill();
   }
   if (!cfg && e.lunge > 0 && !reduce && !e.frozen) rushArt(c, e, t);
-  if (cfg?.id === "rhino" && e.rolling) drawRoll(c, g.local + e.frozen, reduce, hurt && !reduce);
-  else drawJailer(c, e, g, cfg, reduce);
+  if (cfg) drawBossBody(c, g, e, cfg, reduce);
+  else drawJailer(c, e, g, undefined, reduce);
   c.restore();
 
   if (isBoss && cfg) {
@@ -1880,17 +1855,38 @@ function drawEnemy(c: Pen, e: Enemy, g: Escape, t: number, reduce: boolean) {
 function drawImpacts(c: Pen, g: Escape, reduce: boolean) {
   for (const f of g.effects) {
     if (f.kind === "slam") continue;
-    const maxAge = f.kind === "roar" ? 0.42 : 0.22;
+    const maxAge = f.kind === "roar" ? .44 : .22;
     const t = limit(f.age / maxAge, 0, 1);
     c.save();
     c.translate(f.x, f.y);
     c.globalAlpha = 1 - t * t;
 
-    if (f.kind === "dust") {
+    if (f.kind === "parryPerfect") {
+      c.globalAlpha = 1;
+      drawPerfectParry(c, t, Math.sign(f.x - g.player.x) || g.face, reduce);
+    } else if (f.kind === "postureBreak") {
+      drawBrokenSeal(c, t, reduce);
+    } else if (f.kind === "riposte") {
+      drawRiposte(c, t, f.angle < 0 ? -1 : 1, reduce);
+    } else if (f.kind === "chargeSlash") {
+      c.rotate(f.angle);
+      drawChargeSlash(c, t, g.spec.reach, reduce);
+    } else if (f.kind === "antiPogoStrike") {
+      // Keep the full active volume visible via the tell even after this impulse ends.
+      if (!g.bossAntiPogoTell && !g.parryFlashTimer) drawUpwardStrike(c, 86, 86, t, reduce);
+    } else if (f.kind === "relicPickup") {
+      c.globalAlpha = 1;
+      if (g.relicBanner?.kind !== "collected") drawRelicBurst(c, t, reduce);
+    } else if (f.kind === "dust") {
       if (!reduce) drawDust(c, t, f.angle);
     } else if (f.kind === "roar") {
-      const r1 = 22 + t * 195;
-      const r2 = 12 + t * 135;
+      const transition = g.phaseBanner && g.bossMove === "roar";
+      const r1 = 22 + t * (transition && !reduce ? 338 : 195);
+      const r2 = 12 + t * (transition && !reduce ? 248 : 135);
+      if (transition && !reduce) for (let i = 0; i < 10; i++) {
+        const a = i * Math.PI / 5;
+        star4(c, Math.cos(a) * r2, Math.sin(a) * r2, 12 * (1 - t), 3 * (1 - t), a, GOLD);
+      }
       c.strokeStyle = f.color;
       c.lineWidth = 6 * (1 - t);
       c.beginPath();
@@ -1980,12 +1976,7 @@ function drawBossBlast(c: Pen, bl: BossBlast, t: number, reduce: boolean) {
       c.setLineDash([]);
       label(c, bl.x + d * 44, bl.y - bh * 0.5, d > 0 ? "TIDAL →" : "← TIDAL", col, 13);
     } else if (bl.active > 0) {
-      const wallGrad = c.createLinearGradient(bl.x - hw, 0, bl.x + hw, 0);
-      wallGrad.addColorStop(0, "rgba(28, 4, 30, 0.88)");
-      wallGrad.addColorStop(0.5, hexToRgba(col, 0.92));
-      wallGrad.addColorStop(1, "rgba(255, 220, 232, 0.95)");
-      c.fillStyle = wallGrad;
-      c.fillRect(bl.x - hw, bl.y - bh, hw * 2, bh);
+      wash(c, bl.x - hw, bl.y - bh, hw * 2, bh, [[0, "#1c041ee0"], [.5, col + "eb"], [1, "#ffdce8f2"]], true);
       c.strokeStyle = INK;
       c.lineWidth = 3;
       c.strokeRect(bl.x - hw, bl.y - bh, hw * 2, bh);
@@ -2017,16 +2008,14 @@ function drawBossBlast(c: Pen, bl: BossBlast, t: number, reduce: boolean) {
     c.scale(dir, 1);
     const fade = limit(bl.active / 0.16, 0, 1);
     c.globalAlpha = fade;
-    const grad = c.createRadialGradient(0, 0, 14, 0, 0, bl.r);
-    grad.addColorStop(0, "rgba(255, 255, 255, 0.92)");
-    grad.addColorStop(0.42, hexToRgba(col, 0.68));
-    grad.addColorStop(1, hexToRgba(col, 0.08));
-    c.fillStyle = grad;
+    c.save();
     c.beginPath();
     c.moveTo(0, 0);
     c.arc(0, 0, bl.r, ang - spread, ang + spread);
     c.closePath();
-    c.fill();
+    c.clip();
+    glowAt(c, 0, 0, bl.r, [[0, "#ffffffeb"], [.42, col + "ad"], [1, col + "14"]]);
+    c.restore();
     c.strokeStyle = WHITE;
     c.lineWidth = 2.2;
     c.beginPath();
@@ -2069,12 +2058,7 @@ function drawBossBlast(c: Pen, bl: BossBlast, t: number, reduce: boolean) {
       const pulse = reduce ? 0.8 : 0.5 + 0.5 * Math.abs(Math.sin(t * 28));
 
       // Low crimson-violet floor warning band across [x0..x1] x [y - height..y]
-      const bandGrad = c.createLinearGradient(0, y0, 0, bl.y);
-      bandGrad.addColorStop(0, `rgba(116, 18, 92, ${0.08 + warnP * 0.1})`);
-      bandGrad.addColorStop(0.65, `rgba(210, 28, 86, ${0.18 + warnP * 0.16})`);
-      bandGrad.addColorStop(1, `rgba(255, 56, 106, ${0.32 + warnP * 0.24})`);
-      c.fillStyle = bandGrad;
-      c.fillRect(x0, y0, bw, bh);
+      wash(c, x0, y0, bw, bh, [[0, "#74125c2e"], [.65, "#d21c5657"], [1, "#ff386a8f"]], false, .55 + .45 * warnP);
 
       // Dashed top ceiling clearance boundary so player reads exact 92px jump height
       c.strokeStyle = hexToRgba(col, 0.58 + 0.34 * pulse);
@@ -2122,12 +2106,7 @@ function drawBossBlast(c: Pen, bl: BossBlast, t: number, reduce: boolean) {
       c.globalAlpha = fade;
 
       // Dark void-crimson low mist backing across active tendril sweep
-      const mistGrad = c.createLinearGradient(0, y0, 0, bl.y);
-      mistGrad.addColorStop(0, "rgba(24, 4, 24, 0.12)");
-      mistGrad.addColorStop(0.35, "rgba(42, 6, 30, 0.42)");
-      mistGrad.addColorStop(1, "rgba(18, 4, 20, 0.64)");
-      c.fillStyle = mistGrad;
-      c.fillRect(ax0, y0, reach, bh);
+      wash(c, ax0, y0, reach, bh, [[0, "#1804181f"], [.35, "#2a061e6b"], [1, "#120414a3"]]);
 
       // 6 writhing jagged obsidian-crimson Hydra tendrils filling height = 92px above floor
       const tendrilCount = 6;
@@ -2267,15 +2246,7 @@ function drawBossBlast(c: Pen, bl: BossBlast, t: number, reduce: boolean) {
       c.globalAlpha = fade;
 
       // Swirling translucent frost vortex fill
-      const vortGrad = c.createRadialGradient(bl.x, bl.y, r * 0.08, bl.x, bl.y, r);
-      vortGrad.addColorStop(0, "rgba(235, 253, 255, 0.68)");
-      vortGrad.addColorStop(0.45, hexToRgba(col, 0.4));
-      vortGrad.addColorStop(0.82, hexToRgba(col, 0.22));
-      vortGrad.addColorStop(1, "rgba(186, 245, 255, 0.52)");
-      c.fillStyle = vortGrad;
-      c.beginPath();
-      c.arc(bl.x, bl.y, r, 0, Math.PI * 2);
-      c.fill();
+      glowAt(c, bl.x, bl.y, r, [[0, "#ebfdffad"], [.45, col + "66"], [.82, col + "38"], [1, "#baf5ff85"]]);
 
       // Concentric rotating ice crescents
       const rings: [number, number, number][] = [
@@ -2348,14 +2319,7 @@ function drawBossBlast(c: Pen, bl: BossBlast, t: number, reduce: boolean) {
     const pulse = reduce ? 0.85 : 0.62 + 0.38 * Math.abs(Math.sin(t * (urgent ? 36 : 18)));
 
     // Soft gothic warning field filling exact blast radius
-    const warnGrad = c.createRadialGradient(bl.x, bl.y, 4, bl.x, bl.y, r);
-    warnGrad.addColorStop(0, hexToRgba(col, 0.24 + warnP * 0.16));
-    warnGrad.addColorStop(0.7, hexToRgba(col, 0.08 + warnP * 0.12));
-    warnGrad.addColorStop(1, hexToRgba(col, 0.2 + warnP * 0.18));
-    c.fillStyle = warnGrad;
-    c.beginPath();
-    c.arc(bl.x, bl.y, r, 0, Math.PI * 2);
-    c.fill();
+    glowAt(c, bl.x, bl.y, r, [[0, col + "66"], [.7, col + "33"], [1, col + "61"]], .55 + .45 * warnP);
 
     // Clean pulsing gothic warning circle perimeter
     c.strokeStyle = hexToRgba(col, 0.72 + 0.26 * pulse);
@@ -2411,15 +2375,7 @@ function drawBossBlast(c: Pen, bl: BossBlast, t: number, reduce: boolean) {
     c.globalAlpha = fade;
 
     // Radiant venom / crimson orb blast
-    const orbGrad = c.createRadialGradient(bl.x, bl.y, r * 0.08, bl.x, bl.y, r);
-    orbGrad.addColorStop(0, "rgba(255, 251, 234, 0.94)");
-    orbGrad.addColorStop(0.35, hexToRgba(col, 0.78));
-    orbGrad.addColorStop(0.78, hexToRgba(col, 0.44));
-    orbGrad.addColorStop(1, hexToRgba(col, 0.74));
-    c.fillStyle = orbGrad;
-    c.beginPath();
-    c.arc(bl.x, bl.y, r, 0, Math.PI * 2);
-    c.fill();
+    glowAt(c, bl.x, bl.y, r, [[0, "#fffbeaf0"], [.35, col + "c7"], [.78, col + "70"], [1, col + "bd"]]);
 
     // Bright luminous inner core
     circle(c, bl.x, bl.y, r * Math.max(0.18, 0.42 - p * 0.14), WHITE);
@@ -2815,17 +2771,15 @@ function drawBolt(c: Pen, b: Bolt, g: Escape, t: number, reduce: boolean) {
 
     // Glowing fiery comet trail behind boomerang travel direction
     const trailLen = 46;
-    const trailGrad = c.createLinearGradient(b.x, b.y, b.x - dir * trailLen, b.y);
-    trailGrad.addColorStop(0, "rgba(255, 78, 114, 0.65)");
-    trailGrad.addColorStop(0.5, "rgba(255, 148, 64, 0.34)");
-    trailGrad.addColorStop(1, "rgba(255, 78, 114, 0)");
-    c.fillStyle = trailGrad;
+    joint(c, b.x, b.y);
+    c.scale(-dir, 1);
     c.beginPath();
-    c.moveTo(b.x, b.y - 12);
-    c.lineTo(b.x - dir * trailLen, b.y);
-    c.lineTo(b.x, b.y + 12);
-    c.closePath();
-    c.fill();
+    c.moveTo(0, -12);
+    c.lineTo(trailLen, 0);
+    c.lineTo(0, 12);
+    c.clip();
+    wash(c, 0, -12, trailLen, 24, [[0, "#ff4e72a6"], [.5, "#ff944057"], [1, "#ff4e7200"]], true);
+    c.restore();
 
     if (!reduce) {
       for (let i = 1; i <= 3; i++) {
@@ -2950,14 +2904,7 @@ function drawBolt(c: Pen, b: Bolt, g: Escape, t: number, reduce: boolean) {
   // 6. Manticore Orbiting Constellation (golden runic diamond-star orbs)
   if (b.kind === "spiral") {
     c.save();
-    const halo = c.createRadialGradient(b.x, b.y, 2, b.x, b.y, 24);
-    halo.addColorStop(0, "rgba(255, 232, 128, 0.62)");
-    halo.addColorStop(0.5, "rgba(255, 196, 72, 0.24)");
-    halo.addColorStop(1, "rgba(255, 174, 54, 0)");
-    c.fillStyle = halo;
-    c.beginPath();
-    c.arc(b.x, b.y, 24, 0, Math.PI * 2);
-    c.fill();
+    glowAt(c, b.x, b.y, 24, [[0, "#ffe8809e"], [.5, "#ffc4483d"], [1, "#ffae3600"]]);
 
     // Rotating runic ring
     c.save();
@@ -3059,14 +3006,7 @@ function drawBossTitleCard(c: Pen, g: Escape, w: number, h: number, reduce: bool
 
   // Subtle dark horizontal gradient scrim
   const scrimH = 98;
-  const vScrim = c.createLinearGradient(0, cy - scrimH * 0.5, 0, cy + scrimH * 0.5);
-  vScrim.addColorStop(0, "rgba(4, 6, 16, 0)");
-  vScrim.addColorStop(0.28, "rgba(4, 6, 16, 0.58)");
-  vScrim.addColorStop(0.5, "rgba(4, 6, 16, 0.74)");
-  vScrim.addColorStop(0.72, "rgba(4, 6, 16, 0.58)");
-  vScrim.addColorStop(1, "rgba(4, 6, 16, 0)");
-  c.fillStyle = vScrim;
-  c.fillRect(0, cy - scrimH * 0.5, w, scrimH);
+  wash(c, 0, cy - scrimH * .5, w, scrimH, titleScrim);
 
   // Uppercase tracked boss name
   const nameSize = Math.round(limit(w * 0.032, 18, 30));
@@ -3080,18 +3020,7 @@ function drawBossTitleCard(c: Pen, g: Escape, w: number, h: number, reduce: bool
 
   // Expanding filigree rule with center diamond & end-flourishes
   const ruleY = cy + 8;
-  const ruleGrad = c.createLinearGradient(cx - ruleHalfW, ruleY, cx + ruleHalfW, ruleY);
-  ruleGrad.addColorStop(0, "rgba(255, 220, 102, 0)");
-  ruleGrad.addColorStop(0.18, hexToRgba(cfg.accent, 0.85));
-  ruleGrad.addColorStop(0.5, WHITE);
-  ruleGrad.addColorStop(0.82, hexToRgba(cfg.accent, 0.85));
-  ruleGrad.addColorStop(1, "rgba(255, 220, 102, 0)");
-  c.strokeStyle = ruleGrad;
-  c.lineWidth = 1.8;
-  c.beginPath();
-  c.moveTo(cx - ruleHalfW, ruleY);
-  c.lineTo(cx + ruleHalfW, ruleY);
-  c.stroke();
+  titleRule(c, cx, ruleY, ruleHalfW, cfg.accent);
 
   // Center diamond ornament
   c.fillStyle = GOLD;
@@ -3161,13 +3090,7 @@ function drawOffscreenExitArrow(
   c.translate(ax, ay);
 
   // Subtle teal glow pill
-  const glow = c.createRadialGradient(0, 0, 2, 0, 0, 28);
-  glow.addColorStop(0, `rgba(96, 255, 224, ${0.38 * pulse})`);
-  glow.addColorStop(1, "rgba(96, 255, 224, 0)");
-  c.fillStyle = glow;
-  c.beginPath();
-  c.arc(0, 0, 28, 0, Math.PI * 2);
-  c.fill();
+  glowAt(c, 0, 0, 28, [[0, "#60ffe061"], [1, "#60ffe000"]], pulse);
 
   c.save();
   c.rotate(angle);
@@ -3208,12 +3131,7 @@ function drawOffscreenLavaWarning(
   const barH = 18 + proximity * 14;
 
   c.save();
-  const heat = c.createLinearGradient(0, h - barH, 0, h);
-  heat.addColorStop(0, "rgba(255, 62, 28, 0)");
-  heat.addColorStop(0.65, `rgba(255, 92, 34, ${0.32 * proximity * pulse})`);
-  heat.addColorStop(1, `rgba(255, 190, 68, ${0.65 * proximity * pulse})`);
-  c.fillStyle = heat;
-  c.fillRect(0, h - barH, w, barH);
+  wash(c, 0, h - barH, w, barH, [[0, "#ff3e1c00"], [.65, "#ff5c2252"], [1, "#ffbe44a6"]], false, proximity * pulse);
 
   // Crisp glowing bottom rim line
   c.fillStyle = `rgba(255, 134, 54, ${0.75 * pulse})`;
@@ -3273,11 +3191,7 @@ export const draw = (
     } else {
       c.fillStyle = "#060916";
       c.fillRect(0, 0, w, h);
-      const wash = c.createLinearGradient(0, 0, 0, h);
-      wash.addColorStop(0, theme.washTop);
-      wash.addColorStop(1, theme.washBot);
-      c.fillStyle = wash;
-      c.fillRect(0, 0, w, h);
+      wash(c, 0, 0, w, h, [[0, theme.washTop], [1, theme.washBot]]);
     }
 
     c.save();
@@ -3336,7 +3250,34 @@ export const draw = (
   if (g.activeArena && g.shutterProgress > 0.02) {
     for (const sh of g.activeArena.shutters) {
       if (!inView(sh.x - 6, sh.y - 12, sh.x + sh.w + 6, sh.y + sh.h + 14, 40)) continue;
+      const rattle = g.boss && g.gateSealRejectTimer > 0 && !reduce
+        ? Math.sin(t * 68) * 4 * sat(g.gateSealRejectTimer / 0.4)
+        : 0;
+      c.save();
+      if (rattle) c.translate(rattle, 0);
       drawBossShutter(c, sh, g.shutterProgress);
+      if (g.boss && g.gateSealRejectTimer > 0 && g.relicPickup) {
+        const sy = sh.y + sh.h * 0.52;
+        const p = 1 - sat(g.gateSealRejectTimer / 0.4);
+        c.strokeStyle = "#ff4e72";
+        c.lineWidth = Math.max(1, 3.5 * (1 - p));
+        c.beginPath();
+        c.arc(sh.x + sh.w * 0.5, sy, 14 + p * 44, 0, Math.PI * 2);
+        c.stroke();
+        label(c, sh.x + sh.w + 54, sy - 24, "SEALED · RELIC BEHIND", "#ff6b85", 10.5);
+      }
+      c.restore();
+    }
+  }
+  if (g.boss && g.relicWarning && g.arenaState === "idle") {
+    const tx = g.blueprint.bossArena.triggerX;
+    const ty = g.blueprint.bossArena.floorY - 124;
+    if (inView(tx - 130, ty - 30, tx + 130, ty + 30)) {
+      const wx = limit(tx, camX + 124, camX + viewW - 124);
+      joint(c, wx, ty);
+      cel(c, "#120d23", "M-118 0 L-109 -11 H109 L118 0 L109 11 H-109Z", 1.2, GOLD);
+      label(c, 0, 4, "RELIC BEHIND · LOCKS ON ENTRY", GOLD, 10);
+      c.restore();
     }
   }
 
@@ -3353,6 +3294,8 @@ export const draw = (
     if (!inView(minX, minY, maxX, maxY, 60)) continue;
     drawLedge(c, l, g, theme, t, reduce, camX, viewW, camY, viewH, masonry);
   }
+
+  drawGroundCracks(c, g.groundCracks);
 
   // Retracting Spikes
   for (const rs of g.retractSpikes) {
@@ -3385,6 +3328,12 @@ export const draw = (
     drawTotem(c, tm, t, reduce);
   }
 
+  const relic = g.blueprint.relic;
+  if (inView(relic.x - 70, relic.y - 240, relic.x + 70, relic.y + 38)) {
+    if (g.relicPickup) drawRelicShrine(c, g, t, false, reduce);
+    else if (g.relicLedger[relic.floor] === "collected") drawRelicShrine(c, g, t, true, reduce);
+  }
+
   // 2D Exit Gate at g.gatePos
   if (!g.boss && g.arenaState !== "locked") {
     const gx = g.gatePos.x;
@@ -3412,14 +3361,22 @@ export const draw = (
       c.fill();
 
       if (g.key) {
-        const pGrad = c.createRadialGradient(gx, gy - 54, 4, gx, gy - 54, 44);
-        pGrad.addColorStop(0, WHITE);
-        pGrad.addColorStop(1, "rgba(84, 255, 226, 0)");
-        c.fillStyle = pGrad;
-        c.fillRect(gx - 33, gy - 116, 66, 116);
+        c.save();
+        c.beginPath();
+        c.rect(gx - 33, gy - 116, 66, 116);
+        c.clip();
+        glowAt(c, gx, gy - 54, 44, [[0, WHITE], [1, "#54ffe200"]]);
+        c.restore();
       } else {
         for (let j = -2; j <= 2; j++) box(c, gx + j * 11 - 2, gy - 108, 4, 108, INK);
         box(c, gx - 33, gy - 56, 66, 6, GOLD);
+      }
+      if (g.relicWarning && g.key) {
+        const x = limit(gx, camX + 114, camX + viewW - 114);
+        joint(c, x, gy - 159);
+        cel(c, "#120d23", "M-111 0 L-102 -11 H102 L111 0 L102 11 H-102Z", 1.2, GOLD);
+        label(c, 0, 4, "RELIC UNCLAIMED · SEALS ON EXIT", GOLD, 10.5);
+        c.restore();
       }
       label(c, gx, gy - 134, g.key ? "EXIT →" : "LOCKED", g.key ? "#66ffda" : GOLD, 13);
       c.restore();
@@ -3527,15 +3484,14 @@ export const draw = (
   // Hide distant floors below the fighting deck in portrait view.
   if (camState.arenaBlend > 0.01 && g.activeArena && viewH > 585) {
     const deck = g.activeArena.floorY;
-    const shade = c.createLinearGradient(0, deck, 0, deck + 92);
-    shade.addColorStop(0, "#05081700");
-    shade.addColorStop(1, "#050817");
     c.save();
     c.globalAlpha = Math.min(1, camState.arenaBlend * 1.03);
-    c.fillStyle = shade;
-    c.fillRect(camX - 16, deck, viewW + 32, viewH);
+    wash(c, camX - 16, deck, viewW + 32, 92, [[0, "#05081700"], [1, "#050817"]]);
+    box(c, camX - 16, deck + 92, viewW + 32, viewH, "#050817");
     c.restore();
   }
+
+  if (g.bossAntiPogoTell) drawAntiPogoTell(c, g.bossAntiPogoTell, g.local, reduce);
 
   // Player & Movement VFX
   const p = g.player;
@@ -3550,17 +3506,7 @@ export const draw = (
   if (haloSprite) {
     c.drawImage(haloSprite, px - haloR, py - haloR, haloR * 2, haloR * 2);
   } else {
-    const halo = c.createRadialGradient(px, py, 8, px, py, haloR);
-    const haloCol =
-      g.focus > 0
-        ? "rgba(104, 255, 233, 0.22)"
-        : g.glow > 0
-          ? "rgba(255, 224, 128, 0.22)"
-          : "rgba(103, 213, 255, 0.27)";
-    halo.addColorStop(0, haloCol);
-    halo.addColorStop(1, "rgba(0,0,0,0)");
-    c.fillStyle = halo;
-    c.fillRect(px - haloR, py - haloR, haloR * 2, haloR * 2);
+    circle(c, px, py, haloR, "#67d5ff12");
   }
 
   if (g.dash > 0 && !reduce) {
@@ -3594,7 +3540,7 @@ export const draw = (
   if (g.diveActive && !reduce) drawRush(c, g, true);
 
   if (g.focus > 0) {
-    const fp = limit(g.focus / 0.85, 0, 1);
+    const fp = limit(g.focus / g.healDuration, 0, 1);
     c.save();
     circle(c, p.x, p.y - 28, 32 + fp * 16, "rgba(104, 255, 233, 0.16)");
     c.strokeStyle = "#68ffe9";
@@ -3616,7 +3562,9 @@ export const draw = (
     c.ellipse(p.x, p.y - 1, 17, 3, 0, 0, Math.PI * 2);
     c.fill();
   }
+  if (g.riposteTimer > 0) glowAt(c, px, py, 62, [[0, "#ffdc6688"], [1, "#ffb83000"]], sat(g.riposteTimer * 8));
   drawPlayer(c, g, t, reduce, camState);
+  drawGuard(c, g, reduce);
 
   if (g.dash <= 0 && !g.diveActive) {
     drawMelee(c, g, reduce);
@@ -3624,6 +3572,17 @@ export const draw = (
 
   drawSpells(c, g, reduce);
   drawImpacts(c, g, reduce);
+  // The toast outlives the engine's short contact sprites. Use its simulation
+  // clock to carry the beacon and confetti through the full follow-through.
+  if (g.relicBanner?.kind === "collected") {
+    const { timer, maxTimer, relic } = g.relicBanner;
+    const age = maxTimer - timer;
+    if (age < .72) {
+      joint(c, relic.x, relic.y);
+      drawRelicBurst(c, age / .72, reduce);
+      c.restore();
+    }
+  }
 
   // Creative Boss Set-Piece Blasts, Silksong Venom-Silk Snares, Arena Traps & Mirages
   drawSnareLines(c, g.snareLines, t, reduce);
@@ -3663,11 +3622,10 @@ export const draw = (
     const isVenom = Boolean(g.activeBossConfig?.poisonTide && g.hazard?.kind !== "lava");
     const isCrimsonVenom = isVenom && g.phase >= 3;
     const fillH = Math.max(260, Math.max(g.worldHeight + 140, camY + viewH + 80) - g.danger);
-    const bodyGrad = c.createLinearGradient(0, g.danger, 0, g.danger + 160);
-    bodyGrad.addColorStop(0, isCrimsonVenom ? "#d9214e" : isVenom ? "#a63ef2" : "#ff5a2b");
-    bodyGrad.addColorStop(1, isCrimsonVenom ? "#360516" : isVenom ? "#2d0a4d" : "#6e100d");
-    c.fillStyle = bodyGrad;
-    c.fillRect(camX - 20, g.danger, viewW + 40, fillH);
+    const deep = isCrimsonVenom ? "#360516" : isVenom ? "#2d0a4d" : "#6e100d";
+    wash(c, camX - 20, g.danger, viewW + 40, 160,
+      [[0, isCrimsonVenom ? "#d9214e" : isVenom ? "#a63ef2" : "#ff5a2b"], [1, deep]]);
+    box(c, camX - 20, g.danger + 160, viewW + 40, fillH - 160, deep);
 
     // Undulating glowing surface crest
     c.fillStyle = isCrimsonVenom ? "#ff90a8" : isVenom ? "#8eff7a" : "#ffdc66";
@@ -3706,12 +3664,10 @@ export const draw = (
   drawOffscreenExitArrow(c, g, w, h, camX, camY, zoom, t, reduce);
 
   // Screen-space radial vignette (cached half-res offscreen canvas, rebuilt only on resize!)
-  const vigKind: VigKind =
-    g.hp <= 2
-      ? "low"
-      : g.activeBossConfig?.id === "magellan" && g.phase === 3 && g.arenaState === "locked"
-        ? "magellan"
-        : "normal";
+  const vigKind: VigKind = g.hp <= 2 ? "low"
+    : g.bossLastPhase === 3 && g.arenaState === "locked"
+      ? g.level === 1 ? "#081537" : g.level === 3 ? "#411809" : g.level === 6 ? "#360720" : "#390a15"
+      : "normal";
   const vigCanvas = getVignetteCanvas(w, h, vigKind);
   if (vigCanvas) {
     c.drawImage(vigCanvas, 0, 0, w, h);
@@ -3720,5 +3676,468 @@ export const draw = (
   // -------------------------------------------------------------------------
   // LAYER 5: 1.0s HOLLOW KNIGHT-STYLE BOSS TITLE CARD
   // -------------------------------------------------------------------------
+  if (!reduce) drawScreenImpacts(c, g, w, h, camX, camY, zoom, t);
   drawBossTitleCard(c, g, w, h, reduce);
+  if (g.phaseBanner) drawPhaseBanner(c, g, w, h, reduce);
+  if (g.relicBanner) drawRelicBanner(c, g, w, h, reduce);
 };
+
+// One shared pair of transparent cels, in the rig's local units. Drawing the
+// silhouette from the finished pose keeps its rim on every moving joint.
+let figure: Pen | null = null;
+let mask: Pen | null = null;
+function drawBossBody(c: Pen, g: Escape, e: Enemy, cfg: Escape["activeBossConfig"], reduce: boolean) {
+  const stage = g.bossLastPhase;
+  const t = reduce ? 0 : g.local + e.frozen;
+  const color = phaseColor(g);
+  const diving = g.bossSubPhase === 2 && !g.bossAntiPogoTell && g.bossDiveDuration > 0 &&
+    (g.bossMove === "perchPounce" || g.bossMove === "anvilFlop" || g.bossMove === "seismicVault" ||
+     g.bossMove === "heliLancer" || g.bossMove === "perchPounceManticore" || g.bossMove === "mirageChorus" ||
+     g.bossMove === "mirageTwinDive");
+  const echo = !reduce && !e.frozen && (e.lunge > 0 || diving);
+  const awakened = stage === 3;
+  const impact = !reduce && g.phaseBanner && g.phaseBanner.timer === g.phaseBanner.maxTimer && g.freeze > .035;
+  if (stage > 1) {
+    glowAt(c, 0, -38, 70, [[0, color + "8c"], [1, color + "00"]]);
+    if (awakened) {
+      for (const side of [-1, 1]) {
+        joint(c, 0, -5, side * .06 * Math.sin(t * 7));
+        c.scale(side, 1);
+        cel(c, color + "59", "M4 -2 Q-46 -6 -44 -50 L-34 -37 Q-48 -62 -33 -87 Q-33 -64 -21 -62 L-19 -98 Q-3 -82 3 -44Z", 0);
+        cel(c, color + "93", "M-9 -5 Q-36 -18 -39 -35 L-26 -23 L-34 -58 L-23 -42 L-17 -75 L-5 -35Z", 0);
+        c.restore();
+      }
+      drawHakiArcs(c, 0, -41, .86, t, cfg.id === "garmr" ? "#c0a3ff" : color, 4, reduce);
+    }
+    for (let i = 0; i < (awakened ? 9 : 5); i++) {
+      const u = posMod(t * (awakened ? 1.35 : .85) + i * .37, 1);
+      const a = i * 2.4 + t * 2;
+      const x = (i % 2 ? 1 : -1) * (33 + Math.sin(a) * 12);
+      const y = -4 - u * 86;
+      const r = 1 - u * .8;
+      joint(c, x, y, Math.sin(a) * .38);
+      c.scale(r, r);
+      if (cfg.id === "magellan" || cfg.id === "rhino") {
+        circle(c, 0, 0, 5, color + "99");
+        circle(c, -1.6, -2, 1.5, WHITE);
+      } else if (cfg.id === "garmr" || cfg.id === "manticore") {
+        cel(c, color, "M0 -7 L3 0 L0 7 L-3 0Z", .8, WHITE);
+      } else {
+        cel(c, cfg.id === "minotaurus" ? "#9bf060" : color, "M0 2 Q-6 -2 1 -12 L1 -6 L4 -8 Q4 -2 0 2Z", .8);
+      }
+      c.restore();
+    }
+  }
+
+  function poseBody(target: Pen) {
+    if (cfg.id === "rhino" && e.rolling) drawRoll(target, t, reduce, e.hit > 0 && !reduce);
+    else drawJailer(target, e, g, cfg, reduce);
+  }
+  if (!awakened && !echo && !impact) return poseBody(c);
+  figure ??= makeOffscreenCanvas(512, 448)?.getContext("2d") ?? null;
+  mask ??= makeOffscreenCanvas(512, 448)?.getContext("2d") ?? null;
+  if (!figure || !mask) return poseBody(c);
+  figure.clearRect(0, 0, 512, 448);
+  figure.save();
+  figure.setTransform(2, 0, 0, 2, 256, 340);
+  poseBody(figure);
+  figure.restore();
+  mask.clearRect(0, 0, 512, 448);
+  mask.drawImage(figure.canvas, 0, 0);
+  mask.globalCompositeOperation = "source-in";
+  mask.fillStyle = impact ? INK : color;
+  mask.fillRect(0, 0, 512, 448);
+  mask.globalCompositeOperation = "source-over";
+  c.save();
+  if (echo) {
+    const dx = diving ? Math.cos(g.bossDiveAngle) * e.dir : 1;
+    const dy = diving ? Math.sin(g.bossDiveAngle) : 0;
+    for (const d of [38, 18]) {
+      c.globalAlpha = d === 38 ? .15 : .32;
+      c.drawImage(mask.canvas, -128 - d * dx / cfg.scale, -170 - d * dy / cfg.scale, 256, 224);
+    }
+  }
+  if (awakened && !impact) {
+    const r = 2.5 / cfg.scale;
+    c.globalAlpha = .68 + Math.sin(t * 9) * .23;
+    for (const s of [-1, 1]) {
+      c.drawImage(mask.canvas, -128 + s * r, -170, 256, 224);
+      c.drawImage(mask.canvas, -128, -170 + s * r, 256, 224);
+    }
+  }
+  c.restore();
+  c.drawImage(impact ? mask.canvas : figure.canvas, -128, -170, 256, 224);
+}
+
+function drawScreenImpacts(c: Pen, g: Escape, w: number, h: number, camX: number, camY: number, zoom: number, t: number) {
+  if (!g.phaseBanner && !g.parryFlashTimer) return;
+  const dx = Math.sin(t * 163) * g.shake * 30 - camX * zoom;
+  const dy = Math.cos(t * 191) * g.shake * 18 - camY * zoom;
+  c.save();
+  if (g.parryFlashTimer > 0) {
+    const f = g.effects.find(f => f.kind === "parryPerfect");
+    const x = (f?.x ?? g.player.x) * zoom + dx;
+    const y = (f?.y ?? g.player.y - 30) * zoom + dy;
+    const strength = sat(g.parryFlashTimer / .18);
+    glowAt(c, x, y, 280, [[0, WHITE], [.35, "#ffe49694"], [1, "#ffcf4000"]], .34 * strength ** 2);
+    const vig = getVignetteCanvas(w, h, "parry");
+    c.globalAlpha = .33 * strength;
+    if (vig) c.drawImage(vig, 0, 0, w, h);
+  }
+  const banner = g.phaseBanner;
+  const e = g.chief;
+  if (banner && e) {
+    const age = banner.maxTimer - banner.timer;
+    const color = phaseColor(g);
+    // Simulation timers pause during hitstop. Use the remaining freeze for the two exposure beats.
+    if (age === 0 && g.freeze > 0) {
+      c.globalAlpha = g.freeze > .035 ? .35 : .18;
+      box(c, 0, 0, w, h, g.freeze > .035 ? WHITE : color);
+    }
+    if (age > 0 && age < .48) {
+      const x = dx + e.x * zoom;
+      const y = dy + (e.y - g.activeBossConfig.scale * 36) * zoom;
+      const k = 1 - age / .48;
+      c.globalAlpha = .68;
+      for (let i = 0; i < 18; i++) {
+        const side = i % 4, u = ((i * 7) % 19) / 19;
+        const sx = side < 2 ? w * u : side === 2 ? 0 : w;
+        const sy = side >= 2 ? h * u : side === 0 ? 0 : h;
+        const len = Math.hypot(x - sx, y - sy) * k * (.26 + (i % 3) * .08);
+        joint(c, sx, sy, Math.atan2(y - sy, x - sx));
+        c.scale(len / 100, k);
+        cel(c, i % 3 ? WHITE : color, "M-10 -4 L100 0 L-10 4Z", 0);
+        c.restore();
+      }
+    }
+  }
+  c.restore();
+}
+
+function drawPhaseBanner(c: Pen, g: Escape, w: number, h: number, reduce: boolean) {
+  const b = g.phaseBanner;
+  if (!b) return;
+  const age = b.maxTimer - b.timer;
+  const awakened = b.phase === 3;
+  const edge = awakened ? "#ff5474" : GOLD;
+  const rule = Math.min(260, w * .38) * (reduce ? 1 : 1 - (1 - sat(age / .34)) ** 3);
+  joint(c, w / 2, h * .23);
+  c.globalAlpha = Math.min(sat(age / .16), sat(b.timer / .42));
+  wash(c, -w / 2, -58, w, 116, titleScrim);
+  const tag = awakened ? "PHASE III — AWAKENED" : "PHASE II";
+  label(c, 0, -16, tag, edge, 12);
+  for (const side of [-1, 1]) star4(c, side * (awakened ? 88 : 48), -20, 5, 2, 0, GOLD);
+  const title = b.title.toUpperCase();
+  c.font = '700 ' + limit(w * .036, 22, 34) + 'px Georgia, serif';
+  c.lineJoin = "round";
+  c.lineWidth = 4;
+  c.strokeStyle = "#050712";
+  c.fillStyle = WHITE;
+  c.save();
+  const fit = Math.min(1, w * .88 / (c.measureText(title).width + title.length * 3));
+  c.scale(fit, fit);
+  drawTrackedText(c, title, 0, 16, 3);
+  c.restore();
+  titleRule(c, 0, 30, rule, edge);
+  for (const side of [-1, 1]) {
+    c.save();
+    c.scale(side, 1);
+    if (awakened) cel(c, edge, "M-5 34 L16 23 L12 29 L37 25 L8 35 L10 30Z", 0);
+    star4(c, rule * .8, 30, 4, 1.8, 0, GOLD);
+    c.restore();
+  }
+  cel(c, GOLD, "M0 23 L7 30 L0 37 L-7 30Z", 1.5);
+  if (!reduce && age > .18 && age < .42) {
+    const u = (age - .18) / .24;
+    star4(c, rule * (2 * u - 1), 30, 13 * Math.sin(Math.PI * u), 2, 0, WHITE);
+  }
+  c.restore();
+}
+
+function drawRelicShrine(c: Pen, g: Escape, t: number, claimed: boolean, reduce: boolean) {
+  const relic = g.blueprint.relic;
+  const { x, y, accent } = relic;
+  c.save();
+
+  if (!claimed) {
+    const pulse = reduce ? 0.92 : 0.84 + 0.16 * Math.sin(t * 3.6);
+    // Soft vertical sky-shaft so shrines read cleanly from across a chamber
+    wash(
+      c,
+      x - 20,
+      y - 166,
+      40,
+      194,
+      [[0, "#ffd66000"], [0.45, "#ffd66024"], [0.85, "#ffdc661c"], [1, "#ffdc6600"]],
+      false,
+      0.85 * pulse,
+    );
+    // Cached radial beacon sprite (zero per-frame gradient allocation!)
+    const beacon = getGlowSprite("relicBeacon");
+    if (beacon) {
+      c.save();
+      c.globalAlpha *= 0.88 * pulse;
+      c.drawImage(beacon, x - 72, y - 82, 144, 144);
+      c.restore();
+    } else {
+      glowAt(c, x, y - 10, 72, [[0, "#ffd6605c"], [1, "#ffd66000"]], 0.88 * pulse);
+    }
+  }
+
+  // Tiered obsidian-basalt altar pedestal (bottom at y + 30 sits flush on ledges)
+  joint(c, x, y + 30);
+  c.lineJoin = "round";
+  // Bottom plinth bevel + subtle floating socket crystal for aerial alcoves
+  cel(c, "#1a2038", "M-24 0 L-22 -8 H22 L24 0Z", 2);
+  cel(c, "#4d5575", "M-21 -7 H21 L22 -4 H-22Z", 0);
+  // Central altar stone block
+  cel(c, "#232a45", "M-19 -8 L-17 -22 H17 L19 -8Z", 2);
+  cel(c, "#394468", "M-16 -21 H-5 L-6 -9 H-17Z", 0);
+  // Top altar slab cap
+  cel(c, "#2d3556", "M-23 -22 L-21 -27 H21 L23 -22Z", 2);
+  cel(c, "#616c94", "M-20 -26 H20 L21 -24 H-21Z", 0);
+  // Twin brass Impel Down corner rivets
+  circle(c, -16, -24.5, 2.1, GOLD);
+  circle(c, 16, -24.5, 2.1, GOLD);
+  // Engraved center rune slot
+  box(c, -4, -20, 8, 10, INK);
+  box(c, -2.5, -18.5, 5, 7, claimed ? "#3a405c" : "#ffd966");
+  if (!claimed) box(c, -1, -17, 2, 4, WHITE);
+  c.restore();
+
+  if (claimed) {
+    // Claimed pedestal retains a quiet warm ember glow
+    glowAt(c, x, y + 3, 24, [[0, "#ffd66047"], [1, "#ffd66000"]], 0.72);
+    c.restore();
+    return;
+  }
+
+  const bob = reduce ? 0 : Math.sin(t * 3.2) * 4.5;
+  const ry = y - 16 + bob;
+
+  // Two counter-rotating broken sacred filigree rings
+  c.save();
+  c.translate(x, ry);
+  c.lineCap = "round";
+  const ringA = reduce ? 0.35 : t * 1.35;
+  const ringB = reduce ? -0.45 : -t * 0.9;
+  for (let seg = 0; seg < 3; seg++) {
+    const a0 = ringA + seg * ((Math.PI * 2) / 3);
+    c.strokeStyle = GOLD;
+    c.lineWidth = 1.9;
+    c.beginPath();
+    c.arc(0, 0, 22, a0, a0 + 1.15);
+    c.stroke();
+
+    const b0 = ringB + seg * ((Math.PI * 2) / 3);
+    c.strokeStyle = seg % 2 === 0 ? "#70fff0" : accent;
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.arc(0, 0, 30, b0, b0 + 0.92);
+    c.stroke();
+  }
+  c.restore();
+
+  // Hovering Golden Ancient Scroll / Poneglyph Medallion
+  joint(c, x, ry, -0.12 + (reduce ? 0 : Math.sin(t * 2.1) * 0.05));
+  c.lineJoin = "round";
+  cel(c, "#ffca4b", "M0 -15 L12 -8 L12 8 L0 15 L-12 8 L-12 -8Z", 2);
+  cel(c, "#b45b26", "M0 15 L12 8 L12 -8 L5 -4 L5 5 L0 9Z", 0);
+  cel(c, "#fff1a8", "M0 -13 L-10 -7 L-10 3 L-5 0 L-5 -5 L0 -8Z", 0);
+  cel(c, "#17142b", "M-7 -6 H7 V6 H-7Z", 1.2);
+  cel(c, "#70fff0", "M0 -6.5 L5.5 0 L0 6.5 L-5.5 0Z", 1);
+  circle(c, -1.2, -1.6, 1.8, WHITE);
+  // Decorative scroll end-caps in relic's signature accent
+  cel(c, accent, "M-14 -10 H-9 V-7 H-14Z M9 7 H14 V10 H9Z", 1);
+  c.restore();
+
+  star4(c, x + 10, ry - 11, reduce ? 5.5 : 5 + Math.sin(t * 6.5) * 1.8, 1.6, reduce ? 0 : t * 1.4, WHITE);
+
+  // 6 rising diamond-shaped cel sparks spiraling upward around the pedestal
+  for (let i = 0; i < 6; i++) {
+    const rise = reduce ? ((i + 0.5) / 6) * 64 : posMod(t * 24 + i * 19, 64);
+    const u = rise / 64;
+    const ang = i * 1.05 + (reduce ? 0 : t * 2.1 + u * 2.8);
+    const mx = x + Math.cos(ang) * (16 + (1 - u) * 10);
+    const my = y + 6 - rise;
+    const s = Math.max(0.1, (1 - u) * 4.4);
+    if (s <= 0.35) continue;
+    joint(c, mx, my);
+    c.scale(s / 4, s / 4);
+    cel(c, i % 2 === 0 ? GOLD : "#70fff0", "M0 -5 L3.2 0 L0 5 L-3.2 0Z", 0.9);
+    c.restore();
+  }
+
+  // Subtle proximity prompt when within 190px
+  if (Math.hypot(g.player.x - x, g.player.y - 22 - y) < 190) {
+    label(c, x, y - 52 + bob * 0.4, "RELIC", GOLD, 11);
+  }
+  c.restore();
+}
+
+function drawRelicBurst(c: Pen, progress: number, reduce: boolean) {
+  const p = sat(progress);
+  if (p >= 1) return;
+  const inv = 1 - p;
+  const ease = 1 - inv * inv * inv;
+
+  c.save();
+
+  // Vertical Golden Sky-Beam (44px -> 0px wide, 240px tall)
+  const beamW = Math.max(0.5, 44 * inv);
+  wash(
+    c,
+    -beamW * 0.5,
+    -220,
+    beamW,
+    244,
+    [[0, "#ffdc6600"], [0.35, "#ffdc6696"], [0.85, "#fffbea9e"], [1, "#ffdc6600"]],
+    false,
+    0.82 * inv,
+  );
+  const coreW = Math.max(0.4, 14 * inv);
+  wash(
+    c,
+    -coreW * 0.5,
+    -210,
+    coreW,
+    230,
+    [[0, "#fffbea00"], [0.5, "#fffbeae6"], [1, "#fffbea00"]],
+    false,
+    0.9 * inv,
+  );
+
+  // Warm radiant burst at relic core
+  glowAt(c, 0, -14, 108 * (0.42 + 0.58 * ease), [[0, "#fffbeacc"], [0.45, "#ffdc6678"], [1, "#ffdc6600"]], inv * 0.88);
+
+  // Twin spiraling halo rings (#ffdc66 + #70fff0, 18 -> 115px)
+  const r1 = 18 + 97 * ease;
+  c.strokeStyle = GOLD;
+  c.lineWidth = Math.max(0.75, 5.2 * inv);
+  c.beginPath();
+  c.arc(0, -14, r1, 0, Math.PI * 2);
+  c.stroke();
+
+  const p2 = sat((p - 0.08) / 0.92);
+  if (p2 > 0) {
+    const inv2 = 1 - p2;
+    const r2 = 14 + 86 * (1 - inv2 * inv2 * inv2);
+    c.strokeStyle = "#70fff0";
+    c.lineWidth = Math.max(0.6, 3.4 * inv2);
+    c.beginPath();
+    c.arc(0, -14, r2, 0, Math.PI * 2);
+    c.stroke();
+  }
+
+  // Crisp flash starburst at core
+  star4(c, 0, -14, 34 * inv, 6 * inv, reduce ? 0 : p * 1.5, WHITE);
+
+  // 12 sparkling 4-point star confetti motes drifting upward with sinusoidal sway
+  if (!reduce) {
+    for (let i = 0; i < 12; i++) {
+      const spread = ((i % 2 === 0 ? 1 : -1) * (10 + (i * 17) % 44));
+      const mx = spread * (0.35 + 0.95 * ease) + Math.sin(p * 9 + i * 1.3) * 8;
+      const my = -12 - ease * (58 + (i % 4) * 32);
+      const sz = (7.5 - (i % 3) * 1.4) * inv;
+      if (sz <= 0.6) continue;
+      star4(
+        c,
+        mx,
+        my,
+        sz,
+        sz * 0.32,
+        p * 3.2 + i * 0.7,
+        i % 3 === 0 ? WHITE : i % 3 === 1 ? GOLD : "#70fff0",
+      );
+    }
+  }
+
+  c.restore();
+}
+
+function drawRelicBanner(c: Pen, g: Escape, w: number, h: number, reduce: boolean) {
+  const b = g.relicBanner;
+  if (!b) return;
+  const age = Math.max(0, b.maxTimer - b.timer);
+  const alpha = Math.min(sat(age / 0.16), sat(b.timer / 0.36));
+  if (alpha <= 0.01) return;
+
+  const collected = b.kind === "collected";
+  const border = collected ? GOLD : "#ff5474";
+  const accent = collected ? b.relic.accent : "#ff92a8";
+  const plateBg = collected ? "#0b0f24eb" : "#1c0a16eb";
+  const slide = reduce ? 0 : (1 - sat(age / 0.22)) ** 3 * -16;
+  const halfW = limit(w * 0.44, 152, 234);
+  const halfH = 31;
+  const cy = limit(h * 0.125, 58, 92) + slide;
+
+  c.save();
+  c.translate(w * 0.5, cy);
+  c.globalAlpha = alpha;
+
+  // Chamfered Impel Down obsidian plaque (zero ctx.filter / shadowBlur)
+  c.fillStyle = plateBg;
+  c.strokeStyle = border;
+  c.lineWidth = 2;
+  c.lineJoin = "round";
+  c.beginPath();
+  c.moveTo(-halfW, 0);
+  c.lineTo(-halfW + 14, -halfH);
+  c.lineTo(halfW - 14, -halfH);
+  c.lineTo(halfW, 0);
+  c.lineTo(halfW - 14, halfH);
+  c.lineTo(-halfW + 14, halfH);
+  c.closePath();
+  c.fill();
+  c.stroke();
+
+  // Inner filigree rule along top edge
+  titleRule(c, 0, -halfH + 4, halfW - 26, border);
+
+  // Subtle gleam sweep across top rule on arrival
+  if (!reduce && age > 0.12 && age < 0.44) {
+    const u = (age - 0.12) / 0.32;
+    star4(c, (halfW - 28) * (2 * u - 1), -halfH + 4, 10 * Math.sin(Math.PI * u), 2, 0, WHITE);
+  }
+
+  const eyebrow = collected
+    ? `RELIC CLAIMED — ${collectedRelicCount(g.relicLedger)} / 7`
+    : "RELIC PERMANENTLY SEALED";
+  label(c, 0, -14, eyebrow, border, 10);
+
+  // Flanking ornaments
+  for (const s of [-1, 1]) {
+    star4(c, s * (halfW - 22), 0, 5.5, 2, 0, border);
+  }
+
+  // Relic name (bold serif, scaled safely to fit narrow viewports)
+  const title = b.relic.name.toUpperCase();
+  c.font = `700 ${Math.round(limit(w * 0.022, 13, 17))}px Georgia, "Times New Roman", serif`;
+  c.lineJoin = "round";
+  c.lineWidth = 3.5;
+  c.strokeStyle = "#050712";
+  c.fillStyle = collected ? WHITE : "#ffd2dc";
+  c.textAlign = "center";
+  const maxTextW = halfW * 1.72;
+  const titleW = c.measureText(title).width;
+  c.save();
+  if (titleW > maxTextW) c.scale(maxTextW / titleW, maxTextW / titleW);
+  c.strokeText(title, 0, 5);
+  c.fillText(title, 0, 5);
+  c.restore();
+
+  // Short effect or sealed subcopy
+  const sub = collected ? b.relic.shortEffect : "LEFT BEHIND · SEALED FOR THIS RUN";
+  c.font = `700 ${Math.round(limit(w * 0.014, 9.5, 11))}px monospace`;
+  c.lineWidth = 3;
+  c.strokeStyle = "#050712";
+  c.fillStyle = accent;
+  const subW = c.measureText(sub).width;
+  c.save();
+  if (subW > maxTextW) c.scale(maxTextW / subW, maxTextW / subW);
+  c.strokeText(sub, 0, 21);
+  c.fillText(sub, 0, 21);
+  c.restore();
+
+  c.restore();
+}

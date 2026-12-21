@@ -1,3 +1,4 @@
+import { brass, cel, joint, sat } from "./cel";
 import { fruitStats, type Escape } from "./engine";
 
 type Pen = CanvasRenderingContext2D;
@@ -334,5 +335,132 @@ export function drawSpells(c: Pen, g: Escape, reduce: boolean) {
       stroke(c, 0, 0, length, width * 0.35, 0, accent);
     }
     c.restore();
+  }
+}
+
+function ring(c: Pen, r: number, width: number, color: string) {
+  if (width <= 0) return;
+  c.beginPath();
+  c.arc(0, 0, r, 0, tau);
+  c.lineWidth = width;
+  c.strokeStyle = color;
+  c.stroke();
+}
+
+export function drawGuard(c: Pen, g: Escape, reduce: boolean) {
+  const guarding = g.parryTimer > 0;
+  if (g.riposteTimer > 0) {
+    joint(c, g.player.x, g.player.y - 30, reduce ? 0 : g.local * 4);
+    const strength = sat(g.riposteTimer * 8);
+    c.scale(strength, strength);
+    for (let i = 0; i < 3; i++) {
+      c.rotate(tau / 3);
+      cel(c, brass, "M-36 4 Q-39 -26 -8 -37 Q-33 -22 -36 4Z", 1);
+      cel(c, paper, "M-12 -33 L-8 -41 L-4 -33 L-8 -29Z", 1, brass);
+    }
+    c.restore();
+  }
+  if (!guarding && (reduce || g.parryRecovery <= .14)) return;
+  const left = guarding ? sat(g.parryTimer / g.parryDuration) : 0;
+  joint(c, g.player.x + g.face * 16, g.player.y - 30);
+  const r = 24 + left * 10;
+  c.scale(g.face * r / 30, r / 30);
+  if (guarding) ring(c, 30, 1.6, "#ffdc668e");
+  else {
+    const exit = sat((g.parryRecovery - .14) * 10);
+    c.translate(23, 0);
+    c.scale(exit, exit);
+    c.translate(-23, 0);
+  }
+  for (const side of [-1, 1]) {
+    c.scale(1, side);
+    cel(c, "#150c24", "M5 -29 Q29 -19 29 2 L20 2 Q21 -17 5 -29Z", 1, brass);
+    cel(c, brass, "M10 -24 Q27 -12 26 2 L23 1 Q24 -11 10 -24Z", 0);
+  }
+  cel(c, paper, "M19 0 L25 -2 L27 -9 L29 -2 L36 0 L29 2 L27 9 L25 2Z", 0);
+  c.restore();
+}
+
+export function drawPerfectParry(c: Pen, p: number, dir: number, reduce: boolean) {
+  const u = 1 - (1 - p) ** 3;
+  const delayed = sat((p - .12) / .88);
+  c.scale(dir, 1);
+  ring(c, reduce ? 48 : 16 + 118 * u, 7 * (1 - p), "#ffb830");
+  if (delayed > 0) ring(c, reduce ? 36 : 10 + 82 * (1 - (1 - delayed) ** 3), 4 * (1 - delayed), paper);
+  if (!reduce) for (let i = 0; i < 14; i++) {
+    const a = -1.31 + 2.62 * i / 13;
+    const speed = 86 + (i * 53) % 96;
+    const d = 12 + speed * p;
+    joint(c, d * Math.cos(a), d * Math.sin(a) + 140 * p * p,
+      Math.atan2(speed * Math.sin(a) + 280 * p, speed * Math.cos(a)));
+    stroke(c, 0, 0, 26 * (1 - p), 3.6 * (1 - p), 0, i % 2 ? paper : brass);
+    c.restore();
+  }
+  const pinch = 1 - sat(p / .48);
+  if (pinch <= 0) return;
+  c.rotate(-.18);
+  c.lineJoin = "round";
+  for (let layer = 0; layer < 2; layer++) {
+    const scale = Math.sqrt(pinch) * (layer ? .73 : 1) * (reduce ? .58 : 1);
+    c.beginPath();
+    for (let i = 0; i < 24; i++) {
+      const angle = i * tau / 24;
+      const r = scale * (i % 2 ? 11 * pinch : i % 12 === 0 ? 78 : i % 6 === 0 ? 48 : 24 + i % 7);
+      c.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
+    }
+    c.closePath();
+    if (!layer) {
+      c.lineWidth = 3 * pinch;
+      c.strokeStyle = ink;
+      c.stroke();
+    }
+    c.fillStyle = layer ? paper : "#ffcf40";
+    c.fill();
+  }
+}
+
+export function drawBrokenSeal(c: Pen, p: number, reduce: boolean) {
+  const u = reduce ? .22 : 1 - (1 - p) ** 3;
+  ring(c, 18 + 162 * u, 7 * (1 - p), brass);
+  for (let i = 0; i < 6; i++) {
+    joint(c, 0, 0, i * tau / 6);
+    c.translate(0, -20 - u * (62 + (i * 13) % 36));
+    c.rotate(u * (i % 2 ? 2 : -1.7));
+    c.scale(1 - p, 1 - p);
+    cel(c, "#c21948", "M0 -20 L14 -2 L6 4 L8 8 L-2 20 L-12 1 L-4 0 L-9 -8Z", 2, brass);
+    cel(c, paper, "M0 -17 L8 -4 L0 -8 L-2 7Z", 0);
+    c.restore();
+  }
+}
+
+export function drawRiposte(c: Pen, p: number, dir: number, reduce: boolean) {
+  c.scale(dir, 1);
+  c.rotate(-.54);
+  const size = (1 - p * p) * (reduce ? .55 : 1);
+  c.scale(size, size);
+  for (let i = 0; i < 2; i++) {
+    c.rotate(i ? 1.32 : 0);
+    const span = i ? 58 : 128;
+    stroke(c, -span, 0, span * 2, 22, 0, ink);
+    stroke(c, -span, 0, span * 2, 14, 0, i ? "#ff4568" : brass);
+    stroke(c, -span, 0, span * 2, 6, 0, paper);
+  }
+}
+
+export function drawChargeSlash(c: Pen, p: number, reach: number, reduce: boolean) {
+  c.scale(reach / 150, reduce ? .7 : 1);
+  const thickness = 1 - p * p;
+  for (let i = 0; i < 3; i++) {
+    const x = 150 - i * 3;
+    const w = (i === 0 ? 42 : i === 1 ? 25 : 9) * thickness;
+    const y = -66 + 88 * p * p;
+    c.fillStyle = i === 0 ? "#ff4369" : i === 1 ? "#170c27" : paper;
+    c.beginPath();
+    c.moveTo(15, y);
+    c.bezierCurveTo(x, y - 14, x, 0, x, 18);
+    c.quadraticCurveTo(x, 56, 55, 64);
+    c.quadraticCurveTo(x - w, 48, x - w, 18);
+    c.bezierCurveTo(x - w, 0, x - w, y, 15, y);
+    c.fill();
   }
 }

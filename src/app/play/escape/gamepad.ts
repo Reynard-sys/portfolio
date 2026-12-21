@@ -19,6 +19,7 @@ export type GamepadLike = {
  * - A (0): Jump / Confirm
  * - B (1): Focus Heal / Back
  * - X (2): Attack (4-directional with Left Stick)
+ * - LB (4) or Y (3): Parry
  * - RB (5): Devil Fruit / Haki Skill
  * - RT (7): Shade Dash
  * - Start (9): Pause / Resume
@@ -49,6 +50,7 @@ export const TRIGGER_RELEASE_THRESHOLD = 0.15;
 export type GamepadButtons = {
   jump: boolean;
   attack: boolean;
+  parry: boolean;
   heal: boolean;
   dash: boolean;
   skill: boolean;
@@ -79,6 +81,7 @@ export type GamepadPollResult = {
 const EMPTY_BUTTONS: GamepadButtons = {
   jump: false,
   attack: false,
+  parry: false,
   heal: false,
   dash: false,
   skill: false,
@@ -149,6 +152,8 @@ function padHasActivity(pad: GamepadLike): boolean {
     GAMEPAD_BUTTON.A,
     GAMEPAD_BUTTON.B,
     GAMEPAD_BUTTON.X,
+    GAMEPAD_BUTTON.LB,
+    GAMEPAD_BUTTON.Y,
     GAMEPAD_BUTTON.RB,
     GAMEPAD_BUTTON.START,
     GAMEPAD_BUTTON.DPAD_UP,
@@ -223,6 +228,7 @@ export function readGamepadSnapshot(
   const jump = readButton(pad, GAMEPAD_BUTTON.A);
   const heal = readButton(pad, GAMEPAD_BUTTON.B);
   const attack = readButton(pad, GAMEPAD_BUTTON.X);
+  const parry = readButton(pad, GAMEPAD_BUTTON.LB) || readButton(pad, GAMEPAD_BUTTON.Y);
   const skill = readButton(pad, GAMEPAD_BUTTON.RB);
   const dash = readTrigger(pad, GAMEPAD_BUTTON.RT, wasDashPressed);
   const pause = readButton(pad, GAMEPAD_BUTTON.START);
@@ -233,6 +239,7 @@ export function readGamepadSnapshot(
     jump ||
     heal ||
     attack ||
+    parry ||
     skill ||
     dash ||
     pause;
@@ -247,6 +254,7 @@ export function readGamepadSnapshot(
     menuY,
     jump,
     attack,
+    parry,
     heal,
     dash,
     skill,
@@ -322,6 +330,7 @@ export class GamepadTracker {
     const justPressed: GamepadButtons = {
       jump: !prev.jump && next.jump,
       attack: !prev.attack && next.attack,
+      parry: !prev.parry && next.parry,
       heal: !prev.heal && next.heal,
       dash: !prev.dash && next.dash,
       skill: !prev.skill && next.skill,
@@ -329,12 +338,16 @@ export class GamepadTracker {
     };
 
     if (justPressed.jump) this.latched.jump = true;
+    if (justPressed.parry) this.latched.parry = true;
     if (justPressed.attack) {
       this.latched.attack = true;
       if (next.aim !== 0) this.latched.aim = next.aim;
     }
     if (justPressed.heal) this.latched.heal = true;
-    if (justPressed.dash) this.latched.dash = true;
+    if (justPressed.dash) {
+      this.latched.dash = true;
+      if (next.aim === -1) this.latched.aim = -1;
+    }
     if (justPressed.skill) {
       this.latched.skill = true;
       if (next.aim !== 0) this.latched.aim = next.aim;
@@ -364,6 +377,7 @@ export class GamepadTracker {
       jump: this.latched.jump,
       jumpHeld: this.current.jump,
       hit: this.current.attack || this.latched.attack,
+      parry: this.latched.parry,
       heal: this.current.heal || this.latched.heal,
       dash: this.latched.dash,
       cast: this.latched.skill,
@@ -375,6 +389,7 @@ export class GamepadTracker {
   clearTaps() {
     this.latched.jump = false;
     this.latched.attack = false;
+    this.latched.parry = false;
     this.latched.heal = false;
     this.latched.dash = false;
     this.latched.skill = false;
@@ -392,6 +407,7 @@ export function mergeInputs(keyboard: Input, gamepad: Input): Input {
     jump: keyboard.jump || gamepad.jump,
     jumpHeld: Boolean(keyboard.jumpHeld || gamepad.jumpHeld),
     hit: keyboard.hit || gamepad.hit,
+    ...(keyboard.parry || gamepad.parry ? { parry: true } : {}),
     heal: Boolean(keyboard.heal || gamepad.heal),
     dash: Boolean(keyboard.dash || gamepad.dash),
     cast: keyboard.cast || gamepad.cast,

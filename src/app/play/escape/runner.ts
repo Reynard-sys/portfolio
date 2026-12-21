@@ -1,5 +1,5 @@
 import type { Escape, Fruit } from "./engine";
-import { type Pen, ink, paper, cel, dot, joint, limb, pose, sat, mix } from "./cel";
+import { type Pen, ink, paper, brass, cel, dot, joint, limb, pose, sat, mix } from "./cel";
 
 const day = {
   skin: "#ffb478", shade: "#c35c43", light: "#ffdea1", hair: "#100f20", sheen: "#374066",
@@ -182,6 +182,8 @@ export function drawRunner(c: Pen, g: Escape, reduce: boolean, landing: number, 
   c.lineCap = c.lineJoin = "round";
   const p = shade ? night : day;
   const t = reduce ? 0 : g.local;
+  const guard = g.parryTimer > 0;
+  const charging = !guard && (g.chargeReady || g.chargeTime > .12);
   const dash = g.dash > 0, wall = g.wallSlide !== 0, dive = g.diveActive;
   const air = !g.ground && !wall;
   const rise = sat((280 - g.vy) / 620);
@@ -191,20 +193,20 @@ export function drawRunner(c: Pen, g: Escape, reduce: boolean, landing: number, 
   const cast = sat(g.glow / .2);
   const age = g.swingDuration - g.swing;
   const { contact, reach, color, accent } = g.spec;
-  const attack = dash || dive || g.swing <= 0 ? 0 : sat(1 - (age - contact) / (g.swingDuration * .48));
+  const attack = guard || dash || dive || g.swing <= 0 ? 0 : sat(1 - (age - contact) / (g.swingDuration * .48));
   const pull = attack * attack * (3 - 2 * attack);
   const punch = g.fruit === "Rubber";
-  const lean = dash ? 1.03 : wall ? -.32 : dive ? .68 : focus * .46 - hurt * .65 +
+  const lean = guard ? -.18 : dash ? 1.03 : wall ? -.32 : dive ? .68 : focus * .46 - hurt * .65 +
     speed * (.48 - attack * .32) + attack * (.30 + g.aim * .42) - cast * .24;
   const m = pose(g.player, g.local, 94, !air && !wall && !dash, lean, air ? rise : 0, air ? 1 : 0, reduce);
-  const run = m.gait, step = Math.cos(m.stride) * run;
+  const run = guard ? 0 : m.gait, step = Math.cos(m.stride) * run;
   const squash = reduce ? 0 : landing;
   const breath = Math.sin(t * 3.7);
   const bob = breath * (1 - run) + 2.4 * run * Math.cos(m.stride * 2);
   const squashScale = attack ? 1 : 1 + .09 * squash;
   c.scale(squashScale, 1 / squashScale);
-  const hip = -21 + bob * (1 - .72 * attack) + 3 * squash + 5 * focus + (dash ? 5 : 0);
-  const tilt = dash ? lean : m.lean;
+  const hip = -21 + (guard ? 3 : 0) + bob * (1 - .72 * attack) + 3 * squash + 5 * focus + (dash ? 5 : 0);
+  const tilt = guard || dash ? lean : m.lean;
   const shoulderX = 14 * Math.sin(tilt), shoulderY = hip - 14 * Math.cos(tilt);
   const wave = t * 6 + m.stride * .36;
 
@@ -231,6 +233,7 @@ export function drawRunner(c: Pen, g: Escape, reduce: boolean, landing: number, 
     if (wall) { x = side > 0 ? -9 : -12; y = side > 0 ? -16 : -3; toe = -.85; }
     if (dash) { x = side > 0 ? -8 : -25; y = side > 0 ? -9 : -16; toe = 1.05; }
     if (dive) { x = side * 6; y = side > 0 ? -9 : -14; toe = 1.15; }
+    if (guard && !air) { x = side * 14 + 2; y = -3; toe = 0; }
     leg(c, p, side, hip, x, y, toe);
   }
 
@@ -241,13 +244,15 @@ export function drawRunner(c: Pen, g: Escape, reduce: boolean, landing: number, 
   cel(c, p.rim, "M-4 -2 Q-9 0 -10 4 L-9 1Z M-12 5 Q-17 10 -23 7Z", 0);
   c.restore();
 
-  const backX = wall ? -11 : shoulderX + 16 + step * 10 - attack * 26 - (dash ? 34 : 0);
-  const backY = wall ? -37 : shoulderY + 7 - 7 * run - attack * 4 - m.lift * 13;
-  limb(c, shoulderX + 4, shoulderY, backX, backY, 21, 1, 6, p.fold);
-  joint(c, backX, backY, -.72);
-  c.scale(.78, .78);
-  knuckles(c, p, false, color);
-  c.restore();
+  if (!guard) {
+    const backX = wall ? -11 : shoulderX + 16 + step * 10 - attack * 26 - (dash ? 34 : 0);
+    const backY = wall ? -37 : shoulderY + 7 - 7 * run - attack * 4 - m.lift * 13;
+    limb(c, shoulderX + 4, shoulderY, backX, backY, 21, 1, 6, p.fold);
+    joint(c, backX, backY, -.72);
+    c.scale(.78, .78);
+    knuckles(c, p, false, color);
+    c.restore();
+  }
 
   // Upward swings pass behind the brim. Downward attacks and horizontal
   // punches cross the chest, with the leading knuckles at the damage edge.
@@ -260,10 +265,27 @@ export function drawRunner(c: Pen, g: Escape, reduce: boolean, landing: number, 
   c.translate(1, -27 + breath * .48 + run * Math.sin(2 * m.stride) * .85);
   c.rotate(-tilt * .78 + g.aim * attack * .25 + (air ? (.5 - rise) * .36 : 0));
   head(c, p, -.12 + .032 * breath + .065 * run * Math.sin(m.stride * 2 - 1) + .16 * squash + .19 * focus,
-    (!reduce && t % 3.7 > 3.59) || focus > 0 || hurt > 0, !!(attack || dash || dive || cast), !!hurt);
+    !guard && ((!reduce && t % 3.7 > 3.59) || focus > 0 || hurt > 0), !!(guard || charging || attack || dash || dive || cast), !!hurt);
+  if (guard) dot(c, 3.6, 2, .8, paper);
   c.restore();
 
-  if (!behind) strikingArm();
+  if (guard) {
+    // Two bent elbows stay low. Cross the lacquered forearms below the eyes.
+    joint(c, shoulderX, shoulderY);
+    for (const side of [-1, 1]) {
+      const x = side < 0 ? 18 : 1;
+      const edge = side < 0 ? "#ff5c8a" : brass;
+      limb(c, -side * 6, 1, x, 10, 17, .8, 7, p.coat);
+      joint(c, x, 10, side < 0 ? -2.48 : -.66);
+      cel(c, "#43304d", "M-3 -3 Q2 -6 15 -4 L18 4 L2 5 L-3 3Z", 1.5);
+      cel(c, "#120e23", "M-2 1 Q8 3 17 0 L17 4 L1 4Z", 0);
+      cel(c, edge, "M0 -3 L14 -4 L8 -2Z", 0);
+      c.translate(18, 0);
+      knuckles(c, p, true, edge);
+      c.restore();
+    }
+    c.restore();
+  } else if (!behind) strikingArm();
 
   function strikingArm() {
     const extension = punch ? reach - 12 : 25;
@@ -283,7 +305,19 @@ export function drawRunner(c: Pen, g: Escape, reduce: boolean, landing: number, 
     if (!punch && attack > 0) blade(c, g.fruit, color, accent, (reach - extension) * pull);
     const size = 1 + (punch ? 1.06 : .06) * pull + .22 * cast;
     c.scale(size, size);
-    knuckles(c, p, (punch && attack > .25) || cast > .2, color);
+    if (charging) {
+      joint(c, 0, 0, t * 6);
+      const radius = g.chargeReady ? 1.35 + .09 * Math.sin(t * 16) : .6 + sat((g.chargeTime - .12) / .3) * .5;
+      c.scale(radius, radius);
+      dot(c, 0, 0, 13, g.chargeReady ? "#ffd15b55" : "#ff487644");
+      for (let i = 0; i < 2; i++) {
+        c.rotate(Math.PI);
+        cel(c, g.chargeReady ? brass : "#ff4876", "M-12 2 Q-15 -12 7 -11 Q-9 -7 -12 2Z", 1);
+        if (g.chargeReady) cel(c, paper, "M-8 -7 L-16 -15 L-5 -10 L-2 -17 L-1 -8Z", 0);
+      }
+      c.restore();
+    }
+    knuckles(c, p, charging || (punch && attack > .25) || cast > .2, charging ? g.chargeReady ? brass : "#ff5c8a" : color);
     c.restore();
   }
 }

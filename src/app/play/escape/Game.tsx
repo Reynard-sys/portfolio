@@ -12,6 +12,9 @@ import {
   ArrowDownToLine,
   ChevronsRight,
   HeartPulse,
+  Shield,
+  LockKeyhole,
+  Gem,
   Volume2,
   VolumeX,
   KeyRound,
@@ -19,7 +22,6 @@ import {
 } from "lucide-react";
 import {
   BOSS_CONFIGS,
-  Cue,
   Escape,
   floors,
   fruits,
@@ -35,6 +37,7 @@ import {
   readGamepads,
 } from "./gamepad";
 import { soundBank } from "./sound";
+import { RELICS, RELIC_ORDER, collectedRelicCount, missedRelicCount } from "./relics";
 import { draw } from "./paint";
 import { drawCover } from "./runner";
 import s from "./escape.module.css";
@@ -52,6 +55,9 @@ const bindings: Record<string, string> = {
   ArrowDown: "down",
   KeyS: "down",
   KeyF: "heal",
+  KeyE: "parry",
+  KeyU: "parry",
+  KeyZ: "parry",
   ShiftLeft: "dash",
   ShiftRight: "dash",
   KeyL: "dash",
@@ -66,6 +72,7 @@ const controls = [
   ["left", ArrowLeft, "Left", "A", "LS ←"],
   ["right", ArrowRight, "Right", "D", "LS →"],
   ["heal", HeartPulse, "Heal", "F", "B"],
+  ["parry", Shield, "Parry", "E", "LB"],
   ["upper", ArrowUpFromLine, "Rise", "W+J", "↑+X"],
   ["dive", ArrowDownToLine, "Dive", "S+J", "↓+X"],
   ["dash", ChevronsRight, "Dash", "Shift", "RT"],
@@ -95,7 +102,7 @@ const fruitCards: Record<Fruit, { basic: string; haki: string }> = {
   },
 };
 
-type CueFn = (cue: Cue, fruit?: Fruit) => void;
+type CueFn = Escape["cue"];
 
 function Cover({ fruit }: { fruit: Fruit }) {
   const art = useRef<HTMLCanvasElement>(null);
@@ -180,26 +187,15 @@ function MaskPip({ intact, low }: { intact: boolean; low: boolean }) {
   );
 }
 
-function SoulOrb({
-  grit,
-  focus,
-  shadeReady,
-  shadeCooldown,
-  inputMode,
-}: {
-  grit: number;
-  focus: number;
-  shadeReady: boolean;
-  shadeCooldown: number;
-  inputMode: InputMode;
-}) {
-  const ratio = Math.max(0, Math.min(1, grit / 9));
+function SoulOrb({ game, inputMode }: { game: Escape; inputMode: InputMode }) {
+  const { grit, maxGrit, focus, healDuration, shadeReady, shadeCooldown, shadeCooldownMax } = game;
+  const ratio = Math.max(0, Math.min(1, grit / maxGrit));
   const ready = grit >= 3;
-  const focusRatio = Math.max(0, Math.min(1, focus / 0.85));
+  const focusRatio = Math.max(0, Math.min(1, focus / healDuration));
   const fillY = 50 - ratio * 44;
   const ringR = 25;
   const ringC = 2 * Math.PI * ringR;
-  const shadeProgress = shadeReady ? 1 : Math.max(0, Math.min(1, 1 - shadeCooldown / 1.5));
+  const shadeProgress = shadeReady ? 1 : Math.max(0, Math.min(1, 1 - shadeCooldown / shadeCooldownMax));
 
   return (
     <div className={s.orbCluster}>
@@ -207,7 +203,7 @@ function SoulOrb({
         className={s.soulOrb}
         data-ready={ready}
         data-focus={focus > 0}
-        aria-label={`${grit} of 9 Haki`}
+        aria-label={`${grit} of ${maxGrit} Haki`}
       >
         <svg viewBox="0 0 56 56" width="56" height="56" aria-hidden="true">
           <defs>
@@ -365,6 +361,54 @@ function FruitCrest({
   );
 }
 
+function RelicStrip({ game }: { game: Escape }) {
+  return (
+    <div className={s.relicStrip} role="list" aria-label="Floor relics">
+      {RELIC_ORDER.map((floor) => {
+        const status = floor > game.level ? "upcoming" : game.relicLedger[floor];
+        const label = `${RELICS[floor].name} · ${status}`;
+        return (
+          <span key={floor} role="listitem" data-status={status} aria-label={label} title={label}>
+            {status === "missed" ? <LockKeyhole size={12} aria-hidden /> : <i />}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function RelicLedger({ game }: { game: Escape }) {
+  const ledger = game.relicLedger;
+  return (
+    <section className={s.ledger} aria-label="Relic ledger">
+      <div className={s.ledgerHeading}>
+        <strong>Relics</strong>
+        <span>{collectedRelicCount(ledger)}/7 collected · {missedRelicCount(ledger)} sealed</span>
+      </div>
+      <ul>
+        {RELIC_ORDER.filter(floor => floor <= game.level).map(floor => {
+          const relic = RELICS[floor];
+          const status = ledger[floor];
+          const missed = status === "missed";
+          const Icon = missed ? LockKeyhole : Gem;
+          return (
+            <li key={floor} data-status={status}>
+              <Icon size={16} aria-hidden />
+              <div>
+                <strong>{relic.name}</strong>
+                <small>{missed ? "Missed · Sealed for this run" : status === "collected" ? relic.shortEffect :
+                  game.boss && game.arenaState === "locked" ? "Behind the shutter · Retry before victory" :
+                    "Unclaimed · Find it before leaving"}</small>
+              </div>
+              <span>{floor === 6 ? "Gates" : `F${6 - floor}`}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export default function GreatEscape() {
   const [fruit, pick] = useState<Fruit>("Rubber");
   const [game, start] = useState(() => new Escape("Rubber", "preview"));
@@ -390,6 +434,7 @@ export default function GreatEscape() {
   useEffect(
     () => () => {
       void audio.current?.close();
+      audio.current = sound.current = null;
     },
     [],
   );
@@ -422,6 +467,7 @@ export default function GreatEscape() {
     keys.current.clear();
     taps.current.clear();
     padTracker.current.clearTaps();
+    gameRef.current.clearBufferedActions();
     gameRef.current.state = state;
     refresh((n) => n + 1);
   }
@@ -434,9 +480,9 @@ export default function GreatEscape() {
     if (window.AudioContext) {
       const ctx = (audio.current ??= new AudioContext());
       if (!mutedRef.current) void ctx.resume();
-      sound.current = soundBank(ctx);
-      next.cue = (c, f) => {
-        if (!mutedRef.current) sound.current?.(c, f);
+      sound.current ??= soundBank(ctx);
+      next.cue = (cue, fruit, bossId) => {
+        if (!mutedRef.current) sound.current?.(cue, fruit, bossId);
       };
     }
     next.state = "play";
@@ -581,6 +627,12 @@ export default function GreatEscape() {
         Math.round(game.shadeCooldown * 10),
         Math.round(game.cooldown * 10),
         game.dashDelay > 0 ? 1 : 0,
+        game.parryTimer > 0,
+        game.parryCooldown > 0 || game.parryAirUsed,
+        game.chargeReady,
+        game.riposteTimer > 0,
+        game.relicWarning,
+        game.relicLedger[game.blueprint.relic.floor],
         game.level,
         game.key ? 1 : 0,
         game.saved.length,
@@ -589,6 +641,9 @@ export default function GreatEscape() {
         game.local < 4 ? 1 : 0,
         game.arenaState,
         game.phase,
+        game.bossLastPhase,
+        game.bossHits,
+        game.bossCombo,
         game.chief?.hp ?? 0,
         (game.chief?.stagger ?? 0) > 0 ? 1 : 0,
       ].join("|");
@@ -637,6 +692,7 @@ export default function GreatEscape() {
             hit: pressed("hit") || pressed("upper") || pressed("dive"),
             aim: pressed("upper") || pressed("up") ? -1 : pressed("dive") || pressed("down") ? 1 : 0,
             dash: taps.current.has("dash"),
+            parry: taps.current.has("parry"),
             heal: pressed("heal"),
             jumpHeld: held.has("jump"),
             jump: taps.current.has("jump"),
@@ -718,12 +774,17 @@ export default function GreatEscape() {
   const bossHp = game.chief?.hp ?? 0;
   const bossPct = bossMax > 0 ? Math.max(0, Math.min(100, (bossHp / bossMax) * 100)) : 0;
   const bossStagger = game.chief?.stagger ?? 0;
+  const cfg = game.activeBossConfig;
+  const phase = game.bossLastPhase;
+  const posture = bossStagger > 0 ? 1 : Math.min(1, Math.max(
+    game.bossHits / cfg.staggerTotal, game.bossCombo / cfg.staggerCombo,
+  ));
 
   return (
     <main className={s.root} id="main-content">
       <canvas
         ref={canvas}
-        aria-label="Prison platformer. Keyboard: A or D to move, Space to jump, Shift for Shade Dash, J to attack, K for Devil Fruit, F to focus heal. Controller: Left Stick to move and aim, A to jump, X to attack, B to focus heal, RT to dash, RB for Devil Fruit skill, Start to pause."
+        aria-label="Prison platformer. Use A or D to move, Space to jump, Shift to dash, J to attack, E, U or Z to parry, K for Devil Fruit, F to heal. On controller use Left Stick to move and aim, A to jump, X to attack, LB or Y to parry, B to heal, RT to dash, RB for Devil Fruit and Start to pause."
       />
       {mode === "intro" ? (
         <section className={s.intro}>
@@ -802,25 +863,25 @@ export default function GreatEscape() {
             </div>
           </div>
           <small className={s.touchHelp}>
-            Slash &amp; Dive to pogo guards, buzzsaws, or lanterns—and shatter Dash Crystals mid-air
-            to refresh your jump &amp; dash. Wall-jump chimneys, Shade Dash through danger, and hold
-            Heal to focus.
+            Dive to bounce off guards and saws. Tap Parry just before a hit, then Slash to riposte.
+            Find each floor’s relic before leaving. With upgrades, hold Rise + Dash to climb or
+            hold and release Slash to break armor.
           </small>
           <small className={s.keyHelp}>
             {inputMode === "gamepad" ? (
               <>
                 Left Stick Move &amp; Aim · A Jump / Double-Jump / Wall-Jump · RT Shade Dash · X (+
                 ↑/↓) 4-Dir Attack &amp; Pogo · RB (+ ↑/↓) Devil Fruit / Haki Skill (3 Haki) · Hold B
-                Focus Heal · Start Pause
+                Focus Heal · LB/Y Parry · Start Pause
               </>
             ) : (
               <>
                 A/D Move · Space Jump / Double-Jump / Wall-Jump · Shift/L Shade Dash · J/X + W/S
                 4-Dir Attack &amp; Pogo (Buzzsaws, Crystals, Guards) · K/C + W/S Devil Fruit / Haki
-                Art (3 Haki) · F Focus Heal · Controller: LS Move/Aim, A Jump, X Attack, B Heal, RT
-                Dash, RB Skill
+                Art (3 Haki) · F Focus Heal · E/U/Z Parry · Esc Pause
               </>
             )}
+            {" "}· Find each relic before leaving. Upgrades unlock ↑ + Dash and hold-release attacks.
           </small>
         </section>
       ) : (
@@ -829,13 +890,7 @@ export default function GreatEscape() {
             {/* Top-Left Hollow Knight Minimalist HUD */}
             <div className={s.hkLeft}>
               <div className={s.hkOrbCol}>
-                <SoulOrb
-                  grit={game.grit}
-                  focus={game.focus}
-                  shadeReady={game.shadeReady}
-                  shadeCooldown={game.shadeCooldown}
-                  inputMode={inputMode}
-                />
+                <SoulOrb game={game} inputMode={inputMode} />
                 <FruitCrest
                   fruit={game.fruit}
                   color={game.spec.color}
@@ -846,10 +901,13 @@ export default function GreatEscape() {
                 />
               </div>
 
-              <div className={s.maskRow} aria-label={`${game.hp} of 9 masks`}>
-                {Array.from({ length: 9 }, (_, i) => (
-                  <MaskPip key={i} intact={i < game.hp} low={game.hp <= 2} />
-                ))}
+              <div>
+                <div className={s.maskRow} aria-label={`${game.hp} of 9 masks`}>
+                  {Array.from({ length: 9 }, (_, i) => (
+                    <MaskPip key={i} intact={i < game.hp} low={game.hp <= 2} />
+                  ))}
+                </div>
+                <RelicStrip game={game} />
               </div>
             </div>
 
@@ -891,7 +949,7 @@ export default function GreatEscape() {
                 {gamepadName && (
                   <span
                     className={s.padIcon}
-                    title={`${gamepadName} connected · LS Move/Aim · A Jump · X Attack · B Heal · RT Dash · RB Skill · Start Pause`}
+                    title={`${gamepadName} connected · LS Move/Aim · A Jump · X Attack · LB/Y Parry · B Heal · RT Dash · RB Skill · Start Pause`}
                     aria-label={`${gamepadName} connected`}
                   >
                     <Gamepad2 size={16} aria-hidden="true" />
@@ -920,21 +978,28 @@ export default function GreatEscape() {
 
           {mode === "play" && (
             <>
-              {game.checkpointBanner > 0 && (
+              {game.relicWarning && (
+                <div className={s.relicWarning} role="status">
+                  <Gem size={16} aria-hidden />
+                  {game.boss ? "Unclaimed relic · Shutter locks ahead" : "Unclaimed relic · Leaving seals it for this run"}
+                </div>
+              )}
+              {!game.relicWarning && game.checkpointBanner > 0 && game.arenaState !== "locked" && (
                 <div className={s.checkpointToast} role="status" aria-live="polite">
                   <span className={s.checkpointSigil} aria-hidden="true" />
                   <span>SAFE CELL CHECKPOINT — PROGRESS SAVED</span>
                 </div>
               )}
 
-              {game.local < 4 && game.arenaState !== "locked" && <p className={s.hint}>{hint}</p>}
+              {game.local < 4 && !game.relicWarning && !game.checkpointBanner && game.arenaState !== "locked" &&
+                <p className={s.hint}>{hint}</p>}
 
               {/* Boss Health Bar */}
               {game.arenaState === "locked" && bossMax > 0 && (
                 <section
                   className={s.bossBar}
                   data-boss={game.activeBossConfig.id}
-                  data-phase={game.phase}
+                  data-phase={phase}
                   aria-label={`${game.activeBossConfig.name} health`}
                   style={
                     {
@@ -945,12 +1010,12 @@ export default function GreatEscape() {
                 >
                   <div className={s.bossMeta}>
                     <div className={s.bossTitleGroup}>
+                      <span className={s.phaseBadge}>P{phase}</span>
                       <span className={s.bossName}>
                         {game.activeBossConfig.name.toUpperCase()}
                       </span>
                       <span className={s.bossPhase}>
-                        {game.activeBossConfig.phaseNames[Math.max(0, game.phase - 1)] ??
-                          game.activeBossConfig.title}
+                        {cfg.phaseNames[phase - 1] ?? cfg.title}
                       </span>
                     </div>
                     {bossStagger > 0 && (
@@ -961,7 +1026,7 @@ export default function GreatEscape() {
                     <div className={s.bossTrail} style={{ transform: `scaleX(${bossPct / 100})` }} />
                     <div
                       className={s.bossFill}
-                      data-phase={game.phase}
+                      data-phase={phase}
                       style={{ transform: `scaleX(${bossPct / 100})` }}
                     />
                     {game.activeBossConfig.phases.map((threshold) => {
@@ -976,6 +1041,17 @@ export default function GreatEscape() {
                       );
                     })}
                   </div>
+                  <div
+                    className={s.postureTrack}
+                    role="meter"
+                    aria-label="Boss posture"
+                    aria-valuenow={Math.round(posture * 100)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    data-broken={bossStagger > 0}
+                  >
+                    <i style={{ transform: `scaleX(${posture})` }} />
+                  </div>
                 </section>
               )}
 
@@ -984,12 +1060,16 @@ export default function GreatEscape() {
                   <button
                     key={key}
                     aria-label={name}
+                    data-action={key}
+                    data-ready={key === "parry" ? game.parryTimer > 0 :
+                      key === "hit" && (game.riposteTimer > 0 || game.chargeReady)}
                     data-cooling={
+                      key === "parry" ? game.parryCooldown > 0 || game.parryAirUsed :
                       key === "dash"
                         ? game.dashDelay > 0
                         : key === "heal"
-                          ? game.grit < 3 || game.hp === 9
-                          : key === "cast" && game.cooldown > 0
+                          ? game.grit < 3 || game.hp === game.maxHp
+                          : key === "cast" && game.grit < 3 && game.cooldown > 0
                     }
                     onContextMenu={(e) => e.preventDefault()}
                     onPointerDown={(e) => {
@@ -1002,12 +1082,13 @@ export default function GreatEscape() {
                     <Icon size={21} />
                     <span>
                       {key === "cast"
-                        ? game.cooldown > 0
+                        ? game.grit >= 3 ? "Haki" : game.cooldown > 0
                           ? Math.ceil(game.cooldown) + "s"
                           : fruit
                         : key === "heal" && game.focus > 0
-                          ? Math.floor((game.focus / 0.85) * 100) + "%"
-                          : name}
+                          ? Math.floor((game.focus / game.healDuration) * 100) + "%"
+                          : key === "hit" && game.chargeReady ? "Release"
+                          : key === "hit" && game.riposteTimer > 0 ? "Riposte" : name}
                     </span>
                     <kbd data-pad={inputMode === "gamepad"}>
                       {inputMode === "gamepad" ? padShortcut : shortcut}
@@ -1092,10 +1173,18 @@ export default function GreatEscape() {
                         </p>
                         <p className={s.padNote}>
                           <b>Controller</b> Left Stick Move/Aim · <b>A</b> Jump · <b>X</b> Attack ·{" "}
-                          <b>B</b> Heal · <b>RT</b> Dash · <b>RB</b> Skill · <b>Start</b> Pause
+                          <b>B</b> Heal · <b>RT</b> Dash · <b>RB</b> Skill · <b>LB/Y</b> Parry · <b>Start</b> Pause
                         </p>
                       </>
                     )}
+                    <p>
+                      <b>Parry ({inputMode === "gamepad" ? "LB/Y" : "E/U/Z"})</b> just before impact.
+                      Face the attack on the ground or parry in any direction in the air. Slash to riposte.
+                    </p>
+                    <p>
+                      Look for one relic per floor. Leaving seals it for this run.
+                      With Soru, hold Up (Rise on touch) + Dash. With Busoshoku, hold and release Attack.
+                    </p>
                     <button className={s.go} onClick={() => change("play")}>
                       Resume
                       {inputMode === "gamepad" && <kbd className={s.btnKbd}>A</kbd>}
@@ -1132,6 +1221,7 @@ export default function GreatEscape() {
                     {game.kills} defeated · Best {format(best)}
                   </p>
                 )}
+                {(mode === "pause" || mode === "won" || mode === "clear") && <RelicLedger game={game} />}
                 <div className={s.links}>
                   <button onClick={() => change("intro")}>
                     New run

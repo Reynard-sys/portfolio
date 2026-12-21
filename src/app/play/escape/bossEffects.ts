@@ -1,13 +1,180 @@
-import { bossMovePose, CLEAVE_STEP, cleaveReach, lungeSpeed, lungeTime } from "./bosses";
+import { bossMovePose, isAntiPogoMove, isMoveParryable, CLEAVE_STEP, cleaveReach, lungeSpeed, lungeTime } from "./bosses";
 import { cel, joint } from "./cel";
 import { chargeArt, edgeArt, groundBurst, trail } from "./signatures";
-import type { BossConfig, BossId, Enemy, Escape } from "./engine";
+import type { AntiPogoTell, GroundCrack, BossConfig, BossId, Enemy, Escape } from "./engine";
 
 type Pen = CanvasRenderingContext2D;
 const white = "#fffde9";
 const ink = "#0b1022";
 const tau = Math.PI * 2;
 const sat = (x: number) => Math.max(0, Math.min(1, x));
+
+export const DANGER_COLORS = {
+  heavy: { color: "#ff3b5c", core: "#ffd966", halo: "#ff3b5c44" },
+  antiPogo: { color: "#b84dff", core: "#64f6ff", halo: "#9c3dff48" },
+  climax: { color: "#fffef2", core: "#ffe054", halo: "#fff2a888" },
+} as const;
+
+export function dangerTier(g: Escape, e: Enemy, cfg: BossConfig) {
+  const move = g.bossMove;
+  if (e.windup > 0 && e.windup <= 0.15 && isMoveParryable(move)) return DANGER_COLORS.climax;
+  if (isAntiPogoMove(move) || move === "volcanicUppercut" || move === "poleVaultCrescent" ||
+    move === "heliLancer" || (move === "perchPounce" && g.bossSubPhase === 0)) return DANGER_COLORS.antiPogo;
+  if (cfg.movesByPhase[g.bossLastPhase]?.some(entry => entry.move === move && entry.heavy)) return DANGER_COLORS.heavy;
+  return null;
+}
+
+export type Glint = {
+  progress: number; color: string; core: string; climax: boolean; trail: boolean; eye: string;
+};
+
+// Called inside the head joint so the same vertices follow the jaw tilt and facing.
+export function eyeGlint(c: Pen, x: number, y: number, glint: Glint | null, t: number, phase: number) {
+  if (!glint) return;
+  const { progress, color, core, climax, trail, eye } = glint;
+  joint(c, x, y, progress > .4 && !climax ? Math.sin(t * 18) * .14 : 0);
+  if (phase > 1 || trail) {
+    if (phase === 3 || trail || Math.sin(t * 5) > .6) {
+      c.save();
+      c.scale(trail ? 1.55 : 1, .8 + .18 * Math.sin(t * 12));
+      cel(c, eye, "M1 1 Q-7 -4 -18 -3 L-11 -1 L-15 0 Q-8 -1 1 2Z", 0);
+      cel(c, white, "M0 0 Q-5 -2 -13 -2 L-4 0Z", 0);
+      c.restore();
+    }
+    cel(c, eye, "M-7 -2 L6 0 L-1 3Z", .7);
+    cel(c, white, "M-3 -1 L4 0 L0 1.6Z", 0);
+  }
+  if (progress > 0 || climax) {
+    c.scale(climax ? 1.65 : .55 + .68 * progress, climax ? 1.4 : .9);
+    cel(c, climax ? core : color, "M-15 0 L-2 -1.6 L0 -6 L1 -2 L12 0 L2 1 L0 5 L-2 1Z", .65);
+    cel(c, white, "M-10 0 L-1 -1 L0 -4 L1 -1 L9 0 L1 1 L0 3 L-1 1Z", 0);
+  }
+  c.restore();
+}
+
+export function drawHakiArcs(c: Pen, x: number, y: number, scale: number, t: number, color: string, count: number, reduce: boolean) {
+  const step = reduce ? 0 : Math.floor(t * 14);
+  joint(c, x, y);
+  c.scale(scale, scale);
+  c.lineJoin = "bevel";
+  for (let i = 0; i < (reduce ? Math.min(2, count) : count); i++) {
+    const r = 54 + ((step + i * 7) % 3) * 18;
+    const k = (step + i) % 2 ? -1 : 1;
+    joint(c, 0, 0, step * 1.9 + i * 2.37 - .5);
+    c.beginPath();
+    c.moveTo(24, 0);
+    c.lineTo(r * .66, 9 * k);
+    c.lineTo(r * .59, -4 * k);
+    c.lineTo(r * .86, 2 * k);
+    c.lineTo(r, -12 * k);
+    c.strokeStyle = "#090614";
+    c.lineWidth = 5.5;
+    c.stroke();
+    c.strokeStyle = color;
+    c.lineWidth = 2.6;
+    c.stroke();
+    if (i % 2 === 0) {
+      c.strokeStyle = white;
+      c.lineWidth = 1.1;
+      c.stroke();
+    }
+    c.restore();
+  }
+  c.restore();
+}
+
+export function drawGroundCracks(c: Pen, cracks: readonly GroundCrack[]) {
+  for (const f of cracks) {
+    const life = sat((f.maxAge - f.age) / .55);
+    if (!life) continue;
+    joint(c, f.x, f.y);
+    c.scale(life, .28 * life);
+    c.globalAlpha *= life;
+    c.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = i * tau / 6 + f.seed;
+      const kink = Math.sin(f.seed * 47 + i * 13) * 13;
+      const r = f.radius * (.87 + .13 * Math.cos(i + f.seed));
+      c.save();
+      c.rotate(a);
+      c.moveTo(0, 0);
+      c.lineTo(r * .29, kink);
+      c.lineTo(r * .43, -kink);
+      c.lineTo(r * .8, kink * .4);
+      c.lineTo(r, 0);
+      c.moveTo(r * .43, -kink);
+      c.lineTo(r * .5, -kink - 12);
+      c.lineTo(r * .68, -kink - 16);
+      c.restore();
+    }
+    c.strokeStyle = ink;
+    c.lineWidth = 1.5 + life * 2;
+    c.stroke();
+    if (f.age < .7) {
+      c.globalAlpha *= 1 - f.age / .7;
+      c.strokeStyle = f.color;
+      c.lineWidth = 1.4;
+      c.stroke();
+    }
+    c.restore();
+  }
+}
+
+export function drawUpwardStrike(c: Pen, rx: number, ry: number, p: number, reduce: boolean) {
+  const size = reduce ? .7 : 1 - p * p;
+  if (size <= 0) return;
+  c.save();
+  c.scale(rx / 86, ry / 86);
+  for (let i = 0; i < 4; i++) {
+    const r = 86 - i * size * 2;
+    const width = (i === 0 ? 24 : i === 1 ? 19 : i === 2 ? 12 : 5) * size;
+    c.fillStyle = i === 0 ? ink : i === 1 ? DANGER_COLORS.antiPogo.color : i === 2 ? DANGER_COLORS.antiPogo.core : white;
+    c.beginPath();
+    c.arc(0, 0, r, -2.88, -.26);
+    c.quadraticCurveTo(0, -2 * (r - width) + r * .26, -r * .966, -r * .259);
+    c.fill();
+  }
+  if (!reduce) for (let i = -2; i <= 2; i++) {
+    shard(c, i * 28, -77 + i * i * 5 - p * 34, i * 9 * size, -32 * size, 3 * size, i % 2 ? "#b84dff" : "#64f6ff");
+  }
+  c.restore();
+}
+
+export function drawAntiPogoTell(c: Pen, tell: AntiPogoTell, t: number, reduce: boolean) {
+  const { x, y, radius, width, height, progress, active, color, accent } = tell;
+  const u = sat(progress);
+  const rx = width / 2 || radius, ry = height || radius;
+  joint(c, x, y);
+  c.lineJoin = "round";
+  if (active) {
+    drawUpwardStrike(c, rx, ry, .25, reduce);
+  } else {
+    c.beginPath();
+    c.ellipse(0, 0, rx, ry, 0, -2.8, -.34);
+    c.fillStyle = color + (u > .7 ? "42" : "26");
+    c.fill();
+    c.strokeStyle = color;
+    c.lineWidth = 5;
+    c.stroke();
+    c.setLineDash([10, 5]);
+    c.lineDashOffset = reduce ? 0 : -t * 66;
+    c.strokeStyle = accent;
+    c.lineWidth = 2;
+    c.stroke();
+    c.setLineDash([]);
+    c.translate(0, -ry * .56 - (reduce ? 0 : 12 * u));
+    for (let i = 0; i < 2; i++) {
+      joint(c, 0, 12 + i * 10);
+      cel(c, i ? color : accent, "M-16 6 L0 -6 L16 6 L13 10 L0 2 L-13 10Z", 1.8);
+      c.restore();
+    }
+    const r = 28 - 20 * u;
+    c.scale(r, r);
+    cel(c, "", "M-1 0 L0 -1 L1 0 L0 1Z", 2.4 / r, accent);
+    if (u > .7) cel(c, white, "M-1.6 0 L-.25 -.25 L0 -1.6 L.25 -.25 L1.6 0 L.25 .25 L0 1.6 L-.25 .25Z", 0);
+  }
+  c.restore();
+}
 
 function shard(c: Pen, x: number, y: number, dx: number, dy: number, r: number, color: string) {
   const k = r / (Math.hypot(dx, dy) || 1);
@@ -51,7 +218,9 @@ function wake(c: Pen, length: number, radius: number, color: string, t: number) 
 export function drawBossTell(c: Pen, g: Escape, e: Enemy, cfg: BossConfig, reduce: boolean) {
   const arena = g.activeArena;
   if (!arena || e.frozen > 0 || e.stagger > 0 || g.arenaState !== "locked") return;
-  const color = cfg.id === "magellan" && g.phase === 3 ? "#ff4969" : cfg.accent;
+  const tier = e.windup > 0 ? dangerTier(g, e, cfg) : null;
+  const color = tier?.color ?? (cfg.id === "magellan" && g.phase === 3 ? "#ff4969" : cfg.accent);
+  const core = tier?.core ?? white;
   const move = g.bossMove;
   const poseBucket = bossMovePose(move);
   const dive =
@@ -90,6 +259,12 @@ export function drawBossTell(c: Pen, g: Escape, e: Enemy, cfg: BossConfig, reduc
     }
   }
 
+  // The dedicated counter has no horizontal damage lane.
+  if (isAntiPogoMove(move)) {
+    c.restore();
+    return;
+  }
+
   // Blugori Wall-Anchor Pendulum chain + swing line!
   if (move === "anchorPendulum" && (g.bossSubPhase === 0 || g.bossSubPhase === 1)) {
     c.save();
@@ -107,7 +282,7 @@ export function drawBossTell(c: Pen, g: Escape, e: Enemy, cfg: BossConfig, reduc
     c.lineTo(e.x, mid);
     c.stroke();
 
-    c.strokeStyle = white;
+    c.strokeStyle = core;
     c.lineWidth = 2;
     c.setLineDash([8, 6]);
     c.beginPath();
@@ -139,7 +314,7 @@ export function drawBossTell(c: Pen, g: Escape, e: Enemy, cfg: BossConfig, reduc
     c.translate(e.x, mid);
     for (let i = 0; i < 3; i++) {
       const a0 = t * 14 + i * (tau / 3);
-      c.strokeStyle = i === 0 ? white : color;
+      c.strokeStyle = i === 0 ? core : color;
       c.lineWidth = 4 - i;
       c.beginPath();
       c.ellipse(0, (i - 1) * 14, 34 * cfg.scale, 11, 0, a0, a0 + 2.4);
@@ -154,7 +329,7 @@ export function drawBossTell(c: Pen, g: Escape, e: Enemy, cfg: BossConfig, reduc
       const dx = e.x - x,
         dy = e.y - floor;
       shard(c, x, floor, dx * 0.86, dy * 0.86, 24, color + "49");
-      shard(c, x, floor, dx * 0.86, dy * 0.86, 1 + 2 * u, white);
+      shard(c, x, floor, dx * 0.86, dy * 0.86, 1 + 2 * u, core);
     }
     const r = 21 * cfg.scale + (lock ? (1 - u) * 22 : 0);
     c.strokeStyle = color;
@@ -163,7 +338,7 @@ export function drawBossTell(c: Pen, g: Escape, e: Enemy, cfg: BossConfig, reduc
     c.ellipse(x, floor - 3, r, 7, 0, 0, tau);
     c.stroke();
     for (const s of [-1, 1]) {
-      shard(c, x + s * r, floor - 4, s * 8, -15 - u * 9, 3, white);
+      shard(c, x + s * r, floor - 4, s * 8, -15 - u * 9, 3, core);
       shard(c, x, floor - 4, s * r, 0, 2, color);
     }
   }
@@ -191,7 +366,7 @@ export function drawBossTell(c: Pen, g: Escape, e: Enemy, cfg: BossConfig, reduc
       c.arc(0, 0, 340 * (0.35 + 0.65 * u), -0.22, 0.22);
       c.closePath();
       c.fill();
-      shard(c, 0, 0, 320 * u, 0, 3, white);
+      shard(c, 0, 0, 320 * u, 0, 3, core);
     } else if (poseBucket === "dash" || poseBucket === "spin" || poseBucket === "cleave") {
       const run = e.dir > 0 ? arena.x + arena.w - 56 - e.x : e.x - arena.x - 56;
       const dash = poseBucket === "dash" || poseBucket === "spin";
@@ -201,14 +376,14 @@ export function drawBossTell(c: Pen, g: Escape, e: Enemy, cfg: BossConfig, reduc
       c.translate(0, floor - e.y - 3);
       if (dash) {
         shard(c, 12, -4, len - 12, 0, 5, color);
-        shard(c, 12, -4, u * (len - 12), 0, 2, white);
+        shard(c, 12, -4, u * (len - 12), 0, 2, core);
         for (let i = 0; i < 3; i++) {
           const x = 12 + (len - 12) * ((u * 0.65 + i * 0.14) % 1);
-          shard(c, x, -8, -14, -13, 2.5, white);
+          shard(c, x, -8, -14, -13, 2.5, core);
         }
       } else {
         // A thin curved blade preview ends at the outside of the damage arc.
-        c.fillStyle = color + "4a";
+        c.fillStyle = tier?.halo ?? color + "4a";
         c.beginPath();
         c.moveTo(0, 0);
         c.lineTo(len, 0);
@@ -216,7 +391,7 @@ export function drawBossTell(c: Pen, g: Escape, e: Enemy, cfg: BossConfig, reduc
         c.quadraticCurveTo(len * 0.82, -74, len * 0.88, -8);
         c.fill();
         shard(c, len, 0, -len, 0, 2 + u * 2, color);
-        shard(c, len, 0, -6, -24 - u * 12, 2.5, white);
+        shard(c, len, 0, -6, -24 - u * 12, 2.5, core);
       }
     } else if (poseBucket === "channel") {
       // Ranged windups pull sparks inward instead of promising a ground hit.
@@ -231,7 +406,7 @@ export function drawBossTell(c: Pen, g: Escape, e: Enemy, cfg: BossConfig, reduc
           Math.cos(a) * 23,
           Math.sin(a) * 23,
           1.5 + u * 2,
-          i % 3 ? color : white,
+          i % 3 ? color : core,
         );
       }
     }
@@ -274,19 +449,33 @@ export function drawCleave(c: Pen, g: Escape, e: Enemy, cfg: BossConfig, reduce:
   c.scale((e.dir * reach) / 152, uppercut ? -1 : 1);
   // The outside edge is at full reach on the damage frame. The tail catches up
   // and peels away as the weapon follows through.
-  const tail = -88 + 98 * p * p;
   const thickness = 1 - p * p;
-  c.globalAlpha = sat((1 - p) * 4);
+  const tail = -1.76 + 2.1 * p * p;
+  const tip = .94;
+  // All bands share the same elliptical blade path. Inset only the return edge.
   for (let i = 0; i < 3; i++) {
-    const w = (i === 0 ? 57 : i === 1 ? 40 : 21) * thickness;
-    const x = 152 - i * 3;
-    c.fillStyle = i === 0 ? color + "62" : i === 1 ? color : white;
+    const x = 152 - i * 2 * thickness;
+    const width = (i === 0 ? 42 : i === 1 ? 16 : 6) * thickness;
+    c.fillStyle = i === 0 ? color : i === 1 ? "#ffd966" : white;
     c.beginPath();
-    c.moveTo(6 + p * 90, tail);
-    c.quadraticCurveTo(x + 4, tail + 6, x, 5 + 20 * p);
-    c.quadraticCurveTo(x, 36, 94 + 24 * p, 50);
-    c.bezierCurveTo(x - w, 34, x - w, tail + 25, 6 + p * 90, tail);
+    c.ellipse(8, 0, x - 8, 61, 0, tail, tip);
+    c.ellipse(8, 0, x - 8 - width, 61 - width * .54, 0, tip, tail, true);
+    c.closePath();
     c.fill();
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = tail + (tip - tail) * (.06 + i * .24);
+    c.strokeStyle = ink;
+    c.lineWidth = Math.max(.1, 2.5 * (1 - p));
+    c.beginPath();
+    c.ellipse(8, 0, 144, 61, 0, a, a + .24 * thickness);
+    c.stroke();
+    if (i < 3) {
+      const x = 8 + (144 - 42 * thickness) * Math.cos(a);
+      const y = (61 - 23 * thickness) * Math.sin(a);
+      shard(c, x, y, (18 * Math.cos(a) - 26 * Math.sin(a)) * thickness,
+        (9 * Math.sin(a) + 16 * Math.cos(a)) * thickness, 3 * thickness, ink);
+    }
   }
   edgeArt(c, cfg.id, color, p);
   if (!reduce) {
@@ -319,9 +508,16 @@ export function drawSlam(c: Pen, age: number, color: string, reduce: boolean, id
   if (reduce) return;
   groundBurst(c, id, color, p);
   for (const s of [-1, 1]) {
+    const plume = 2.1 * (1 - p) ** 1.4;
+    joint(c, s * (26 + 96 * (1 - (1 - p) ** 3)), -18 * Math.sin(Math.PI * p) - 10 * p);
+    c.scale(s * plume, plume);
+    cel(c, "#282d4a", "M-22 0 Q-9 -1 -8 -8 Q-8 -15 0 -13 C8 -24 20 -14 15 -8 Q24 -1 12 1Z", 1.8);
+    cel(c, "#d9e4f5", "M-13 -3 Q-4 -5 -6 -9 Q-5 -13 1 -10 C3 -20 17 -16 14 -9 Q6 -15 6 -6 L2 -8 Q-2 -3 -13 -3Z", 0);
+    c.restore();
     for (let i = 0; i < 6; i++) {
       const x = s * (18 + i * 9 + p * (80 + i * 16));
-      const y = -4 * p * (1 - p) * (33 + ((i * 43) % 57));
+      const bounce = i < 2 ? (p < .68 ? p / .68 : (p - .68) / .32) : p;
+      const y = -4 * bounce * (1 - bounce) * (33 + ((i * 43) % 57)) * (i < 2 && p >= .68 ? .23 : 1);
       const size = (1 - p) * (5 + (i % 3) * 2);
       shard(c, x, y, size * s, -size, size, ink);
       shard(c, x, y, size * s, -size, size * 0.55, color);

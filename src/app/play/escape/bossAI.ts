@@ -4,10 +4,13 @@ import {
   type ActiveBossMove,
   type BossConfig,
   type BossExposedKind,
-  type BossMove,
+  type AntiPogoMove,
+  type BossPhase,
+  isAntiPogoMove,
+  isMoveParryable,
   type BossMoveWeight,
 } from "./bosses";
-import type { Enemy, Escape } from "./engine";
+import type { Bolt, Enemy, Escape } from "./engine";
 import { limit } from "./engine";
 
 /**
@@ -17,6 +20,7 @@ import { limit } from "./engine";
 export function bossIsAirborneScripted(g: Escape, e: Enemy): boolean {
   const m = g.bossMove;
   const sub = g.bossSubPhase;
+  if (m === "frostFangSnap" || m === "scorpionTailVault" || m === "kessuiHeliParry") return true;
   if (g.activeBossConfig?.flying) {
     // Manticore manages its own hover, perch, dive, and landing altitude.
     return true;
@@ -44,7 +48,18 @@ function clearTransientBossFlags(g: Escape, e: Enemy) {
   e.windup = 0;
   e.lunge = 0;
   e.sweepActive = 0;
+  e.parryGlintFired = false;
+  e.recovery = 0;
+  g.bossAntiPogoTell = null;
   g.windForce = 0;
+}
+
+function resetMoveCounters(g: Escape) {
+  g.bossRollBounces = 0;
+  g.bossSweepStep = 0;
+  g.bossFeinted = false;
+  g.bossBurstCount = 0;
+  g.bossChainStep = 0;
 }
 
 function startExposed(
@@ -55,6 +70,7 @@ function startExposed(
   callout?: string,
 ) {
   clearTransientBossFlags(g, e);
+  g.bossPogoCount = g.bossOverheadTime = 0;
   g.bossExposed = kind;
   g.bossSubPhase = 90;
   g.bossTimer = dur;
@@ -90,7 +106,7 @@ function finishMove(
     g.bossBoilerCount++;
     if (g.bossBoilerCount >= cfg.boilerLimit) {
       g.bossBoilerCount = 0;
-      g.cue("roar");
+      g.cue("roar", undefined, cfg.id);
       g.effects.push({ x: e.x, y: e.y - 54, age: 0, angle: 0, color: "#ff9b54", kind: "roar" });
       startExposed(g, e, "overheat", 1.35, "OVERHEAT!");
       return;
@@ -133,8 +149,9 @@ function hasActiveArenaHazards(g: Escape): boolean {
 }
 
 function windUp(g: Escape, e: Enemy, duration: number) {
+  e.parryGlintFired = false;
   g.bossWindupDuration = g.bossTimer = e.windup = Math.max(0.18, duration);
-  g.cue("telegraph");
+  g.cue("telegraph", undefined, g.activeBossConfig.id);
 }
 
 function launchDive(g: Escape, e: Enemy, targetX: number, targetY: number, speed: number) {
@@ -157,7 +174,8 @@ function advanceDive(g: Escape, e: Enemy, targetX: number, targetY: number, dt: 
 }
 
 function slamImpact(g: Escape, e: Enemy, color?: string) {
-  g.cue("slam");
+  g.cue("slam", undefined, g.activeBossConfig.id);
+  g.addGroundCrack(e.x, g.activeArena!.floorY, 54 * g.activeBossConfig.scale, g.activeBossConfig.accent);
   g.effects.push({
     x: e.x,
     y: e.y,
@@ -168,13 +186,80 @@ function slamImpact(g: Escape, e: Enemy, color?: string) {
   });
 }
 
+/** A parried beat cannot spawn a second hit or overwrite a posture break. */
+function strikeParried(g: Escape, e: Enemy, damage: number, hitY: number) {
+  const hitX = e.x + e.dir * Math.min(32, Math.abs(g.player.x - e.x));
+  if (g.resolveBossThreat(e, damage, hitX, hitY, "strike") !== "parried") return false;
+  e.sweepActive = 0;
+  return true;
+}
+
+function fireBolt(g: Escape, e: Enemy, bolt: Bolt) {
+  g.bolts.push({ ...bolt, source: e, reflectable: true });
+}
+
+function groundWave(g: Escape, e: Enemy, dx: number) {
+  fireBolt(g, e, {
+    x: e.x, y: g.activeArena!.floorY - 14, kind: "wave", dx, dy: 0,
+    life: 2.8, heavy: false, color: g.activeBossConfig.accent, dmg: 1,
+  });
+}
+
+function roarDuration(cfg: BossConfig, phase: number) {
+  if (cfg.id === "magellan") return phase === 3 ? 1.30 : 1.10;
+  return phase === 3 ? 1.15 : 0.95;
+}
+
+function beginPhase(g: Escape, e: Enemy, cfg: BossConfig, nextPhase: 2 | 3) {
+  const dur = roarDuration(cfg, nextPhase);
+  g.bossLastPhase = nextPhase;
+  clearTransientBossFlags(g, e);
+  resetMoveCounters(g);
+  e.push = e.vy = 0;
+  g.bossExposed = null;
+  g.bossMove = "roar";
+  g.bossSubPhase = 0;
+  e.phaseInvuln = g.bossRoar = g.bossTimer = dur;
+  g.bossQueuedOpener = cfg.phaseOpeners[nextPhase];
+
+  g.pillars = [];
+  g.blasts = [];
+  g.snareLines = [];
+  g.mirages = [];
+  g.traps = [];
+  g.bolts = g.bolts.filter((bolt) => bolt.friendly);
+  g.bossPogoCount = g.bossOverheadTime = 0;
+
+  const timer = nextPhase === 3 ? 1.85 : 1.55;
+  g.phaseBanner = {
+    phase: nextPhase, title: cfg.phaseNames[nextPhase - 1], bossName: cfg.name, timer, maxTimer: timer,
+  };
+  g.cue(nextPhase === 3 ? "phase3" : "phase2", undefined, cfg.id);
+  g.freeze = Math.max(g.freeze, nextPhase === 3 ? 0.085 : 0.055);
+  g.shake = Math.max(g.shake, nextPhase === 3 ? 0.42 : 0.30);
+}
+
+function pulse(g: Escape, e: Enemy, cfg: BossConfig) {
+  g.bossSubPhase = 1;
+  const dx = g.player.x - e.x;
+  if (Math.hypot(dx, g.player.y - e.y) <= 210) {
+    g.recoil = Math.sign(dx || -1) * 420;
+    g.vy = Math.min(g.vy, -140);
+    g.ground = undefined;
+  }
+  g.effects.push({ x: e.x, y: e.y - 60, age: 0, angle: 0, color: cfg.accent, kind: "roar" });
+  if (g.bossLastPhase === 3) {
+    groundWave(g, e, -360);
+    groundWave(g, e, 360);
+  }
+}
+
 function initBossMove(
   g: Escape,
   e: Enemy,
   cfg: BossConfig,
-  chosen: ActiveBossMove,
+  chosen: ActiveBossMove | AntiPogoMove,
   phase: number,
-  windupBase: number,
 ) {
   const arena = g.activeArena!;
   const floorY = arena.floorY;
@@ -188,13 +273,28 @@ function initBossMove(
   g.bossMove = chosen;
   g.bossSubPhase = 0;
   g.bossExposed = null;
-  g.bossRollBounces = 0;
-  g.bossSweepStep = 0;
-  g.bossFeinted = false;
-  g.bossBurstCount = 0;
-  g.bossChainStep = 0;
   clearTransientBossFlags(g, e);
+  resetMoveCounters(g);
   e.dir = Math.sign(dx) || 1;
+
+  if (isAntiPogoMove(chosen)) {
+    const spec = counterSpecs[chosen];
+    g.bossPogoCount = g.bossOverheadTime = 0;
+    g.bossAntiPogoCd = phase >= 3 ? 4.5 : 5.5;
+    e.vy = e.push = 0;
+    e.x = limit(e.x, arena.x, arena.x + arena.w);
+    e.y = cfg.flying ? limit(e.y, arena.y - 40, floorY) : floorY;
+    // Commit to the warned lane. Neither a dodge nor the Matriarch's retreat retargets it.
+    g.bossAnchorX = e.x;
+    g.bossAnchorY = e.y;
+    g.bossAntiPogoTell = {
+      x: e.x, y: e.y - spec.low, width: spec.width, height: spec.high - spec.low,
+      radius: spec.radius, progress: 0, active: false, color: "#b84dff", accent: "#64f6ff",
+    };
+    windUp(g, e, spec.windup);
+    g.cue("antiPogoWarn", undefined, cfg.id);
+    return;
+  }
 
   // Record per-move cooldown & melee/heavy tracking
   const pool = cfg.movesByPhase[phase] ?? cfg.movesByPhase[1];
@@ -214,6 +314,11 @@ function initBossMove(
     }
   }
 
+  // Scale the opening tell. Locked dive warnings and between-beat pauses have
+  // their own timings, independent of the speed of the opening animation.
+  const windupBase = Math.max(0.30, cfg.windup * (1 - 0.08 * (phase - 1)));
+  const opening = (duration: number) => windUp(g, e, Math.max(0.30, duration * windupBase / cfg.windup));
+
   switch (chosen) {
     // ── FLOOR 0: BLUGORI ALPHA ─────────────────────────────────────────────
     case "keelPlow":
@@ -232,11 +337,11 @@ function initBossMove(
       g.bossAnchorX = goRight ? rightBound - 28 : leftBound + 28;
       g.bossAnchorY = arena.y + 42;
       e.dir = goRight ? 1 : -1;
-      windUp(g, e, 0.54);
+      opening(0.54);
       break;
     }
     case "prisonBellYank":
-      windUp(g, e, 0.56);
+      opening(0.56);
       break;
 
     // ── FLOOR 1: GARMR ─────────────────────────────────────────────────────
@@ -254,10 +359,10 @@ function initBossMove(
     }
     case "glacialBreath":
       g.bossBreathAngle = 0;
-      windUp(g, e, 0.54);
+      opening(0.54);
       break;
     case "rimeCaltrops":
-      windUp(g, e, 0.46);
+      opening(0.46);
       break;
     case "phantomPack": {
       const goLeft = e.x < arena.x + arena.w * 0.5;
@@ -277,7 +382,7 @@ function initBossMove(
       windUp(g, e, Math.max(0.44, windupBase * 0.9));
       break;
     case "gauntletGeysers":
-      windUp(g, e, 0.54);
+      opening(0.54);
       break;
     case "anvilFlop":
       e.vy = -720;
@@ -285,7 +390,7 @@ function initBossMove(
       g.cue("leap");
       break;
     case "volcanicUppercut":
-      windUp(g, e, 0.44);
+      opening(0.44);
       break;
 
     // ── FLOOR 3: MANTICORE MATRIARCH ───────────────────────────────────────
@@ -295,7 +400,7 @@ function initBossMove(
       const startLeft = e.x < arena.x + arena.w * 0.5;
       g.bossDiveTargetX = startLeft ? leftBound + 30 : rightBound - 30;
       e.dir = startLeft ? 1 : -1;
-      windUp(g, e, 0.44);
+      opening(0.44);
       break;
     }
     case "perchPounceManticore": {
@@ -345,15 +450,15 @@ function initBossMove(
       g.bossDiveTargetX = arena.x + arena.w * 0.5;
       g.bossDiveTargetY = 220;
       g.bossTimer = 0.35;
-      g.cue("roar");
+      g.cue("roar", undefined, cfg.id);
       break;
 
     // ── FLOOR 4: MINOTAURUS ────────────────────────────────────────────────
     case "tempoSmash":
-      windUp(g, e, 0.32); // Fast Beat 1 low scrape!
+      opening(0.32); // Fast Beat 1 low scrape!
       break;
     case "ironBatting":
-      windUp(g, e, 0.48);
+      opening(0.48);
       break;
     case "seismicVault":
       e.vy = -700;
@@ -361,10 +466,10 @@ function initBossMove(
       g.cue("leap");
       break;
     case "kanaboCyclone":
-      windUp(g, e, 0.50);
+      opening(0.50);
       break;
     case "bullGore":
-      windUp(g, e, 0.52);
+      opening(0.52);
       break;
     case "awakenedFrenzy":
       g.bossDiveTargetX = arena.x + arena.w * 0.5;
@@ -378,17 +483,17 @@ function initBossMove(
       windUp(g, e, Math.max(0.40, windupBase));
       break;
     case "poleVaultCrescent":
-      windUp(g, e, 0.42);
+      opening(0.42);
       break;
     case "usurperRiposte":
       e.parryStance = 0.72;
       e.ripBackBlindspot = true;
       g.bossTimer = 0.72;
-      g.cue("telegraph");
+      g.cue("telegraph", undefined, cfg.id);
       break;
     case "scissorWaltz":
       e.push = -e.dir * 300;
-      windUp(g, e, 0.44);
+      opening(0.44);
       break;
     case "heliLancer":
       e.vy = -680;
@@ -398,35 +503,157 @@ function initBossMove(
     case "scorchingSpiral":
       g.bossDiveTargetX = arena.x + arena.w * 0.5;
       e.vy = -560;
-      windUp(g, e, 0.52);
+      opening(0.52);
       break;
 
     // ── FLOOR 6: CHIEF WARDEN MAGELLAN ─────────────────────────────────────
     case "hydraTriple":
-      windUp(g, e, 0.44);
+      opening(0.44);
       break;
     case "venomRoad":
-      windUp(g, e, 0.46);
+      opening(0.46);
       break;
     case "chloroMines":
-      windUp(g, e, 0.46);
+      opening(0.46);
       break;
     case "dokuFugu":
       e.parryStance = 0.72;
       g.bossTimer = 0.72;
-      g.cue("telegraph");
+      g.cue("telegraph", undefined, cfg.id);
       break;
     case "kinjiteWall":
-      windUp(g, e, 0.42);
+      opening(0.42);
       break;
     case "demonClaws":
-      windUp(g, e, 0.50);
+      opening(0.50);
       break;
     case "verdictPillars":
       g.bossDiveTargetX = arena.x + arena.w * 0.5;
       e.vy = -560;
-      windUp(g, e, 0.52);
+      opening(0.52);
       break;
+  }
+}
+
+// Heights are measured upward from the boss's feet at the start of the tell.
+const counterSpecs = {
+  anchorSkyHook:     { windup: 0.44, active: 0.20, recovery: 0.58, width: 164, low: 40, high: 195, radius: 155 },
+  frostFangSnap:     { windup: 0.38, active: 0.38, recovery: 0.54, width: 84,  low: 30, high: 235, radius: 42 },
+  steamVentEruption: { windup: 0.46, active: 0.40, recovery: 0.56, width: 120, low: 30, high: 255, radius: 60 },
+  scorpionTailVault: { windup: 0.40, active: 0.18, recovery: 0.60, width: 270, low: 20, high: 155, radius: 135 },
+  kanaboSkyPunt:     { windup: 0.42, active: 0.20, recovery: 0.62, width: 220, low: 35, high: 210, radius: 165 },
+  kessuiHeliParry:   { windup: 0.36, active: 0.30, recovery: 0.56, width: 110, low: 30, high: 195, radius: 55 },
+  hydraSkyFangs:     { windup: 0.40, active: 0.30, recovery: 0.54, width: 184, low: 45, high: 260, radius: 92 },
+} satisfies Record<AntiPogoMove, {
+  windup: number; active: number; recovery: number;
+  width: number; low: number; high: number; radius: number;
+}>;
+
+export function startAntiPogoMove(g: Escape, e: Enemy, cfg: BossConfig, phase: number) {
+  initBossMove(g, e, cfg, cfg.antiPogoMove, phase);
+}
+
+function counterFollowThrough(g: Escape, e: Enemy, move: AntiPogoMove) {
+  const color = g.activeBossConfig.accent;
+  for (const side of [-1, 1]) {
+    const origin = { x: e.x, y: e.y - 32, life: 2, heavy: false, color, dmg: 1 };
+    switch (move) {
+      case "frostFangSnap":
+        fireBolt(g, e, { ...origin, kind: "fang", dx: side * 260, dy: 0 });
+        break;
+      case "scorpionTailVault":
+        fireBolt(g, e, { ...origin, kind: "needle", dx: side * 232, dy: -174 });
+        break;
+      case "kanaboSkyPunt":
+        fireBolt(g, e, {
+          ...origin, kind: "boulder", dx: side * 205, dy: -550, ay: 720, deflectable: true,
+        });
+        break;
+      case "kessuiHeliParry":
+        fireBolt(g, e, { ...origin, kind: "crescent", dx: side * 230, dy: -140, ay: 680 });
+        break;
+    }
+  }
+}
+
+function stepAntiPogo(g: Escape, e: Enemy, move: AntiPogoMove, phase: number) {
+  const cfg = g.activeBossConfig;
+  const arena = g.activeArena!;
+  const floorY = arena.floorY;
+  const spec = counterSpecs[move];
+  const tell = g.bossAntiPogoTell;
+  const rising = move === "frostFangSnap" || move === "kessuiHeliParry";
+
+  if (g.bossSubPhase === 0) {
+    if (!tell) {
+      // A directly selected counter still gets a full windup.
+      initBossMove(g, e, cfg, move, phase);
+      return;
+    }
+    tell.progress = limit(1 - g.bossTimer / spec.windup, 0, 1);
+    if (g.bossTimer > 0) return;
+    tell.active = true;
+    g.bossSubPhase = 1;
+    g.bossTimer = spec.active;
+    g.effects.push({ kind: "antiPogoStrike", x: tell.x, y: tell.y, age: 0, angle: -Math.PI / 2, color: cfg.accent });
+  }
+
+  if (g.bossSubPhase === 1 && tell) {
+    const t = limit(1 - g.bossTimer / spec.active, 0, 1);
+    if (rising) {
+      // The wolf launches at 780 px/s. The corkscrew eases to a stop at its apex.
+      const rise = move === "frostFangSnap"
+        ? t * t * (3 - 2 * t) + (780 * spec.active / spec.high) * t * (1 - t) ** 2
+        : t * (2 - t);
+      e.y = Math.max(arena.y - 40, floorY - spec.high * rise);
+    } else if (move === "scorpionTailVault") {
+      const retreat = t * (2 - t);
+      e.x = limit(g.bossAnchorX - e.dir * 135 * retreat, arena.x + 56, arena.x + arena.w - 56);
+      e.y = g.bossAnchorY + (floorY - 75 - g.bossAnchorY) * retreat;
+    }
+
+    const dx = g.player.x - tell.x;
+    const up = tell.y - g.player.y;
+    const inLane = Math.abs(dx) <= tell.width / 2 && up >= 0 && up <= tell.height;
+    const inArc = move !== "scorpionTailVault" || Math.hypot(dx, up) <= tell.radius;
+    const inReach = !rising || (g.player.y >= e.y - 70 && g.player.y <= e.y + 20);
+    // One connection per strike, including the long steam plume and crossing fangs.
+    if (!g.bossBurstCount && inLane && inArc && inReach) {
+      const heavy = move === "kanaboSkyPunt" ||
+        (phase >= 3 && move !== "frostFangSnap" && move !== "steamVentEruption");
+      const result = g.resolveBossThreat(e, heavy ? 2 : 1, g.player.x, g.player.y, "strike");
+      if (result !== "ignored") g.bossBurstCount = 1;
+      if (result === "parried") {
+        g.bossAntiPogoTell = null;
+        if (e.stagger > 0 || e.hp <= 0 || g.bossMove !== move) return;
+        e.y = floorY;
+        startExposed(g, e, "recoil", Math.max(0.60, spec.recovery));
+        return;
+      }
+    }
+    if (g.bossTimer > 0) return;
+    g.bossAntiPogoTell = null;
+    if (move === "steamVentEruption" && cfg.boilerLimit && g.bossBoilerCount + 1 >= cfg.boilerLimit) {
+      // Overheat replaces the short vent recovery on the third move.
+      finishMove(g, e, cfg, phase, Math.abs(g.player.x - e.x));
+      return;
+    }
+    counterFollowThrough(g, e, move);
+    if (rising) {
+      g.bossSubPhase = 2;
+      g.bossTimer = 0.32;
+      return;
+    }
+    g.bossSubPhase = 3;
+    e.recovery = g.bossTimer = spec.recovery;
+  } else if (g.bossSubPhase === 2) {
+    const t = limit(1 - g.bossTimer / 0.32, 0, 1);
+    e.y = Math.max(arena.y - 40, floorY - spec.high * (1 - t * t));
+    if (g.bossTimer > 0) return;
+    g.bossSubPhase = 3;
+    e.recovery = g.bossTimer = spec.recovery;
+  } else if (g.bossTimer <= 0) {
+    finishMove(g, e, cfg, phase, Math.abs(g.player.x - e.x));
   }
 }
 
@@ -440,9 +667,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
   const floorY = arena.floorY;
   const leftBound = arena.x + 56;
   const rightBound = arena.x + arena.w - 56;
-  const phaseAccel = 1 - (phase - 1) * 0.08;
-  const windupBase = Math.max(0.32, cfg.windup * phaseAccel);
-  const recovBase = Math.max(0.40, cfg.recovery * phaseAccel);
   const heavyDmg = cfg.heavyDamage ? 2 : 1;
 
   // Tick per-move cooldowns
@@ -451,31 +675,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
     if (g.bossCooldowns[k] <= 0) delete g.bossCooldowns[k];
   }
 
-  // Dramatic phase transition roar (cleanly queues phase opener without overlapping hazards)
-  if (phase > g.bossLastPhase) {
-    g.bossLastPhase = phase;
-    clearTransientBossFlags(g, e);
-    g.bossExposed = null;
-    g.bossMove = "roar";
-    g.bossTimer = cfg.id === "magellan" ? 1.15 : 0.95;
-    g.bossSubPhase = 0;
-    g.bossRoar = g.bossTimer;
-    g.shake = 0.3;
-    g.cue("roar");
-    g.effects.push({ x: e.x, y: e.y - 60, age: 0, angle: 0, color: cfg.accent, kind: "roar" });
-    const pName = cfg.phaseNames[phase - 1] ?? `PHASE ${phase}`;
-    g.pop(e, pName.toUpperCase() + "!", cfg.accent);
-    if (cfg.phaseOpeners?.[phase]) {
-      g.bossQueuedOpener = cfg.phaseOpeners[phase];
-    }
-    // Clear lingering non-player arena clutter so phase shift feels noble & clean
-    g.pillars = [];
-    g.blasts = [];
-    g.snareLines = [];
-    g.mirages = [];
-  }
-
-  if (g.bossRoar > 0) g.bossRoar = Math.max(0, g.bossRoar - dt);
+  g.bossAntiPogoCd = Math.max(0, g.bossAntiPogoCd - dt);
 
   if (e.sweepActive && e.sweepActive > 0) {
     e.sweepActive = Math.max(0, e.sweepActive - dt);
@@ -488,13 +688,18 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
   }
 
   if (g.bossIntroTimer > 0) {
+    g.bossOverheadTime = Math.max(0, g.bossOverheadTime - dt * 2.5);
     e.dir = Math.sign(dx) || -1;
     return;
   }
 
   // Kneeling Stagger (0 contact damage!)
   if (e.stagger > 0) {
-    e.stagger -= dt;
+    g.bossMove = "stagger";
+    g.bossSubPhase = 0;
+    clearTransientBossFlags(g, e);
+    g.bossPogoCount = g.bossOverheadTime = 0;
+    e.stagger = Math.max(0, e.stagger - dt);
     if (e.stagger <= 0) {
       g.bossMove = "idle";
       g.bossTimer = 0.42;
@@ -505,9 +710,54 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
     return;
   }
 
+  // The intro also uses "roar". Only a phase roar owns the pulse and immunity.
+  const transitioning = g.bossMove === "roar" && g.bossRoar > 0;
+  if (!transitioning && phase > g.bossLastPhase) {
+    const nextPhase = Math.min(phase, g.bossLastPhase + 1) as BossPhase;
+    if (nextPhase !== 1) beginPhase(g, e, cfg, nextPhase);
+    return;
+  }
+
+  // Keep roar and counter tells on real time, even under frost slow.
   const chillScale = e.chill > 0 ? 0.68 : 1;
-  const stepDt = dt * chillScale;
+  const stepDt = transitioning || isAntiPogoMove(g.bossMove) ? dt : dt * chillScale;
   g.bossTimer -= stepDt;
+
+  if (g.bossMove === "roar") {
+    g.bossAntiPogoTell = null;
+    if (cfg.flying) e.y += (floorY - 125 - e.y) * Math.min(1, dt * 4);
+    if (transitioning) {
+      e.phaseInvuln = g.bossRoar = Math.max(0, g.bossTimer);
+      const dur = roarDuration(cfg, g.bossLastPhase);
+      if (g.bossSubPhase === 0 && g.bossTimer <= dur - 0.28) pulse(g, e, cfg);
+    }
+    if (g.bossTimer > 0) return;
+    // A burst crossing both thresholds still plays both complete roars,
+    // without an idle frame of contact damage between them.
+    if (g.bossLastPhase === 2 && phase === 3) {
+      beginPhase(g, e, cfg, 3);
+      return;
+    }
+    g.bossMove = "idle";
+    g.bossSubPhase = 0;
+    g.bossTimer = g.bossQueuedOpener ? 0 : 0.5;
+  }
+
+  if (e.recovery > 0) e.recovery = Math.max(0, g.bossTimer);
+  const hovering = !g.ground && absDx < 100 && p.y < e.y - 62;
+  const watchingOverhead = !g.bossExposed && (g.bossMove === "idle" || e.recovery > 0);
+  g.bossOverheadTime = hovering && watchingOverhead
+    ? g.bossOverheadTime + dt
+    : Math.max(0, g.bossOverheadTime - dt * 2.5);
+
+  if (e.windup > 0) {
+    e.windup = Math.max(0, g.bossTimer);
+    if (!e.parryGlintFired && e.windup <= 0.15 && isMoveParryable(g.bossMove)) {
+      e.parryGlintFired = true;
+      g.cue("parryGlint", undefined, cfg.id);
+    }
+    if (e.windup === 0) g.cue("bossAttack", undefined, cfg.id);
+  }
 
   // Exposed Physical Recovery / Vulnerability State (subPhase === 90)
   if (g.bossSubPhase === 90) {
@@ -521,21 +771,8 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
     return;
   }
 
-  // Phase Roar
-  if (g.bossMove === "roar") {
-    if (cfg.flying) {
-      e.y += (floorY - 125 - e.y) * Math.min(1, dt * 4);
-    }
-    if (g.bossTimer <= 0) {
-      if (g.bossQueuedOpener) {
-        const opener = g.bossQueuedOpener;
-        g.bossQueuedOpener = null;
-        initBossMove(g, e, cfg, opener, phase, windupBase);
-      } else {
-        g.bossMove = "idle";
-        g.bossTimer = 0.5;
-      }
-    }
+  if (isAntiPogoMove(g.bossMove)) {
+    stepAntiPogo(g, e, g.bossMove, phase);
     return;
   }
 
@@ -556,6 +793,30 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
   // ═══════════════════════════════════════════════════════════════════════════
   if (g.bossMove === "idle") {
     e.dir = Math.sign(dx) || 1;
+    const hazards = hasActiveArenaHazards(g);
+    if (g.bossQueuedOpener) {
+      if (g.bossTimer > 0) return;
+      if (hazards) {
+        g.bossTimer = 0.22;
+        return;
+      }
+      const opener = g.bossQueuedOpener;
+      g.bossQueuedOpener = null;
+      initBossMove(g, e, cfg, opener, phase);
+      return;
+    }
+
+    const playerOverhead = !g.ground && absDx < 110 && p.y < e.y - 50;
+    const hitThresh = phase >= 2 ? 2 : 3;
+    const hoverThresh = phase >= 2 ? 1.2 : 1.6;
+    if (
+      !hazards && g.bossAntiPogoCd <= 0 && playerOverhead &&
+      (g.bossPogoCount >= hitThresh || g.bossOverheadTime >= hoverThresh)
+    ) {
+      startAntiPogoMove(g, e, cfg, phase);
+      return;
+    }
+
     const moveSpd = (cfg.speed[Math.min(phase - 1, cfg.speed.length - 1)] ?? 92) * chillScale;
     const pref = cfg.preferredRange;
 
@@ -573,7 +834,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
     if (g.bossTimer <= 0) {
       // Zero-Overlap Hazard Law: wait gracefully if arena-wide hazards are still active!
-      if (hasActiveArenaHazards(g)) {
+      if (hazards) {
         g.bossTimer = 0.22;
         return;
       }
@@ -618,7 +879,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           break;
         }
       }
-      initBossMove(g, e, cfg, chosen, phase, windupBase);
+      initBossMove(g, e, cfg, chosen, phase);
     }
     return;
   }
@@ -628,7 +889,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
   // ═══════════════════════════════════════════════════════════════════════════
   if (g.bossMove === "keelPlow") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 0.62;
@@ -645,10 +905,11 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.lunge = 0;
         e.pogoable = false;
         g.bossSubPhase = 2;
-        g.bossTimer = hitWall ? 0.80 : 0.62;
+        e.recovery = g.bossTimer = hitWall ? 0.80 : 0.62;
         if (hitWall) {
           g.shake = 0.16;
           slamImpact(g, e);
+          if (phase >= 3) groundWave(g, e, -e.dir * 320);
         }
       }
     } else if (g.bossTimer <= 0) {
@@ -659,15 +920,14 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "harpoonReel") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 1.05;
         g.cue("dash");
-        g.bolts.push({
+        fireBolt(g, e, {
           x: e.x + e.dir * 30,
           y: floorY - 34,
-          dx: e.dir * 640,
+          dx: e.dir * (phase >= 2 ? 800 : 640),
           dy: 0,
           life: 1.5,
           heavy: true,
@@ -678,14 +938,14 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           originY: floorY - 34,
           age: 0,
           returnAt: 0.44,
-          pauseDur: 0.22,
+          pauseDur: phase >= 2 ? 0.16 : 0.22,
           returning: false,
         });
       }
     } else if (g.bossSubPhase === 1) {
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 2;
-        g.bossTimer = 0.52;
+        e.recovery = g.bossTimer = 0.52;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -695,7 +955,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "butcherWedge") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 0.16;
@@ -704,32 +963,28 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.x = limit(e.x + e.dir * CLEAVE_STEP, leftBound, rightBound);
         const reach = cleaveReach(cfg.id);
         if (Math.sign(p.x - e.x || e.dir) === e.dir && Math.abs(p.x - e.x) < reach && Math.abs(p.y - e.y) < 92) {
-          g.hurt("Blugori Butcher's Wedge", false, heavyDmg);
+          if (strikeParried(g, e, heavyDmg, e.y - 36)) return;
         }
         g.shake = 0.22;
         slamImpact(g, e);
-        g.bolts.push({
-          x: e.x + e.dir * 26,
-          y: floorY - 14,
-          kind: "wave",
-          dx: e.dir * 370,
-          dy: 0,
-          life: 2.8,
-          heavy: true,
-          color: "#60f6ff",
-          dmg: 1,
-        });
+        if (phase >= 3) {
+          groundWave(g, e, -360);
+          groundWave(g, e, 360);
+        } else {
+          fireBolt(g, e, {
+            x: e.x + e.dir * 26, y: floorY - 14, kind: "wave", dx: e.dir * 370,
+            dy: 0, life: 2.8, heavy: true, color: cfg.accent, dmg: 1,
+          });
+        }
       }
     } else if (g.bossSubPhase === 1 && g.bossTimer <= 0) {
-      // Axe wedges deep into stone for a juicy 1.05s punish / Focus Heal window!
-      startExposed(g, e, "wedged", phase >= 2 ? 0.92 : 1.05, "AXE WEDGED!");
+      startExposed(g, e, "wedged", phase >= 3 ? 0.85 : phase >= 2 ? 0.92 : 1.05, "AXE WEDGED!");
     }
     return;
   }
 
   if (g.bossMove === "anchorPendulum") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 0.72;
@@ -755,7 +1010,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         g.shake = 0.18;
         slamImpact(g, e);
         g.bossSubPhase = 2;
-        g.bossTimer = 0.72;
+        e.recovery = g.bossTimer = 0.72;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -765,17 +1020,17 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "prisonBellYank") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
-        g.bossTimer = 0.90;
+        e.recovery = g.bossTimer = 0.90;
         g.shake = 0.20;
         g.cue("slam");
-        // Drop 3 well-spaced iron shackle-weights with wide safe pockets
+        // Shift the pattern as a unit so even the outside lanes retain their spacing.
+        const count = phase >= 3 ? 4 : 3;
         const baseOff = (g.random() - 0.5) * 60;
-        for (let i = 0; i < 3; i++) {
-          const sx = limit(arena.x + 160 + i * 240 + baseOff, leftBound + 20, rightBound - 20);
-          g.bolts.push({
+        for (let i = 0; i < count; i++) {
+          const sx = arena.x + baseOff + (phase >= 3 ? 110 + i * 200 : 160 + i * 240);
+          fireBolt(g, e, {
             x: sx,
             y: arena.y + 22,
             dx: 0,
@@ -801,7 +1056,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
   // ═══════════════════════════════════════════════════════════════════════════
   if (g.bossMove === "fangFeint") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 0.28;
@@ -823,7 +1077,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         g.cue("slash");
         if (phase >= 2) {
           // P2 drops a brief low frost splinter at takeoff!
-          g.bolts.push({
+          fireBolt(g, e, {
             x: e.x,
             y: floorY - 14,
             kind: "wave",
@@ -839,7 +1093,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
       e.x = limit(e.x - e.dir * 420 * dt, leftBound, rightBound);
       if (g.bossTimer <= 0 && e.y >= floorY - 2) {
         g.bossSubPhase = 3;
-        g.bossTimer = 0.56;
+        e.recovery = g.bossTimer = 0.56;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -858,8 +1112,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.dir = e.x < arena.x + arena.w * 0.5 ? 1 : -1;
         g.bossDiveTargetX = limit(p.x, leftBound + 16, rightBound - 16);
         g.bossDiveTargetY = floorY;
-        g.bossWindupDuration = g.bossTimer = phase >= 2 ? 0.44 : 0.50;
-        g.cue("telegraph");
+        windUp(g, e, phase >= 2 ? 0.44 : 0.50);
       }
     } else if (g.bossSubPhase === 1) {
       e.vy = 0;
@@ -874,7 +1127,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         g.shake = 0.18;
         slamImpact(g, e);
         for (const side of [-1, 1]) {
-          g.bolts.push({
+          fireBolt(g, e, {
             x: e.x,
             y: floorY - 14,
             kind: "wave",
@@ -885,10 +1138,11 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
             color: "#9be8ff",
           });
         }
-        // P2 chains ONE rapid wall-to-wall ricochet bounce!
-        if (phase >= 2 && g.bossChainStep === 0) {
+        // Only the final phase chains a second locked dive.
+        if (phase >= 3 && g.bossChainStep === 0) {
           g.bossChainStep = 1;
-          const goLeft = e.x > arena.x + arena.w * 0.5;
+          // Continue through the first landing to the opposite wall.
+          const goLeft = e.dir < 0;
           g.bossDiveTargetX = goLeft ? leftBound + 8 : rightBound - 8;
           g.bossSubPhase = 0;
           e.vy = -660;
@@ -897,7 +1151,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           return;
         }
         g.bossSubPhase = 3;
-        g.bossTimer = 0.66;
+        e.recovery = g.bossTimer = 0.66;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -907,30 +1161,32 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "glacialBreath") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
-        g.bossTimer = 1.02;
-        g.cue("roar");
+        g.bossTimer = phase >= 3 ? 0.90 : 1.02;
+        g.cue("roar", undefined, cfg.id);
         g.blasts.push({
           x: e.x + e.dir * 26,
           y: floorY - 38,
           r: 350,
           warn: 0.01,
-          active: 1.0,
+          active: phase >= 3 ? 0.88 : 1.0,
           color: "#9be8ff",
           kind: "breath",
           dir: e.dir,
           angle: 0,
-          sweepTo: -0.96, // Sweeps upward 0° -> 55°!
+          sweepTo: phase >= 3 ? -1.06 : -0.96, // Sweeps upward 0° -> 55°!
           spread: 0.22,
           dmg: 1,
         });
       }
     } else if (g.bossSubPhase === 1) {
       if (g.bossTimer <= 0) {
+        if (phase >= 3) {
+          g.effects.push({ x: e.x + e.dir * 50, y: floorY - 58, age: 0, angle: 0, color: cfg.accent, kind: "roar" });
+        }
         g.bossSubPhase = 2;
-        g.bossTimer = 0.56;
+        e.recovery = g.bossTimer = 0.56;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -940,11 +1196,10 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "rimeCaltrops") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
-        g.bossTimer = 0.72;
-        g.cue("roar");
+        e.recovery = g.bossTimer = 0.72;
+        g.cue("roar", undefined, cfg.id);
         // Cap total active caltrops at 4 so arena stays super clean!
         const existing = g.traps.filter((tr) => tr.kind === "caltrop").length;
         const toSpawn = Math.max(1, Math.min(3, 4 - existing));
@@ -983,20 +1238,21 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.x = g.bossDiveTargetX;
         e.y = floorY - 190;
         e.dir = e.x < arena.x + arena.w * 0.5 ? 1 : -1;
-        g.bossWindupDuration = g.bossTimer = 0.54;
-        g.cue("roar");
+        windUp(g, e, 0.54);
+        g.cue("roar", undefined, cfg.id);
       }
     } else if (g.bossSubPhase === 1) {
       e.vy = 0;
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 2;
-        g.bossTimer = 0.68;
-        // Release 2 spectral frost-wolves bounding in rhythmic pogoable arcs!
+        g.bossTimer = phase >= 3 ? 0.96 : 0.68;
+        // Stagger entry at the wall so the third wolf survives offscreen culling.
         const spawnX = e.dir > 0 ? leftBound : rightBound;
-        for (let i = 0; i < 2; i++) {
+        for (let i = 0; i < (phase >= 3 ? 3 : 2); i++) {
           g.mirages.push({
             kind: "wolf",
-            x: spawnX - e.dir * (i * 195),
+            x: spawnX,
+            warn: i * 0.375,
             y: floorY,
             vx: e.dir * 520,
             vy: -320,
@@ -1014,6 +1270,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
       if (g.bossTimer <= 0) {
         // Garmr dives diagonally right behind the spectral pack!
         const targetX = limit(p.x, leftBound + 20, rightBound - 20);
+        g.cue("bossAttack", undefined, cfg.id);
         launchDive(g, e, targetX, floorY, 840);
         g.bossSubPhase = 3;
         g.cue("dash");
@@ -1025,7 +1282,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         g.shake = 0.18;
         slamImpact(g, e);
         g.bossSubPhase = 4;
-        g.bossTimer = 0.72;
+        e.recovery = g.bossTimer = 0.72;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -1038,7 +1295,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
   // ═══════════════════════════════════════════════════════════════════════════
   if (g.bossMove === "hornPlow") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 1.25;
@@ -1049,7 +1305,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
       }
     } else if (g.bossSubPhase === 1) {
       e.lunge = Math.max(0, g.bossTimer);
-      const spd = phase >= 2 ? 780 : 690;
+      const spd = phase >= 3 ? 810 : phase >= 2 ? 760 : 690;
       const nextX = e.x + e.dir * spd * dt;
       const hitWall = nextX <= leftBound || nextX >= rightBound;
       e.x = limit(nextX, leftBound, rightBound);
@@ -1057,7 +1313,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
       // Kick up 2-3 deflectable slag rocks in wake!
       if (g.bossBurstCount < 3 && Math.floor(g.bossTimer * 3.8) !== Math.floor((g.bossTimer + stepDt) * 3.8)) {
         g.bossBurstCount++;
-        g.bolts.push({
+        fireBolt(g, e, {
           x: e.x - e.dir * 24,
           y: floorY - 30,
           dx: -e.dir * (140 + g.bossBurstCount * 55),
@@ -1082,7 +1338,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.lunge = 0;
         e.pogoable = false;
         g.bossSubPhase = 2;
-        g.bossTimer = 0.64;
+        e.recovery = g.bossTimer = 0.64;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -1092,7 +1348,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "boilerRicochet") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 1.4;
@@ -1105,16 +1360,16 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
     } else if (g.bossSubPhase === 1) {
       // Phase A: Flat ground roll to the far wall (pogo-rideable!)
       e.lunge = Math.max(0, g.bossTimer);
-      const nextX = e.x + e.dir * 710 * dt;
+      const nextX = e.x + e.dir * (phase >= 3 ? 800 : 710) * dt;
       const hitWall = nextX <= leftBound || nextX >= rightBound;
       e.x = limit(nextX, leftBound, rightBound);
       if (hitWall || g.bossTimer <= 0) {
-        // Phase B: Rebound in ONE high parabolic bounce you can walk under!
+        // Shorter hops in the final phase leave time for a second rebound.
         e.dir *= -1;
         g.bossSubPhase = 2;
         g.bossTimer = 0.92;
         e.lunge = 0.92;
-        e.vy = -760;
+        e.vy = phase >= 3 ? -610 : -760;
         g.bossDiveTargetX = limit(p.x, leftBound + 40, rightBound - 40);
         g.shake = 0.18;
         slamImpact(g, e);
@@ -1124,6 +1379,15 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
       const stepVx = limit((g.bossDiveTargetX - e.x) * 2.2, -520, 520);
       e.x = limit(e.x + stepVx * dt, leftBound, rightBound);
       if (e.y >= floorY - 2 && e.vy >= 0 && g.bossTimer < 0.78) {
+        if (phase >= 3 && g.bossRollBounces === 0) {
+          g.bossRollBounces++;
+          g.bossDiveTargetX = limit(p.x, leftBound + 40, rightBound - 40);
+          e.dir = Math.sign(g.bossDiveTargetX - e.x) || e.dir;
+          e.vy = -540;
+          e.lunge = g.bossTimer = 0.80;
+          slamImpact(g, e);
+          return;
+        }
         e.rolling = false;
         e.pogoable = false;
         e.armoredFront = false;
@@ -1132,7 +1396,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         slamImpact(g, e);
         if (phase >= 2) {
           for (const side of [-1, 1]) {
-            g.bolts.push({
+            fireBolt(g, e, {
               x: e.x,
               y: floorY - 20,
               dx: side * 220,
@@ -1146,7 +1410,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           }
         }
         g.bossSubPhase = 3;
-        g.bossTimer = 0.68;
+        e.recovery = g.bossTimer = 0.68;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -1156,13 +1420,12 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "gauntletGeysers") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
-        g.bossTimer = 0.92;
+        e.recovery = g.bossTimer = 0.92;
         e.sweepActive = 0.20;
         g.shake = 0.22;
-        g.cue("slam");
+        slamImpact(g, e);
         // Short frontal gauntlet clap blast
         g.blasts.push({
           x: e.x + e.dir * 86,
@@ -1174,9 +1437,13 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           kind: "clap",
           dmg: 1,
         });
-        // 3 sequential steam-geysers marching outward -> dash INWARD to punish!
-        for (let i = 1; i <= 3; i++) {
-          const px = limit(e.x + e.dir * (140 + i * 145), leftBound + 20, rightBound - 20);
+        // Use the longer side when cornered, keeping the nearest pillar 135px clear.
+        const room = e.dir > 0 ? rightBound - e.x : e.x - leftBound;
+        const march = phase >= 3 && room < 390 ? -e.dir : e.dir;
+        const span = march > 0 ? rightBound - e.x : e.x - leftBound;
+        for (let i = 1; i <= (phase >= 3 ? 4 : 3); i++) {
+          const dist = phase >= 3 ? 165 + (i - 1) * Math.min(120, (span - 185) / 3) : 140 + i * 145;
+          const px = limit(e.x + march * dist, leftBound + 20, rightBound - 20);
           g.pillars.push({
             x: px,
             w: 50,
@@ -1201,8 +1468,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.vy = 0;
         g.bossDiveTargetX = limit(p.x, leftBound + 24, rightBound - 24);
         g.bossDiveTargetY = floorY;
-        g.bossWindupDuration = g.bossTimer = 0.44;
-        g.cue("telegraph");
+        windUp(g, e, 0.44);
       }
     } else if (g.bossSubPhase === 1) {
       e.vy = 0;
@@ -1216,7 +1482,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         g.shake = 0.28;
         slamImpact(g, e);
         for (const side of [-1, 1]) {
-          g.bolts.push({
+          fireBolt(g, e, {
             x: e.x,
             y: floorY - 14,
             kind: "wave",
@@ -1231,7 +1497,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         // Shake loose 2 deflectable ceiling slag chunks!
         for (const off of [-170, 170]) {
           const rx = limit(e.x + off, leftBound + 30, rightBound - 30);
-          g.bolts.push({
+          fireBolt(g, e, {
             x: rx,
             y: arena.y + 24,
             dx: 0,
@@ -1246,7 +1512,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           });
         }
         g.bossSubPhase = 3;
-        g.bossTimer = 0.72;
+        e.recovery = g.bossTimer = 0.72;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -1256,7 +1522,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "volcanicUppercut") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         // Steep anti-air diagonal horn-scoop flinging 3 arcing cinders
         g.bossSubPhase = 1;
@@ -1265,7 +1530,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.sweepActive = 0.24;
         g.cue("slash");
         for (let i = 0; i < 3; i++) {
-          g.bolts.push({
+          fireBolt(g, e, {
             x: e.x + e.dir * 20,
             y: e.y - 45,
             dx: e.dir * (160 + i * 115),
@@ -1326,7 +1591,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
   // ═══════════════════════════════════════════════════════════════════════════
   if (g.bossMove === "scytheSkim") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       e.x += (g.bossDiveTargetX - e.x) * Math.min(1, dt * 7);
       e.y += (g.bossDiveTargetY - e.y) * Math.min(1, dt * 8);
       if (g.bossTimer <= 0) {
@@ -1360,7 +1624,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.lunge = 0;
         e.pogoable = false;
         g.bossSubPhase = 2;
-        g.bossTimer = 0.58;
+        e.recovery = g.bossTimer = 0.58;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -1380,8 +1644,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         g.bossSubPhase = 1;
         g.bossDiveTargetX = limit(p.x, leftBound + 30, rightBound - 30);
         g.bossDiveTargetY = floorY;
-        g.bossWindupDuration = g.bossTimer = 0.46;
-        g.cue("telegraph");
+        windUp(g, e, 0.46);
       }
     } else if (g.bossSubPhase === 1) {
       if (g.bossTimer <= 0) {
@@ -1396,7 +1659,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         slamImpact(g, e);
         // 180° venomous tail-snap wave
         for (const side of [-1, 1]) {
-          g.bolts.push({
+          fireBolt(g, e, {
             x: e.x,
             y: floorY - 14,
             kind: "wave",
@@ -1410,7 +1673,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         }
         // Grounded wing-fold recovery -> great melee punish!
         g.bossSubPhase = 3;
-        g.bossTimer = 0.72;
+        e.recovery = g.bossTimer = 0.72;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -1459,10 +1722,9 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         }
       }
     } else if (g.bossSubPhase === 1) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 2;
-        g.bossTimer = 0.72; // Stays perched & vulnerable while snares snap!
+        e.recovery = g.bossTimer = 0.72; // Stays perched & vulnerable while snares snap!
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -1480,7 +1742,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.y = g.bossDiveTargetY;
         e.dir = Math.sign(p.x - e.x) || 1;
         g.bossDiveTargetX = limit(p.x, leftBound + 40, rightBound - 40);
-        g.bossWindupDuration = g.bossTimer = 0.52;
         // Spawn Mirage twin above the opposite platform!
         const mDir = Math.sign(p.x - g.bossAnchorX) || -e.dir;
         g.mirages.push({
@@ -1498,7 +1759,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           color: "#ffd166",
           pogoable: true,
         });
-        g.cue("telegraph");
+        windUp(g, e, phase >= 2 ? 0.69 : 0.52);
       }
     } else if (g.bossSubPhase === 1) {
       // Real Matriarch dives 0.35s after Mirage!
@@ -1529,19 +1790,18 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         g.bossSubPhase = 1;
         g.bossTimer = 1.65;
         g.bossBurstCount = 0;
-        g.cue("roar");
+        g.cue("roar", undefined, cfg.id);
       }
     } else if (g.bossSubPhase === 1) {
       // Directional Sirocco gale pushes player smoothly across the floor
       g.windForce = e.dir * 165;
-      // Send 2 slow, non-homing crescent gusts down alternating lanes!
-      if (
-        (g.bossBurstCount === 0 && g.bossTimer <= 1.32) ||
-        (g.bossBurstCount === 1 && g.bossTimer <= 0.68)
-      ) {
+      // The third gust returns to the low lane before the wind dies down.
+      const interval = phase >= 3 ? 0.50 : 0.64;
+      if (g.bossBurstCount < (phase >= 3 ? 3 : 2) && g.bossTimer <= 1.32 - g.bossBurstCount * interval) {
+        g.cue("bossAttack", undefined, cfg.id);
         const highLane = g.bossBurstCount === 1;
         g.bossBurstCount++;
-        g.bolts.push({
+        fireBolt(g, e, {
           x: e.x + e.dir * 32,
           y: highLane ? 290 : floorY - 38,
           dx: e.dir * 340,
@@ -1556,7 +1816,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
       if (g.bossTimer <= 0) {
         g.windForce = 0;
         g.bossSubPhase = 2;
-        g.bossTimer = 0.72;
+        e.recovery = g.bossTimer = 0.72;
       }
     } else if (g.bossSubPhase === 2) {
       // Exhausted drop to floor for clean melee punish
@@ -1574,7 +1834,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
       e.y += (g.bossDiveTargetY - e.y) * Math.min(1, dt * 9);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
-        g.bossTimer = 0.65;
+        windUp(g, e, 0.65);
         // 2 criss-cross snare lines + floor mirage skim!
         g.snareLines.push(
           { x1: arena.x + 80, y1: arena.y + 40, x2: arena.x + arena.w - 80, y2: floorY - 120, warn: 0.64, active: 0.45, color: "#ffd166", dmg: 1 },
@@ -1592,7 +1852,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           color: "#ffd166",
           pogoable: true,
         });
-        g.cue("telegraph");
       }
     } else if (g.bossSubPhase === 1) {
       if (g.bossTimer <= 0) {
@@ -1625,7 +1884,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
   // ═══════════════════════════════════════════════════════════════════════════
   if (g.bossMove === "tempoSmash") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 0.18;
@@ -1635,14 +1893,14 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         const reach = cleaveReach(cfg.id);
         e.x = limit(e.x + e.dir * (isFinisher ? 72 : 54), leftBound, rightBound);
         if (Math.sign(p.x - e.x || e.dir) === e.dir && Math.abs(p.x - e.x) < reach && Math.abs(p.y - e.y) < 96) {
-          g.hurt("Minotaurus Kanabo Smash", false, isFinisher ? heavyDmg : 1);
+          if (strikeParried(g, e, isFinisher ? heavyDmg : 1, e.y - 42)) return;
         }
         if (g.bossSweepStep === 1) {
           // Beat 2 Delayed Guillotine Slam!
           g.shake = 0.26;
           slamImpact(g, e);
           for (const side of [-1, 1]) {
-            g.bolts.push({
+            fireBolt(g, e, {
               x: e.x,
               y: floorY - 14,
               kind: "wave",
@@ -1688,7 +1946,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "ironBatting") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 0.16;
@@ -1700,7 +1957,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         for (let i = 0; i < shots; i++) {
           const lineDrive = i === 0;
           const bouncing = i === 2;
-          g.bolts.push({
+          fireBolt(g, e, {
             x: e.x + e.dir * 42,
             y: floorY - (lineDrive ? 30 : 54),
             dx: e.dir * (lineDrive ? 460 : bouncing ? 310 : 340),
@@ -1719,7 +1976,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
       }
     } else if (g.bossSubPhase === 1 && g.bossTimer <= 0) {
       g.bossSubPhase = 2;
-      g.bossTimer = 0.68;
+      e.recovery = g.bossTimer = 0.68;
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
     }
@@ -1734,8 +1991,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.vy = 0;
         g.bossDiveTargetX = limit(p.x, leftBound + 40, rightBound - 40);
         g.bossDiveTargetY = floorY;
-        g.bossWindupDuration = g.bossTimer = 0.42;
-        g.cue("telegraph");
+        windUp(g, e, 0.42);
       }
     } else if (g.bossSubPhase === 1) {
       e.vy = 0;
@@ -1774,7 +2030,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           startExposed(g, e, "wedged", 0.95, "CLUB JAMMED!");
         } else {
           g.bossSubPhase = 3;
-          g.bossTimer = 0.68;
+          e.recovery = g.bossTimer = 0.68;
         }
       }
     } else if (g.bossTimer <= 0) {
@@ -1785,7 +2041,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "kanaboCyclone") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 1.02;
@@ -1803,11 +2058,12 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.lunge = 0;
         e.pogoable = false;
         e.armoredFront = false;
-        // Eject 2 low sparks outward and stumble dizzy for 0.78s!
+        // The sparks become low ground waves in the final phase.
         for (const side of [-1, 1]) {
-          g.bolts.push({
+          fireBolt(g, e, {
             x: e.x,
-            y: floorY - 22,
+            y: floorY - (phase >= 3 ? 14 : 22),
+            kind: phase >= 3 ? "wave" : "normal",
             dx: side * 340,
             dy: 0,
             life: 1.8,
@@ -1823,7 +2079,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "bullGore") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 0.58;
@@ -1854,7 +2109,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.sweepActive = 0.18;
         g.cue("slash");
         g.bossSubPhase = 2;
-        g.bossTimer = 0.72; // Whiffed upward horn-toss back opening!
+        e.recovery = g.bossTimer = 0.72; // Whiffed upward horn-toss back opening!
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -1872,14 +2127,13 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         windUp(g, e, 0.42);
       }
     } else if (g.bossSubPhase === 1) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossBurstCount++;
         e.sweepActive = 0.18;
         g.shake = 0.28;
         slamImpact(g, e);
         // Alternating left-right overhead slam + low ripple + 2 telegraphed rubble columns
-        g.bolts.push({
+        fireBolt(g, e, {
           x: e.x + e.dir * 24,
           y: floorY - 14,
           kind: "wave",
@@ -1891,7 +2145,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           dmg: 2,
         });
         for (const off of [-210, 210]) {
-          g.bolts.push({
+          fireBolt(g, e, {
             x: limit(e.x + off + (g.bossBurstCount - 2) * 55, leftBound + 30, rightBound - 30),
             y: arena.y + 20,
             dx: 0,
@@ -1922,7 +2176,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
   // ═══════════════════════════════════════════════════════════════════════════
   if (g.bossMove === "kashaWheel") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 0.64;
@@ -1932,7 +2185,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
       }
     } else if (g.bossSubPhase === 1) {
       e.lunge = Math.max(0, g.bossTimer);
-      const nextX = e.x + e.dir * 820 * dt;
+      const nextX = e.x + e.dir * (phase >= 2 ? 870 : 820) * dt;
       const hitWall = nextX <= leftBound || nextX >= rightBound;
       e.x = limit(nextX, leftBound, rightBound);
       if (Math.floor(g.bossTimer * 10) !== Math.floor((g.bossTimer + stepDt) * 10)) {
@@ -1942,7 +2195,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           y: floorY,
           r: 18,
           warn: 0.08,
-          life: phase >= 3 ? 0.85 : 0.55,
+          life: phase >= 3 ? 0.85 : phase >= 2 ? 0.70 : 0.55,
           maxLife: 0.85,
           color: "#ff4e72",
           dmg: 1,
@@ -1952,7 +2205,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.lunge = 0;
         e.pogoable = false;
         g.bossSubPhase = 2;
-        g.bossTimer = 0.56;
+        e.recovery = g.bossTimer = 0.56;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -1962,7 +2215,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "poleVaultCrescent") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 0.52;
@@ -1983,23 +2235,19 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.sweepActive = 0.20;
         g.cue("slash");
         const a = Math.atan2(p.y - 24 - (e.y - 30), p.x - e.x);
-        g.bolts.push({
-          x: e.x,
-          y: e.y - 24,
-          dx: Math.cos(a) * 430,
-          dy: Math.sin(a) * 430,
-          life: 1.8,
-          heavy: true,
-          kind: "crescent",
-          color: "#ff4e72",
-          dmg: 2,
-        });
+        for (const offset of phase >= 3 ? [-0.24, 0.24] : [0]) {
+          fireBolt(g, e, {
+            x: e.x, y: e.y - 24,
+            dx: Math.cos(a + offset) * 430, dy: Math.sin(a + offset) * 430,
+            life: 1.8, heavy: true, kind: "crescent", color: cfg.accent, dmg: 2,
+          });
+        }
       }
       if (g.bossTimer <= 0) {
         e.y = floorY;
         e.vy = 0;
         g.bossSubPhase = 2;
-        g.bossTimer = 0.62;
+        e.recovery = g.bossTimer = 0.62;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -2007,7 +2255,15 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
     return;
   }
 
-  if (g.bossMove === "usurperRiposte") {
+  // Guard poses only release an attack if the player's strike triggers the
+  // counter in the engine. A backstab or guard break must stay silent.
+  if (g.bossMove === "usurperRiposte" || g.bossMove === "dokuFugu") {
+    if (e.parryStance === 0) {
+      const countered = g.bossMove === "usurperRiposte"
+        ? e.lunge > 0
+        : g.bolts.some((b) => b.source === e && b.kind === "wave" && !b.age && !b.friendly);
+      if (countered) g.cue("bossAttack", undefined, cfg.id);
+    }
     e.parryStance = Math.max(0, g.bossTimer);
     if (g.bossTimer <= 0) {
       e.ripBackBlindspot = false;
@@ -2018,17 +2274,16 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "scissorWaltz") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
-        g.bossTimer = 0.72;
+        e.recovery = g.bossTimer = 0.72;
         e.sweepActive = 0.18;
         g.cue("slash");
         // Metronomic LOW -> HIGH -> LOW (P3: 4th HIGH) spinning fire-sickles!
         const count = phase >= 3 ? 4 : 3;
         for (let i = 0; i < count; i++) {
           const high = i % 2 === 1;
-          g.bolts.push({
+          fireBolt(g, e, {
             x: e.x + e.dir * 26,
             y: floorY - (high ? 94 : 28),
             dx: e.dir * 380,
@@ -2060,8 +2315,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.vy = 0;
         g.bossDiveTargetX = limit(p.x, leftBound + 24, rightBound - 24);
         g.bossDiveTargetY = floorY;
-        g.bossWindupDuration = g.bossTimer = 0.48;
-        g.cue("telegraph");
+        windUp(g, e, 0.48);
       }
     } else if (g.bossSubPhase === 1) {
       e.vy = 0;
@@ -2076,7 +2330,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         g.shake = 0.22;
         slamImpact(g, e);
         for (const side of [-1, 1]) {
-          g.bolts.push({
+          fireBolt(g, e, {
             x: e.x,
             y: floorY - 14,
             kind: "wave",
@@ -2089,7 +2343,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           });
         }
         g.bossSubPhase = 3;
-        g.bossTimer = 0.62;
+        e.recovery = g.bossTimer = 0.62;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -2099,16 +2353,14 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "scorchingSpiral") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       e.x += (g.bossDiveTargetX - e.x) * Math.min(1, dt * 8);
       e.y += (floorY - 128 - e.y) * Math.min(1, dt * 8);
       e.vy = 0;
       if (g.bossTimer <= 0) {
-        e.windup = 0;
         g.bossSubPhase = 1;
         g.bossTimer = 0.04;
         g.bossBurstCount = 0;
-        g.cue("roar");
+        g.cue("roar", undefined, cfg.id);
       }
     } else if (g.bossSubPhase === 1) {
       e.vy = 0;
@@ -2120,7 +2372,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         for (const side of [-1, 1]) {
           const angles = highBeat ? [-0.28, 0.08, 0.42] : [-0.12, 0.24, 0.52];
           for (const ang of angles) {
-            g.bolts.push({
+            fireBolt(g, e, {
               x: e.x + side * 24,
               y: e.y - 24,
               dx: side * Math.cos(ang) * 295,
@@ -2148,7 +2400,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
   // ═══════════════════════════════════════════════════════════════════════════
   if (g.bossMove === "hydraTriple") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 0.17;
@@ -2163,11 +2414,11 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           Math.abs(p.x - e.x) < reach &&
           Math.abs(p.y - (e.y - (highArc ? 40 : 0))) < 96
         ) {
-          g.hurt("Magellan Hydra Fang", false, g.bossSweepStep === 2 ? heavyDmg : 1);
+          if (strikeParried(g, e, g.bossSweepStep === 2 ? heavyDmg : 1, e.y - (highArc ? 96 : 30))) return;
         }
         // Each beat snaps a sleek Hydra fang bolt at distinct elevation (low -> high -> lunging)
         const col = phase >= 3 ? "#ff3b6b" : "#d580ff";
-        g.bolts.push({
+        fireBolt(g, e, {
           x: e.x + e.dir * 34,
           y: floorY - (highArc ? 96 : 30),
           dx: e.dir * (g.bossSweepStep === 2 ? 460 : 350),
@@ -2187,7 +2438,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         windUp(g, e, g.bossSweepStep === 2 ? 0.30 : 0.22);
       } else {
         g.bossSubPhase = 2;
-        g.bossTimer = 0.64;
+        e.recovery = g.bossTimer = 0.64;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -2197,7 +2448,6 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "venomRoad") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         g.bossTimer = 1.25;
@@ -2217,7 +2467,13 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         g.shake = 0.20;
         slamImpact(g, e, phase >= 3 ? "#ff3b6b" : "#d580ff");
         g.bossSubPhase = 2;
-        g.bossTimer = 0.68; // Heavy dismount punish!
+        e.recovery = g.bossTimer = phase >= 3 ? 0.55 : 0.68;
+        if (phase >= 3) {
+          g.traps.push({
+            kind: "slag", x: e.x - e.dir * 54, y: floorY, r: 38,
+            warn: 0.16, life: 0.55, maxLife: 0.55, color: "#ff3b6b", dmg: 1,
+          });
+        }
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -2227,10 +2483,9 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "chloroMines") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
-        g.bossTimer = 0.85;
+        e.recovery = g.bossTimer = 0.85;
         g.cue("cast");
         const count = phase >= 2 ? 4 : 3;
         const col = phase >= 3 ? "#ff3b6b" : "#d580ff";
@@ -2258,21 +2513,12 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
     return;
   }
 
-  if (g.bossMove === "dokuFugu") {
-    e.parryStance = Math.max(0, g.bossTimer);
-    if (g.bossTimer <= 0) {
-      finishMove(g, e, cfg, phase, absDx);
-    }
-    return;
-  }
-
   if (g.bossMove === "kinjiteWall") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
-        g.bossTimer = 1.95;
-        g.cue("roar");
+        e.recovery = g.bossTimer = 1.95;
+        g.cue("roar", undefined, cfg.id);
         // Sweep a full-height vertical crimson venom wall from the edge behind Magellan!
         const fromLeft = e.x < arena.x + arena.w * 0.5;
         const wallDir = fromLeft ? 1 : -1;
@@ -2299,13 +2545,12 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "demonClaws") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
-        g.bossTimer = 1.05;
+        e.recovery = g.bossTimer = 1.05;
         e.sweepActive = 0.24;
         g.shake = 0.26;
-        g.cue("roar");
+        g.cue("roar", undefined, cfg.id);
         // Ground-to-mid corrosive demon tendrils across 70% of the floor (double-jump / wall-jump!)
         g.blasts.push({
           x: e.x,
@@ -2329,16 +2574,14 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "verdictPillars") {
     if (g.bossSubPhase === 0) {
-      e.windup = Math.max(0, g.bossTimer);
       e.x += (g.bossDiveTargetX - e.x) * Math.min(1, dt * 8);
       e.y += (floorY - 135 - e.y) * Math.min(1, dt * 8);
       e.vy = 0;
       if (g.bossTimer <= 0) {
-        e.windup = 0;
         g.bossSubPhase = 1;
         g.bossTimer = 0.05;
         g.bossBurstCount = 0;
-        g.cue("roar");
+        g.cue("roar", undefined, cfg.id);
       }
     } else if (g.bossSubPhase === 1) {
       e.vy = 0;
@@ -2360,7 +2603,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
             color: "#ff3b6b",
           });
         }
-        g.cue("telegraph");
+        g.cue("telegraph", undefined, cfg.id);
         if (g.bossBurstCount >= 3) {
           // Wave 3 ends in a 1.25s Toxic Recoil Kneel (guaranteed Focus Heal / burst!)
           startExposed(g, e, "recoil", 1.25, "TOXIC RECOIL!");

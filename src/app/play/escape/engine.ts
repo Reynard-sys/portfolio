@@ -1,9 +1,13 @@
 import { randomStream, sample } from "../voyage";
 import {
-  BOSS_BY_ID, BOSS_CONFIGS, bossMovePose, CLEAVE_STEP, cleaveReach, getBossPhase, lungeSpeed, lungeTime,
+  BOSS_BY_ID, BOSS_CONFIGS, bossMovePose, getBossPhase, isMoveParryable,
   type ActiveBossMove, type BossConfig, type BossExposedKind, type BossId, type BossMove, type BossMovePose,
 } from "./bosses";
 import { bossIsAirborneScripted, stepBossAI } from "./bossAI";
+import {
+  computeRelicBonuses, createRelicLedger, getRelicForFloor,
+  type RelicBonuses, type RelicLedger, type RelicSpec,
+} from "./relics";
 import {
   buildFloorBlueprint,
   type BossArenaSpec,
@@ -241,6 +245,8 @@ export type Enemy = Point & {
   pogoable?: boolean;
   armoredFront?: boolean;
   ripBackBlindspot?: boolean;
+  phaseInvuln?: number;
+  parryGlintFired?: boolean;
 };
 
 export type Bolt = Point & {
@@ -281,6 +287,8 @@ export type Bolt = Point & {
   delay?: number;
   deflectable?: boolean;
   friendly?: boolean;
+  source?: Enemy;
+  reflectable?: boolean;
 };
 
 export type Input = {
@@ -292,9 +300,15 @@ export type Input = {
   jumpHeld?: boolean;
   dash?: boolean;
   heal?: boolean;
+  parry?: boolean;
 };
 
 export type Cue =
+  | "jump" | "doubleJump" | "wallKick" | "shade" | "hit" | "guard"
+  | "clear" | "fail" | "victory"
+  | "phase2" | "phase3" | "bossAttack" | "parryGlint" | "antiPogoWarn"
+  | "parryAttempt" | "parryPerfect" | "postureBreak" | "riposte"
+  | "relicHum" | "relicPickup" | "gateSealed"
   | "slash"
   | "cut"
   | "parry"
@@ -324,7 +338,41 @@ export type Impact = Point & {
   age: number;
   angle: number;
   color: string;
-  kind?: "dust" | "slam" | "slash" | "parry" | "pogo" | "clink" | "roar" | "crystal";
+  kind?: "dust" | "slam" | "slash" | "parry" | "pogo" | "clink" | "roar" | "crystal"
+    | "parryPerfect" | "postureBreak" | "relicPickup" | "antiPogoStrike" | "riposte" | "chargeSlash";
+};
+
+export type PhaseBanner = {
+  phase: 2 | 3;
+  title: string;
+  bossName: string;
+  timer: number;
+  maxTimer: number;
+};
+
+export type RelicBanner = {
+  relic: RelicSpec;
+  kind: "collected" | "sealed";
+  timer: number;
+  maxTimer: number;
+};
+
+export type GroundCrack = Point & {
+  radius: number;
+  seed: number;
+  color: string;
+  age: number;
+  maxAge: number;
+};
+
+export type AntiPogoTell = Point & {
+  radius: number;
+  width: number;
+  height: number;
+  progress: number;
+  active: boolean;
+  color: string;
+  accent: string;
 };
 
 export type SpellEffect = Point & {
@@ -362,6 +410,8 @@ const DASH_SPEED = 840;
 const DASH_DURATION = 0.185;
 const DASH_COOLDOWN = 0.56;
 const SHADE_COOLDOWN = 1.5;
+const PARRY_WINDOWS = [0.17, 0.11, 0.07] as const;
+const CHARGE_DURATION = 0.42;
 
 export function retractSpikeState(
   s: RetractSpike,
@@ -487,6 +537,9 @@ export class Escape {
   dashDelay = 0;
   airDash = true;
   dashDir = 1;
+  private dashUp = false;
+  private queuedDashUp = false;
+  private shadeStruck = new Set<Enemy>();
   shadeCooldown = 0;
   shadeActive = false;
 
@@ -504,7 +557,41 @@ export class Escape {
   focus = 0;
   cutJump = false;
   effects: Impact[] = [];
-  cue: (cue: Cue, fruit?: Fruit) => void = () => {};
+  cue: (cue: Cue, fruit?: Fruit, bossId?: BossId) => void = () => {};
+
+  phaseBanner: PhaseBanner | null = null;
+  relicBanner: RelicBanner | null = null;
+  groundCracks: GroundCrack[] = [];
+  parryFlashTimer = 0;
+  gateSealRejectTimer = 0;
+
+  bossPogoCount = 0;
+  bossOverheadTime = 0;
+  bossAntiPogoCd = 0;
+  bossAntiPogoTell: AntiPogoTell | null = null;
+  private timeGrounded = 0;
+
+  parryTimer = 0;
+  parryDuration: number = PARRY_WINDOWS[0];
+  parryRecovery = 0;
+  parryCooldown = 0;
+  parrySpamCount = 0;
+  parrySpamDecay = 0;
+  queuedParry = 0;
+  parryAirUsed = false;
+  riposteTimer = 0;
+  riposteTarget: Enemy | null = null;
+
+  chargeTime = 0;
+  chargeReady = false;
+  private chargedSwing = false;
+  private queuedCharge = false;
+  private comboConnected = false;
+  comboHitCounter = 0;
+  relicLedger: RelicLedger = createRelicLedger();
+  relicBonuses: RelicBonuses = computeRelicBonuses(this.relicLedger);
+  relicPickup: (Point & { spec: RelicSpec }) | null = null;
+  private relicInRange = false;
 
   private struck = new Set<Enemy>();
   private struckLanterns = new Set<Lantern>();
@@ -566,7 +653,6 @@ export class Escape {
   cooldown = 0;
   glow = 0;
   strike = 0;
-  hunger = 0;
   collapse = 0;
   impactX = 0;
   wave = 0;
@@ -591,7 +677,30 @@ export class Escape {
   }
 
   get spec(): FruitCombatSpec {
-    return fruitStats[this.fruit];
+    const base = fruitStats[this.fruit];
+    const bonus = this.relicBonuses.reachBonus;
+    if (!bonus) return base;
+    const reach = (base.reach + bonus) * (this.chargedSwing && this.swing > 0 ? 1.5 : 1);
+    return { ...base, reach };
+  }
+
+  get maxGrit() {
+    return 9 + this.relicBonuses.maxGritBonus;
+  }
+
+  get healDuration() {
+    return 0.85 * this.relicBonuses.healDurationScale;
+  }
+
+  get shadeCooldownMax() {
+    return SHADE_COOLDOWN + this.relicBonuses.shadeCooldownDelta;
+  }
+
+  get relicWarning() {
+    if (!this.relicPickup || this.arenaState === "locked") return false;
+    if (this.boss) return this.player.x > 160 && this.player.x < this.blueprint.bossArena.triggerX;
+    return this.key && Math.abs(this.player.x - this.gatePos.x) < 240 &&
+      Math.abs(this.player.y - this.gatePos.y) < 150;
   }
 
   get boss() {
@@ -744,6 +853,25 @@ export class Escape {
   }
 
   reset(useMidCheckpoint = false) {
+    // The ledger belongs to the run, never to a checkpoint or a life.
+    const spec = this.blueprint.relic;
+    this.relicPickup = this.relicLedger[spec.floor] === "available" ? { x: spec.x, y: spec.y, spec } : null;
+    this.relicBonuses = computeRelicBonuses(this.relicLedger);
+    this.relicInRange = false;
+    this.phaseBanner = this.relicBanner = null;
+    this.groundCracks = [];
+    this.gateSealRejectTimer = this.parryFlashTimer = 0;
+    this.bossPogoCount = this.bossOverheadTime = this.bossAntiPogoCd = this.timeGrounded = 0;
+    this.bossAntiPogoTell = null;
+    this.parryTimer = this.parryRecovery = this.parryCooldown = this.queuedParry = 0;
+    this.parrySpamCount = this.parrySpamDecay = this.riposteTimer = 0;
+    this.parryDuration = PARRY_WINDOWS[0] + this.relicBonuses.parryWindowBonus;
+    this.parryAirUsed = this.queuedDashUp = this.dashUp = false;
+    this.riposteTarget = null;
+    this.shadeStruck.clear();
+    this.cancelCharge();
+    this.chargedSwing = this.comboConnected = false;
+    this.comboHitCounter = 0;
     this.alerted = false;
     this.combo = 1;
     this.staticStep = 0;
@@ -837,7 +965,6 @@ export class Escape {
     this.sparks = [];
     this.enemies = [];
     this.key = false;
-    this.hunger = 9;
     this.collapse = 1.65;
     this.impactX = spawnPos.x;
     this.wave = 3.0;
@@ -956,6 +1083,7 @@ export class Escape {
 
   next() {
     if (this.state !== "clear") return;
+    this.sealFloorRelic();
     this.level++;
     this.hp = Math.min(this.maxHp, this.hp + 1);
     this.prepare();
@@ -974,6 +1102,49 @@ export class Escape {
     this.sparks.push({ x: p.x, y: p.y - 60, word, color, life: 0.68 });
   }
 
+  addGroundCrack(x: number, y: number, radius: number, color: string) {
+    if (this.groundCracks.length >= 6) this.groundCracks.shift();
+    // Cosmetic variation must never advance the seeded combat stream.
+    const seed = Math.floor(x * 17 + y * 31 + this.local * 1000);
+    this.groundCracks.push({ x, y, radius, color, seed, age: 0, maxAge: 1.6 });
+  }
+
+  sealFloorRelic(floor = this.level): boolean {
+    const relic = getRelicForFloor(floor);
+    if (floor !== relic.floor || this.relicLedger[relic.floor] !== "available") return false;
+    this.relicLedger[relic.floor] = "missed";
+    if (this.relicPickup?.spec.floor === floor) this.relicPickup = null;
+    this.relicBanner = { relic, kind: "sealed", timer: 2.2, maxTimer: 2.2 };
+    this.gateSealRejectTimer = 0.6;
+    this.cue("gateSealed");
+    return true;
+  }
+
+  private checkRelic() {
+    if (!this.relicPickup || this.arenaState === "locked") return;
+    const { x, y, spec } = this.relicPickup;
+    const dx = Math.abs(this.player.x - x);
+    const dy = Math.abs(this.player.y - 22 - y);
+    if (dx < 26 && dy < 32) {
+      this.relicLedger[spec.floor] = "collected";
+      this.relicBonuses = computeRelicBonuses(this.relicLedger);
+      this.relicPickup = null;
+      this.relicBanner = { relic: spec, kind: "collected", timer: 2.2, maxTimer: 2.2 };
+      this.effects.push({ x, y, kind: "relicPickup", age: 0, angle: 0, color: spec.accent });
+      this.cue("relicPickup");
+    } else if (Math.hypot(dx, dy) < 145) {
+      if (!this.relicInRange) this.cue("relicHum");
+      this.relicInRange = true;
+    } else if (Math.hypot(dx, dy) > 175) {
+      this.relicInRange = false;
+    }
+  }
+
+  private cancelCharge() {
+    this.chargeReady = this.queuedCharge = false;
+    this.chargeTime = 0;
+  }
+
   hurt(reason: string, fall = false, amount = 1) {
     if (this.invincible > 0 && !fall) return;
     if (
@@ -985,6 +1156,9 @@ export class Escape {
     }
     const dmg = Math.max(1, amount);
     this.hp = Math.max(0, this.hp - dmg);
+    this.cancelCharge();
+    this.parryTimer = this.queuedParry = this.riposteTimer = 0;
+    this.riposteTarget = null;
     this.dash = this.focus = this.jumpHold = 0;
     this.shadeActive = false;
     this.diveActive = false;
@@ -1020,6 +1194,121 @@ export class Escape {
     }
   }
 
+  private tickParry(dt: number) {
+    this.parryCooldown = Math.max(0, this.parryCooldown - dt);
+    this.parryRecovery = Math.max(0, this.parryRecovery - dt);
+    this.riposteTimer = Math.max(0, this.riposteTimer - dt);
+    if (!this.riposteTimer) this.riposteTarget = null;
+    if (this.ground || this.wallSlide) this.parryAirUsed = false;
+    if (this.parryTimer <= 0) {
+      this.parrySpamDecay = Math.max(0, this.parrySpamDecay - dt);
+      if (!this.parrySpamDecay) this.parrySpamCount = 0;
+      return;
+    }
+    this.parryTimer = Math.max(0, this.parryTimer - dt);
+    if (!this.parryTimer) {
+      this.parryRecovery = 0.24;
+      this.parryCooldown = 0.42;
+      this.parrySpamCount = Math.min(PARRY_WINDOWS.length - 1, this.parrySpamCount + 1);
+      this.parrySpamDecay = 0.75;
+    }
+  }
+
+  private beginParry() {
+    if (!this.queuedParry || this.parryTimer || this.parryCooldown || this.parryRecovery ||
+        this.diveActive || (!this.ground && this.parryAirUsed)) return;
+    this.queuedParry = this.queuedHit = this.swing = this.focus = 0;
+    this.cancelCharge();
+    this.parryDuration = PARRY_WINDOWS[this.parrySpamCount] + this.relicBonuses.parryWindowBonus;
+    this.parryTimer = this.parryDuration;
+    this.parryAirUsed = !this.ground;
+    this.cue("parryAttempt");
+  }
+
+  private canParry(x: number, y: number) {
+    return this.parryTimer > 0 &&
+      (!this.ground || (x - this.player.x) * this.face >= -10 || y < this.player.y - 44);
+  }
+
+  private perfectParry(source: Enemy | undefined, bolt: boolean, x: number, y: number) {
+    this.parryTimer = this.parryRecovery = this.parryCooldown = 0;
+    this.parrySpamCount = this.parrySpamDecay = 0;
+    this.parryAirUsed = false;
+    this.parryFlashTimer = 0.18;
+    this.riposteTimer = 0.65;
+    this.riposteTarget = source ?? null;
+    this.invincible = Math.max(this.invincible, 0.26);
+    this.freeze = Math.max(this.freeze, bolt ? 0.055 : 0.075);
+    this.shake = Math.max(this.shake, 0.12);
+    this.grit = Math.min(this.maxGrit, this.grit + (bolt ? 1 : 2));
+    if (this.relicBonuses.parryResetsDash) this.dashDelay = 0;
+    if (!this.ground) {
+      this.vy = -420;
+      this.jumpHold = this.air = this.wallSlide = 0;
+      this.cutJump = false;
+      this.airDash = true;
+    }
+    this.cue("parryPerfect", undefined, source?.bossId);
+    this.effects.push({ x, y, age: 0, angle: 0, color: "#ffe48c", kind: "parryPerfect" });
+    const p = this.player;
+    let meleeBoss = !bolt && source?.kind === "boss" ? source : undefined;
+    if (this.relicBonuses.parryShockwave) {
+      this.effects.push({ x: p.x, y: p.y - 22, age: 0, angle: 0, color: "#ffd166", kind: "roar" });
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || (e.kind === "boss" && this.arenaState !== "locked")) continue;
+        const cy = e.y - (e.large ? 48 : 24);
+        if (Math.hypot(e.x - p.x, cy - p.y + 22) > 125 || this.segmentBlocked(p.x, p.y - 22, e.x, cy)) continue;
+        // Resolve both weights together so the shockwave can't wake a fresh stagger.
+        this.wound(e, 2, false, e === meleeBoss ? 5 : 2);
+        if (e === meleeBoss) meleeBoss = undefined;
+      }
+    }
+    if (meleeBoss) this.addBossPosture(meleeBoss, 3);
+  }
+
+  resolveBossThreat(
+    source: Enemy, damage: number, atX: number, atY: number, kind: "strike" | "contact",
+  ): "hurt" | "ignored" | "parried" {
+    if (source.hp <= 0 || this.state !== "play" || this.bossMove === "roar" ||
+        source.stagger > 0 || (source.phaseInvuln ?? 0) > 0) return "ignored";
+    const attacking = kind === "strike" || source.lunge > 0 || source.rolling || (source.sweepActive ?? 0) > 0 ||
+      (isMoveParryable(this.bossMove) && source.windup <= 0 && this.bossSubPhase > 0);
+    if (attacking && this.canParry(source.x, source.y - 24)) {
+      this.perfectParry(source, false, atX, atY);
+      return "parried";
+    }
+    if (this.invincible > 0) return "ignored";
+    this.hurt(this.activeBossConfig.name, false, damage);
+    return "hurt";
+  }
+
+  private reflectBolt(s: Bolt) {
+    let target = s.source && s.source.hp > 0 ? s.source : undefined;
+    if (!target) {
+      let nearest = Infinity;
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || (e.kind === "boss" && this.arenaState !== "locked")) continue;
+        const distance = Math.hypot(e.x - s.x, e.y - 24 - s.y);
+        if (distance < nearest) {
+          target = e;
+          nearest = distance;
+        }
+      }
+    }
+    const speed = (Math.hypot(s.dx, s.dy) || 300) * 1.4;
+    const angle = target
+      ? Math.atan2(target.y - (target.large ? 48 : 24) - s.y, target.x - s.x)
+      : Math.atan2(-s.dy, -s.dx || this.face);
+    s.dx = Math.cos(angle) * speed;
+    s.dy = Math.sin(angle) * speed;
+    s.ay = s.turnRate = s.bounces = 0;
+    s.friendly = true;
+    s.deflectable = false;
+    s.color = "#69ffe6";
+    s.life = Math.max(s.life, 1.6);
+    this.perfectParry(target, true, s.x, s.y);
+  }
+
   private registerBossHit(e: Enemy, fromSpell = false, staggerWeight?: number) {
     if (e.kind !== "boss" || e.hp <= 0) return;
     const cfg = this.activeBossConfig;
@@ -1034,7 +1323,12 @@ export class Escape {
       this.pop(e, "PUNISH!", "#ffd85a");
       return;
     }
-    const weight = staggerWeight ?? (fromSpell ? 2 : 1);
+    this.addBossPosture(e, staggerWeight ?? (fromSpell ? 2 : 1));
+  }
+
+  addBossPosture(e: Enemy, weight: number): boolean {
+    if (e.kind !== "boss" || e.hp <= 0 || e.stagger > 0 || (e.phaseInvuln ?? 0) > 0 || weight <= 0) return false;
+    const cfg = this.activeBossConfig;
     this.bossHits += weight;
     this.bossCombo += weight;
     this.bossComboDecay = 1.85;
@@ -1060,14 +1354,23 @@ export class Escape {
       this.mirages = [];
       this.freeze = Math.max(this.freeze, 0.085);
       this.shake = 0.24;
-      this.cue("stagger");
-      this.effects.push({ x: e.x, y: e.y - 54, age: 0, angle: 0, color: "#ffd85a", kind: "roar" });
-      this.pop(e, "STAGGERED!", "#69ffe6");
+      this.bossPogoCount = this.bossOverheadTime = 0;
+      this.bossAntiPogoTell = null;
+      this.cue("postureBreak", undefined, e.bossId);
+      this.effects.push({ x: e.x, y: e.y - 54, age: 0, angle: 0, color: "#ffd85a", kind: "postureBreak" });
+      this.pop(e, "POSTURE BROKEN!", "#69ffe6");
+      return true;
     }
+    return false;
   }
 
-  wound(e: Enemy, n: number, fromSpell = false, staggerWeight?: number) {
-    if (e.hp <= 0) return;
+  wound(e: Enemy, n: number, fromSpell = false, staggerWeight?: number): boolean {
+    if (e.hp <= 0) return false;
+    if ((e.phaseInvuln ?? 0) > 0) {
+      this.impact({ x: e.x, y: e.y - 48 }, "clink");
+      this.pop(e, "AWAKENING", "#ffe48c");
+      return false;
+    }
     const staggerBonus = e.kind === "boss" && e.stagger > 0 ? 1 : 0;
     const overheatMult = e.kind === "boss" && this.bossExposed === "overheat" ? 1.5 : 1;
     const total = Math.ceil((n + staggerBonus) * overheatMult);
@@ -1089,13 +1392,16 @@ export class Escape {
     );
     if (e.hp > 0) {
       this.registerBossHit(e, fromSpell, staggerWeight);
-      return;
+      return true;
     }
     this.kills++;
     this.cue("break");
-    if (e.kind !== "boss") return;
+    if (e.kind !== "boss") return true;
 
     this.arenaState = "cleared";
+    this.bossPogoCount = this.bossOverheadTime = 0;
+    this.bossAntiPogoTell = null;
+    this.phaseBanner = null;
     this.pillars = [];
     this.blasts = [];
     this.bolts = [];
@@ -1107,11 +1413,13 @@ export class Escape {
     this.shake = 0.32;
     this.freeze = 0.1;
     if (this.boss) {
+      this.sealFloorRelic();
       this.state = "won";
-      return;
+      return true;
     }
     this.key = true;
     this.pop(this.player, `${this.activeBossConfig.name} defeated!`, "#76ffdb");
+    return true;
   }
 
   private applyFruitStatus(e: Enemy, tier: 0 | 1 | 2) {
@@ -1160,6 +1468,7 @@ export class Escape {
       this.wallSlide = 0;
 
       const spellAim = useAim > 0 && this.ground ? 0 : useAim;
+      const scale = this.relicBonuses.tier2RadiusScale;
       this.invincible = Math.max(this.invincible, spellAim === 1 ? 0.48 : 0.3);
       this.ground = undefined;
 
@@ -1177,14 +1486,14 @@ export class Escape {
           aim: 1,
           dir: this.face,
           tier: 2,
-          range: 165,
+          range: 165 * scale,
         });
         return;
       }
 
       let hits = 0;
       let hitBoss = false;
-      const range = this.fruit === "Rubber" ? 310 : this.fruit === "Flame" ? 260 : this.fruit === "Ice" ? 230 : 215;
+      const range = (this.fruit === "Rubber" ? 310 : this.fruit === "Flame" ? 260 : this.fruit === "Ice" ? 230 : 215) * scale;
 
       if (spellAim === -1) {
         if (this.fruit === "Flame") this.vy = -800;
@@ -1238,24 +1547,23 @@ export class Escape {
         const dy = e.y - p.y;
         const inHit =
           spellAim === -1
-            ? Math.abs(e.x - oldX) < (this.fruit === "Lightning" ? 105 : 175) && dy <= 55 && dy >= -260
-            : Math.abs(dy) <= 145 && dx >= -65 && dx <= range;
+            ? Math.abs(e.x - oldX) < (this.fruit === "Lightning" ? 105 : 175) * scale && dy <= 55 * scale && dy >= -260 * scale
+            : Math.abs(dy) <= 145 * scale && dx >= -65 * scale && dx <= range;
         if (!inHit) continue;
         if (this.segmentBlocked(oldX, oldY, e.x, e.y - 28)) continue;
-        hits++;
-        if (e.kind === "boss") hitBoss = true;
-        if (e.parryStance > 0) {
+        const guard = e.parryStance > 0;
+        if (!this.wound(e, dmg + (guard ? 2 : 0), true, 2 + this.relicBonuses.tier2StaggerBonus)) continue;
+        if (guard) {
           e.parryStance = 0;
           this.pop(e, "GUARD BREAK!", "#69ffe6");
-          this.wound(e, dmg + 2, true);
-        } else {
-          this.wound(e, dmg, true);
         }
+        hits++;
+        if (e.kind === "boss") hitBoss = true;
         this.applyFruitStatus(e, 2);
       }
 
       if (this.saved.includes(5) && (hits >= 2 || hitBoss)) {
-        this.grit = Math.min(9, this.grit + 1);
+        this.grit = Math.min(this.maxGrit, this.grit + 1);
       }
       this.shake = Math.max(this.shake, 0.14);
       return;
@@ -1304,13 +1612,12 @@ export class Escape {
       if (this.segmentBlocked(oldX, oldY, e.x, e.y - 28)) continue;
       const d = (e.x - oldX) * this.face;
       if (this.fruit === "Ice" && Math.abs(d) < 205) {
+        if (!this.wound(e, 2, true)) continue;
         e.chill = Math.max(e.chill, 1.5);
         e.frozen = Math.max(e.frozen, e.kind === "boss" ? 0.45 : 1.1);
-        this.wound(e, 2, true);
       } else if (this.fruit === "Rubber" && d >= -65 && d < 285) this.wound(e, 3, true);
       else if (this.fruit === "Flame" && Math.abs(d) < 150) {
-        this.wound(e, 3, true);
-        this.applyFruitStatus(e, 1);
+        if (this.wound(e, 3, true)) this.applyFruitStatus(e, 1);
       } else if (this.fruit === "Lightning" && d >= -50 && d < 245) this.wound(e, 3, true);
     }
   }
@@ -1328,27 +1635,29 @@ export class Escape {
       this.ledges.push(shelf);
     }
 
-    const radius = this.fruit === "Ice" ? 210 : this.fruit === "Lightning" ? 175 : 155;
+    const scale = this.relicBonuses.tier2RadiusScale;
+    const radius = (this.fruit === "Ice" ? 210 : this.fruit === "Lightning" ? 175 : 155) * scale;
     const dmg = this.fruit === "Ice" ? 4 : this.fruit === "Flame" ? 5 : 6;
     let hits = 0;
     let hitBoss = false;
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
       if (e.kind === "boss" && this.arenaState === "idle") continue;
-      if (Math.abs(e.x - p.x) <= radius && Math.abs(e.y - p.y) <= 105) {
+      if (Math.abs(e.x - p.x) <= radius && Math.abs(e.y - p.y) <= 105 * scale) {
         if (this.segmentBlocked(p.x, p.y - 24, e.x, e.y - 28)) continue;
+        const guard = e.parryStance > 0;
+        if (!this.wound(e, dmg, true, 2 + this.relicBonuses.tier2StaggerBonus)) continue;
         hits++;
         if (e.kind === "boss") hitBoss = true;
-        if (e.parryStance > 0) {
+        if (guard) {
           e.parryStance = 0;
           this.pop(e, "GUARD BREAK!", "#69ffe6");
         }
-        this.wound(e, dmg, true);
         this.applyFruitStatus(e, 2);
       }
     }
     if (this.saved.includes(5) && (hits >= 2 || hitBoss)) {
-      this.grit = Math.min(9, this.grit + 1);
+      this.grit = Math.min(this.maxGrit, this.grit + 1);
     }
     if (this.fruit === "Rubber") {
       this.vy = -380;
@@ -1415,6 +1724,71 @@ export class Escape {
     this.pop(c, "REFRESH", "#7df9ff");
   }
 
+  private airKick() {
+    const { x, y } = this.player;
+    this.bolts = this.bolts.filter(b => b.friendly || b.heavy || (b.delay ?? 0) > 0 ||
+      Math.hypot(b.x - x, b.y - y + 22) > 68 || this.segmentBlocked(x, y - 22, b.x, b.y));
+    this.effects.push({ x, y: y - 12, angle: 0, age: 0, color: "#ff9b54", kind: "pogo" });
+  }
+
+  private shadeSlice() {
+    const { x, y } = this.player;
+    for (const e of this.enemies) {
+      if (e.hp <= 0 || this.shadeStruck.has(e) || (e.kind === "boss" && this.arenaState !== "locked")) continue;
+      const cy = e.y - (e.large ? 48 : 24);
+      if (Math.abs(e.x - x) > (e.large ? 40 : 26) || Math.abs(cy - y + 22) > (e.large ? 60 : 38) ||
+          this.segmentBlocked(x, y - 22, e.x, cy)) continue;
+      this.shadeStruck.add(e);
+      if (this.wound(e, this.relicBonuses.shadeSliceDamage, false, 1)) {
+        this.grit = Math.min(this.maxGrit, this.grit + 1);
+        this.impact(e, "slash");
+      }
+    }
+  }
+
+  private fruitWave() {
+    const x = this.player.x;
+    const y = this.player.y - 26;
+    const range = 180;
+    this.spells.push({ x, y, age: 0, duration: 0.26, fruit: this.fruit, aim: this.aim, dir: this.strike, tier: 1, range });
+    this.cue("cast", this.fruit);
+    for (const e of this.enemies) {
+      if (e.hp <= 0 || (e.kind === "boss" && this.arenaState !== "locked")) continue;
+      const cy = e.y - (e.large ? 48 : 24);
+      const forward = this.aim ? (cy - y) * this.aim : (e.x - x) * this.strike;
+      const side = this.aim ? e.x - x : cy - y;
+      if (forward < -12 || forward > range || Math.abs(side) > 50 || this.segmentBlocked(x, y, e.x, cy)) continue;
+      if (this.wound(e, 2, true)) this.applyFruitStatus(e, 1);
+    }
+  }
+
+  private strikeEnemy(e: Enemy, base: number, backstab = false) {
+    const riposte = this.riposteTimer > 0 && (!this.riposteTarget || this.riposteTarget === e);
+    const damage = base * (this.chargedSwing ? 2 : 1) + (backstab ? 2 : 0) +
+      (riposte ? 2 + this.relicBonuses.riposteDamageBonus : 0);
+    const weight = (this.chargedSwing ? 3 : backstab ? 2 : 1) + (riposte ? 2 : 0);
+    // Sample vulnerability before wound() can wake a kneeling boss or strip its flags.
+    const lockedChief = e.kind === "boss" && this.arenaState === "locked" && e === this.chief;
+    const pressure = lockedChief && this.aim === 1 && !this.ground && !e.pogoable &&
+      e.stagger <= 0 && !this.bossExposed && this.bossMove !== "roar";
+    if (!this.wound(e, damage, false, weight)) return false;
+    if (pressure && e.stagger <= 0 && e.hp > 0) this.bossPogoCount++;
+    if (lockedChief && this.ground) this.bossPogoCount = 0;
+    if (riposte) {
+      this.riposteTimer = 0;
+      this.riposteTarget = null;
+      this.pop(e, "RIPOSTE!", "#ffe48c");
+      this.effects.push({ x: e.x, y: e.y - 34, age: 0, angle: this.strike, color: "#ffd166", kind: "riposte" });
+      this.cue("riposte", this.fruit, e.bossId);
+    }
+    if (this.relicBonuses.comboWave && !this.chargedSwing && !this.comboConnected) {
+      this.comboConnected = true;
+      this.comboHitCounter = (this.comboHitCounter + 1) % 3;
+      if (!this.comboHitCounter) this.fruitWave();
+    }
+    return true;
+  }
+
   private resolveBlade() {
     if (!this.cutting) return;
     const p = this.player;
@@ -1440,6 +1814,10 @@ export class Escape {
       if (!this.reaches(e.x, ty, rx, height / 2)) continue;
       if (this.segmentBlocked(px, py, e.x, ty)) continue;
       this.struck.add(e);
+      if ((e.phaseInvuln ?? 0) > 0) {
+        this.wound(e, baseDmg);
+        continue;
+      }
 
       // Boss Parry Guard counter (Hannyabal's Usurper Riposte has a backstab blind spot!)
       if (e.parryStance > 0) {
@@ -1448,7 +1826,7 @@ export class Escape {
           e.parryStance = 0;
           e.ripBackBlindspot = false;
           this.pop(e, "BACKSTAB!", "#69ffe6");
-          this.wound(e, baseDmg + 2, false, 2);
+          this.strikeEnemy(e, baseDmg, true);
           this.impact(e, "parry");
           if (this.aim === 1) this.bounce();
           continue;
@@ -1466,6 +1844,7 @@ export class Escape {
               x: e.x,
               y: e.y - 22,
               kind: "wave",
+              source: e,
               dx: side * 380,
               dy: 0,
               life: 2.5,
@@ -1482,7 +1861,7 @@ export class Escape {
       }
 
       // Armored spin/roll deflects frontal slashes, while downward pogo bounces safely & damages!
-      if ((e.rolling || e.armoredFront) && this.aim !== 1) {
+      if (!this.chargedSwing && (e.rolling || e.armoredFront) && this.aim !== 1) {
         this.impact({ x: e.x, y: e.y - 34 }, "clink");
         this.recoil = -this.strike * 230;
         this.pop(e, "POGO IT!", "#ff9d5c");
@@ -1493,6 +1872,7 @@ export class Escape {
       const hittingFront = !this.aim && Math.sign(p.x - e.x) === e.dir;
       if (
         e.kind === "shield" &&
+        !this.chargedSwing &&
         hittingFront &&
         e.frozen <= 0 &&
         e.stun <= 0 &&
@@ -1506,12 +1886,17 @@ export class Escape {
         continue;
       }
 
-      this.wound(e, baseDmg);
+      if (!this.strikeEnemy(e, baseDmg)) continue;
+      if (this.chargedSwing && (e.kind === "shield" || e.armoredFront || e.rolling)) {
+        this.pop(e, "GUARD BREAK!", "#69ffe6");
+        if (e.kind === "shield") e.stun = Math.max(e.stun, 0.9);
+        e.armoredFront = false;
+      }
       this.applyFruitStatus(e, 0);
       if (isStaticBurst && e.kind !== "boss") e.stun = Math.max(e.stun, 0.1);
 
       if (this.gritIcd <= 0) {
-        this.grit = Math.min(9, this.grit + 1);
+        this.grit = Math.min(this.maxGrit, this.grit + 1);
         this.gritIcd = 0.4;
       }
 
@@ -1582,7 +1967,7 @@ export class Escape {
         this.impact({ x: tr.x, y: tr.y - 18 }, "pogo");
         return true;
       }
-      this.grit = Math.min(9, this.grit + 1);
+      this.grit = Math.min(this.maxGrit, this.grit + 1);
       this.impact({ x: tr.x, y: tr.y - 18 }, "crystal");
       this.pop(tr, "SHATTER!", "#9be8ff");
       return false;
@@ -1606,7 +1991,7 @@ export class Escape {
       this.struckTotems.add(t);
       t.charges--;
       t.hit = 0.2;
-      this.grit = Math.min(9, this.grit + 1);
+      this.grit = Math.min(this.maxGrit, this.grit + 1);
       this.impact({ x: t.x, y: t.y - 26 }, "parry");
       this.pop(t, "+1 Haki", "#69ffe6");
       if (this.aim === 1) this.bounce();
@@ -1675,19 +2060,36 @@ export class Escape {
   }
 
   private updateBossFSM(e: Enemy, dt: number) {
+    const previousPhase = this.bossLastPhase;
     stepBossAI(this, e, dt);
+    if (this.bossLastPhase !== previousPhase) this.groundCracks = [];
+  }
+
+  clearBufferedActions() {
+    this.queuedParry = this.queuedHit = this.queuedCast = this.queuedDash = this.buffer = 0;
+    this.cancelCharge();
   }
 
   step(dt: number, input: Input) {
     if (this.state !== "play") return;
 
     // Input buffering stays active during hitstop freezes
-    if (input.hit) {
+    if (input.hit && !this.chargeTime && !this.queuedCharge) {
       this.queuedHit = 0.11;
       this.queuedAim = input.aim ?? 0;
     }
+    if (input.parry) this.queuedParry = 0.10;
+    if (!input.hit && this.chargeTime > 0) {
+      this.queuedCharge = this.chargeReady;
+      if (this.queuedCharge) this.queuedHit = 0.11;
+      this.chargeReady = false;
+      this.chargeTime = 0;
+    }
     if (input.jump) this.buffer = 0.135;
-    if (input.dash) this.queuedDash = 0.11;
+    if (input.dash) {
+      this.queuedDash = 0.11;
+      this.queuedDashUp = input.aim === -1;
+    }
     if (input.cast) {
       this.queuedCast = 0.105;
       this.queuedAim = input.aim ?? this.queuedAim;
@@ -1698,6 +2100,12 @@ export class Escape {
       return;
     }
 
+    this.tickParry(dt);
+    this.parryFlashTimer = Math.max(0, this.parryFlashTimer - dt);
+    this.gateSealRejectTimer = Math.max(0, this.gateSealRejectTimer - dt);
+    if (this.phaseBanner && (this.phaseBanner.timer -= dt) <= 0) this.phaseBanner = null;
+    if (this.relicBanner && (this.relicBanner.timer -= dt) <= 0) this.relicBanner = null;
+    if (this.groundCracks.length) this.groundCracks = this.groundCracks.filter(c => (c.age += dt) < c.maxAge);
     this.effects = this.effects.filter((f) => (f.age += dt) < (f.kind === "roar" || f.kind === "slam" ? 0.44 : 0.22));
     this.spells = this.spells.filter((s) => (s.age += dt) < s.duration);
     this.shake = Math.max(0, this.shake - dt);
@@ -1804,11 +2212,12 @@ export class Escape {
               : p.x >= a.triggerX && inY;
         if (crossed) {
           this.arenaState = "locked";
+          this.grit = Math.min(this.maxGrit, this.grit + this.relicBonuses.bossLockGritBonus);
           this.bossIntroTimer = 1.0;
           this.bossMove = "roar";
           this.bossTimer = 0.85;
           this.cue("shutter");
-          this.cue("roar");
+          this.cue("roar", undefined, this.activeBossConfig.id);
           this.shake = 0.24;
           this.safePos = { x: limit(p.x + 28, a.x + 48, a.x + a.w - 48), y: a.floorY };
         }
@@ -1821,6 +2230,8 @@ export class Escape {
 
     if (input.dir && this.dash <= 0 && this.wallLock <= 0) this.face = input.dir;
 
+    this.timeGrounded = this.ground ? this.timeGrounded + dt : 0;
+    if (this.timeGrounded >= 0.7) this.bossPogoCount = 0;
     if (this.ground) {
       this.grace = 0.1;
       this.air = 0;
@@ -1845,10 +2256,15 @@ export class Escape {
     }
 
     // Mothwing Cloak / Shade Cloak Dash
-    if (this.queuedDash > 0 && this.dashDelay <= 0 && (this.ground || this.airDash || this.wallSlide !== 0)) {
+    if (this.queuedDash > 0 && this.dashDelay <= 0 && !this.parryTimer && this.parryRecovery <= 0.12 &&
+        (this.ground || this.airDash || this.wallSlide !== 0)) {
       const fromWall = this.wallSlide;
+      this.parryRecovery = 0;
+      this.cancelCharge();
+      this.shadeStruck.clear();
+      this.dashUp = this.relicBonuses.upDash && this.queuedDashUp;
       this.dash = DASH_DURATION;
-      this.dashDelay = DASH_COOLDOWN;
+      this.dashDelay = DASH_COOLDOWN + this.relicBonuses.dashCooldownDelta;
       this.dashDir = fromWall !== 0 ? -fromWall : this.face;
       this.face = this.dashDir;
       if (!this.ground && fromWall === 0) this.airDash = false;
@@ -1862,7 +2278,7 @@ export class Escape {
       this.queuedDash = 0;
       this.vy = 0;
       if (this.shadeCooldown <= 0) {
-        this.shadeCooldown = SHADE_COOLDOWN;
+        this.shadeCooldown = this.shadeCooldownMax;
         this.shadeActive = true;
         this.invincible = Math.max(this.invincible, 0.22);
         this.cue("shadeDash");
@@ -1931,9 +2347,13 @@ export class Escape {
         this.airDash = true;
         this.kickDust(p.x + halfW * activeWall, p.y - 10, kickDir);
         this.cue("wallJump");
-      } else if (this.buffer > 0 && !landingSoon && (this.grace > 0 || this.air < (this.saved.includes(2) ? 2 : 1))) {
+      } else if (this.buffer > 0 && !landingSoon &&
+          (this.grace > 0 || this.air < (this.saved.includes(2) ? 2 : 1) + this.relicBonuses.extraAirJumps)) {
         const isDouble = this.grace <= 0;
-        if (isDouble) this.air++;
+        if (isDouble) {
+          this.air++;
+          if (this.relicBonuses.airJumpDeflect) this.airKick();
+        }
         this.buffer = this.grace = 0;
         this.jumpVel = isDouble ? DOUBLE_JUMP_SPEED : JUMP_SPEED;
         this.vy = this.jumpVel;
@@ -1948,9 +2368,18 @@ export class Escape {
         this.cutJump = false;
       }
 
-      // 4-Directional One Piece Basic Attack
-      if (this.queuedHit > 0 && this.swing <= 0 && !this.diveActive) {
+      this.beginParry();
+      const canAttack = !this.parryTimer && !this.parryRecovery && !this.diveActive;
+      // A tap still slashes immediately. With Busoshoku, holding charges the release.
+      if (this.relicBonuses.chargeSlash && input.hit && canAttack && !this.queuedCharge) {
+        this.chargeTime = Math.min(CHARGE_DURATION, this.chargeTime + dt);
+        this.chargeReady = this.chargeTime >= CHARGE_DURATION;
+        this.queuedAim = input.aim ?? 0;
+      }
+      if (this.queuedHit > 0 && this.swing <= 0 && canAttack) {
         this.queuedHit = 0;
+        this.chargedSwing = this.queuedCharge;
+        this.queuedCharge = this.comboConnected = false;
         this.swingDuration = this.spec.cadence;
         this.swing = this.swingDuration;
         this.strike = this.face;
@@ -1963,12 +2392,18 @@ export class Escape {
         this.struckTotems.clear();
         this.struckSaws.clear();
         this.struckCrystals.clear();
+        if (this.chargedSwing) {
+          this.effects.push({ x: p.x, y: p.y - 26, age: 0, angle: this.aim ? this.aim * Math.PI / 2 : this.strike < 0 ? Math.PI : 0,
+            color: "#9be8ff", kind: "chargeSlash" });
+        }
         this.cue("slash", this.fruit);
       }
       this.resolveBlade();
+      if (this.state !== "play") return;
 
       // Dual-Tier Devil Fruit Cast
-      if (this.queuedCast > 0 && (this.cooldown <= 0 || (this.grit >= 3 && this.spellLock <= 0))) {
+      if (!this.parryTimer && this.queuedCast > 0 && (this.cooldown <= 0 || (this.grit >= 3 && this.spellLock <= 0))) {
+        this.cancelCharge();
         this.cast(this.queuedAim);
         this.queuedCast = 0;
       }
@@ -1976,6 +2411,8 @@ export class Escape {
       // Willpower Focus Heal
       if (
         input.heal &&
+        !this.parryTimer &&
+        !this.chargeTime &&
         this.grit >= 3 &&
         this.hp < this.maxHp &&
         this.ground &&
@@ -1984,10 +2421,9 @@ export class Escape {
         !this.diveActive
       ) {
         this.focus += dt;
-        if (this.focus >= 0.85) {
+        if (this.focus >= this.healDuration) {
           this.grit -= 3;
           this.hp++;
-          if (this.level === 3) this.hunger = Math.min(14, this.hunger + 4);
           this.focus = 0;
           this.pop(p, "+1", "#60ffe7");
           this.cue("heal");
@@ -2013,14 +2449,17 @@ export class Escape {
       if (this.wallSlide !== 0 && this.vy > WALL_SLIDE_SPEED) {
         this.vy = WALL_SLIDE_SPEED;
       }
+      if (this.parryTimer > 0 && !this.ground) this.vy = Math.min(60, this.vy);
     } else {
       this.focus = 0;
       this.jumpHold = 0;
-      this.vy = 0;
-      this.vx = this.dashDir * DASH_SPEED;
+      this.vy = this.dashUp ? -DASH_SPEED * Math.SQRT1_2 : 0;
+      this.vx = this.dashDir * DASH_SPEED * (this.dashUp ? Math.SQRT1_2 : 1);
     }
 
+    this.queuedParry = Math.max(0, this.queuedParry - dt);
     this.queuedHit = Math.max(0, this.queuedHit - dt);
+    if (!this.queuedHit) this.queuedCharge = false;
     this.queuedCast = Math.max(0, this.queuedCast - dt);
     this.queuedDash = Math.max(0, this.queuedDash - dt);
     this.buffer = Math.max(0, this.buffer - dt);
@@ -2089,6 +2528,13 @@ export class Escape {
     }
 
     p.x = resolvedX;
+    // The animated final shutter must also block a blink or dash on the lock frame.
+    if (this.boss && this.arenaState === "locked" && this.activeArena) {
+      const shutter = this.activeArena.shutters[0];
+      const edge = shutter.x + shutter.w + halfW;
+      if (p.x <= edge && input.dir < 0 && this.relicPickup) this.gateSealRejectTimer = 0.4;
+      p.x = Math.max(edge, p.x);
+    }
     this.recoil *= Math.exp(-dt * 12);
 
     // Restore air abilities on a safe grip, without interrupting the ascent.
@@ -2122,6 +2568,10 @@ export class Escape {
             p.x = r.x + r.w + halfW;
           } else {
             p.y = rectBottom + 44;
+            if (this.dash > 0 && this.dashUp) {
+              this.dash = 0;
+              this.shadeActive = false;
+            }
             this.vy = 0;
             this.jumpHold = 0;
             this.cutJump = false;
@@ -2158,6 +2608,8 @@ export class Escape {
       }
     }
     p.y = Math.max(46, p.y);
+    if (this.shadeActive && this.relicBonuses.shadeSliceDamage) this.shadeSlice();
+    if (this.state !== "play") return;
 
     // Touch Dash Refill Crystals
     for (const c of this.crystals) {
@@ -2288,7 +2740,7 @@ export class Escape {
     this.pillars = this.pillars.filter((pl) => {
       if (pl.warn > 0) {
         pl.warn -= dt;
-        if (pl.warn <= 0) this.cue("slam");
+        if (pl.warn <= 0) this.cue("slam", undefined, this.activeBossConfig?.id);
         return true;
       }
       pl.active -= dt;
@@ -2303,7 +2755,7 @@ export class Escape {
       if (bl.warn > 0) {
         bl.warn -= dt;
         if (bl.warn <= 0) {
-          this.cue("slam");
+          this.cue("slam", undefined, this.activeBossConfig?.id);
           this.shake = Math.max(this.shake, 0.18);
         }
         return true;
@@ -2375,7 +2827,7 @@ export class Escape {
         if (tr.warn <= 0) {
           if (tr.kind === "chloroMine") {
             // Sequential detonation into a clean circular gas dome!
-            this.cue("slam");
+            this.cue("slam", undefined, this.activeBossConfig?.id);
             this.shake = Math.max(this.shake, 0.14);
             this.blasts.push({
               x: tr.x,
@@ -2389,7 +2841,7 @@ export class Escape {
             });
             return false;
           }
-          if (tr.kind === "caltrop") this.cue("slam");
+          if (tr.kind === "caltrop") this.cue("slam", undefined, this.activeBossConfig?.id);
         }
         return true;
       }
@@ -2445,12 +2897,9 @@ export class Escape {
       return mr.life > 0;
     });
 
-    if (this.level === 3 && (this.hunger -= dt) < 0) {
-      this.hunger = 9;
-      this.hurt("Starvation");
-    }
     if (this.state !== "play") return;
 
+    this.checkRelic();
     // Pickups (Captive Mate & Meats)
     const near = (q: Point) => Math.abs(q.x - p.x) < 44 && Math.abs(q.y - p.y + 22) < 55;
     if (this.captive && near(this.captive)) {
@@ -2464,7 +2913,6 @@ export class Escape {
     this.meats = this.meats.filter((m) => {
       if (!near(m)) return true;
       this.hp = Math.min(this.maxHp, this.hp + 1);
-      this.hunger = 14;
       this.pop(p, "Feast! +1");
       return false;
     });
@@ -2474,6 +2922,7 @@ export class Escape {
 
     // Update Enemies & Floor Boss (respecting solid walls/platforms!)
     for (const e of this.enemies) {
+      if (this.state !== "play") return;
       if (e.hp <= 0) continue;
       e.hit = Math.max(0, e.hit - dt);
       e.frozen = Math.max(0, e.frozen - dt);
@@ -2509,6 +2958,9 @@ export class Escape {
         e.push *= Math.exp(-dt * 10);
         // Zero contact damage during stagger, exposed vulnerability kneels, intro, or spacing reposition!
         const contactSafe =
+          e.hp <= 0 ||
+          this.bossMove === "roar" ||
+          (e.phaseInvuln ?? 0) > 0 ||
           e.stagger > 0 ||
           this.bossIntroTimer > 0 ||
           this.bossExposed !== null ||
@@ -2518,7 +2970,7 @@ export class Escape {
           const contactH = Math.round(42 * cfg.scale);
           if (Math.abs(p.x - e.x) < contactW && Math.abs(e.y - p.y) < contactH) {
             const heavyContact = e.rolling || (e.lunge > 0 && cfg.heavyDamage);
-            this.hurt(cfg.name, false, heavyContact ? 2 : 1);
+            this.resolveBossThreat(e, heavyContact ? 2 : 1, e.x, e.y - 32, "contact");
           }
         }
         continue;
@@ -2551,6 +3003,7 @@ export class Escape {
             x: e.x,
             y: e.y,
             kind: "pulse",
+            source: e,
             dx: Math.cos(a) * 245,
             dy: Math.sin(a) * 245,
             life: 2.8,
@@ -2591,6 +3044,12 @@ export class Escape {
       if ((e.x === e.patrolMinX || e.x === e.patrolMaxX) && e.windup <= 0 && e.lunge <= 0) e.dir *= -1;
 
       if (Math.abs(p.x - e.x) < 24 && Math.abs(e.y - p.y) < 42) {
+        if (e.lunge > 0 && this.canParry(e.x, e.y - 24)) {
+          e.lunge = e.windup = 0;
+          e.stun = 0.9;
+          this.perfectParry(e, false, e.x, e.y - 24);
+          continue;
+        }
         const heavyBeast = e.kind === "beast" && e.lunge > 0 && this.level >= 4;
         this.hurt(e.kind === "shield" ? "Riot Shielder" : "Jailer attack", false, heavyBeast ? 2 : 1);
       }
@@ -2610,6 +3069,7 @@ export class Escape {
           x: e.x,
           y: e.y - 44,
           kind: "spit",
+          source: e,
           dx: Math.cos(a) * 235,
           dy: Math.sin(a) * 235,
           life: 2.8,
@@ -2618,87 +3078,104 @@ export class Escape {
       }
     }
 
-    // Update Projectiles / Shockwaves (100% solid collision against walls & platforms!)
-    this.bolts = this.bolts.filter((s) => {
-      if ((s.delay ?? 0) > 0) {
-        s.delay = (s.delay ?? 0) - dt;
-        return true;
-      }
-      s.age = (s.age ?? 0) + dt;
-
-      // Yo-Yo Harpoon (with taut pause window!) & Converging Boomerang Sickles reverse cleanly!
-      if (s.kind === "yoyo" || s.kind === "boomerang") {
-        const retAt = s.returnAt ?? 0.5;
-        const pDur = s.pauseDur ?? 0;
-        if (!s.returning && s.age >= retAt) {
-          if (pDur > 0 && s.age < retAt + pDur) {
-            // Taut pause mid-air — dash in to hit unarmed Blugori!
-            return (s.life -= dt) > 0;
-          }
-          s.returning = true;
-          s.dx = -s.dx * 1.15;
-        }
-      }
-      // Orbiting Spiral Constellation
-      if (s.kind === "spiral" && s.originX !== undefined && s.originY !== undefined) {
-        s.ang = (s.ang ?? 0) + (s.angVel ?? 2.3) * dt;
-        const rad = 34 + (s.age ?? 0) * (s.radialSpd ?? 140);
-        s.x = s.originX + Math.cos(s.ang) * rad;
-        s.y = s.originY + Math.sin(s.ang) * rad;
-      } else {
-        if (s.ay) s.dy += s.ay * dt;
-        if (s.turnRate) {
-          const desired = Math.atan2(p.y - 24 - s.y, p.x - s.x);
-          const cur = Math.atan2(s.dy, s.dx);
-          const spd = Math.hypot(s.dx, s.dy);
-          let diff = desired - cur;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          const nextA = cur + limit(diff, -s.turnRate * dt, s.turnRate * dt);
-          s.dx = Math.cos(nextA) * spd;
-          s.dy = Math.sin(nextA) * spd;
-        }
-        s.x += dt * s.dx;
-        s.y += dt * s.dy;
-      }
-
-      // Friendly deflected boulder slams back into the boss for +3 dmg & huge stagger!
-      if (s.friendly) {
-        const boss = this.chief;
-        if (boss && Math.abs(s.x - boss.x) < 42 && Math.abs(s.y - (boss.y - 48)) < 58) {
-          this.wound(boss, 3, true, 3);
-          this.impact(s, "parry");
-          this.shake = Math.max(this.shake, 0.16);
-          return false;
-        }
-      }
-
-      // Check solid wall/platform hit!
-      const hitSolid = this.pointInSolid(s.x, s.y, 1);
-      if (hitSolid) {
-        if (s.bounces && s.bounces > 0 && s.dy > 0 && hitSolid.ledge) {
-          s.y = hitSolid.y - 6;
-          s.dy = -Math.abs(s.dy) * 0.68;
-          s.bounces--;
-        } else if ((s.kind === "yoyo" || s.kind === "boomerang") && !s.returning) {
-          s.returning = true;
-          s.dx = -s.dx;
-        } else {
-          this.effects.push({ x: s.x, y: s.y, age: 0, angle: 0, color: s.color ?? "#ffd87a", kind: "clink" });
-          return false;
-        }
-      }
-
-      if (!s.friendly && Math.abs(s.x - p.x) < 19 && s.y > p.y - 46 && s.y < p.y + 4) {
-        this.hurt(s.heavy ? "Heavy attack" : "Boss projectile", false, s.dmg ?? 1);
-        return s.kind === "yoyo" || s.kind === "boomerang";
-      }
-      return (s.life -= dt) > 0;
-    });
+    // A lethal reflection (including a parry shockwave) clears the whole salvo
+    // in wound(). Never restore earlier survivors or step another hostile shot.
+    const salvo = this.bolts;
+    let kept = 0;
+    for (const bolt of salvo) {
+      if (this.state !== "play" || this.bolts !== salvo) break;
+      if (this.stepBolt(bolt, dt)) salvo[kept++] = bolt;
+    }
+    salvo.length = kept;
 
     // 2D Exit Gate check
     if (this.state === "play" && this.key && Math.abs(p.x - this.gatePos.x) < 38 && Math.abs(p.y - this.gatePos.y) < 70) {
+      this.sealFloorRelic();
       this.state = "clear";
     }
+  }
+
+  private stepBolt(s: Bolt, dt: number) {
+    const p = this.player;
+    if ((s.delay ?? 0) > 0) {
+      s.delay = (s.delay ?? 0) - dt;
+      return true;
+    }
+    s.age = (s.age ?? 0) + dt;
+
+    // Yo-Yo Harpoon (with taut pause window!) & Converging Boomerang Sickles reverse cleanly!
+    if (!s.friendly && (s.kind === "yoyo" || s.kind === "boomerang")) {
+      const retAt = s.returnAt ?? 0.5;
+      const pDur = s.pauseDur ?? 0;
+      if (!s.returning && s.age >= retAt) {
+        if (pDur > 0 && s.age < retAt + pDur) {
+          // Taut pause mid-air — dash in to hit unarmed Blugori!
+          return (s.life -= dt) > 0;
+        }
+        s.returning = true;
+        s.dx = -s.dx * 1.15;
+      }
+    }
+    // Orbiting Spiral Constellation
+    if (!s.friendly && s.kind === "spiral" && s.originX !== undefined && s.originY !== undefined) {
+      s.ang = (s.ang ?? 0) + (s.angVel ?? 2.3) * dt;
+      const rad = 34 + (s.age ?? 0) * (s.radialSpd ?? 140);
+      s.x = s.originX + Math.cos(s.ang) * rad;
+      s.y = s.originY + Math.sin(s.ang) * rad;
+    } else {
+      if (s.ay) s.dy += s.ay * dt;
+      if (s.turnRate) {
+        const desired = Math.atan2(p.y - 24 - s.y, p.x - s.x);
+        const cur = Math.atan2(s.dy, s.dx);
+        const spd = Math.hypot(s.dx, s.dy);
+        let diff = desired - cur;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const nextA = cur + limit(diff, -s.turnRate * dt, s.turnRate * dt);
+        s.dx = Math.cos(nextA) * spd;
+        s.dy = Math.sin(nextA) * spd;
+      }
+      s.x += dt * s.dx;
+      s.y += dt * s.dy;
+    }
+
+    // Check solid wall/platform hit!
+    const hitSolid = this.pointInSolid(s.x, s.y, 1);
+    if (hitSolid) {
+      if (s.bounces && s.bounces > 0 && s.dy > 0 && hitSolid.ledge) {
+        s.y = hitSolid.y - 6;
+        s.dy = -Math.abs(s.dy) * 0.68;
+        s.bounces--;
+      } else if ((s.kind === "yoyo" || s.kind === "boomerang") && !s.returning && !s.friendly) {
+        s.returning = true;
+        s.dx = -s.dx;
+      } else {
+        this.effects.push({ x: s.x, y: s.y, age: 0, angle: 0, color: s.color ?? "#ffd87a", kind: "clink" });
+        return false;
+      }
+    }
+
+    if (s.friendly) {
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || (e.kind === "boss" && this.arenaState !== "locked")) continue;
+        const cy = e.y - (e.large ? 48 : 24);
+        if (Math.abs(s.x - e.x) >= (e.large ? 42 : 23) || Math.abs(s.y - cy) >= (e.large ? 58 : 30) ||
+            this.segmentBlocked(s.x, s.y, e.x, cy)) continue;
+        const boulder = s.kind === "boulder";
+        if (this.wound(e, boulder || s.heavy ? 3 : 2, true, boulder ? 3 : 2)) {
+          this.impact(s, "parry");
+          this.shake = Math.max(this.shake, 0.16);
+        }
+        return false;
+      }
+    } else if (Math.abs(s.x - p.x) < 19 && s.y > p.y - 46 && s.y < p.y + 4) {
+      if (s.reflectable !== false && this.canParry(s.x, s.y)) {
+        this.reflectBolt(s);
+        return true;
+      }
+      this.hurt(s.heavy ? "Heavy attack" : "Boss projectile", false, s.dmg ?? 1);
+      return s.kind === "yoyo" || s.kind === "boomerang";
+    }
+    return (s.life -= dt) > 0;
   }
 }
