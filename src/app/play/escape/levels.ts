@@ -23,6 +23,10 @@ export type Ledge = Point & {
   prevX?: number;
   prevY?: number;
   upper?: boolean;
+  /** Combat perch you can jump and slash upward through, solid on top. */
+  oneWay?: boolean;
+  /** A shaft mouth that allows sustained downward travel. */
+  drain?: boolean;
 };
 
 export type SpikeZone = {
@@ -491,8 +495,8 @@ function buildFloor3(): FloorBlueprint {
       { x: 1350, y: 460, w: 230, h: 36 },
 
       { x: arenaX, y: 460, w: 940, h: 36 },
-      { x: arenaX + 150, y: 315, w: 145, h: 24, upper: true },
-      { x: arenaX + 645, y: 315, w: 145, h: 24, upper: true },
+      { x: arenaX + 150, y: 332, w: 145, h: 20, upper: true, oneWay: true },
+      { x: arenaX + 645, y: 332, w: 145, h: 20, upper: true, oneWay: true },
     ],
     walls: [
       { x: 436, y: 400, w: 44, h: 640 },

@@ -3,6 +3,8 @@ export type CameraTarget = {
   vx: number;
   vy: number;
   face: number;
+  lookDirection?: number;
+  campaign?: unknown;
   ground?: unknown;
   dash: number;
   wallSlide: number;
@@ -91,7 +93,11 @@ export const updateCamera = (
 
   const safeW = Math.max(1, w);
   const safeH = Math.max(1, h);
-  const zoom = Math.min(safeH / 540, safeW / 660);
+  // Keep both corners visible throughout a duel, including the initial tell.
+  const normal = Math.min(safeH / 540, safeW / 660);
+  const arenaZoom = g.campaign && g.activeArena ? Math.min(normal, safeW / (g.activeArena.w + 24)) : normal;
+  const framing = cam.init ? cam.arenaBlend : g.arenaState === "locked" ? 1 : 0;
+  const zoom = normal + (arenaZoom - normal) * framing;
   const viewW = safeW / zoom;
   const viewH = safeH / zoom;
 
@@ -186,7 +192,7 @@ export const updateCamera = (
     cam.anchorY = damp(cam.anchorY, p.y, 5.5, dt);
     cam.fallTime = 0;
   } else {
-    const headroom = climbing ? 42 : CAM_DEAD_UP;
+    const headroom = climbing ? 42 : g.campaign ? 172 : CAM_DEAD_UP;
     if (p.y < cam.anchorY - headroom) {
       cam.anchorY = p.y + headroom;
     } else if (p.y > cam.anchorY + CAM_DEAD_DOWN) {
@@ -202,7 +208,8 @@ export const updateCamera = (
   // Only peek downward during a sustained long shaft fall (>0.38s) or intentional dive slam —
   // NEVER whip up/down on normal jumps, double jumps, or pogo bounces.
   const longFallPeek = !reduce && (g.diveActive || cam.fallTime > 0.38);
-  const desiredLookY = longFallPeek ? viewH * 0.1 : baseLookY;
+  const survey = (g.lookDirection ?? 0) * Math.min(148, viewH * 0.24);
+  const desiredLookY = longFallPeek ? viewH * 0.1 : baseLookY + survey;
   cam.lookY = damp(cam.lookY, desiredLookY, longFallPeek ? 4.5 : 4.0, dt);
 
   // Boss arena camera lock blend.
@@ -210,7 +217,8 @@ export const updateCamera = (
   cam.arenaBlend = damp(cam.arenaBlend, arenaLocked ? 1 : 0, 4.5, dt);
 
   const { targetX, targetY } = computeTarget();
-  cam.x = damp(cam.x, targetX, climbing ? 3.6 : 16, dt);
+  const dead = g.campaign && !climbing && cam.arenaBlend < 0.01 ? 16 : 0;
+  cam.x = damp(cam.x, clamp(cam.x, targetX - dead, targetX + dead), climbing ? 3.6 : 16, dt);
   cam.y = damp(cam.y, targetY, 12, dt);
 
   if (!cam.wasGround && grounded) {

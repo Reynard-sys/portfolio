@@ -214,7 +214,7 @@ test("Manticore Venom-Thread Snare spawns geometric snare lines from elevated pe
   const boss = game.chief!;
   for (let i = 0; i < 80 && game.snareLines.length === 0; i++) game.step(1 / 60, idle);
   assert.ok(game.snareLines.length >= 3, "Venom-Thread Snare should string at least 3 amber snare lines");
-  assert.equal(boss.y, 315, "Manticore should perch on the y:315 elevated platform while weaving");
+  assert.equal(boss.y, 332, "Manticore should perch on the y:332 elevated platform while weaving");
 });
 
 test("Minotaurus Iron Batting boulders can be deflected back into the boss for +3 damage", () => {

@@ -189,14 +189,15 @@ export function drawRunner(c: Pen, g: Escape, reduce: boolean, landing: number, 
   const rise = sat((280 - g.vy) / 620);
   const speed = sat(Math.abs(g.vx) / 330);
   const focus = sat(g.focus * 8);
-  const hurt = g.hazardGrace > 0 ? sat((g.invincible - .92) * 7) : 0;
+  const hurt = g.hurtLock > 0 ? Math.max(sat(g.hurtLock * 6), sat((g.invincible - .92) * 7)) : g.hazardGrace > 0 ? sat((g.invincible - .92) * 7) : 0;
+  const recoilLean = g.recoilLock > 0 ? sat(g.recoilLock * 10) * 0.28 : 0;
   const cast = sat(g.glow / .2);
   const age = g.swingDuration - g.swing;
   const { contact, reach, color, accent } = g.spec;
-  const attack = guard || dash || dive || g.swing <= 0 ? 0 : sat(1 - (age - contact) / (g.swingDuration * .48));
+  const attack = guard || dash || dive || !g.showingStrike ? 0 : sat(1 - (age - contact) / (g.campaign ? .06 : g.swingDuration * .48));
   const pull = attack * attack * (3 - 2 * attack);
   const punch = g.fruit === "Rubber";
-  const lean = guard ? -.18 : dash ? 1.03 : wall ? -.32 : dive ? .68 : focus * .46 - hurt * .65 +
+  const lean = guard ? -.18 : dash ? 1.03 : wall ? -.32 : dive ? .68 : focus * .46 - hurt * .68 - recoilLean +
     speed * (.48 - attack * .32) + attack * (.30 + g.aim * .42) - cast * .24;
   const m = pose(g.player, g.local, 94, !air && !wall && !dash, lean, air ? rise : 0, air ? 1 : 0, reduce);
   const run = guard ? 0 : m.gait, step = Math.cos(m.stride) * run;
@@ -204,7 +205,9 @@ export function drawRunner(c: Pen, g: Escape, reduce: boolean, landing: number, 
   const breath = Math.sin(t * 3.7);
   const bob = breath * (1 - run) + 2.4 * run * Math.cos(m.stride * 2);
   const squashScale = attack ? 1 : 1 + .09 * squash;
-  c.scale(squashScale, 1 / squashScale);
+  const dynSx = reduce ? 1 : g.squashX;
+  const dynSy = reduce ? 1 : g.squashY;
+  c.scale(squashScale * dynSx, (1 / squashScale) * dynSy);
   const hip = -21 + (guard ? 3 : 0) + bob * (1 - .72 * attack) + 3 * squash + 5 * focus + (dash ? 5 : 0);
   const tilt = guard || dash ? lean : m.lean;
   const shoulderX = 14 * Math.sin(tilt), shoulderY = hip - 14 * Math.cos(tilt);

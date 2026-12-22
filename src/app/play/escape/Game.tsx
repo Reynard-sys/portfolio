@@ -38,6 +38,10 @@ import {
 } from "./gamepad";
 import { soundBank } from "./sound";
 import { RELICS, RELIC_ORDER, collectedRelicCount, missedRelicCount } from "./relics";
+import { camps } from "./world";
+import { guide } from "./guidance";
+import { PrisonChart } from "./PrisonChart";
+import { bells, districts, objective, readCampaign, saveKey, type CampaignSave } from "./campaign";
 import { draw } from "./paint";
 import { drawCover } from "./runner";
 import s from "./escape.module.css";
@@ -365,7 +369,7 @@ function RelicStrip({ game }: { game: Escape }) {
   return (
     <div className={s.relicStrip} role="list" aria-label="Floor relics">
       {RELIC_ORDER.map((floor) => {
-        const status = floor > game.level ? "upcoming" : game.relicLedger[floor];
+        const status = (game.campaign ? !game.campaign.visited.has(floor) : floor > game.level) ? "upcoming" : game.relicLedger[floor];
         const label = `${RELICS[floor].name} · ${status}`;
         return (
           <span key={floor} role="listitem" data-status={status} aria-label={label} title={label}>
@@ -383,10 +387,10 @@ function RelicLedger({ game }: { game: Escape }) {
     <section className={s.ledger} aria-label="Relic ledger">
       <div className={s.ledgerHeading}>
         <strong>Relics</strong>
-        <span>{collectedRelicCount(ledger)}/7 collected · {missedRelicCount(ledger)} sealed</span>
+        <span>{collectedRelicCount(ledger)}/7 collected{!game.campaign && ` · ${missedRelicCount(ledger)} sealed`}</span>
       </div>
       <ul>
-        {RELIC_ORDER.filter(floor => floor <= game.level).map(floor => {
+        {RELIC_ORDER.filter(floor => game.campaign ? game.campaign.visited.has(floor) : floor <= game.level).map(floor => {
           const relic = RELICS[floor];
           const status = ledger[floor];
           const missed = status === "missed";
@@ -397,10 +401,10 @@ function RelicLedger({ game }: { game: Escape }) {
               <div>
                 <strong>{relic.name}</strong>
                 <small>{missed ? "Missed · Sealed for this run" : status === "collected" ? relic.shortEffect :
-                  game.boss && game.arenaState === "locked" ? "Behind the shutter · Retry before victory" :
+                  game.campaign ? "Unclaimed" : game.boss && game.arenaState === "locked" ? "Behind the shutter · Retry before victory" :
                     "Unclaimed · Find it before leaving"}</small>
               </div>
-              <span>{floor === 6 ? "Gates" : `F${6 - floor}`}</span>
+              <span>{game.campaign ? districts[floor][0] : floor === 6 ? "Gates" : `F${6 - floor}`}</span>
             </li>
           );
         })}
@@ -413,6 +417,10 @@ export default function GreatEscape() {
   const [fruit, pick] = useState<Fruit>("Rubber");
   const [game, start] = useState(() => new Escape("Rubber", "preview"));
   const [, refresh] = useState(0);
+  const [save, setSave] = useState<CampaignSave | null>(null);
+  const [storageError, setStorageError] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  const menu = useRef<HTMLElement>(null);
   const [best, record] = useState(0);
   const [gamepadName, setGamepadName] = useState<string | null>(null);
   const [inputMode, setInputMode] = useState<InputMode>("keyboard");
@@ -472,11 +480,31 @@ export default function GreatEscape() {
     refresh((n) => n + 1);
   }
 
-  function play() {
+  function persist(g: Escape) {
+    if (!g.campaign) return;
+    const data = g.snapshot();
+    setSave(data);
+    try {
+      if (data) localStorage.setItem(saveKey, JSON.stringify(data));
+      else localStorage.removeItem(saveKey);
+      setStorageError(false);
+    } catch { setStorageError(true); }
+  }
+
+  function play(run: "new" | "continue" | "timed" = "new") {
+    if (save && run === "new" && !replacing) {
+      setReplacing(true);
+      return;
+    }
+    setReplacing(false);
     keys.current.clear();
     taps.current.clear();
     padTracker.current.clearTaps();
-    const next = new Escape(fruitRef.current, String(Math.random()));
+    const seed = String(Math.random());
+    const next = run === "timed" ? new Escape(fruitRef.current, seed) :
+      Escape.expedition(fruitRef.current, seed, run === "continue" && save ? save : undefined);
+    pick(next.fruit);
+    persist(next);
     if (window.AudioContext) {
       const ctx = (audio.current ??= new AudioContext());
       if (!mutedRef.current) void ctx.resume();
@@ -491,6 +519,7 @@ export default function GreatEscape() {
 
   useEffect(() => {
     try {
+      setSave(readCampaign(localStorage.getItem(saveKey)));
       record(Number(localStorage.getItem("arcade:escape:best")) || 0);
     } catch {}
   }, []);
@@ -543,6 +572,18 @@ export default function GreatEscape() {
       }
       if (padEvent.hasActivity) setActiveInputMode("gamepad");
 
+      if ((mode === "pause" || mode === "clear") && game.campaign && menu.current) {
+        const buttons = Array.from(menu.current.querySelectorAll<HTMLButtonElement>("button:enabled"));
+        const selected = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const move = padEvent.menuDy || padEvent.menuDx;
+        if (move && buttons.length) buttons[(selected + move + buttons.length) % buttons.length].focus();
+        if (selected >= 0 && padEvent.justPressed.jump) {
+          buttons[selected].click();
+          if (game.state !== mode) return;
+          frame = requestAnimationFrame(pollMenu);
+          return;
+        }
+      }
       if (mode === "intro") {
         if (padEvent.menuDx !== 0 || padEvent.menuDy !== 0) {
           pick((current) => {
@@ -553,7 +594,15 @@ export default function GreatEscape() {
           });
         }
         if (padEvent.justPressed.jump || padEvent.justPressed.pause) {
-          play();
+          play(save ? "continue" : "new");
+          return;
+        }
+        if (save && padEvent.justPressed.skill) {
+          play("new");
+          return;
+        }
+        if (padEvent.justPressed.attack) {
+          play("timed");
           return;
         }
       } else if (mode === "pause") {
@@ -601,7 +650,7 @@ export default function GreatEscape() {
 
     frame = requestAnimationFrame(pollMenu);
     return () => cancelAnimationFrame(frame);
-  }, [game, mode, gamepadName]);
+  }, [game, mode, gamepadName, save, replacing]);
 
   useEffect(() => {
     const el = canvas.current!,
@@ -617,9 +666,12 @@ export default function GreatEscape() {
       prev = 0,
       acc = 0,
       hud = 0,
-      lastHudKey = "";
-    const hudKey = () =>
-      [
+      lastHudKey = "",
+      savedRevision = game.campaign?.revision;
+    if (game.campaign && mode !== "intro") persist(game);
+    const hudKey = () => {
+      const objective = game.campaign ? guide(game) : undefined;
+      return [
         game.hp,
         game.grit,
         Math.round(game.focus * 20),
@@ -636,7 +688,9 @@ export default function GreatEscape() {
         game.level,
         game.key ? 1 : 0,
         game.saved.length,
-        Math.max(0, Math.ceil(game.remaining)),
+        game.campaign ? Math.floor(game.elapsed) : Math.max(0, Math.ceil(game.remaining)),
+        game.callBanner > 0, game.campaign?.revision, game.story, game.storyTime > 0, game.place,
+        objective?.step, objective?.arrow, objective?.target,
         game.checkpointBanner > 0 ? 1 : 0,
         game.local < 4 ? 1 : 0,
         game.arenaState,
@@ -647,6 +701,7 @@ export default function GreatEscape() {
         game.chief?.hp ?? 0,
         (game.chief?.stagger ?? 0) > 0 ? 1 : 0,
       ].join("|");
+    };
     const paint = (stepDt = 0) => {
       if (w && h) draw(ctx, game, w, h, art, reduce, stepDt, tribunal, masonry);
     };
@@ -705,11 +760,15 @@ export default function GreatEscape() {
           steps++;
         }
       }
+      if (game.campaign && savedRevision !== game.campaign.revision) {
+        savedRevision = game.campaign.revision;
+        persist(game);
+      }
       if (steps > 0) {
-        paint(steps * STEP);
+        paint(game.campaign && game.freeze > 0 ? 0 : steps * STEP);
       }
       if (game.state !== "play") {
-        if (game.state === "won") {
+        if (game.state === "won" && !game.campaign) {
           const n = Math.ceil(game.elapsed);
           record((old) => (!old || n < old ? n : old));
           try {
@@ -732,10 +791,16 @@ export default function GreatEscape() {
     }
     if (mode === "play") frame = requestAnimationFrame(tick);
     function down(e: KeyboardEvent) {
-      if (e.code === "Escape" && !e.repeat) {
+      if ((e.code === "Escape" || e.code === "KeyM") && !e.repeat) {
         setActiveInputMode("keyboard");
         if (game.state === "play") change("pause");
         else if (game.state === "pause") change("play");
+        return;
+      }
+      if (e.code === "KeyH" && !e.repeat && (game.state === "play" || game.state === "pause")) {
+        e.preventDefault();
+        game.showHitboxes = !game.showHitboxes;
+        paint(0);
         return;
       }
       const action = bindings[e.code];
@@ -769,6 +834,7 @@ export default function GreatEscape() {
   }, [game, mode]);
 
   const [floor, hint] = floors[game.level];
+  const quest = game.campaign && mode === "play" && game.arenaState !== "locked" ? guide(game) : null;
   const rescued = game.saved.length > game.checkpoint.saved.length;
   const bossMax = game.chief?.max ?? 0;
   const bossHp = game.chief?.hp ?? 0;
@@ -781,7 +847,7 @@ export default function GreatEscape() {
   ));
 
   return (
-    <main className={s.root} id="main-content">
+    <main className={s.root} id="main-content" data-expedition={!!game.campaign}>
       <canvas
         ref={canvas}
         aria-label="Prison platformer. Use A or D to move, Space to jump, Shift to dash, J to attack, E, U or Z to parry, K for Devil Fruit, F to heal. On controller use Left Stick to move and aim, A to jump, X to attack, LB or Y to parry, B to heal, RT to dash, RB for Devil Fruit and Start to pause."
@@ -800,7 +866,7 @@ export default function GreatEscape() {
             )}
           </div>
           <div className={s.start}>
-            <b>Impel Down · Seven-Tier Vertical Prison Break</b>
+            <b>Impel Down · The flooded prison</b>
             <div className={s.masthead}>
               <h1>
                 The Great <span>Escape</span>
@@ -808,12 +874,11 @@ export default function GreatEscape() {
               <Cover fruit={fruit} />
             </div>
             <p>
-              Ascend seven vertical tiers of buzzsaw chimneys, Dash Crystals, and wall-jump shafts—and
-              topple the 7-Boss Ladder before the execution bell rings.
+              Six keepers chained your ship to the prison. Follow the lamps west to rescue Patch,
+              break the moorings and sail past the warden.
             </p>
             <div className={s.bossLadder}>
-              <b>7-Boss Ladder</b> Blugori Alpha → Garmr → Minorhinoceros → Manticore Matriarch →
-              Minotaurus → Vice Warden Hannyabal → Chief Warden Magellan
+              <b>Expedition</b> Untimed · Autosaves on this device · {inputMode === "gamepad" ? "Start" : "M"} for the prison map
             </div>
             <fieldset className={s.fruitGrid}>
               <legend>
@@ -855,16 +920,24 @@ export default function GreatEscape() {
             </fieldset>
             <p className={s.help}>{fruits[fruit]}</p>
             <div className={s.ctaRow}>
-              <button className={s.go} onClick={play}>
-                Break out <ArrowRight />
-                {inputMode === "gamepad" && <kbd className={s.btnKbd}>A</kbd>}
+              {save && <button className={s.go} onClick={() => play("continue")}>
+                Continue <ArrowRight />
+              </button>}
+              <button className={save ? s.secondary : s.go} onClick={() => play()}>
+                {save && inputMode === "gamepad" && "RB · "}{save ? replacing ? "Replace saved expedition?" : "New expedition" : "Break out"}
+                {!save && <ArrowRight />}
               </button>
-              {best > 0 && <small>Fastest escape · {format(best)}</small>}
+              <button className={s.secondary} onClick={() => play("timed")}>
+                {inputMode === "gamepad" && "X · "}Timed run · 6:30
+              </button>
+              {save && <small>{save.fruit} · {save.cleared.length}/6 chains broken</small>}
+              {best > 0 && <small>Fastest timed run · {format(best)}</small>}
+              {storageError && <small>Storage unavailable · Saved in this tab only</small>}
             </div>
           </div>
           <small className={s.touchHelp}>
             Dive to bounce off guards and saws. Tap Parry just before a hit, then Slash to riposte.
-            Find each floor’s relic before leaving. With upgrades, hold Rise + Dash to climb or
+            Pause to trace the prison passages. With upgrades, hold Rise + Dash to climb or
             hold and release Slash to break armor.
           </small>
           <small className={s.keyHelp}>
@@ -881,7 +954,7 @@ export default function GreatEscape() {
                 Art (3 Haki) · F Focus Heal · E/U/Z Parry · Esc Pause
               </>
             )}
-            {" "}· Find each relic before leaving. Upgrades unlock ↑ + Dash and hold-release attacks.
+            {" "}· Upgrades unlock ↑ + Dash and charged attacks.
           </small>
         </section>
       ) : (
@@ -915,11 +988,16 @@ export default function GreatEscape() {
             <div className={s.hkRight}>
               <div className={s.statusStrip}>
                 <span className={s.floorBadge}>
-                  <strong>{game.boss ? "Gates of Justice" : `Floor ${6 - game.level}`}</strong>
-                  {!game.boss && <em>{floor}</em>}
+                  {game.campaign ? <>
+                    <strong>{game.place}</strong>
+                    <em>{game.campaign.cleared.size >= 6 ? "Afloat" : `${game.campaign.cleared.size}/6 chains`}</em>
+                  </> : <>
+                    <strong>{game.boss ? "Gates of Justice" : `Floor ${6 - game.level}`}</strong>
+                    {!game.boss && <em>{floor}</em>}
+                  </>}
                 </span>
 
-                {!game.boss && (
+                {!game.campaign && !game.boss && (
                   <span
                     className={s.keyPip}
                     data-lit={game.key}
@@ -941,7 +1019,7 @@ export default function GreatEscape() {
                 </span>
 
                 <time className={s.timer} data-urgent={game.remaining <= 45}>
-                  {format(Math.max(0, Math.ceil(game.remaining)))}
+                  {format(game.campaign ? Math.floor(game.elapsed) : Math.max(0, Math.ceil(game.remaining)))}
                 </time>
               </div>
 
@@ -967,6 +1045,7 @@ export default function GreatEscape() {
                   type="button"
                   className={s.iconBtn}
                   aria-label="Pause"
+                  title={game.campaign ? "Prison chart · M" : "Pause"}
                   disabled={mode !== "play"}
                   onClick={() => change("pause")}
                 >
@@ -978,6 +1057,10 @@ export default function GreatEscape() {
 
           {mode === "play" && (
             <>
+              {quest && <aside className={s.bearing} aria-label="Current objective">
+                <b aria-hidden>{quest.arrow}</b>
+                <div><strong>{quest.target}</strong><span>{quest.step}</span></div>
+              </aside>}
               {game.relicWarning && (
                 <div className={s.relicWarning} role="status">
                   <Gem size={16} aria-hidden />
@@ -987,12 +1070,17 @@ export default function GreatEscape() {
               {!game.relicWarning && game.checkpointBanner > 0 && game.arenaState !== "locked" && (
                 <div className={s.checkpointToast} role="status" aria-live="polite">
                   <span className={s.checkpointSigil} aria-hidden="true" />
-                  <span>SAFE CELL CHECKPOINT — PROGRESS SAVED</span>
+                  <span>{game.campaign ? "Safe cell · Health restored" : "Safe cell · Checkpoint"}</span>
                 </div>
               )}
 
-              {game.local < 4 && !game.relicWarning && !game.checkpointBanner && game.arenaState !== "locked" &&
-                <p className={s.hint}>{hint}</p>}
+              {!game.relicWarning && !game.checkpointBanner && game.arenaState !== "locked" &&
+                (game.callBanner > 0 ? <p className={s.hint}>Wick learnt {bells[game.campaign!.equipped].name} · {bells[game.campaign!.equipped].effect}</p> :
+                  game.storyTime > 0 ? <p className={s.hint} role="status">{game.story}</p> :
+                  game.local < 4 && <p className={s.hint}>{game.campaign ?
+                    game.campaign.rest >= camps.length && !game.campaign.cleared.has(game.level) ? districts[game.level][2] :
+                      game.campaign.cleared.size ? objective(game.campaign.cleared.size) :
+                        game.saved.includes(0) ? "Patch is aboard. Break the six chains to free the launch." : "Free the launch by breaking six chains. Find Patch on the quay." : hint}</p>)}
 
               {/* Boss Health Bar */}
               {game.arenaState === "locked" && bossMax > 0 && (
@@ -1055,7 +1143,7 @@ export default function GreatEscape() {
                 </section>
               )}
 
-              <div className={s.controls}>
+              <div className={s.controls} data-quiet={!!game.campaign && (game.local >= 4 || game.arenaState === "locked")}>
                 {controls.map(([key, Icon, name, shortcut, padShortcut]) => (
                   <button
                     key={key}
@@ -1100,21 +1188,26 @@ export default function GreatEscape() {
           )}
 
           {mode !== "play" && (
-            <section className={s.overlay}>
-              <div className={s.sheet}>
+            <section className={s.overlay} ref={menu} key={mode}>
+              <div className={game.campaign ? `${s.sheet} ${s.campaignSheet}` : s.sheet}>
                 <b>
-                  {floor} · {format(Math.floor(game.elapsed))}
+                  {game.campaign ? game.place : floor} · {format(Math.floor(game.elapsed))}
                 </b>
                 <h2>
                   {mode === "clear"
                     ? "Gate breached"
                     : mode === "pause"
-                      ? "Paused"
+                      ? game.campaign ? "Prison chart" : "Paused"
                       : mode === "won"
                         ? "You escaped!"
                         : "Captured"}
                 </h2>
-                {mode === "clear" && (
+                {game.campaign && storageError && <p role="alert">Storage unavailable · Saved in this tab only</p>}
+                {game.campaign && mode === "pause" && <>
+                  <button className={s.go} onClick={() => change("play")}>Resume</button>
+                  <PrisonChart game={game} onChange={() => { persist(game); change(game.state); }} />
+                </>}
+                {mode === "clear" && !game.campaign && (
                   <>
                     <p>
                       {game.activeBossConfig.name} felled ·{" "}
@@ -1147,7 +1240,9 @@ export default function GreatEscape() {
                 )}
                 {mode === "pause" && (
                   <>
-                    <p>{hint}</p>
+                    <details open={!game.campaign}>
+                    <summary>Controls &amp; abilities</summary>
+                    <p>{game.campaign ? "Stand in steam to rise. Hold Down and Jump to descend through a brass grate. On touch, hold Dive and Jump." : hint}</p>
                     {inputMode === "gamepad" ? (
                       <>
                         <p>
@@ -1182,13 +1277,15 @@ export default function GreatEscape() {
                       Face the attack on the ground or parry in any direction in the air. Slash to riposte.
                     </p>
                     <p>
-                      Look for one relic per floor. Leaving seals it for this run.
+                      {game.campaign ? "Hold Up or Down while still to look. The gold compass points to your next objective." :
+                        "Look for one relic per floor. Leaving seals it for this run."}{" "}
                       With Soru, hold Up (Rise on touch) + Dash. With Busoshoku, hold and release Attack.
                     </p>
-                    <button className={s.go} onClick={() => change("play")}>
+                    </details>
+                    {!game.campaign && <button className={s.go} onClick={() => change("play")}>
                       Resume
                       {inputMode === "gamepad" && <kbd className={s.btnKbd}>A</kbd>}
-                    </button>
+                    </button>}
                   </>
                 )}
                 {mode === "lost" && (
@@ -1196,6 +1293,8 @@ export default function GreatEscape() {
                     <p>
                       {game.reason} · {game.kills} defeated
                     </p>
+                    {game.campaign && <p>{game.arenaState === "locked" ? districts[game.level][2] : objective(game.campaign.cleared.size)}
+                      {game.campaign.lost && ` Recover ${game.campaign.lost.grit} Haki at the blue ring before your next defeat.`}</p>}
                     {game.retries > 0 && game.remaining > 0 && (
                       <button
                         className={s.go}
@@ -1204,7 +1303,7 @@ export default function GreatEscape() {
                           change(game.state);
                         }}
                       >
-                        Retry floor ({game.retries})
+                        {game.campaign ? game.arenaState === "locked" ? "Retry boss" : "Try again" : `Retry floor (${game.retries})`}
                         {inputMode === "gamepad" && <kbd className={s.btnKbd}>A</kbd>}
                       </button>
                     )}
@@ -1212,19 +1311,22 @@ export default function GreatEscape() {
                 )}
                 {mode === "won" && (
                   <p>
-                    {game.saved.length === 6
+                    {game.campaign ? (game.saved.length === 6 ?
+                      "All six aboard. Bells raises the patched sail and the launch slips past the sea wall." :
+                      `The launch clears the sea wall. You got ${game.saved.length} of your six crewmates out.`) :
+                     game.saved.length === 6
                       ? "No one left behind. Your crew stole the Warden’s flagship!"
                       : "You commandeered a patrol boat with " +
                         game.saved.length +
                         " rescued prisoners."}
                     <br />
-                    {game.kills} defeated · Best {format(best)}
+                    {game.kills} defeated · {game.campaign ? `${game.campaign.calls.size}/3 bells · ${game.deaths} captures` : `Best ${format(best)}`}
                   </p>
                 )}
                 {(mode === "pause" || mode === "won" || mode === "clear") && <RelicLedger game={game} />}
                 <div className={s.links}>
                   <button onClick={() => change("intro")}>
-                    New run
+                    {game.campaign && mode !== "won" ? "Save & quit" : "New run"}
                     {inputMode === "gamepad" && (mode === "won" || (mode === "lost" && (game.retries <= 0 || game.remaining <= 0))) && (
                       <kbd className={s.linkKbd}>A</kbd>
                     )}

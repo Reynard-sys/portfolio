@@ -301,6 +301,71 @@
   display: none;
 }
 
+/* Keep the full intro, Break out CTA, and controls footer comfortably above the fold at 1280×720 */
+@media (max-height: 780px) {
+  .intro {
+    padding: 18px 5vw;
+    gap: 10px;
+  }
+  .introTop > a,
+  .padBadge {
+    min-height: 34px;
+  }
+  .cover {
+    width: min(94vw - 675px, 70vh);
+  }
+  .root h1 {
+    font-size: clamp(30px, min(4.8vw, 6.4vh), 58px);
+    margin: 4px 0 6px;
+  }
+  .start p {
+    font-size: 14.5px;
+    line-height: 1.38;
+    margin: 6px 0;
+  }
+  .bossLadder {
+    margin: 0 0 8px;
+    line-height: 1.4;
+  }
+  .fruitGrid {
+    margin-top: 10px;
+    gap: 6px;
+  }
+  .fruitGrid legend {
+    margin-bottom: 5px;
+  }
+  .fruitCard {
+    padding: 7px 10px;
+    gap: 2px;
+  }
+  .fruitCardHead {
+    margin-bottom: 1px;
+  }
+  .fruitCardIcon {
+    width: 20px;
+    height: 20px;
+  }
+  .fruitCardHead strong {
+    font-size: 14px;
+  }
+  .fruitCardLine {
+    font-size: 12px;
+    line-height: 1.28;
+  }
+  .start p.help {
+    font-size: 13.5px;
+    margin: 6px 0 10px;
+  }
+  .root .go {
+    padding: 9px 22px;
+    font-size: 16.5px;
+  }
+  .keyHelp {
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+}
+
 /* ── Minimalist Hollow Knight HUD ── */
 .hud {
   position: relative;
@@ -1215,3 +1280,98 @@
     max-width: 54ch;
   }
 }
+
+.chart {
+  margin-block: 14px;
+  font-size: 14px;
+  text-align: left;
+}
+.chart h3 { color: #ffe39e; font: 18px var(--title); }
+.chart h4 { margin: 18px 0 7px; color: var(--cyan); }
+.chart svg {
+  margin: 12px 0 6px;
+  width: 100%;
+  height: auto;
+  max-height: 44vh;
+  background: radial-gradient(ellipse, #122d41, #050d20);
+  border-block: 1px solid var(--iron-border);
+}
+.chart small { display: block; font-size: 12px; color: #aec6dd; }
+.legend, .calls { display: flex; gap: 5px 14px; flex-wrap: wrap; font-size: 12px; }
+.calls { margin-top: 12px; }
+.calls small { width: 100%; }
+.chart button, .root .secondary {
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid #567195;
+  border-radius: 6px;
+  background: #0c1f40;
+  font-size: 13px;
+  color: var(--ivory);
+}
+.chart button[aria-pressed=true] { border-color: var(--cyan); color: var(--cyan); }
+.chart button:disabled { opacity: .62; cursor: default; }
+.chart button:enabled:hover, .root .secondary:hover { background: #25486b; }
+.root .campaignSheet { width: min(660px, 100%); padding: clamp(16px, 3vw, 30px); }
+.campaignSheet p { font-size: 14px; line-height: 1.45; margin: 6px 0; }
+.campaignSheet summary { margin-top: 16px; cursor: pointer; color: #bad0ef; }
+.campaignSheet details { text-align: left; }
+.root .ctaRow { gap: 12px; }
+.root .ctaRow small { color: var(--cyan); }
+
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  .root[data-expedition=true] .hint {
+    top: auto;
+    bottom: 105px;
+    border: none;
+    background: linear-gradient(90deg, transparent, #030a1bd9 20% 80%, transparent);
+    padding-inline: 54px;
+    color: var(--ivory);
+  }
+  .controls[data-quiet=true]:not(:hover):not(:focus-within) { opacity: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    .controls { transition: opacity .22s ease-out; }
+  }
+}
+
+.root[data-expedition=true] .hint { max-width: min(88%, 620px); text-wrap: balance; }
+
+.bearing {
+  position: absolute;
+  right: 2.4vw;
+  top: 63px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 7px 16px 8px 36px;
+  background: linear-gradient(90deg, transparent, #081424db 16%, #061020ee 90%, #0610206b);
+  color: #ffda8d;
+  pointer-events: none;
+  text-shadow: 0 1px 3px #060917;
+}
+.bearing b {
+  font: bold 22px/30px Georgia, serif;
+  width: 32px;
+  text-align: center;
+  border-radius: 50%;
+  border: 1px solid #dbaa5b;
+  box-shadow: inset 0 0 0 3px #102138, inset 0 0 0 4px #835f38;
+}
+.bearing strong { font: bold 17px/1.25 Georgia, serif; }
+.bearing span { display:block; font-size: 13px; color: #e3ecf1; }
+@media (max-width: 720px), (max-height: 550px) {
+  .bearing { top: 47px; gap: 7px; padding-block: 4px; }
+  .bearing strong { font-size: 14px; }
+  .bearing span { font-size: 11px; }
+  .bearing b { font-size: 17px; width: 26px; line-height: 24px; }
+}
+@media (max-width: 540px) and (min-height: 551px) {
+  .bearing { top: 78px; }
+  .root[data-expedition=true] .hint { top: 136px; }
+}
+.mission { display:flex; align-items: baseline; flex-wrap:wrap; gap: 4px 16px; }
+.mission strong { font: bold 18px Georgia, serif; color:#ffda8d; }
+.mission span { color:#d3e7ef; }
+.campaignSheet:has(.chart) h2 { font: bold 29px/1.1 Georgia, serif; text-transform:none; letter-spacing: 0; margin: 6px 0 12px; }
+.campaignSheet:has(.chart) .go { font-size: 16px; padding: 6px 24px; min-height: 38px; }
+.chart svg { display:block; }

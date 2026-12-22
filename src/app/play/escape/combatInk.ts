@@ -31,7 +31,10 @@ export function drawRush(c: Pen, g: Escape, dive: boolean) {
   c.save();
   c.translate(g.player.x, g.player.y - 24);
   if (dive) c.rotate(Math.PI / 2);
-  else c.scale(g.dashDir, 1);
+  else {
+    c.scale(g.dashDir, 1);
+    if (g.vy < 0) c.rotate(-Math.PI / 4);
+  }
   const color = dive ? g.spec.color : g.shadeActive ? "#54eeff" : "#bceaff";
   const length = dive ? 78 : 105;
   for (const s of [-1, 1]) {
@@ -59,8 +62,8 @@ export function drawRush(c: Pen, g: Escape, dive: boolean) {
 export function drawMelee(c: Pen, g: Escape, reduce: boolean) {
   const { spec } = g;
   const age = g.swingDuration - g.swing;
-  const t = age / (spec.contact * 1.55);
-  if (g.swing <= 0 || t >= 1) return;
+  const t = g.campaign ? age / (spec.contact + .035) : age / (spec.contact * 1.55);
+  if (!g.showingStrike || t >= 1) return;
   const u = reduce ? 0.35 : 1 - (1 - t) ** 3;
   const width = reduce ? 0.48 : 1 - t * t;
   const reach = spec.reach;
@@ -462,5 +465,79 @@ export function drawChargeSlash(c: Pen, p: number, reach: number, reduce: boolea
     c.quadraticCurveTo(x - w, 48, x - w, 18);
     c.bezierCurveTo(x - w, 0, x - w, y, 15, y);
     c.fill();
+  }
+}
+
+export function drawSweetspot(c: Pen, t: number, color: string, reduce: boolean) {
+  const u = 1 - (1 - t) ** 3;
+  const w = 1 - t;
+  const span = reduce ? 0.55 : 1;
+  c.scale(span, span);
+  ring(c, 12 + 54 * u, 4.5 * w, "#ffe47a");
+  ring(c, 6 + 34 * u, 2.2 * w, paper);
+  for (let i = 0; i < 4; i++) {
+    c.save();
+    c.rotate((i * Math.PI) / 2 + 0.35);
+    const len = (i % 2 ? 32 : 52) * (0.45 + 0.65 * u);
+    stroke(c, -len, 0, len * 2, (i % 2 ? 5 : 8) * w, 0, i % 2 ? color : "#ffe47a");
+    stroke(c, -len * 0.85, 0, len * 1.7, 3 * w, 0, paper);
+    c.restore();
+  }
+  if (!reduce) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i * tau) / 8 + 0.2;
+      const d = (18 + 56 * u) * (i % 2 ? 0.72 : 1);
+      c.save();
+      c.rotate(a);
+      stroke(c, d, 0, 22 * w, 3.6 * w, 0, i % 2 ? paper : "#ffe47a");
+      c.restore();
+    }
+  }
+}
+
+export function drawBump(c: Pen, t: number, color: string, reduce: boolean) {
+  const u = 1 - (1 - t) ** 3;
+  const w = 1 - t;
+  c.scale(reduce ? 0.6 : 1, reduce ? 0.6 : 1);
+  ring(c, 8 + 26 * u, 3 * w, color);
+  for (const side of [-1, 1]) {
+    c.save();
+    c.scale(side, 1);
+    c.strokeStyle = paper;
+    c.lineWidth = 2.6 * w;
+    c.beginPath();
+    c.arc(6 + u * 12, 0, 12 + u * 8, -0.85, 0.85);
+    c.stroke();
+    c.restore();
+  }
+}
+
+export function drawKoBurst(c: Pen, t: number, color: string, reduce: boolean) {
+  const u = 1 - (1 - t) ** 3;
+  const w = 1 - t;
+  c.scale(reduce ? 0.55 : 1, reduce ? 0.55 : 1);
+  ring(c, 16 + 88 * u, 6.5 * w, color);
+  ring(c, 10 + 58 * u, 3.2 * w, paper);
+  if (t < 0.36) {
+    const core = 1 - t / 0.36;
+    c.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = (i * tau) / 16;
+      const r = core * (i % 2 ? 14 : i % 4 === 0 ? 44 : 28);
+      c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    c.closePath();
+    c.fillStyle = paper;
+    c.fill();
+  }
+  if (!reduce) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i * tau) / 12 + (i % 2 ? 0.14 : -0.1);
+      const dist = (18 + (i % 3 ? 64 : 96) * u);
+      c.save();
+      c.rotate(a);
+      stroke(c, dist, 0, (i % 2 ? 28 : 18) * w, 5 * w, 2 * w, i % 3 === 0 ? paper : i % 2 ? "#ffe47a" : color);
+      c.restore();
+    }
   }
 }

@@ -1,6 +1,6 @@
 # The Great Escape · Impel Down roster
 
-The game uses seven encounters in its own order. Numbers show the order of play. Each linked name opens the official Japanese character directory or an arc-era source.
+Numbers show the timed route. In [Expedition](./escape-expedition.md), the quay leads first to Blugori Alpha. The route then branches toward the Salt Vault and Furnace Hall. Breaking all six moorings frees the launch and opens the route to the warden. Each linked name opens the official Japanese character directory or an arc-era source.
 
 | Order | Encounter in the game | Source and role |
 | --- | --- | --- |

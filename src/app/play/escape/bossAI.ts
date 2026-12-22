@@ -12,6 +12,7 @@ import {
 } from "./bosses";
 import type { Bolt, Enemy, Escape } from "./engine";
 import { limit } from "./engine";
+import { aabbIntersectsAABB, getBossStrikeHitbox, getPlayerParryBox } from "./hitboxes";
 
 /**
  * Returns true when the boss's vertical position is directly driven by a scripted
@@ -20,14 +21,23 @@ import { limit } from "./engine";
 export function bossIsAirborneScripted(g: Escape, e: Enemy): boolean {
   const m = g.bossMove;
   const sub = g.bossSubPhase;
+  if (sub === 90 || g.bossExposed === "recoil") return false;
   if (m === "frostFangSnap" || m === "scorpionTailVault" || m === "kessuiHeliParry") return true;
   if (g.activeBossConfig?.flying) {
-    // Manticore manages its own hover, perch, dive, and landing altitude.
+    // Drop smoothly onto the arena floor during stagger or grounded punish windows so melee always connects!
+    if (
+      e.stagger > 0 ||
+      m === "stagger" ||
+      g.bossExposed === "exhausted" ||
+      g.bossExposed === "wedged"
+    ) {
+      return false;
+    }
     return true;
   }
-  if (m === "anchorPendulum" && (sub === 1 || sub === 2)) return true;
-  if (m === "perchPounce" && (sub === 1 || sub === 2)) return true;
-  if (m === "phantomPack" && (sub === 1 || sub === 2 || sub === 3)) return true;
+  if (m === "anchorPendulum" && sub === 1) return true;
+  if (m === "perchPounce" && (sub === 0 || sub === 1 || sub === 2)) return true;
+  if (m === "phantomPack" && (sub === 0 || sub === 1 || sub === 2 || sub === 3)) return true;
   if (m === "anvilFlop" && (sub === 1 || sub === 2)) return true;
   if (m === "seismicVault" && (sub === 1 || sub === 2)) return true;
   if (m === "heliLancer" && (sub === 1 || sub === 2)) return true;
@@ -164,6 +174,31 @@ function launchDive(g: Escape, e: Enemy, targetX: number, targetY: number, speed
   g.bossSubPhase = 2;
   e.dir = Math.sign(dx) || e.dir;
   e.vy = 0;
+}
+
+function startFlight(g: Escape, e: Enemy, targetX: number, targetY: number, duration?: number) {
+  g.bossAnchorX = e.x;
+  g.bossAnchorY = e.y;
+  g.bossDiveTargetX = targetX;
+  g.bossDiveTargetY = targetY;
+  const dist = Math.hypot(targetX - e.x, targetY - e.y);
+  const scaled = limit(dist / 760, 0.34, 0.72);
+  g.bossDiveDuration = g.bossTimer = duration !== undefined ? Math.max(duration, scaled) : scaled;
+}
+
+/** Smoothstep ease-in-out arc flight — caps peak velocity at 1.5× for silky cross-arena transitions! */
+function advanceArcFlight(g: Escape, e: Enemy, arcLift = 26): boolean {
+  const dur = Math.max(0.01, g.bossDiveDuration);
+  const raw = limit(1 - g.bossTimer / dur, 0, 1);
+  const ease = raw * raw * (3 - 2 * raw);
+  e.x = g.bossAnchorX + (g.bossDiveTargetX - g.bossAnchorX) * ease;
+  e.y = g.bossAnchorY + (g.bossDiveTargetY - g.bossAnchorY) * ease - Math.sin(Math.PI * raw) * arcLift;
+  if (raw >= 1) {
+    e.x = g.bossDiveTargetX;
+    e.y = g.bossDiveTargetY;
+    return true;
+  }
+  return false;
 }
 
 function advanceDive(g: Escape, e: Enemy, targetX: number, targetY: number, dt: number): boolean {
@@ -350,10 +385,8 @@ function initBossMove(
       break;
     case "perchPounce": {
       const goLeft = Math.abs(e.x - leftBound) < Math.abs(e.x - rightBound);
-      g.bossDiveTargetX = goLeft ? leftBound + 8 : rightBound - 8;
-      g.bossDiveTargetY = floorY - 210;
-      e.vy = -660;
-      g.bossTimer = 0.30;
+      startFlight(g, e, goLeft ? leftBound + 8 : rightBound - 8, floorY - 190);
+      e.vy = 0;
       g.cue("leap");
       break;
     }
@@ -366,10 +399,8 @@ function initBossMove(
       break;
     case "phantomPack": {
       const goLeft = e.x < arena.x + arena.w * 0.5;
-      g.bossDiveTargetX = goLeft ? leftBound + 12 : rightBound - 12;
-      g.bossDiveTargetY = floorY - 190;
-      e.vy = -640;
-      g.bossTimer = 0.28;
+      startFlight(g, e, goLeft ? leftBound + 12 : rightBound - 12, floorY - 190);
+      e.vy = 0;
       g.cue("leap");
       break;
     }
@@ -395,12 +426,13 @@ function initBossMove(
 
     // ── FLOOR 3: MANTICORE MATRIARCH ───────────────────────────────────────
     case "scytheSkim": {
-      const onPlatformLane = p.y < floorY - 80;
-      g.bossDiveTargetY = onPlatformLane ? 275 : floorY - 46;
+      // Smooth curved swoop launch from her current side (no cross-arena 500px drag!)
       const startLeft = e.x < arena.x + arena.w * 0.5;
-      g.bossDiveTargetX = startLeft ? leftBound + 30 : rightBound - 30;
+      const launchX = startLeft ? Math.min(e.x, arena.x + 170) : Math.max(e.x, arena.x + arena.w - 170);
+      const launchY = floorY - 125;
       e.dir = startLeft ? 1 : -1;
-      opening(0.44);
+      startFlight(g, e, limit(launchX, leftBound + 30, rightBound - 30), launchY);
+      windUp(g, e, g.bossDiveDuration);
       break;
     }
     case "perchPounceManticore": {
@@ -408,9 +440,7 @@ function initBossMove(
       const rightPlatX = arena.x + 717;
       // Pick the platform farther from player for a clean readable diagonal dive
       const pickLeft = Math.abs(p.x - leftPlatX) > Math.abs(p.x - rightPlatX);
-      g.bossDiveTargetX = pickLeft ? leftPlatX : rightPlatX;
-      g.bossDiveTargetY = 315;
-      g.bossTimer = 0.36;
+      startFlight(g, e, pickLeft ? leftPlatX : rightPlatX, floorY - 128);
       g.cue("leap");
       break;
     }
@@ -418,9 +448,7 @@ function initBossMove(
       const leftPlatX = arena.x + 222;
       const rightPlatX = arena.x + 717;
       const pickLeft = Math.abs(e.x - leftPlatX) < Math.abs(e.x - rightPlatX);
-      g.bossDiveTargetX = pickLeft ? leftPlatX : rightPlatX;
-      g.bossDiveTargetY = 315;
-      g.bossTimer = 0.36;
+      startFlight(g, e, pickLeft ? leftPlatX : rightPlatX, floorY - 128);
       g.cue("leap");
       break;
     }
@@ -428,11 +456,7 @@ function initBossMove(
       const leftPlatX = arena.x + 222;
       const rightPlatX = arena.x + 717;
       const realLeft = g.random() < 0.5;
-      g.bossDiveTargetX = realLeft ? leftPlatX : rightPlatX;
-      g.bossDiveTargetY = 235;
-      g.bossAnchorX = realLeft ? rightPlatX : leftPlatX;
-      g.bossAnchorY = 235;
-      g.bossTimer = 0.32;
+      startFlight(g, e, realLeft ? leftPlatX : rightPlatX, floorY - 220);
       g.cue("leap");
       break;
     }
@@ -440,16 +464,12 @@ function initBossMove(
       const leftPlatX = arena.x + 222;
       const rightPlatX = arena.x + 717;
       const pickLeft = p.x > arena.x + arena.w * 0.5;
-      g.bossDiveTargetX = pickLeft ? leftPlatX : rightPlatX;
-      g.bossDiveTargetY = 315;
-      g.bossTimer = 0.36;
+      startFlight(g, e, pickLeft ? leftPlatX : rightPlatX, floorY - 128);
       g.cue("leap");
       break;
     }
     case "mirageChorus":
-      g.bossDiveTargetX = arena.x + arena.w * 0.5;
-      g.bossDiveTargetY = 220;
-      g.bossTimer = 0.35;
+      startFlight(g, e, arena.x + arena.w * 0.5, floorY - 235);
       g.cue("roar", undefined, cfg.id);
       break;
 
@@ -528,8 +548,8 @@ function initBossMove(
       opening(0.50);
       break;
     case "verdictPillars":
-      g.bossDiveTargetX = arena.x + arena.w * 0.5;
-      e.vy = -560;
+      startFlight(g, e, arena.x + arena.w * 0.5, floorY - 135, 0.52);
+      e.vy = 0;
       opening(0.52);
       break;
   }
@@ -761,9 +781,10 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   // Exposed Physical Recovery / Vulnerability State (subPhase === 90)
   if (g.bossSubPhase === 90) {
-    if (cfg.flying && g.bossExposed === "exhausted") {
-      e.y += (floorY - 62 - e.y) * Math.min(1, dt * 6);
+    if (Math.abs(e.push) > 4) {
+      e.x = limit(e.x + e.push * dt, leftBound, rightBound);
     }
+    // Keep flying bosses firmly grounded at floorY during exhausted/wedged/recoil punish windows!
     if (g.bossTimer <= 0) {
       const wasOverheat = g.bossExposed === "overheat";
       finishMove(g, e, cfg, phase, absDx, wasOverheat);
@@ -823,13 +844,13 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
     // Stalk smoothly toward preferred combat spacing instead of blindly face-hugging!
     let stalkDir = 0;
     if (absDx > pref + 35) stalkDir = e.dir;
-    else if (absDx < pref - 95) stalkDir = -e.dir * 0.55;
+    else if (!cfg.flying && absDx < pref - 95) stalkDir = -e.dir * 0.55;
     e.x = limit(e.x + (stalkDir * moveSpd + e.push) * dt, leftBound, rightBound);
 
     if (cfg.flying) {
-      // Anti-Markoth Reachability: Manticore hovers at reachable low-mid altitude (y: 330..365)!
-      const hoverY = floorY - 110 + Math.sin(g.local * 2.4) * 18;
-      e.y += (hoverY - e.y) * Math.min(1, dt * 4.5);
+      // Anti-Markoth Reachability: Manticore hovers low enough for crisp single-jump & up-slash trading!
+      const hoverY = floorY - 76 + Math.sin(g.local * 2.8) * 10;
+      e.y += (hoverY - e.y) * Math.min(1, dt * 5.2);
     }
 
     if (g.bossTimer <= 0) {
@@ -869,10 +890,14 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
       const readyOnly = candidates.filter((c) => c.w > 0);
       const activePool = noRepeat.length ? noRepeat : readyOnly.length ? readyOnly : pool.map((m) => ({ item: m, w: m.w }));
 
-      const totalW = activePool.reduce((s, a) => s + a.w, 0);
+      // In the expedition, give a heavy attack an answerable follow-up.
+      // Respect mandatory perches and cooldowns before applying the preference.
+      const light = g.campaign && g.bossLastHeavy ? activePool.filter(c => !c.item.heavy) : [];
+      const choices = light.length ? light : activePool;
+      const totalW = choices.reduce((s, a) => s + a.w, 0);
       let r = g.random() * totalW;
-      let chosen: ActiveBossMove = activePool[0].item.move;
-      for (const c of activePool) {
+      let chosen: ActiveBossMove = choices[0].item.move;
+      for (const c of choices) {
         r -= c.w;
         if (r <= 0) {
           chosen = c.item.move;
@@ -957,14 +982,30 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
     if (g.bossSubPhase === 0) {
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
-        g.bossTimer = 0.16;
+        g.bossDiveDuration = g.bossTimer = 0.16;
         e.sweepActive = 0.16;
+        g.bossAnchorX = e.x;
+        g.bossDiveTargetX = limit(e.x + e.dir * CLEAVE_STEP, leftBound, rightBound);
+        g.bossBurstCount = 0;
+        g.bossRollBounces = 0;
         g.cue("slash");
-        e.x = limit(e.x + e.dir * CLEAVE_STEP, leftBound, rightBound);
-        const reach = cleaveReach(cfg.id);
-        if (Math.sign(p.x - e.x || e.dir) === e.dir && Math.abs(p.x - e.x) < reach && Math.abs(p.y - e.y) < 92) {
-          if (strikeParried(g, e, heavyDmg, e.y - 36)) return;
-        }
+      }
+    } else if (g.bossSubPhase === 1) {
+      const dur = Math.max(0.01, g.bossDiveDuration);
+      const t = limit(1 - g.bossTimer / dur, 0, 1);
+      const ease = t * t * (3 - 2 * t);
+      e.x = g.bossAnchorX + (g.bossDiveTargetX - g.bossAnchorX) * ease;
+      const reach = cleaveReach(cfg.id);
+      const strikeBox = getBossStrikeHitbox(e, reach, 92);
+      if (!g.bossBurstCount && (
+        aabbIntersectsAABB(g.getPlayerHurtbox(), strikeBox) ||
+        (g.parryTimer > 0 && aabbIntersectsAABB(getPlayerParryBox(g.playerBoxState()), strikeBox))
+      )) {
+        g.bossBurstCount = 1;
+        if (strikeParried(g, e, heavyDmg, e.y - 36)) return;
+      }
+      if (!g.bossRollBounces && t >= 0.55) {
+        g.bossRollBounces = 1;
         g.shake = 0.22;
         slamImpact(g, e);
         if (phase >= 3) {
@@ -977,8 +1018,10 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           });
         }
       }
-    } else if (g.bossSubPhase === 1 && g.bossTimer <= 0) {
-      startExposed(g, e, "wedged", phase >= 3 ? 0.85 : phase >= 2 ? 0.92 : 1.05, "AXE WEDGED!");
+      if (g.bossTimer <= 0) {
+        e.x = g.bossDiveTargetX;
+        startExposed(g, e, "wedged", phase >= 3 ? 0.85 : phase >= 2 ? 0.92 : 1.05, "AXE WEDGED!");
+      }
     }
     return;
   }
@@ -987,24 +1030,26 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
     if (g.bossSubPhase === 0) {
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;
-        g.bossTimer = 0.72;
-        g.bossDiveDuration = 0.72;
+        g.bossTimer = 0.86;
+        g.bossDiveDuration = 0.86;
         g.bossDiveTargetX = e.x; // Remember swing start X
         e.pogoable = true;
         g.cue("dash");
       }
     } else if (g.bossSubPhase === 1) {
-      // Heavy parabolic pendulum swing across the arena (high ends you can duck under, low apex you can pogo!)
+      // Continuous floor-to-floor pendulum arc (smooth takeoff -> high arches -> low pogo apex -> smooth landing!)
       const prog = limit(1 - g.bossTimer / Math.max(0.01, g.bossDiveDuration), 0, 1);
+      const easeX = prog * prog * (3 - 2 * prog);
       const startX = g.bossDiveTargetX;
       const endX = e.dir > 0 ? rightBound - 36 : leftBound + 36;
-      e.x = startX + (endX - startX) * prog;
-      const arcDip = Math.sin(prog * Math.PI);
-      // Starts & ends high (~floorY - 175), dips to floorY - 36 at center apex
-      e.y = floorY - 175 + arcDip * 140;
+      e.x = startX + (endX - startX) * easeX;
+      const s = Math.sin(prog * Math.PI);
+      const heightAboveFloor = Math.max(0, 290 * s - 254 * s * s * s);
+      e.y = floorY - heightAboveFloor;
       g.bossPendulumAngle = (prog - 0.5) * 1.4 * e.dir;
       if (g.bossTimer <= 0) {
         e.pogoable = false;
+        e.x = endX;
         e.y = floorY;
         e.vy = 0;
         g.shake = 0.18;
@@ -1103,12 +1148,11 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "perchPounce") {
     if (g.bossSubPhase === 0) {
-      e.x += (g.bossDiveTargetX - e.x) * Math.min(1, dt * 11);
-      if (g.bossTimer <= 0 || Math.abs(e.x - g.bossDiveTargetX) < 16) {
+      if (advanceArcFlight(g, e, 24) || g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         e.vy = 0;
         e.x = g.bossDiveTargetX;
-        e.y = limit(e.y, floorY - 230, floorY - 140);
+        e.y = g.bossDiveTargetY;
         e.dir = e.x < arena.x + arena.w * 0.5 ? 1 : -1;
         g.bossDiveTargetX = limit(p.x, leftBound + 16, rightBound - 16);
         g.bossDiveTargetY = floorY;
@@ -1231,12 +1275,12 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "phantomPack") {
     if (g.bossSubPhase === 0) {
-      e.x += (g.bossDiveTargetX - e.x) * Math.min(1, dt * 10);
-      if (g.bossTimer <= 0) {
+      e.vy = 0;
+      if (advanceArcFlight(g, e, 34) || g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         e.vy = 0;
         e.x = g.bossDiveTargetX;
-        e.y = floorY - 190;
+        e.y = g.bossDiveTargetY;
         e.dir = e.x < arena.x + arena.w * 0.5 ? 1 : -1;
         windUp(g, e, 0.54);
         g.cue("roar", undefined, cfg.id);
@@ -1591,64 +1635,74 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
   // ═══════════════════════════════════════════════════════════════════════════
   if (g.bossMove === "scytheSkim") {
     if (g.bossSubPhase === 0) {
-      e.x += (g.bossDiveTargetX - e.x) * Math.min(1, dt * 7);
-      e.y += (g.bossDiveTargetY - e.y) * Math.min(1, dt * 8);
-      if (g.bossTimer <= 0) {
+      if (advanceArcFlight(g, e, 16) || g.bossTimer <= 0) {
         g.bossSubPhase = 1;
-        g.bossTimer = 0.72;
-        e.lunge = 0.72;
-        e.pogoable = true; // Pogo her wings/mane!
+        g.bossAnchorX = e.x;
+        g.bossAnchorY = e.y;
+        const endX = e.dir > 0 ? rightBound - 36 : leftBound + 36;
+        g.bossDiveTargetX = endX;
+        g.bossDiveTargetY = floorY - 82;
+        g.bossDiveDuration = g.bossTimer = 0.68;
+        e.lunge = 0.68;
+        e.pogoable = true; // Smooth U-swoop: jump & pogo her wings/mane OR parry!
         g.cue("dash");
         if (phase >= 3) {
-          // P3 trails a translucent Mirage echo!
+          // P3 trails a clearly telegraphed Mirage echo along the low swoop lane
           g.mirages.push({
             kind: "manticore",
-            x: e.x - e.dir * 90,
-            y: e.y,
-            vx: e.dir * 690,
+            x: e.x - e.dir * 86,
+            y: floorY - 46,
+            vx: e.dir * 660,
             vy: 0,
             dir: e.dir,
-            life: 0.82,
-            maxLife: 0.82,
+            life: 0.78,
+            maxLife: 0.78,
             color: "#ffd166",
             pogoable: true,
           });
         }
       }
     } else if (g.bossSubPhase === 1) {
+      // Vengefly / Grimm graceful parabolic U-swoop dipping cleanly across the floor combat band
+      const dur = Math.max(0.01, g.bossDiveDuration);
+      const t = limit(1 - g.bossTimer / dur, 0, 1);
+      const easeX = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      e.x = limit(g.bossAnchorX + (g.bossDiveTargetX - g.bossAnchorX) * easeX, leftBound + 20, rightBound - 20);
+      const dip = Math.sin(Math.PI * t);
+      e.y = g.bossAnchorY + (g.bossDiveTargetY - g.bossAnchorY) * t + dip * 88;
       e.lunge = Math.max(0, g.bossTimer);
-      const nextX = e.x + e.dir * 790 * dt;
-      const hitWall = nextX <= leftBound + 20 || nextX >= rightBound - 20;
-      e.x = limit(nextX, leftBound + 20, rightBound - 20);
-      if (hitWall || g.bossTimer <= 0) {
+      if (t >= 1 || g.bossTimer <= 0) {
         e.lunge = 0;
         e.pogoable = false;
         g.bossSubPhase = 2;
-        e.recovery = g.bossTimer = 0.58;
+        e.dir = Math.sign(p.x - e.x) || -e.dir;
+        e.recovery = g.bossTimer = 0.56;
       }
-    } else if (g.bossTimer <= 0) {
-      finishMove(g, e, cfg, phase, absDx);
+    } else {
+      // Settle smoothly into reachable low hover for a crisp melee punish
+      e.y += (floorY - 72 - e.y) * Math.min(1, dt * 6);
+      if (g.bossTimer <= 0) {
+        finishMove(g, e, cfg, phase, absDx);
+      }
     }
     return;
   }
 
   if (g.bossMove === "perchPounceManticore") {
     if (g.bossSubPhase === 0) {
-      e.x += (g.bossDiveTargetX - e.x) * Math.min(1, dt * 9);
-      e.y += (g.bossDiveTargetY - e.y) * Math.min(1, dt * 9);
-      if (g.bossTimer <= 0) {
-        // Perches visibly on the y:315 platform — up-slashable!
+      if (advanceArcFlight(g, e, 28) || g.bossTimer <= 0) {
+        // Perches visibly on the y:332 one-way platform — reachable in one single jump & up-slashable!
         e.x = g.bossDiveTargetX;
         e.y = g.bossDiveTargetY;
         e.dir = Math.sign(p.x - e.x) || 1;
         g.bossSubPhase = 1;
         g.bossDiveTargetX = limit(p.x, leftBound + 30, rightBound - 30);
         g.bossDiveTargetY = floorY;
-        windUp(g, e, 0.46);
+        windUp(g, e, 0.44);
       }
     } else if (g.bossSubPhase === 1) {
       if (g.bossTimer <= 0) {
-        launchDive(g, e, g.bossDiveTargetX, floorY, 940);
+        launchDive(g, e, g.bossDiveTargetX, floorY, 960);
         g.cue("dash");
       }
     } else if (g.bossSubPhase === 2) {
@@ -1673,7 +1727,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         }
         // Grounded wing-fold recovery -> great melee punish!
         g.bossSubPhase = 3;
-        e.recovery = g.bossTimer = 0.72;
+        e.recovery = g.bossTimer = 0.74;
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -1683,14 +1737,12 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "venomSnare") {
     if (g.bossSubPhase === 0) {
-      e.x += (g.bossDiveTargetX - e.x) * Math.min(1, dt * 9);
-      e.y += (g.bossDiveTargetY - e.y) * Math.min(1, dt * 9);
-      if (g.bossTimer <= 0) {
+      if (advanceArcFlight(g, e, 24) || g.bossTimer <= 0) {
         e.x = g.bossDiveTargetX;
         e.y = g.bossDiveTargetY;
         e.dir = Math.sign(p.x - e.x) || 1;
         g.bossSubPhase = 1;
-        windUp(g, e, 0.56);
+        windUp(g, e, 0.54);
         // String 3 (P2+: 4) Silksong-style amber venom-silk lines across arena,
         // ALWAYS leaving either center floor or opposite platform completely safe!
         const safeCenter = g.random() < 0.5;
@@ -1698,7 +1750,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           ? [
               [arena.x + 60, arena.y + 40, arena.x + 360, floorY],
               [arena.x + arena.w - 60, arena.y + 40, arena.x + arena.w - 360, floorY],
-              [arena.x + 120, 225, arena.x + arena.w - 120, 225],
+              [arena.x + 120, floorY - 235, arena.x + arena.w - 120, floorY - 235],
             ]
           : [
               [arena.x + 320, arena.y + 40, arena.x + 560, floorY],
@@ -1715,7 +1767,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
             x2,
             y2,
             warn: 0.68,
-            active: 0.50,
+            active: 0.46,
             color: "#ffd166",
             dmg: 1,
           });
@@ -1724,7 +1776,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
     } else if (g.bossSubPhase === 1) {
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 2;
-        e.recovery = g.bossTimer = 0.72; // Stays perched & vulnerable while snares snap!
+        e.recovery = g.bossTimer = 0.68; // Stays perched on one-way platform & vulnerable!
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -1734,24 +1786,25 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "mirageTwinDive") {
     if (g.bossSubPhase === 0) {
-      e.x += (g.bossDiveTargetX - e.x) * Math.min(1, dt * 10);
-      e.y += (g.bossDiveTargetY - e.y) * Math.min(1, dt * 10);
-      if (g.bossTimer <= 0) {
+      if (advanceArcFlight(g, e, 24) || g.bossTimer <= 0) {
         g.bossSubPhase = 1;
         e.x = g.bossDiveTargetX;
         e.y = g.bossDiveTargetY;
         e.dir = Math.sign(p.x - e.x) || 1;
+        const leftPlatX = arena.x + 222;
+        const rightPlatX = arena.x + 717;
+        const mirageX = Math.abs(e.x - leftPlatX) < Math.abs(e.x - rightPlatX) ? rightPlatX : leftPlatX;
         g.bossDiveTargetX = limit(p.x, leftBound + 40, rightBound - 40);
-        // Spawn Mirage twin above the opposite platform!
-        const mDir = Math.sign(p.x - g.bossAnchorX) || -e.dir;
+        // Spawn Mirage twin above the opposite platform with crisp warning!
+        const mDir = Math.sign(p.x - mirageX) || -e.dir;
         g.mirages.push({
           kind: "manticore",
-          x: g.bossAnchorX,
-          y: g.bossAnchorY,
+          x: mirageX,
+          y: floorY - 220,
           vx: 0,
           vy: 0,
           dir: mDir,
-          warn: 0.34,
+          warn: 0.36,
           targetX: limit(p.x, leftBound + 40, rightBound - 40),
           targetY: floorY,
           life: 1.05,
@@ -1759,10 +1812,10 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           color: "#ffd166",
           pogoable: true,
         });
-        windUp(g, e, phase >= 2 ? 0.69 : 0.52);
+        windUp(g, e, phase >= 2 ? 0.68 : 0.52);
       }
     } else if (g.bossSubPhase === 1) {
-      // Real Matriarch dives 0.35s after Mirage!
+      // Real Matriarch dives right after Mirage!
       if (g.bossTimer <= 0) {
         launchDive(g, e, g.bossDiveTargetX, floorY, 960);
         g.cue("dash");
@@ -1772,8 +1825,8 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.y = floorY;
         g.shake = 0.22;
         slamImpact(g, e);
-        // Stinger lodges in floor for 0.85s tug-free punish!
-        startExposed(g, e, "wedged", 0.85, "STINGER STUCK!");
+        // Stinger lodges in floor for 0.90s tug-free grounded punish!
+        startExposed(g, e, "wedged", 0.90, "STINGER STUCK!");
       }
     }
     return;
@@ -1781,23 +1834,20 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "siroccoGale") {
     if (g.bossSubPhase === 0) {
-      e.x += (g.bossDiveTargetX - e.x) * Math.min(1, dt * 9);
-      e.y += (g.bossDiveTargetY - e.y) * Math.min(1, dt * 9);
-      if (g.bossTimer <= 0) {
+      if (advanceArcFlight(g, e, 24) || g.bossTimer <= 0) {
         e.x = g.bossDiveTargetX;
         e.y = g.bossDiveTargetY;
         e.dir = e.x < arena.x + arena.w * 0.5 ? 1 : -1;
         g.bossSubPhase = 1;
-        g.bossTimer = 1.65;
+        g.bossTimer = 1.30;
         g.bossBurstCount = 0;
         g.cue("roar", undefined, cfg.id);
       }
     } else if (g.bossSubPhase === 1) {
-      // Directional Sirocco gale pushes player smoothly across the floor
-      g.windForce = e.dir * 165;
-      // The third gust returns to the low lane before the wind dies down.
-      const interval = phase >= 3 ? 0.50 : 0.64;
-      if (g.bossBurstCount < (phase >= 3 ? 3 : 2) && g.bossTimer <= 1.32 - g.bossBurstCount * interval) {
+      // Fair directional Sirocco gale (125 px/s: biases spacing without locking out dashes/movement)
+      g.windForce = e.dir * 125;
+      const interval = phase >= 3 ? 0.38 : 0.50;
+      if (g.bossBurstCount < (phase >= 3 ? 3 : 2) && g.bossTimer <= 1.05 - g.bossBurstCount * interval) {
         g.cue("bossAttack", undefined, cfg.id);
         const highLane = g.bossBurstCount === 1;
         g.bossBurstCount++;
@@ -1816,26 +1866,29 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
       if (g.bossTimer <= 0) {
         g.windForce = 0;
         g.bossSubPhase = 2;
-        e.recovery = g.bossTimer = 0.72;
+        // Snappy swoop-down onto the floor for a clear melee punish window!
+        startFlight(g, e, limit(e.x + e.dir * 110, leftBound + 60, rightBound - 60), floorY, 0.26);
       }
     } else if (g.bossSubPhase === 2) {
-      // Exhausted drop to floor for clean melee punish
-      e.y += (floorY - e.y) * Math.min(1, dt * 6);
-      if (g.bossTimer <= 0) {
-        finishMove(g, e, cfg, phase, absDx);
+      if (advanceArcFlight(g, e, -12) || g.bossTimer <= 0) {
+        e.y = floorY;
+        g.bossSubPhase = 3;
+        e.recovery = g.bossTimer = 0.78;
       }
+    } else if (g.bossTimer <= 0) {
+      finishMove(g, e, cfg, phase, absDx);
     }
     return;
   }
 
   if (g.bossMove === "mirageChorus") {
     if (g.bossSubPhase === 0) {
-      e.x += (g.bossDiveTargetX - e.x) * Math.min(1, dt * 9);
-      e.y += (g.bossDiveTargetY - e.y) * Math.min(1, dt * 9);
-      if (g.bossTimer <= 0) {
+      if (advanceArcFlight(g, e, 24) || g.bossTimer <= 0) {
+        e.x = g.bossDiveTargetX;
+        e.y = g.bossDiveTargetY;
         g.bossSubPhase = 1;
-        windUp(g, e, 0.65);
-        // 2 criss-cross snare lines + floor mirage skim!
+        windUp(g, e, 0.68);
+        // 2 criss-cross snare lines + clearly telegraphed floor mirage skim (NEVER instant blindside!)
         g.snareLines.push(
           { x1: arena.x + 80, y1: arena.y + 40, x2: arena.x + arena.w - 80, y2: floorY - 120, warn: 0.64, active: 0.45, color: "#ffd166", dmg: 1 },
           { x1: arena.x + arena.w - 80, y1: arena.y + 40, x2: arena.x + 80, y2: floorY - 120, warn: 0.64, active: 0.45, color: "#ffd166", dmg: 1 },
@@ -1844,11 +1897,14 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           kind: "manticore",
           x: leftBound + 20,
           y: floorY - 46,
-          vx: 760,
+          vx: 0,
           vy: 0,
           dir: 1,
-          life: 1.25,
-          maxLife: 1.25,
+          warn: 0.36,
+          targetX: rightBound - 20,
+          targetY: floorY - 46,
+          life: 1.35,
+          maxLife: 1.35,
           color: "#ffd166",
           pogoable: true,
         });
@@ -1863,16 +1919,22 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
         e.y = floorY;
         g.shake = 0.26;
         slamImpact(g, e);
+        // Fire mane burst FIRST — never blow up the player during EXHAUSTED!
         g.blasts.push({
           x: e.x,
           y: floorY - 46,
-          r: 130,
+          r: 125,
           warn: 0.34,
-          active: 0.36,
+          active: 0.24,
           color: "#ffd166",
           kind: "mane",
           dmg: 2,
         });
+        g.bossSubPhase = 3;
+        g.bossTimer = 0.64;
+      }
+    } else if (g.bossSubPhase === 3) {
+      if (g.bossTimer <= 0) {
         startExposed(g, e, "exhausted", 1.10, "EXHAUSTED!");
       }
     }
@@ -1885,60 +1947,78 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
   if (g.bossMove === "tempoSmash") {
     if (g.bossSubPhase === 0) {
       if (g.bossTimer <= 0) {
-        g.bossSubPhase = 1;
-        g.bossTimer = 0.18;
-        e.sweepActive = 0.18;
-        g.cue("slash");
         const isFinisher = g.bossSweepStep === 1 || g.bossSweepStep === 2;
-        const reach = cleaveReach(cfg.id);
-        e.x = limit(e.x + e.dir * (isFinisher ? 72 : 54), leftBound, rightBound);
-        if (Math.sign(p.x - e.x || e.dir) === e.dir && Math.abs(p.x - e.x) < reach && Math.abs(p.y - e.y) < 96) {
-          if (strikeParried(g, e, isFinisher ? heavyDmg : 1, e.y - 42)) return;
-        }
-        if (g.bossSweepStep === 1) {
-          // Beat 2 Delayed Guillotine Slam!
-          g.shake = 0.26;
-          slamImpact(g, e);
-          for (const side of [-1, 1]) {
-            fireBolt(g, e, {
-              x: e.x,
-              y: floorY - 14,
-              kind: "wave",
-              dx: side * 340,
-              dy: 0,
-              life: 2.6,
-              heavy: true,
-              color: "#9bf060",
-              dmg: 2,
-            });
-          }
+        const stepDist = isFinisher ? 72 : 54;
+        g.bossSubPhase = 1;
+        g.bossDiveDuration = g.bossTimer = 0.18;
+        e.sweepActive = 0.18;
+        g.bossAnchorX = e.x;
+        g.bossDiveTargetX = limit(e.x + e.dir * stepDist, leftBound, rightBound);
+        g.bossBurstCount = 0;
+        g.bossRollBounces = 0;
+        g.cue("slash");
+      }
+    } else if (g.bossSubPhase === 1) {
+      const dur = Math.max(0.01, g.bossDiveDuration);
+      const t = limit(1 - g.bossTimer / dur, 0, 1);
+      const ease = t * t * (3 - 2 * t);
+      e.x = g.bossAnchorX + (g.bossDiveTargetX - g.bossAnchorX) * ease;
+      const isFinisher = g.bossSweepStep === 1 || g.bossSweepStep === 2;
+      const reach = cleaveReach(cfg.id);
+      const strikeBox = getBossStrikeHitbox(e, reach, 96);
+      if (!g.bossBurstCount && (
+        aabbIntersectsAABB(g.getPlayerHurtbox(), strikeBox) ||
+        (g.parryTimer > 0 && aabbIntersectsAABB(getPlayerParryBox(g.playerBoxState()), strikeBox))
+      )) {
+        g.bossBurstCount = 1;
+        if (strikeParried(g, e, isFinisher ? heavyDmg : 1, e.y - 42)) return;
+      }
+      if (g.bossSweepStep === 1 && !g.bossRollBounces && t >= 0.55) {
+        g.bossRollBounces = 1;
+        // Beat 2 Delayed Guillotine Slam!
+        g.shake = 0.26;
+        slamImpact(g, e);
+        for (const side of [-1, 1]) {
+          fireBolt(g, e, {
+            x: e.x,
+            y: floorY - 14,
+            kind: "wave",
+            dx: side * 340,
+            dy: 0,
+            life: 2.6,
+            heavy: true,
+            color: "#9bf060",
+            dmg: 2,
+          });
         }
       }
-    } else if (g.bossSubPhase === 1 && g.bossTimer <= 0) {
-      if (g.bossSweepStep === 0) {
-        // P2+ anti-greed upward rip-back if player hugs knees right after Beat 1!
-        if (phase >= 2 && absDx < 105 && !g.bossFeinted) {
-          g.bossFeinted = true;
-          g.bossSweepStep = 2;
+      if (g.bossTimer <= 0) {
+        e.x = g.bossDiveTargetX;
+        if (g.bossSweepStep === 0) {
+          // P2+ anti-greed upward rip-back if player hugs knees right after Beat 1!
+          if (phase >= 2 && absDx < 105 && !g.bossFeinted) {
+            g.bossFeinted = true;
+            g.bossSweepStep = 2;
+            e.dir = Math.sign(p.x - e.x) || e.dir;
+            g.bossSubPhase = 0;
+            windUp(g, e, 0.24);
+            return;
+          }
+          // Beat 2: Delayed 0.56s high overhead guillotine hoist!
+          g.bossSweepStep = 1;
           e.dir = Math.sign(p.x - e.x) || e.dir;
           g.bossSubPhase = 0;
-          windUp(g, e, 0.24);
-          return;
+          windUp(g, e, 0.56);
+        } else if (g.bossSweepStep === 2) {
+          // After rip-back, go to Beat 2 guillotine slam!
+          g.bossSweepStep = 1;
+          e.dir = Math.sign(p.x - e.x) || e.dir;
+          g.bossSubPhase = 0;
+          windUp(g, e, 0.52);
+        } else {
+          // Kanabo embeds in stone for 0.68s yank-out punish!
+          startExposed(g, e, "wedged", 0.68, "CLUB STUCK!");
         }
-        // Beat 2: Delayed 0.56s high overhead guillotine hoist!
-        g.bossSweepStep = 1;
-        e.dir = Math.sign(p.x - e.x) || e.dir;
-        g.bossSubPhase = 0;
-        windUp(g, e, 0.56);
-      } else if (g.bossSweepStep === 2) {
-        // After rip-back, go to Beat 2 guillotine slam!
-        g.bossSweepStep = 1;
-        e.dir = Math.sign(p.x - e.x) || e.dir;
-        g.bossSubPhase = 0;
-        windUp(g, e, 0.52);
-      } else {
-        // Kanabo embeds in stone for 0.68s yank-out punish!
-        startExposed(g, e, "wedged", 0.68, "CLUB STUCK!");
       }
     }
     return;
@@ -2119,7 +2199,8 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "awakenedFrenzy") {
     if (g.bossSubPhase === 0) {
-      e.x += (g.bossDiveTargetX - e.x) * Math.min(1, dt * 8);
+      const stepX = limit((g.bossDiveTargetX - e.x) * Math.min(1, dt * 8), -1200 * dt, 1200 * dt);
+      e.x += stepX;
       if (g.bossTimer <= 0 && e.y >= floorY - 2) {
         g.bossSubPhase = 1;
         g.bossBurstCount = 0;
@@ -2401,21 +2482,33 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
   if (g.bossMove === "hydraTriple") {
     if (g.bossSubPhase === 0) {
       if (g.bossTimer <= 0) {
-        g.bossSubPhase = 1;
-        g.bossTimer = 0.17;
-        e.sweepActive = 0.17;
-        g.cue("slash");
         const stepDist = g.bossSweepStep === 2 ? 96 : 62;
-        e.x = limit(e.x + e.dir * stepDist, leftBound, rightBound);
-        const reach = cleaveReach(cfg.id);
-        const highArc = g.bossSweepStep === 1;
-        if (
-          Math.sign(p.x - e.x || e.dir) === e.dir &&
-          Math.abs(p.x - e.x) < reach &&
-          Math.abs(p.y - (e.y - (highArc ? 40 : 0))) < 96
-        ) {
-          if (strikeParried(g, e, g.bossSweepStep === 2 ? heavyDmg : 1, e.y - (highArc ? 96 : 30))) return;
-        }
+        g.bossSubPhase = 1;
+        g.bossDiveDuration = g.bossTimer = 0.17;
+        e.sweepActive = 0.17;
+        g.bossAnchorX = e.x;
+        g.bossDiveTargetX = limit(e.x + e.dir * stepDist, leftBound, rightBound);
+        g.bossBurstCount = 0;
+        g.bossRollBounces = 0;
+        g.cue("slash");
+      }
+    } else if (g.bossSubPhase === 1) {
+      const dur = Math.max(0.01, g.bossDiveDuration);
+      const t = limit(1 - g.bossTimer / dur, 0, 1);
+      const ease = t * t * (3 - 2 * t);
+      e.x = g.bossAnchorX + (g.bossDiveTargetX - g.bossAnchorX) * ease;
+      const reach = cleaveReach(cfg.id);
+      const highArc = g.bossSweepStep === 1;
+      const strikeBox = getBossStrikeHitbox(e, reach, 92, highArc ? 36 : 0);
+      if (!g.bossBurstCount && (
+        aabbIntersectsAABB(g.getPlayerHurtbox(), strikeBox) ||
+        (g.parryTimer > 0 && aabbIntersectsAABB(getPlayerParryBox(g.playerBoxState()), strikeBox))
+      )) {
+        g.bossBurstCount = 1;
+        if (strikeParried(g, e, g.bossSweepStep === 2 ? heavyDmg : 1, e.y - (highArc ? 96 : 30))) return;
+      }
+      if (!g.bossRollBounces && t >= 0.45) {
+        g.bossRollBounces = 1;
         // Each beat snaps a sleek Hydra fang bolt at distinct elevation (low -> high -> lunging)
         const col = phase >= 3 ? "#ff3b6b" : "#d580ff";
         fireBolt(g, e, {
@@ -2430,15 +2523,17 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
           dmg: g.bossSweepStep === 2 ? 2 : 1,
         });
       }
-    } else if (g.bossSubPhase === 1 && g.bossTimer <= 0) {
-      g.bossSweepStep++;
-      if (g.bossSweepStep < 3) {
-        e.dir = Math.sign(p.x - e.x) || e.dir;
-        g.bossSubPhase = 0;
-        windUp(g, e, g.bossSweepStep === 2 ? 0.30 : 0.22);
-      } else {
-        g.bossSubPhase = 2;
-        e.recovery = g.bossTimer = 0.64;
+      if (g.bossTimer <= 0) {
+        e.x = g.bossDiveTargetX;
+        g.bossSweepStep++;
+        if (g.bossSweepStep < 3) {
+          e.dir = Math.sign(p.x - e.x) || e.dir;
+          g.bossSubPhase = 0;
+          windUp(g, e, g.bossSweepStep === 2 ? 0.30 : 0.22);
+        } else {
+          g.bossSubPhase = 2;
+          e.recovery = g.bossTimer = 0.64;
+        }
       }
     } else if (g.bossTimer <= 0) {
       finishMove(g, e, cfg, phase, absDx);
@@ -2574,8 +2669,7 @@ export function stepBossAI(g: Escape, e: Enemy, dt: number) {
 
   if (g.bossMove === "verdictPillars") {
     if (g.bossSubPhase === 0) {
-      e.x += (g.bossDiveTargetX - e.x) * Math.min(1, dt * 8);
-      e.y += (floorY - 135 - e.y) * Math.min(1, dt * 8);
+      advanceArcFlight(g, e, 24);
       e.vy = 0;
       if (g.bossTimer <= 0) {
         g.bossSubPhase = 1;

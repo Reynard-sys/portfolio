@@ -3,6 +3,10 @@ import type { Cue, Fruit } from "./engine";
 
 // Procedural Web Audio sound bank routed through a shared compressor so dense combat never clips.
 type Send = { dest?: AudioNode; reverb?: number; attack?: number };
+const roots: Record<BossId, number> = {
+  blugori: 110, garmr: 147, rhino: 98, manticore: 123.47,
+  minotaurus: 82.41, hannyabal: 130.81, magellan: 92.5,
+};
 const jit = (spread = 0.04) => 1 + (Math.random() * 2 - 1) * spread;
 
 export function soundBank(ctx: AudioContext): (cue: Cue, fruit?: Fruit, bossId?: BossId) => void {
@@ -49,6 +53,9 @@ export function soundBank(ctx: AudioContext): (cue: Cue, fruit?: Fruit, bossId?:
   driveBus.connect(drive).connect(master);
 
   const lastPlayed = new Map<Cue, number>();
+  let comboStreak = 0;
+  let bar = 0;
+  let lastHitAt = -10;
   let now = 0;
   function env(t: number, len: number, vol: number, attack: number, send?: Send) {
     const gain = ctx.createGain();
@@ -183,17 +190,84 @@ export function soundBank(ctx: AudioContext): (cue: Cue, fruit?: Fruit, bossId?:
     lastPlayed.set(cue, now);
     const j = jit();
     switch (cue) {
+      case "step":
+      case "land": {
+        const hard = cue === "land";
+        const ice = bossId === "garmr";
+        noise("bandpass", ice ? 4300 : 1350, 270, 1.2, hard ? .14 : .065,
+          hard ? .13 : .047, 0, .002, pink, { reverb: .19 });
+        tone("triangle", (ice ? 520 : 195) * j, hard ? 59 : 90, hard ? .16 : .066, hard ? .09 : .028);
+        break;
+      }
+      case "bird":
+        for (const [i, hz] of [988, 1480, 1319].entries())
+          tone("sine", hz * .87, hz, .17, .065, i * .11, .016, .46);
+        break;
+      case "battle":
+      case "battleRise":
+      case "battleFinal": {
+        // A low string pulse under the telegraphs. Add counterpoint in
+        // phase two, then double the pulse in phase three.
+        const bass = (roots[bossId ?? "blugori"] * [1, .794, .667, .749][bar++ % 4]);
+        tone("sine", bass, bass, 2.25, .064, 0, .12, .28);
+        const phrase = cue === "battleFinal" ? [0,7,12,7,15,12,7,12] : [0,7,12,3];
+        for (const [i, semitone] of phrase.entries()) {
+          const hz = bass * 2 ** (semitone / 12);
+          const when = i * 2.4 / phrase.length;
+          tone("triangle", hz, hz, .42, .036, when, .035, .36);
+        }
+        if (cue !== "battle") {
+          tone("sine", bass * 3, bass * 3, 1.25, .029, .3, .18, .55);
+          tone("sine", bass * 2.378, bass * 2.378, .93, .027, 1.5, .1, .55);
+        }
+        break;
+      }
+      case "district": {
+        bar = 0;
+        const key = roots[bossId ?? "blugori"];
+        tone("sine", key, key * .997, 6.7, .064, 0, .7, .48);
+        tone("sine", key * 1.5, key * 1.501, 5.8, .032, .75, .65, .38);
+        for (const [i, ratio] of [3, 2, 2.378, 1.5].entries())
+          tone("triangle", key * ratio, key * ratio, 2.8, .026, i * .62, .08, .6);
+        break;
+      }
       case "slash": {
         noise("highpass", 4400 * j, 620 * j, 1.4, 0.12, 0.34);
         tone("triangle", 540 * j, 180 * j, 0.09, 0.12);
         break;
       }
       case "hit":
-      case "cut":
-        tone("sine", 165, 42, 0.14, 0.42);
-        tone("triangle", 320, 75, 0.07, 0.2);
-        noise("bandpass", 1900, 520, 1.8, 0.11, 0.36);
+      case "cut": {
+        // Subtle pitch climb on rapid connected hits so combos feel musical!
+        comboStreak = now - lastHitAt < 1.15 ? Math.min(7, comboStreak + 1) : 0;
+        lastHitAt = now;
+        const lift = 1 + comboStreak * 0.028;
+        subPunch(170 * j, 42, 0.14, 0.44);
+        tone("triangle", 340 * lift * j, 82 * lift, 0.075, 0.22);
+        noise("bandpass", 2100 * lift, 540, 1.8, 0.11, 0.36);
         break;
+      }
+      case "sweetspot": {
+        comboStreak = now - lastHitAt < 1.15 ? Math.min(7, comboStreak + 1) : 0;
+        lastHitAt = now;
+        const lift = 1 + comboStreak * 0.03;
+        subPunch(195 * j, 38, 0.16, 0.5, 0, driveBus);
+        tone("triangle", 420 * lift * j, 95, 0.08, 0.24);
+        noise("bandpass", 2800 * lift, 680, 1.5, 0.12, 0.4);
+        partials([1760, 2640, 3520], [0.16, 0.13, 0.09], [0.14, 0.1, 0.06], "sine", 0.992, 0.004, 0.28, lift * j);
+        break;
+      }
+      case "bump": {
+        subPunch(118 * j, 46, 0.11, 0.36);
+        noise("bandpass", 720 * j, 220, 1.9, 0.08, 0.26, 0, 0.003, pink);
+        break;
+      }
+      case "wallSlam": {
+        subPunch(140 * j, 28, 0.26, 0.56, 0, driveBus);
+        noise("lowpass", 1100, 160, 1.2, 0.24, 0.46, 0, 0.002, pink, { reverb: 0.28 });
+        fmTone("triangle", "sine", 540 * j, 210, 920, 420, 60, 0.15, 0.16, 0.006, { reverb: 0.22 });
+        break;
+      }
       case "bossAttack":
         bossAttack(bossId ?? "blugori", j);
         break;

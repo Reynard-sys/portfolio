@@ -26,8 +26,21 @@ import { CamState, createCamState, updateCamera } from "./camera";
 import { drawAntiPogoTell, drawGroundCracks, drawHakiArcs, drawUpwardStrike, drawBossParry, drawBossTell, drawCleave, drawEruption, drawSlam, drawWave } from "./bossEffects";
 import { drawDeck, drawPier, drawRubble, drawSupports } from "./terrain";
 import { phaseColor, drawRail, drawTribunal } from "./tribunal";
-import { drawBrokenSeal, drawChargeSlash, drawGuard, drawPerfectParry, drawRiposte } from "./combatInk";
+import { drawBrokenSeal, drawBump, drawChargeSlash, drawGuard, drawKoBurst, drawPerfectParry, drawRiposte, drawSweetspot } from "./combatInk";
 import { drawSpells, drawIce, drawCharge, drawRush, drawMelee, drawHit, drawDust } from "./combatInk";
+import {
+  getBoltHitRadius,
+  getEnemyChargeHitbox,
+  getPlayerParryBox,
+  getShieldGuardbox,
+  type AABB,
+  type Capsule,
+} from "./hitboxes";
+import { drawGalleries, drawDetails, drawHorizon, drawBilge, drawLamps } from "./galleries";
+import { drawDock, drawUndertow } from "./dryDock";
+import { cells, inDock, shrines } from "./world";
+import { bells } from "./campaign";
+import { drawArenaScenery, drawBell, drawDistrict, drawWick } from "./districtArt";
 import { drawRunner, drawJailer, drawRoll } from "./sprites";
 import { projectile, rushArt } from "./signatures";
 import { collectedRelicCount } from "./relics";
@@ -158,6 +171,9 @@ type CamTracker = {
   cam: CamState;
   lastLevel: number;
   lastLocal: number;
+  background?: HTMLCanvasElement;
+  previous?: HTMLCanvasElement;
+  fade?: number;
 };
 
 const camTrackers = new WeakMap<Escape, CamTracker>();
@@ -746,8 +762,9 @@ function drawFloorAtmosphere(
     }
   }
   const count = 28;
-  const speedY = g.level === 2 ? -34 : g.level === 1 ? 26 : g.level === 5 ? 18 : -14;
-  if (g.level === 1) {
+  const level = g.campaign && inDock(g.player) ? 0 : g.level;
+  const speedY = level === 2 ? -34 : level === 1 ? 26 : level === 5 ? 18 : -14;
+  if (level === 1) {
     c.fillStyle = "rgba(210, 246, 255, 0.65)";
     c.beginPath();
     for (let i = 0; i < count; i++) {
@@ -761,7 +778,7 @@ function drawFloorAtmosphere(
       c.closePath();
     }
     c.fill();
-  } else if (g.level === 3) {
+  } else if (level === 3) {
     c.fillStyle = "rgba(255, 206, 120, 0.32)";
     for (let i = 0; i < count; i++) {
       const seed = i * 173.3;
@@ -769,7 +786,7 @@ function drawFloorAtmosphere(
       const py = camY + posMod(seed * 7 + t * speedY, viewH);
       c.fillRect(px, py, 10 + (i % 4) * 3, 1.5);
     }
-  } else if (g.level === 5) {
+  } else if (level === 5) {
     for (let p = 0; p < 2; p++) {
       c.fillStyle = p ? "rgba(255, 86, 118, 0.55)" : "rgba(255, 190, 204, 0.35)";
       for (let i = p; i < count; i += 2) {
@@ -779,9 +796,9 @@ function drawFloorAtmosphere(
         c.fillRect(px, py, 4, 2);
       }
     }
-  } else if (g.level === 2 || g.level === 4) {
-    const colA = g.level === 2 ? "#ff6430" : "rgba(155, 240, 96, 0.38)";
-    const colB = g.level === 2 ? "#ffd15c" : "rgba(255, 198, 92, 0.35)";
+  } else if (level === 2 || level === 4) {
+    const colA = level === 2 ? "#ff6430" : "rgba(155, 240, 96, 0.38)";
+    const colB = level === 2 ? "#ffd15c" : "rgba(255, 198, 92, 0.35)";
     for (let p = 0; p < 2; p++) {
       c.fillStyle = p ? colB : colA;
       c.beginPath();
@@ -789,7 +806,7 @@ function drawFloorAtmosphere(
         const seed = i * 173.3;
         const px = camX + posMod(seed * 13 + Math.sin(t + i) * 12, viewW);
         const py = camY + posMod(seed * 7 + t * speedY, viewH);
-        const r = g.level === 2 ? 1.5 + (i % 3) * 0.8 : 2 + (i % 3);
+        const r = level === 2 ? 1.5 + (i % 3) * 0.8 : 2 + (i % 3);
         c.moveTo(px + r, py);
         c.arc(px, py, r, 0, Math.PI * 2);
       }
@@ -820,7 +837,7 @@ function drawFloorAtmosphere(
 // ============================================================================
 function drawUpdraft(c: Pen, u: Updraft, g: Escape, theme: FloorTheme, reduce: boolean) {
   c.save();
-  const isHot = g.level === 2 || g.hazard?.kind === "lava";
+  const isHot = !g.campaign && (g.level === 2 || g.hazard?.kind === "lava");
   const baseCol = isHot ? "#ff8844" : "#69ffe6";
   const ribbonCol = isHot ? "#ffd685" : "#c4ffff";
   const t = reduce ? 0 : g.local;
@@ -986,7 +1003,13 @@ function drawLedge(
   const strain = shaking ? limit(1 - (l.crumbleTimer ?? 0) / 0.42, 0, 1) : 0;
   c.save();
   c.translate(lx, ly);
-  drawDeck(c, l, theme, g.level, masonry, visLeft, visRight, camY - ly - 24, camY - ly + viewH + 24, strain);
+  const block = g.campaign && !l.oneWay && !l.ice && lh >= 100;
+  if (block) {
+    c.beginPath();
+    c.rect(0,0,l.w,lh);
+    c.clip();
+  }
+  drawDeck(c, block ? {...l, foundation:true} : l, theme, g.level, masonry, visLeft, visRight, camY - ly - 24, camY - ly + viewH + 24, strain);
   c.restore();
 
   // Razor-sharp crimson-tipped ledge spikes
@@ -1701,7 +1724,7 @@ function drawPlayer(
 ) {
   const p = g.player;
   const dir = g.parryTimer > 0 ? g.face : g.dash > 0 ? g.dashDir :
-    g.swing > g.swingDuration * 0.18 ? g.strike : g.wallSlide !== 0 ? -g.wallSlide : g.face;
+    g.showingStrike && (g.cutting || g.swing > g.swingDuration * 0.18) ? g.strike : g.wallSlide !== 0 ? -g.wallSlide : g.face;
   joint(c, p.x, p.y);
   c.scale(dir, 1);
   drawRunner(c, g, reduce, camState.landSquash, g.shadeActive);
@@ -1738,6 +1761,13 @@ function drawEnemy(c: Pen, e: Enemy, g: Escape, t: number, reduce: boolean) {
 
   c.save();
   c.translate(e.x, e.y);
+  // Crisp kinetic hit-squash & knockback tilt when struck!
+  if (hurt && !reduce) {
+    const hRatio = sat(e.hit / 0.16);
+    const tilt = Math.sign(e.push || -e.dir) * 0.12 * hRatio;
+    c.rotate(tilt);
+    c.scale(1 - 0.12 * hRatio, 1 + 0.12 * hRatio);
+  }
   c.scale(e.dir * k, k);
   if (!cfg && e.kind !== "flyer") {
     c.fillStyle = "#04051990";
@@ -1824,7 +1854,7 @@ function drawEnemy(c: Pen, e: Enemy, g: Escape, t: number, reduce: boolean) {
   }
 
   // Compact health bar & boss nameplate
-  const showBar = !isBoss || (g.arenaState !== "locked" && e.hp < e.max);
+  const showBar = isBoss ? g.arenaState !== "locked" && e.hp < e.max : !g.campaign || e.hp < e.max;
   if (showBar) {
     const barY = e.kind === "flyer" ? e.y - 39 * k : e.y - (isBoss ? 91 : 80) * k;
     const barW = isBoss ? 92 : 44;
@@ -1855,7 +1885,7 @@ function drawEnemy(c: Pen, e: Enemy, g: Escape, t: number, reduce: boolean) {
 function drawImpacts(c: Pen, g: Escape, reduce: boolean) {
   for (const f of g.effects) {
     if (f.kind === "slam") continue;
-    const maxAge = f.kind === "roar" ? .44 : .22;
+    const maxAge = f.kind === "roar" || f.kind === "ko" ? .44 : .24;
     const t = limit(f.age / maxAge, 0, 1);
     c.save();
     c.translate(f.x, f.y);
@@ -1871,6 +1901,19 @@ function drawImpacts(c: Pen, g: Escape, reduce: boolean) {
     } else if (f.kind === "chargeSlash") {
       c.rotate(f.angle);
       drawChargeSlash(c, t, g.spec.reach, reduce);
+    } else if (f.kind === "sweetspot") {
+      c.globalAlpha = 1;
+      drawSweetspot(c, t, f.color, reduce);
+    } else if (f.kind === "bump") {
+      c.globalAlpha = 1;
+      drawBump(c, t, f.color, reduce);
+    } else if (f.kind === "ko") {
+      c.globalAlpha = 1;
+      drawKoBurst(c, t, f.color, reduce);
+    } else if (f.kind === "wallSlam") {
+      c.globalAlpha = 1;
+      drawBump(c, t, "#ffe47a", reduce);
+      star4(c, 0, 0, 28 * (1 - t * 0.4), 5, t * 3, WHITE);
     } else if (f.kind === "antiPogoStrike") {
       // Keep the full active volume visible via the tell even after this impulse ends.
       if (!g.bossAntiPogoTell && !g.parryFlashTimer) drawUpwardStrike(c, 86, 86, t, reduce);
@@ -3154,12 +3197,13 @@ export const draw = (
   masonry?: HTMLImageElement,
 ) => {
   const c = ctx;
-  const theme = THEMES[limit(g.level, 0, THEMES.length - 1)];
+  const biome = g.campaign && inDock(g.player) ? 0 : g.level;
+  const theme = THEMES[limit(biome, 0, THEMES.length - 1)];
   const t = reduce ? 0 : g.elapsed;
 
   // Smart 2D Camera (resets cleanly on floor change or floor retry)
   const tracker = getCamTracker(g);
-  if (g.level !== tracker.lastLevel || g.local < tracker.lastLocal - 0.1) {
+  if ((!g.campaign && g.level !== tracker.lastLevel) || g.local < tracker.lastLocal - 0.1) {
     tracker.cam.init = false;
     tracker.cam.lastTime = 0;
   }
@@ -3167,7 +3211,7 @@ export const draw = (
   tracker.lastLocal = g.local;
 
   const camState = tracker.cam;
-  const { camX, camY, zoom, viewW, viewH } = updateCamera(g, camState, w, h, reduce, stepDt);
+  const { camX, camY, zoom, viewW, viewH, dt: camStateDelta } = updateCamera(g, camState, w, h, reduce, stepDt);
 
   // 2D Viewport Culling helpers (X and Y!)
   const inView = (x0: number, y0: number, x1: number, y1: number, pad = 60) =>
@@ -3181,13 +3225,31 @@ export const draw = (
   // -------------------------------------------------------------------------
   const blend = tribunal?.naturalWidth ? limit(camState.arenaBlend * 1.03, 0, 1) : 0;
   if (blend < 1) {
-    const bgLayer = getBgLayer(w, h, g.level, theme, art);
+    const bgLayer = getBgLayer(w, h, biome, theme, art);
     if (bgLayer) {
       const tx = g.width > viewW ? limit(camX / Math.max(1, g.width - viewW), 0, 1) : 0.5;
       const ty = g.worldHeight > viewH ? limit(camY / Math.max(1, g.worldHeight - viewH), 0, 1) : 0.5;
       const parallaxX = Math.round(-(bgLayer.width - w) * tx);
       const parallaxY = Math.round(-(bgLayer.height - h) * ty);
       c.drawImage(bgLayer, parallaxX, parallaxY);
+      // Keep the two washes aligned to the same world coordinates as
+      // the camera follows a jump, even while the district changes.
+      if (g.campaign) {
+        if (tracker.background !== bgLayer) {
+          tracker.previous = tracker.background;
+          tracker.background = bgLayer;
+          tracker.fade = 1;
+        }
+        const old = tracker.previous;
+        if (old && old.width === bgLayer.width && old.height === bgLayer.height) {
+          tracker.fade = Math.max(0, (tracker.fade ?? 0) - camStateDelta * 2);
+          c.save();
+          c.globalAlpha = tracker.fade;
+          c.drawImage(old, parallaxX, parallaxY);
+          c.restore();
+          if (!tracker.fade) tracker.previous = undefined;
+        } else tracker.previous = undefined;
+      }
     } else {
       c.fillStyle = "#060916";
       c.fillRect(0, 0, w, h);
@@ -3204,7 +3266,7 @@ export const draw = (
     // -------------------------------------------------------------------------
     c.save();
     c.globalAlpha = 0.48;
-    drawParallaxPrisonLayer(c, w, h, camX, camY, t, g.level, theme, reduce);
+    drawParallaxPrisonLayer(c, w, h, camX, camY, t, biome, theme, reduce);
     c.restore();
   }
   if (tribunal && blend > 0.001) drawTribunal(c, g, tribunal, w, h, blend, t);
@@ -3213,15 +3275,30 @@ export const draw = (
   // WORLD SPACE (LAYERS 2 & 3)
   // -------------------------------------------------------------------------
   c.save();
-  if (g.shake > 0 && !reduce) {
-    c.translate(Math.sin(t * 163) * g.shake * 30, Math.cos(t * 191) * g.shake * 18);
+  if (!reduce && (g.shake > 0 || Math.abs(g.shakeX) > 0.1 || Math.abs(g.shakeY) > 0.1)) {
+    const trauma = Math.min(1, g.shake * (g.campaign ? 1.8 : 2.5));
+    const amp = trauma * trauma * 18;
+    const sx = Math.sin(t * 163) * amp + g.shakeX;
+    const sy = Math.cos(t * 191) * amp * 0.72 + g.shakeY;
+    c.translate(sx, sy);
   }
   c.scale(zoom, zoom);
   c.translate(-camX, -camY);
 
   // LAYER 2: FLOOR-SPECIFIC ATMOSPHERE
+  if (g.campaign && blend > 0.001) drawArenaScenery(c, g, t, blend);
   if (blend > 0.001) drawRail(c, g, blend, t);
   drawFloorAtmosphere(c, g, camX, camY, viewW, viewH, t, theme, reduce);
+
+  if (g.campaign) {
+    drawGalleries(c, g, t, camX, camY, viewW, viewH);
+    if (camY < 470) drawHorizon(c, t, blend);
+    drawDetails(c, g, t, camX, camY, viewW, viewH);
+    drawDock(c, g, t);
+    drawLamps(c, g, t, camX, camY, viewW, viewH);
+    drawDistrict(c, g, t);
+    if (g.shutterProgress > .01) drawUndertow(c, g, t);
+  }
 
   // LAYER 3: PLAYABLE GEOMETRY & PARKOUR OBSTACLES (ALL 2D-CULLED!)
   // Thermal Updrafts (behind ledges & characters)
@@ -3230,7 +3307,7 @@ export const draw = (
     drawUpdraft(c, u, g, theme, reduce);
   }
 
-  for (const l of g.ledges) {
+  if (!g.campaign) for (const l of g.ledges) {
     if (l.y < camY - 90 || l.x + l.w < camX || l.x > camX + viewW) continue;
     const ceiling = g.ledges.reduce((above, other) => {
       const underside = other.y + (other.h ?? 26);
@@ -3295,6 +3372,7 @@ export const draw = (
     drawLedge(c, l, g, theme, t, reduce, camX, viewW, camY, viewH, masonry);
   }
 
+  if (g.campaign && camY + viewH >= 4035) drawBilge(c, camX - 20, viewW + 40, t);
   drawGroundCracks(c, g.groundCracks);
 
   // Retracting Spikes
@@ -3311,6 +3389,7 @@ export const draw = (
 
   // Mid-Floor Safe Cell Checkpoints
   for (const cp of g.checkpoints) {
+    if (g.campaign && cp === g.checkpoints[0]) continue;
     if (!inView(cp.x - 68, cp.y - 110, cp.x + 68, cp.y + 12, 40)) continue;
     drawCheckpoint(c, cp, t, reduce);
   }
@@ -3322,20 +3401,26 @@ export const draw = (
     drawLantern(c, ln, t, reduce);
   }
 
+  if (g.campaign) {
+    for (const [i, b] of bells.entries()) {
+      if (!g.campaign.calls.has(i) && inView(b.x - 22, b.y - 780, b.x + 22, b.y + 26)) drawBell(c, g, t, b);
+    }
+  }
+
   // Impel Down Haki/Soul Totems
   for (const tm of g.totems) {
     if (!inView(tm.x - 54, tm.y - 88, tm.x + 54, tm.y + 10, 30)) continue;
     drawTotem(c, tm, t, reduce);
   }
 
-  const relic = g.blueprint.relic;
-  if (inView(relic.x - 70, relic.y - 240, relic.x + 70, relic.y + 38)) {
-    if (g.relicPickup) drawRelicShrine(c, g, t, false, reduce);
-    else if (g.relicLedger[relic.floor] === "collected") drawRelicShrine(c, g, t, true, reduce);
+  for (const relic of g.campaign ? shrines : [g.blueprint.relic]) {
+    if (!inView(relic.x - 70, relic.y - 240, relic.x + 70, relic.y + 38)) continue;
+    const status = g.relicLedger[relic.floor];
+    if (status === "available" || status === "collected") drawRelicShrine(c, g, t, status === "collected", reduce, relic);
   }
 
   // 2D Exit Gate at g.gatePos
-  if (!g.boss && g.arenaState !== "locked") {
+  if (!g.campaign && !g.boss && g.arenaState !== "locked") {
     const gx = g.gatePos.x;
     const gy = g.gatePos.y;
     if (inView(gx - 50, gy - 150, gx + 50, gy + 10, 40)) {
@@ -3384,8 +3469,9 @@ export const draw = (
   }
 
   // Captive Mate (local ceiling chain!)
-  if (g.captive) {
-    const { x, y } = g.captive;
+  const cages = g.campaign ? cells : g.captive ? [g.captive] : [];
+  for (const [i, {x, y}] of cages.entries()) {
+    if (g.campaign && g.saved.includes(i)) continue;
     const anchorY = Math.max(0, y - 220);
     if (inView(x - 40, anchorY, x + 40, y + 36, 40)) {
       const bob = reduce ? 0 : Math.sin(t * 2.5) * 3;
@@ -3514,6 +3600,7 @@ export const draw = (
     // avoids painting all of the hero's internal linework four times.
     joint(c, p.x, p.y - 27);
     c.scale(g.dashDir, 1);
+    if (g.vy < 0) c.rotate(-Math.PI / 4);
     for (let i = 3; i > 0; i--) {
       joint(c, -i * 23, 0);
       c.globalAlpha = .42 - i * .1;
@@ -3563,6 +3650,7 @@ export const draw = (
     c.fill();
   }
   if (g.riposteTimer > 0) glowAt(c, px, py, 62, [[0, "#ffdc6688"], [1, "#ffb83000"]], sat(g.riposteTimer * 8));
+  if (g.campaign) drawWick(c, g, t);
   drawPlayer(c, g, t, reduce, camState);
   drawGuard(c, g, reduce);
 
@@ -3635,6 +3723,11 @@ export const draw = (
     }
   }
 
+  // Developer 3-layer Hitbox / Hurtbox / Pushbox Visualizer (toggle with H key)
+  if (g.showHitboxes) {
+    drawHitboxOverlay(c, g);
+  }
+
   c.restore();
 
   // -------------------------------------------------------------------------
@@ -3646,6 +3739,7 @@ export const draw = (
   c.save();
   c.globalAlpha = 1 - blend;
   for (let i = 0, x = fgStartX; x < w + fgSpanX; x += fgSpanX, i++) {
+    if (g.campaign && Math.abs(x - w/2) < w * .22) continue;
     const colIdx = fgBaseCol + i;
     const chainTopH = h * 0.24 + Math.sin(camY * 0.004 + colIdx * 1.9) * 26;
     for (let y = chainTopH; y > -44; y -= 39) {
@@ -3661,7 +3755,7 @@ export const draw = (
   drawOffscreenLavaWarning(c, g, w, h, camY, viewH, t, reduce);
 
   // Off-screen unlocked Exit Gate edge arrow
-  drawOffscreenExitArrow(c, g, w, h, camX, camY, zoom, t, reduce);
+  if (!g.campaign) drawOffscreenExitArrow(c, g, w, h, camX, camY, zoom, t, reduce);
 
   // Screen-space radial vignette (cached half-res offscreen canvas, rebuilt only on resize!)
   const vigKind: VigKind = g.hp <= 2 ? "low"
@@ -3677,6 +3771,8 @@ export const draw = (
   // LAYER 5: 1.0s HOLLOW KNIGHT-STYLE BOSS TITLE CARD
   // -------------------------------------------------------------------------
   if (!reduce) drawScreenImpacts(c, g, w, h, camX, camY, zoom, t);
+  if (!g.campaign && g.comboChain >= 2) drawComboCounter(c, g, w, h, reduce);
+  if (g.showHitboxes) drawHitboxLegend(c, w, h);
   drawBossTitleCard(c, g, w, h, reduce);
   if (g.phaseBanner) drawPhaseBanner(c, g, w, h, reduce);
   if (g.relicBanner) drawRelicBanner(c, g, w, h, reduce);
@@ -3770,10 +3866,19 @@ function drawBossBody(c: Pen, g: Escape, e: Enemy, cfg: Escape["activeBossConfig
 }
 
 function drawScreenImpacts(c: Pen, g: Escape, w: number, h: number, camX: number, camY: number, zoom: number, t: number) {
-  if (!g.phaseBanner && !g.parryFlashTimer) return;
-  const dx = Math.sin(t * 163) * g.shake * 30 - camX * zoom;
-  const dy = Math.cos(t * 191) * g.shake * 18 - camY * zoom;
+  if (!g.phaseBanner && !g.parryFlashTimer && g.impactFlash <= 0) return;
+  const trauma = Math.min(1, g.shake * 2.5);
+  const amp = trauma * trauma * 18;
+  const dx = Math.sin(t * 163) * amp + g.shakeX - camX * zoom;
+  const dy = Math.cos(t * 191) * amp * 0.72 + g.shakeY - camY * zoom;
   c.save();
+  if (g.impactFlash > 0) {
+    // Crisp single-beat anime impact frame flash on kills, posture breaks, parries, heavy blows
+    const alpha = sat(g.impactFlash / 0.055) * 0.14;
+    c.globalAlpha = alpha;
+    box(c, 0, 0, w, h, WHITE);
+    c.globalAlpha = 1;
+  }
   if (g.parryFlashTimer > 0) {
     const f = g.effects.find(f => f.kind === "parryPerfect");
     const x = (f?.x ?? g.player.x) * zoom + dx;
@@ -3854,8 +3959,7 @@ function drawPhaseBanner(c: Pen, g: Escape, w: number, h: number, reduce: boolea
   c.restore();
 }
 
-function drawRelicShrine(c: Pen, g: Escape, t: number, claimed: boolean, reduce: boolean) {
-  const relic = g.blueprint.relic;
+function drawRelicShrine(c: Pen, g: Escape, t: number, claimed: boolean, reduce: boolean, relic: Escape["blueprint"]["relic"]) {
   const { x, y, accent } = relic;
   c.save();
 
@@ -4139,5 +4243,140 @@ function drawRelicBanner(c: Pen, g: Escape, w: number, h: number, reduce: boolea
   c.fillText(sub, 0, 21);
   c.restore();
 
+  c.restore();
+}
+
+// ============================================================================
+// COMBO CHAIN HUD INDICATOR & 3-LAYER GAME-DEV HITBOX VISUALIZER (H KEY)
+// ============================================================================
+
+function drawComboCounter(c: Pen, g: Escape, w: number, h: number, reduce: boolean) {
+  const pulse = reduce ? 1 : 1 + Math.min(0.18, sat((g.comboTimer - 2.35) / 0.25) * 0.18);
+  const fade = sat(g.comboTimer / 0.4);
+  const hot = g.comboChain >= 6;
+  const col = hot ? "#ffe47a" : g.spec.color;
+  c.save();
+  c.globalAlpha = fade;
+  c.translate(w - Math.max(82, w * 0.08), Math.min(148, h * 0.24));
+  c.scale(pulse, pulse);
+  c.font = "900 26px Georgia, serif";
+  c.textAlign = "right";
+  c.lineWidth = 5;
+  c.strokeStyle = "#050712";
+  c.fillStyle = col;
+  const txt = `${g.comboChain} HIT`;
+  c.strokeText(txt, 0, 0);
+  c.fillText(txt, 0, 0);
+  c.font = "700 10px monospace";
+  c.fillStyle = WHITE;
+  c.lineWidth = 3;
+  const sub = hot ? "CONQUEROR FLOW" : "COMBO CHAIN";
+  c.strokeText(sub, 0, 14);
+  c.fillText(sub, 0, 14);
+  c.restore();
+}
+
+function strokeDebugBox(c: Pen, b: AABB, stroke: string, fill: string, dashed = false) {
+  c.save();
+  c.fillStyle = fill;
+  c.fillRect(b.x, b.y, b.w, b.h);
+  c.strokeStyle = stroke;
+  c.lineWidth = 1.6;
+  if (dashed) c.setLineDash([4, 3]);
+  c.strokeRect(b.x, b.y, b.w, b.h);
+  c.restore();
+}
+
+function strokeDebugCapsule(c: Pen, cap: Capsule, stroke: string, fill: string) {
+  const dx = cap.x2 - cap.x1;
+  const dy = cap.y2 - cap.y1;
+  const len = Math.hypot(dx, dy);
+  const ang = Math.atan2(dy, dx);
+  c.save();
+  c.translate(cap.x1, cap.y1);
+  c.rotate(ang);
+  c.beginPath();
+  c.arc(0, 0, cap.r, Math.PI / 2, -Math.PI / 2);
+  c.arc(len, 0, cap.r, -Math.PI / 2, Math.PI / 2);
+  c.closePath();
+  c.fillStyle = fill;
+  c.fill();
+  c.strokeStyle = stroke;
+  c.lineWidth = 1.8;
+  c.stroke();
+  c.restore();
+}
+
+function drawHitboxOverlay(c: Pen, g: Escape) {
+  c.save();
+  // 1. Player Pushbox (cyan dashed) & Favor-the-Player Hurtbox (lime green)
+  strokeDebugBox(c, g.getPlayerPushbox(), "#38e8ff", "rgba(56, 232, 255, 0.10)", true);
+  strokeDebugBox(c, g.getPlayerHurtbox(), "#5cff7a", "rgba(92, 255, 122, 0.18)");
+
+  // 2. Active Parry Box (gold)
+  if (g.parryTimer > 0) {
+    strokeDebugBox(c, getPlayerParryBox(g.playerBoxState()), "#ffe066", "rgba(255, 224, 102, 0.22)");
+  }
+
+  // 3. Active Player Melee Hitbox (red capsule + core, gold tipper sweetspot!)
+  if (g.activeMeleeHitbox && g.cutting) {
+    const hb = g.activeMeleeHitbox;
+    strokeDebugBox(c, hb.core, "#ff5b73", "rgba(255, 91, 115, 0.14)", true);
+    strokeDebugCapsule(c, hb.capsule, "#ff3b5c", "rgba(255, 59, 92, 0.18)");
+    if (!hb.isDown) {
+      strokeDebugCapsule(c, hb.sweetspot, "#ffd84d", "rgba(255, 216, 77, 0.22)");
+    }
+  }
+
+  // 4. Enemies & Bosses (Pushbox cyan, Hurtbox green, Contact Hitbox red, Shield Guardbox gold)
+  for (const e of g.enemies) {
+    if (e.hp <= 0) continue;
+    if (e.kind === "boss" && g.arenaState === "idle") continue;
+    strokeDebugBox(c, g.getEnemyPushbox(e), "#38e8ff", "rgba(56, 232, 255, 0.08)", true);
+    strokeDebugBox(c, g.getEnemyHurtbox(e), "#5cff7a", "rgba(92, 255, 122, 0.14)");
+    strokeDebugBox(c, e.lunge > 0 && e.kind !== "boss" ? getEnemyChargeHitbox(e) : g.getEnemyContactHitbox(e), "#ff4b66", "rgba(255, 75, 102, 0.18)");
+    const shield = getShieldGuardbox(e);
+    if (shield) {
+      strokeDebugBox(c, shield, "#ffd84d", "rgba(255, 216, 77, 0.24)");
+    }
+  }
+
+  // 5. Active Bolts (swept hit circles)
+  for (const b of g.bolts) {
+    if ((b.delay ?? 0) > 0) continue;
+    const r = getBoltHitRadius(b.kind, b.heavy, b.friendly);
+    c.beginPath();
+    c.arc(b.x, b.y, r, 0, Math.PI * 2);
+    c.fillStyle = b.friendly ? "rgba(105, 255, 230, 0.25)" : "rgba(255, 75, 102, 0.28)";
+    c.fill();
+    c.strokeStyle = b.friendly ? "#69ffe6" : "#ff4b66";
+    c.lineWidth = 1.5;
+    c.stroke();
+  }
+  c.restore();
+}
+
+function drawHitboxLegend(c: Pen, _w: number, h: number) {
+  const padX = 14;
+  // Position cleanly above the bottom action dock (and clear of top-left HUD) at 1280x720
+  const y = Math.max(126, h - 104);
+  c.save();
+  c.fillStyle = "rgba(7, 10, 24, 0.84)";
+  c.strokeStyle = "rgba(148, 178, 218, 0.45)";
+  c.lineWidth = 1;
+  c.fillRect(padX, y - 16, 368, 24);
+  c.strokeRect(padX, y - 16, 368, 24);
+  c.font = "700 10.5px monospace";
+  c.textAlign = "left";
+  c.fillStyle = WHITE;
+  c.fillText("[H] BOXES:", padX + 8, y);
+  c.fillStyle = "#38e8ff";
+  c.fillText("PUSH", padX + 82, y);
+  c.fillStyle = "#5cff7a";
+  c.fillText("HURT", padX + 124, y);
+  c.fillStyle = "#ff4b66";
+  c.fillText("HIT", padX + 168, y);
+  c.fillStyle = "#ffd84d";
+  c.fillText("SWEETSPOT / GUARD", padX + 204, y);
   c.restore();
 }

@@ -1,3 +1,6 @@
+import { arenas, buildPrison, cells, currents, inDock, region, rests, shrines } from "./world";
+import { Campaign, bells, districts, firstStrike, voices, type CampaignSave } from "./campaign";
+import { RELIC_ORDER } from "./relics";
 import { randomStream, sample } from "../voyage";
 import {
   BOSS_BY_ID, BOSS_CONFIGS, bossMovePose, getBossPhase, isMoveParryable,
@@ -8,6 +11,29 @@ import {
   computeRelicBonuses, createRelicLedger, getRelicForFloor,
   type RelicBonuses, type RelicLedger, type RelicSpec,
 } from "./relics";
+import {
+  aabbIntersectsAABB,
+  aabbOverlap,
+  capsuleIntersectsAABB,
+  circleIntersectsAABB,
+  getBoltHitRadius,
+  getEnemyChargeHitbox,
+  getEnemyContactHitbox,
+  getEnemyHurtbox,
+  getEnemyPushbox,
+  getPlayerHurtbox,
+  getPlayerMeleeHitbox,
+  getPlayerParryBox,
+  getPlayerPushbox,
+  getShieldGuardbox,
+  hasLineOfSightToAABB,
+  segmentIntersectsAABB,
+  sweptCircleIntersectsAABB,
+  testMeleeAgainstAABB,
+  type AABB,
+  type MeleeHitbox,
+  type PlayerBoxState,
+} from "./hitboxes";
 import {
   buildFloorBlueprint,
   type BossArenaSpec,
@@ -86,6 +112,7 @@ export type FruitCombatSpec = {
   sideV: number;
   dmg: number;
   push: number;
+  recoil: number;
   pogo: number;
   color: string;
   accent: string;
@@ -101,6 +128,7 @@ export const fruitStats: Record<Fruit, FruitCombatSpec> = {
     sideV: 27,
     dmg: 2,
     push: 1.2,
+    recoil: 275,
     pogo: 680,
     color: "#ff4b6e",
     accent: "#ffd5df",
@@ -114,6 +142,7 @@ export const fruitStats: Record<Fruit, FruitCombatSpec> = {
     sideV: 38,
     dmg: 2,
     push: 0.5,
+    recoil: 255,
     pogo: 640,
     color: "#ff7238",
     accent: "#ffe074",
@@ -127,6 +156,7 @@ export const fruitStats: Record<Fruit, FruitCombatSpec> = {
     sideV: 32,
     dmg: 2,
     push: 0.5,
+    recoil: 245,
     pogo: 605,
     color: "#79ebff",
     accent: "#e8ffff",
@@ -140,10 +170,27 @@ export const fruitStats: Record<Fruit, FruitCombatSpec> = {
     sideV: 25,
     dmg: 1,
     push: 0.4,
+    recoil: 195,
     pogo: 635,
     color: "#fff752",
     accent: "#9bf8ff",
   },
+};
+
+// Fixed-step campaign tuning. The travel distance stays close to the original
+// 168 units so the authored chasms still work with a shorter burst.
+// 10 boosted steps + 14 ballistic steps put the apex at 24/60 s,
+// 162 units above takeoff in the standard 540-unit traversal viewport.
+const ascentSpeed = -585;
+const ascentGravity = 2460;
+const boostTime = 9.5 / 60;
+const burstFrames = 10;
+const burstSpeed = 960;
+const expeditionStats: Record<Fruit, FruitCombatSpec> = {
+  Rubber: { ...fruitStats.Rubber, cadence: 0.41, contact: 0.35 },
+  Flame: { ...fruitStats.Flame, cadence: 0.41, contact: 0.35 },
+  Ice: { ...fruitStats.Ice, cadence: 0.38, contact: 0.32 },
+  Lightning: { ...fruitStats.Lightning, cadence: 0.28, contact: 0.28 },
 };
 
 export const mates = [
@@ -305,7 +352,8 @@ export type Input = {
 
 export type Cue =
   | "jump" | "doubleJump" | "wallKick" | "shade" | "hit" | "guard"
-  | "clear" | "fail" | "victory"
+  | "battle" | "battleRise" | "battleFinal"
+  | "land" | "step" | "bird" | "district" | "clear" | "fail" | "victory"
   | "phase2" | "phase3" | "bossAttack" | "parryGlint" | "antiPogoWarn"
   | "parryAttempt" | "parryPerfect" | "postureBreak" | "riposte"
   | "relicHum" | "relicPickup" | "gateSealed"
@@ -329,7 +377,10 @@ export type Cue =
   | "spring"
   | "shutter"
   | "checkpoint"
-  | "roar";
+  | "roar"
+  | "bump"
+  | "sweetspot"
+  | "wallSlam";
 
 export const cadence = 0.32;
 export const contactWindow = 0.115;
@@ -338,8 +389,11 @@ export type Impact = Point & {
   age: number;
   angle: number;
   color: string;
+  dx?: number;
+  dy?: number;
   kind?: "dust" | "slam" | "slash" | "parry" | "pogo" | "clink" | "roar" | "crystal"
-    | "parryPerfect" | "postureBreak" | "relicPickup" | "antiPogoStrike" | "riposte" | "chargeSlash";
+    | "parryPerfect" | "postureBreak" | "relicPickup" | "antiPogoStrike" | "riposte" | "chargeSlash"
+    | "bump" | "sweetspot" | "ko" | "wallSlam";
 };
 
 export type PhaseBanner = {
@@ -531,7 +585,23 @@ export class Escape {
   private gritIcd = 0;
   freeze = 0;
   recoil = 0;
+  recoilLock = 0;
+  hurtLock = 0;
+  bumpCooldown = 0;
+  knockbackDir = 0;
   shake = 0;
+  shakeX = 0;
+  shakeY = 0;
+  impactFlash = 0;
+  squashX = 1;
+  squashY = 1;
+  comboChain = 0;
+  comboTimer = 0;
+  lastHitSweetspot = false;
+  showHitboxes = false;
+  activeMeleeHitbox: MeleeHitbox | null = null;
+  private prevPlayerX = 75;
+  private prevPlayerY = 800;
 
   dash = 0;
   dashDelay = 0;
@@ -547,6 +617,7 @@ export class Escape {
   wallCoyote = 0;
   lastWallDir: -1 | 0 | 1 = 0;
   wallLock = 0;
+  dropThrough = 0;
   updraftCrest = 0;
 
   diveActive = false;
@@ -603,6 +674,7 @@ export class Escape {
   private queuedDash = 0;
   private queuedCast = 0;
   private queuedAim = 0;
+  private queuedDir = 0;
   private alerted = false;
 
   // Dedicated Boss Arena & Composable 7-Boss FSM state
@@ -666,6 +738,101 @@ export class Escape {
   gatePos: Point = { x: 0, y: 0 };
   reason = "";
 
+  campaign?: Campaign;
+  callBanner = 0;
+  story = "";
+  storyTime = 0;
+
+  get place() {
+    if (!inDock(this.player)) return districts[this.level][0];
+    return this.player.y < 2190 ? "Crown Walk" : this.player.y < 3120 ? "Pump House" : "Dry Dock";
+  }
+
+  private narrate(text: string) {
+    this.story = text;
+    this.storyTime = 4.8;
+  }
+  private chainingHeal = false;
+  private swingCancelled = false;
+  private footTravel = 0;
+  private lookTime = 0;
+  lookDirection = 0;
+  private districtBeat = 0;
+  private battleBeat = 0;
+
+  static expedition(fruit: Fruit, seed: string, save?: CampaignSave) {
+    const g = new Escape(save?.fruit ?? fruit, seed);
+    g.campaign = new Campaign(save);
+    if (save) {
+      g.level = save.level;
+      g.elapsed = save.elapsed;
+      g.kills = save.kills;
+      g.deaths = save.deaths;
+      g.saved = [...save.crew];
+      for (const i of save.relics) g.relicLedger[i] = "collected";
+    }
+    g.prepare();
+    return g;
+  }
+
+  snapshot(): CampaignSave | null {
+    const c = this.campaign;
+    if (!c || this.state === "won") return null;
+    return {
+      fruit: this.fruit, level: this.blueprint.relic.floor, layout: 2, elapsed: this.elapsed,
+      kills: this.kills, deaths: this.deaths, crew: [...this.saved],
+      relics: RELIC_ORDER.filter(i => this.relicLedger[i] === "collected"),
+      cleared: [...c.cleared], stops: [...c.stops], calls: [...c.calls],
+      equipped: c.equipped, lost: c.lost, rest: c.rest, visited: [...c.visited],
+    };
+  }
+
+  // The whole prison stays in memory. Only the local encounter, collectible
+  // references and ambience change as the player crosses a watershed.
+  private enterRegion(id: ReturnType<typeof region>) {
+    this.level = this.mate = this.blueprint.id = id;
+    this.activeArena = this.blueprint.bossArena = arenas[id];
+    this.activeBossConfig = BOSS_CONFIGS[id];
+    this.blueprint.relic = shrines[id];
+    this.blueprint.captive = cells[id];
+    this.enemies = this.enemies.filter(e => e.kind !== "boss");
+    this.resetEncounter();
+    this.spawnKeeper();
+    this.setPickups();
+    this.districtBeat = this.local + .25;
+    this.battleBeat = 0;
+  }
+
+  private setPickups() {
+    const spec = this.blueprint.relic;
+    this.relicPickup = this.relicLedger[spec.floor] === "available" ? { x: spec.x, y: spec.y, spec } : null;
+    this.relicInRange = false;
+    this.captive = this.blueprint.captive && !this.saved.includes(this.mate) ? { ...this.blueprint.captive } : undefined;
+  }
+
+  equip(call: number) {
+    const c = this.campaign;
+    if (this.state !== "pause" || this.arenaState === "locked" || !c?.calls.has(call)) return;
+    c.equipped = call;
+    c.revision++;
+    this.cue("bird");
+  }
+
+  get bell() {
+    return this.campaign && !this.campaign.calls.has(this.level) ? bells[this.level] : undefined;
+  }
+
+  private ringBell() {
+    const bell = this.bell;
+    if (!this.campaign || !bell) return;
+    this.campaign.calls.add(this.level);
+    this.campaign.equipped = this.level;
+    this.campaign.revision++;
+    this.callBanner = 3.5;
+    this.impact(bell, "crystal");
+    this.cue("bird");
+  }
+
   constructor(fruit: Fruit, seed: string) {
     this.random = randomStream(seed);
     this.fruit = fruit;
@@ -677,9 +844,9 @@ export class Escape {
   }
 
   get spec(): FruitCombatSpec {
-    const base = fruitStats[this.fruit];
+    const base = (this.campaign ? expeditionStats : fruitStats)[this.fruit];
     const bonus = this.relicBonuses.reachBonus;
-    if (!bonus) return base;
+    if (!bonus && !(this.chargedSwing && this.swing > 0)) return base;
     const reach = (base.reach + bonus) * (this.chargedSwing && this.swing > 0 ? 1.5 : 1);
     return { ...base, reach };
   }
@@ -689,7 +856,8 @@ export class Escape {
   }
 
   get healDuration() {
-    return 0.85 * this.relicBonuses.healDurationScale;
+    const duration = this.campaign ? (this.chainingHeal ? 0.891 : 1.141) : 0.85;
+    return duration * this.relicBonuses.healDurationScale * (this.campaign?.equipped === 1 ? 0.8 : 1);
   }
 
   get shadeCooldownMax() {
@@ -697,7 +865,7 @@ export class Escape {
   }
 
   get relicWarning() {
-    if (!this.relicPickup || this.arenaState === "locked") return false;
+    if (this.campaign || !this.relicPickup || this.arenaState === "locked") return false;
     if (this.boss) return this.player.x > 160 && this.player.x < this.blueprint.bossArena.triggerX;
     return this.key && Math.abs(this.player.x - this.gatePos.x) < 240 &&
       Math.abs(this.player.y - this.gatePos.y) < 150;
@@ -729,8 +897,12 @@ export class Escape {
     return this.shadeCooldown <= 0;
   }
 
+  get showingStrike() {
+    return this.swing > 0 && !this.swingCancelled;
+  }
+
   get cutting() {
-    return this.swing > this.swingDuration - this.spec.contact;
+    return !this.swingCancelled && this.swing > 0 && this.swingDuration - this.swing + 1e-8 < this.spec.contact;
   }
 
   private kickDust(x: number, y: number, direction: number) {
@@ -789,7 +961,7 @@ export class Escape {
     }
     for (let i = 0; i < this.ledges.length; i++) {
       const l = this.ledges[i];
-      if (l.broken) continue;
+      if (l.broken || l.oneWay) continue;
       const lh = l.h ?? 26;
       if (segmentIntersectsRect(x1, y1, x2, y2, l.x + 1.5, l.y + 2, Math.max(1, l.w - 3), Math.max(1, lh - 4))) {
         return true;
@@ -818,7 +990,7 @@ export class Escape {
     }
     for (let i = 0; i < this.ledges.length; i++) {
       const l = this.ledges[i];
-      if (l.broken) continue;
+      if (l.broken || l.oneWay) continue;
       const lh = l.h ?? 26;
       if (x >= l.x - pad && x <= l.x + l.w + pad && y >= l.y - pad && y <= l.y + lh + pad) {
         return { x: l.x, y: l.y, w: l.w, h: lh, ledge: l };
@@ -828,6 +1000,10 @@ export class Escape {
   }
 
   prepare() {
+    if (this.campaign) {
+      this.hp = this.maxHp;
+      this.grit = this.saved.includes(4) ? 3 : 0;
+    }
     this.checkpoint = {
       hp: this.hp,
       saved: [...this.saved],
@@ -835,7 +1011,18 @@ export class Escape {
       grit: Math.min(3, this.grit),
     };
     this.midCheckpoint = undefined;
-    this.blueprint = buildFloorBlueprint(this.level);
+    if (this.campaign) {
+      const spawn = rests[this.campaign.rest];
+      this.level = region(spawn);
+      this.blueprint = buildPrison(this.campaign.cleared);
+      this.blueprint.id = this.level;
+      this.blueprint.bossArena = arenas[this.level];
+      this.blueprint.relic = shrines[this.level];
+      this.blueprint.captive = cells[this.level];
+      this.midCheckpoint = { ...spawn, ...this.checkpoint };
+    } else {
+      this.blueprint = buildFloorBlueprint(this.level);
+    }
     this.layout = this.blueprint.ledges.map((l) => ({ ...l }));
     this.upperLayout = this.layout.filter((l) => l.upper);
     this.width = this.blueprint.worldWidth;
@@ -845,17 +1032,17 @@ export class Escape {
     this.activeBossConfig = BOSS_BY_ID[this.blueprint.bossArena.bossId] ?? BOSS_CONFIGS[this.level] ?? BOSS_CONFIGS[0];
     this.hazard = this.blueprint.hazard ? { ...this.blueprint.hazard } : undefined;
 
-    if (!this.boss) {
+    if (this.campaign) {
+      this.mate = this.level;
+    } else if (!this.boss) {
       const available = mates.map((_, i) => i).filter((i) => !this.saved.includes(i));
       this.mate = available.length ? sample(available, 1, this.random)[0] : 0;
     }
-    this.reset(false);
+    this.reset(Boolean(this.midCheckpoint));
   }
 
   reset(useMidCheckpoint = false) {
-    // The ledger belongs to the run, never to a checkpoint or a life.
-    const spec = this.blueprint.relic;
-    this.relicPickup = this.relicLedger[spec.floor] === "available" ? { x: spec.x, y: spec.y, spec } : null;
+    this.storyTime = 0;
     this.relicBonuses = computeRelicBonuses(this.relicLedger);
     this.relicInRange = false;
     this.phaseBanner = this.relicBanner = null;
@@ -876,7 +1063,9 @@ export class Escape {
     this.combo = 1;
     this.staticStep = 0;
     this.gritIcd = 0;
-    this.local = 0;
+    this.chainingHeal = false;
+    this.footTravel = this.lookDirection = this.lookTime = 0;
+    this.local = this.callBanner = this.districtBeat = this.battleBeat = 0;
     this.hp = useMidCheckpoint && this.midCheckpoint ? Math.max(5, this.midCheckpoint.hp) : this.checkpoint.hp;
     this.saved = useMidCheckpoint && this.midCheckpoint ? [...this.midCheckpoint.saved] : [...this.checkpoint.saved];
     this.kills = this.checkpoint.kills;
@@ -911,7 +1100,7 @@ export class Escape {
     this.ground = this.ledges.find(
       (l) => !l.broken && spawnPos.x >= l.x - 10 && spawnPos.x <= l.x + l.w + 10 && Math.abs(spawnPos.y - l.y) <= 8,
     );
-    this.face = 1;
+    this.face = this.campaign && (this.campaign.rest === 0 || bp.bossArena.enterFrom === "right") ? -1 : 1;
     this.invincible = 1.1;
     this.hazardGrace = 0;
     this.air =
@@ -930,22 +1119,38 @@ export class Escape {
     this.dash =
       this.dashDelay =
       this.recoil =
+      this.recoilLock =
+      this.hurtLock =
+      this.bumpCooldown =
+      this.knockbackDir =
       this.shake =
+      this.shakeX =
+      this.shakeY =
+      this.impactFlash =
+      this.comboChain =
+      this.comboTimer =
       this.freeze =
       this.focus =
       this.aim =
       this.shadeCooldown =
       this.wallLock =
+      this.dropThrough =
       this.wallCoyote =
       this.updraftCrest =
       this.spellLock =
       this.checkpointBanner =
         0;
+    this.squashX = 1;
+    this.squashY = 1;
+    this.lastHitSweetspot = false;
+    this.activeMeleeHitbox = null;
+    this.prevPlayerX = spawnPos.x;
+    this.prevPlayerY = spawnPos.y;
     this.wallSlide = 0;
     this.lastWallDir = 0;
     this.shadeActive = false;
     this.diveActive = false;
-    this.queuedHit = this.queuedCast = this.queuedDash = 0;
+    this.queuedHit = this.queuedCast = this.queuedDash = this.queuedDir = 0;
     this.cutJump = false;
     this.airDash = true;
     this.effects = [];
@@ -980,38 +1185,7 @@ export class Escape {
       this.lavaActive = false;
     }
 
-    // Reset Boss Arena & FSM
-    this.arenaState = "idle";
-    this.shutterProgress = 0;
-    this.bossIntroTimer = 0;
-    this.bossMove = "idle";
-    this.bossTimer = 0.72;
-    this.bossSubPhase = 0;
-    this.bossLastMove = "idle";
-    this.bossRepeat = 0;
-    this.bossHits = 0;
-    this.bossCombo = 0;
-    this.bossComboDecay = 0;
-    this.bossLastPhase = 1;
-    this.bossDiveTargetX = bp.bossArena.bossSpawn.x;
-    this.bossDiveTargetY = bp.bossArena.floorY;
-    this.bossRoar = 0;
-    this.bossExposed = null;
-    this.bossBoilerCount = 0;
-    this.bossCooldowns = {};
-    this.bossMeleeStreak = 0;
-    this.bossLastHeavy = false;
-    this.bossHoverStreak = 0;
-    this.bossAnchorX = 0;
-    this.bossAnchorY = 0;
-    this.bossPendulumAngle = 0;
-    this.bossBreathAngle = 0;
-    this.bossQueuedOpener = null;
-    this.bossRollBounces = 0;
-    this.bossSweepStep = 0;
-    this.bossFeinted = false;
-    this.bossBurstCount = 0;
-    this.bossChainStep = 0;
+    this.resetEncounter();
 
     // Spawn floor enemies
     for (const ep of bp.enemies) {
@@ -1044,10 +1218,58 @@ export class Escape {
       });
     }
 
-    // Spawn this floor's dedicated Boss inside its clean Boss Arena
+    this.spawnKeeper();
+    this.setPickups();
+    this.meats = bp.meat.map((m) => ({ ...m }));
+    this.meat = this.meats[0];
+  }
+
+  private resetEncounter() {
+    this.bossPogoCount = this.bossOverheadTime = this.bossAntiPogoCd = 0;
+    this.bossAntiPogoTell = null;
+    // Reset Boss Arena & FSM
+    this.arenaState = "idle";
+    this.shutterProgress = 0;
+    this.bossIntroTimer = 0;
+    this.bossMove = "idle";
+    this.bossTimer = 0.72;
+    this.bossSubPhase = 0;
+    this.bossLastMove = "idle";
+    this.bossRepeat = 0;
+    this.bossHits = 0;
+    this.bossCombo = 0;
+    this.bossComboDecay = 0;
+    this.bossLastPhase = 1;
+    this.bossDiveTargetX = this.blueprint.bossArena.bossSpawn.x;
+    this.bossDiveTargetY = this.blueprint.bossArena.floorY;
+    this.bossRoar = 0;
+    this.bossExposed = null;
+    this.bossBoilerCount = 0;
+    this.bossCooldowns = {};
+    this.bossMeleeStreak = 0;
+    this.bossLastHeavy = false;
+    this.bossHoverStreak = 0;
+    this.bossAnchorX = 0;
+    this.bossAnchorY = 0;
+    this.bossPendulumAngle = 0;
+    this.bossBreathAngle = 0;
+    this.bossQueuedOpener = null;
+    this.bossRollBounces = 0;
+    this.bossSweepStep = 0;
+    this.bossFeinted = false;
+    this.bossBurstCount = 0;
+    this.bossChainStep = 0;
+  }
+
+  private spawnKeeper() {
+    if (this.campaign?.cleared.has(this.level)) {
+      this.arenaState = "cleared";
+      return;
+    }
+
     const cfg = this.activeBossConfig;
     const bossHp = Math.max(12, cfg.hp - (!this.boss && this.saved.includes(3) ? 4 : 0));
-    const arena = bp.bossArena;
+    const arena = this.blueprint.bossArena;
     this.enemies.push({
       kind: "boss",
       bossId: cfg.id,
@@ -1055,7 +1277,7 @@ export class Escape {
       y: cfg.flying ? arena.floorY - 125 : arena.bossSpawn.y,
       baseY: cfg.flying ? arena.floorY - 135 : arena.floorY,
       vy: 0,
-      dir: -1,
+      dir: arena.enterFrom === "right" ? 1 : -1,
       hp: bossHp,
       max: bossHp,
       patrolMinX: arena.x + 56,
@@ -1075,14 +1297,10 @@ export class Escape {
       parryStance: 0,
       stagger: 0,
     });
-
-    this.captive = bp.captive && !this.saved.includes(this.mate) ? { ...bp.captive } : undefined;
-    this.meats = bp.meat.map((m) => ({ ...m }));
-    this.meat = this.meats[0];
   }
 
   next() {
-    if (this.state !== "clear") return;
+    if (this.state !== "clear" || this.campaign) return;
     this.sealFloorRelic();
     this.level++;
     this.hp = Math.min(this.maxHp, this.hp + 1);
@@ -1092,6 +1310,11 @@ export class Escape {
 
   retry() {
     if (this.state !== "lost" || this.retries <= 0 || this.remaining <= 0) return;
+    if (this.campaign) {
+      this.prepare();
+      this.state = "play";
+      return;
+    }
     this.retries--;
     this.reset(Boolean(this.midCheckpoint));
     this.hp = Math.min(this.maxHp, Math.max(6, this.hp));
@@ -1110,6 +1333,7 @@ export class Escape {
   }
 
   sealFloorRelic(floor = this.level): boolean {
+    if (this.campaign) return false;
     const relic = getRelicForFloor(floor);
     if (floor !== relic.floor || this.relicLedger[relic.floor] !== "available") return false;
     this.relicLedger[relic.floor] = "missed";
@@ -1127,6 +1351,7 @@ export class Escape {
     const dy = Math.abs(this.player.y - 22 - y);
     if (dx < 26 && dy < 32) {
       this.relicLedger[spec.floor] = "collected";
+      if (this.campaign) this.campaign.revision++;
       this.relicBonuses = computeRelicBonuses(this.relicLedger);
       this.relicPickup = null;
       this.relicBanner = { relic: spec, kind: "collected", timer: 2.2, maxTimer: 2.2 };
@@ -1145,7 +1370,143 @@ export class Escape {
     this.chargeTime = 0;
   }
 
-  hurt(reason: string, fall = false, amount = 1) {
+  /** Snapshot of player combat state for 3-layer box builders. */
+  playerBoxState(): PlayerBoxState {
+    return {
+      x: this.player.x,
+      y: this.player.y,
+      dash: this.dash,
+      diveActive: this.diveActive,
+      wallSlide: this.wallSlide,
+      ground: Boolean(this.ground),
+      parryTimer: this.parryTimer,
+      shadeActive: this.shadeActive,
+      invincible: this.invincible,
+      face: this.face,
+    };
+  }
+
+  /** Player tight favor-the-player hurtbox (shaves off hat/coat/boots). */
+  getPlayerHurtbox(): AABB {
+    return getPlayerHurtbox(this.playerBoxState());
+  }
+
+  /** Player solid pushbox for terrain and soft enemy body-bump resolution. */
+  getPlayerPushbox(): AABB {
+    return getPlayerPushbox(this.player.x, this.player.y);
+  }
+
+  /** Enemy / Boss silhouette-accurate hurtbox. */
+  getEnemyHurtbox(e: Enemy): AABB {
+    return getEnemyHurtbox(
+      e,
+      e.kind === "boss" ? this.activeBossConfig : undefined,
+      e.kind === "boss" && this.bossExposed !== null,
+    );
+  }
+
+  /** Enemy / Boss tight contact hitbox. */
+  getEnemyContactHitbox(e: Enemy): AABB {
+    return getEnemyContactHitbox(e, e.kind === "boss" ? this.activeBossConfig : undefined);
+  }
+
+  /** Enemy / Boss physical bump pushbox. */
+  getEnemyPushbox(e: Enemy): AABB {
+    return getEnemyPushbox(e, e.kind === "boss" ? this.activeBossConfig : undefined);
+  }
+
+  /** Directional impact camera kick (decays smoothly on top of trauma shake). */
+  kickCamera(dx: number, dy: number) {
+    this.shakeX = limit(this.shakeX + dx, -18, 18);
+    this.shakeY = limit(this.shakeY + dy, -14, 14);
+  }
+
+  /** Spring squash-and-stretch impulse on the player silhouette. */
+  setSquash(sx: number, sy: number) {
+    this.squashX = sx;
+    this.squashY = sy;
+  }
+
+  /** Increment active combat chain for tactile audio/visual feedback. */
+  private bumpCombo() {
+    this.comboChain++;
+    this.comboTimer = 2.6;
+  }
+
+  /**
+   * Hollow Knight-style attacker recoil on melee connection:
+   * Pushes the player cleanly back away from the target with a short control-damp
+   * window so holding forward never slides you straight into enemy contact damage.
+   * Jump, Dash, and Parry cancel recoil immediately so controls stay razor-sharp.
+   */
+  private applyAttackRecoil(targetX: number, strengthScale = 1, isClink = false) {
+    const away = Math.sign(this.player.x - targetX) || -this.strike;
+    const base = isClink ? 360 : this.spec.recoil;
+    this.recoil = away * base * strengthScale;
+    this.recoilLock = Math.max(this.recoilLock, isClink ? 0.15 : this.chargedSwing ? 0.135 : 0.105);
+    // Immediately arrest forward run momentum into the struck enemy so frame-1 kickback feels instant & crisp!
+    if (Math.sign(this.vx) === -away) {
+      this.vx *= 0.12;
+    }
+    this.knockbackDir = away;
+    if (this.ground) {
+      this.kickDust(this.player.x - away * 8, this.player.y, -away);
+    } else if (!this.aim && !this.campaign) {
+      // Mid-air horizontal clash gives a crisp buoyant micro-pop like Hollow Knight / Dead Cells!
+      this.vy = Math.min(this.vy, -155);
+    }
+    this.setSquash(0.88, 1.12);
+    this.kickCamera(-away * (isClink ? 7 : 5), 0);
+  }
+
+  /**
+   * Soft physical body-bump knockback when overlapping an enemy's pushbox.
+   * Always skipped during Shade Cloak phasing, and softened when pinned against a wall
+   * so enemies can never corner-trap the player.
+   */
+  private resolveEnemyBump(e: Enemy) {
+    if (this.shadeActive || this.bumpCooldown > 0 || this.state !== "play") return;
+    if (e.hp <= 0 || (e.kind === "boss" && this.arenaState !== "locked")) return;
+    // NEVER bump-shield the player out of the way of an active lunge/charge/roll/sweep!
+    if (e.lunge > 0 || e.rolling || (e.sweepActive ?? 0) > 0) return;
+    const pPush = this.getPlayerPushbox();
+    const ePush = this.getEnemyPushbox(e);
+    if (!aabbIntersectsAABB(pPush, ePush)) return;
+    const { ox, oy } = aabbOverlap(pPush, ePush);
+    if (ox <= 1 || oy <= 4) return;
+
+    const p = this.player;
+    const away = Math.sign(p.x - e.x) || -this.face || -1;
+    // Anti-corner-trap: check if solid wall is right behind the player
+    const wallPinned = Boolean(this.pointInSolid(p.x + away * 18, p.y - 22, 0));
+    const bumpSpeed = wallPinned ? 120 : e.kind === "boss" ? 265 : 225;
+    this.recoil = away * bumpSpeed;
+    this.recoilLock = Math.max(this.recoilLock, wallPinned ? 0.04 : 0.095);
+    if (Math.sign(this.vx) === -away) this.vx *= 0.12;
+    this.knockbackDir = away;
+    this.bumpCooldown = 0.18;
+    // Gentle upward bump hop when grounded so colliding feels tactile and physical
+    if (this.ground && !wallPinned) {
+      this.vy = -135;
+      this.ground = undefined;
+    } else if (!this.ground) {
+      this.vy = Math.min(this.vy, -95);
+    }
+    // Slight counter-nudge on regular grounded enemies
+    if (e.kind !== "boss" && e.frozen <= 0) {
+      e.push = -away * 105;
+    }
+    const midX = (p.x + e.x) * 0.5;
+    const midY = p.y - 24;
+    this.effects.push({ x: midX, y: midY, age: 0, angle: away > 0 ? 0 : Math.PI, color: "#ffd89c", kind: "bump", dx: away, dy: -0.35 });
+    this.kickDust(p.x, p.y, -away);
+    this.setSquash(0.84, 1.18);
+    this.shake = Math.max(this.shake, 0.055);
+    this.kickCamera(away * 5, -2);
+    this.cue("bump");
+  }
+
+  hurt(reason: string, fall = false, amount = 1, sourceX?: number) {
     if (this.invincible > 0 && !fall) return;
     if (
       !fall &&
@@ -1159,23 +1520,39 @@ export class Escape {
     this.cancelCharge();
     this.parryTimer = this.queuedParry = this.riposteTimer = 0;
     this.riposteTarget = null;
+    this.chainingHeal = false;
     this.dash = this.focus = this.jumpHold = 0;
     this.shadeActive = false;
     this.diveActive = false;
     this.wallSlide = 0;
-    this.freeze = dmg >= 2 ? 0.105 : 0.078;
-    this.shake = dmg >= 2 ? 0.28 : 0.21;
+    this.comboChain = 0;
+    this.comboTimer = 0;
+    this.freeze = dmg >= 2 ? 0.11 : 0.082;
+    this.shake = dmg >= 2 ? 0.30 : 0.22;
+    this.impactFlash = dmg >= 2 ? 0.045 : 0.03;
     this.cue("hurt");
     if (!fall) {
-      this.recoil = -this.face * 220;
-      this.vy = -210;
+      const away = sourceX !== undefined ? (Math.sign(this.player.x - sourceX) || -this.face) : -this.face;
+      this.recoil = away * (dmg >= 2 ? 430 : 350);
+      if (Math.sign(this.vx) === -away) this.vx *= 0.12;
+      this.vy = dmg >= 2 ? -330 : -270;
+      this.hurtLock = dmg >= 2 ? 0.21 : 0.16;
+      this.knockbackDir = away;
+      this.bumpCooldown = 0.24;
       this.ground = undefined;
       this.hazardGrace = 0.32;
+      this.setSquash(0.76, 1.24);
+      this.kickCamera(away * (dmg >= 2 ? 12 : 8), -6);
+      this.kickDust(this.player.x, this.player.y, -away);
     }
 
     this.invincible = 1.1;
     this.pop(this.player, `−${dmg}`, dmg >= 2 ? "#ff3b6b" : "#ff7563");
     if (this.hp <= 0) {
+      if (this.campaign) {
+        this.campaign.lost = this.grit ? { ...this.safePos, floor: this.level, grit: this.grit } : undefined;
+        this.campaign.revision++;
+      }
       this.deaths++;
       this.reason = reason;
       this.state = "lost";
@@ -1186,7 +1563,7 @@ export class Escape {
       this.ground = this.ledges.find(
         (l) => !l.broken && this.player.x >= l.x - 10 && this.player.x <= l.x + l.w + 10 && Math.abs(this.player.y - l.y) <= 10,
       );
-      this.recoil = this.vx = this.vy = this.air = 0;
+      this.recoil = this.recoilLock = this.hurtLock = this.vx = this.vy = this.air = 0;
       this.airDash = true;
       if (this.hazard?.kind === "lava") {
         this.lavaY = Math.min(this.hazard.startY, Math.max(this.lavaY, this.player.y + 220));
@@ -1217,11 +1594,15 @@ export class Escape {
   private beginParry() {
     if (!this.queuedParry || this.parryTimer || this.parryCooldown || this.parryRecovery ||
         this.diveActive || (!this.ground && this.parryAirUsed)) return;
-    this.queuedParry = this.queuedHit = this.swing = this.focus = 0;
+    // Allow Parry-Cancel out of melee recovery & recoil so responsive defense always wins!
+    if (this.cutting && (!this.campaign || this.swingDuration - this.swing < 0.12)) return;
+    this.queuedParry = this.queuedHit = this.swing = this.focus = this.recoilLock = 0;
+    this.activeMeleeHitbox = null;
     this.cancelCharge();
     this.parryDuration = PARRY_WINDOWS[this.parrySpamCount] + this.relicBonuses.parryWindowBonus;
     this.parryTimer = this.parryDuration;
     this.parryAirUsed = !this.ground;
+    this.setSquash(1.12, 0.9);
     this.cue("parryAttempt");
   }
 
@@ -1235,12 +1616,18 @@ export class Escape {
     this.parrySpamCount = this.parrySpamDecay = 0;
     this.parryAirUsed = false;
     this.parryFlashTimer = 0.18;
+    this.impactFlash = 0.045;
     this.riposteTimer = 0.65;
     this.riposteTarget = source ?? null;
     this.invincible = Math.max(this.invincible, 0.26);
-    this.freeze = Math.max(this.freeze, bolt ? 0.055 : 0.075);
-    this.shake = Math.max(this.shake, 0.12);
-    this.grit = Math.min(this.maxGrit, this.grit + (bolt ? 1 : 2));
+    this.freeze = Math.max(this.freeze, bolt ? 0.058 : 0.082);
+    this.shake = Math.max(this.shake, 0.15);
+    const away = source ? (Math.sign(this.player.x - source.x) || -this.face) : -this.face;
+    this.kickCamera(away * 8, -3);
+    this.recoil = away * (bolt ? 110 : 185);
+    this.bumpCooldown = 0.22;
+    this.bumpCombo();
+    this.grit = Math.min(this.maxGrit, this.grit + (bolt ? 1 : 2) + (this.campaign?.equipped === 0 ? 1 : 0));
     if (this.relicBonuses.parryResetsDash) this.dashDelay = 0;
     if (!this.ground) {
       this.vy = -420;
@@ -1275,10 +1662,25 @@ export class Escape {
       (isMoveParryable(this.bossMove) && source.windup <= 0 && this.bossSubPhase > 0);
     if (attacking && this.canParry(source.x, source.y - 24)) {
       this.perfectParry(source, false, atX, atY);
+      source.lunge = 0;
+      source.rolling = false;
+      source.sweepActive = 0;
+      source.pogoable = false;
+      source.armoredFront = false;
+      source.windup = 0;
+      source.push = Math.sign(source.x - this.player.x || 1) * 260;
+      if (source.hp > 0 && source.stagger <= 0 && this.bossMove !== "stagger") {
+        this.bossExposed = "recoil";
+        this.bossSubPhase = 90;
+        this.bossTimer = 0.65;
+        source.recovery = 0.65;
+        this.bossAntiPogoTell = null;
+        this.windForce = 0;
+      }
       return "parried";
     }
     if (this.invincible > 0) return "ignored";
-    this.hurt(this.activeBossConfig.name, false, damage);
+    this.hurt(this.activeBossConfig.name, false, damage, source.x);
     return "hurt";
   }
 
@@ -1352,8 +1754,10 @@ export class Escape {
       this.blasts = [];
       this.snareLines = [];
       this.mirages = [];
-      this.freeze = Math.max(this.freeze, 0.085);
-      this.shake = 0.24;
+      this.freeze = Math.max(this.freeze, 0.095);
+      this.shake = 0.28;
+      this.impactFlash = 0.055;
+      this.kickCamera((Math.sign(e.x - this.player.x) || 1) * 10, -4);
       this.bossPogoCount = this.bossOverheadTime = 0;
       this.bossAntiPogoTell = null;
       this.cue("postureBreak", undefined, e.bossId);
@@ -1374,15 +1778,21 @@ export class Escape {
     const staggerBonus = e.kind === "boss" && e.stagger > 0 ? 1 : 0;
     const overheatMult = e.kind === "boss" && this.bossExposed === "overheat" ? 1.5 : 1;
     const total = Math.ceil((n + staggerBonus) * overheatMult);
-    e.hit = 0.13;
+    e.hit = 0.16;
+    const hitDirX = Math.sign(e.x - this.player.x) || this.strike || this.face;
+    const hurtBox = this.getEnemyHurtbox(e);
+    const hitCy = hurtBox.y + hurtBox.h * 0.5;
     this.effects.push({
       x: e.x,
-      y: e.y - (e.large ? 48 : 26),
+      y: hitCy,
       angle: (this.aim * Math.PI) / 2 + (this.aim ? 0 : this.combo * 0.4),
       age: 0,
       color: e.hp <= total ? "#ffcb47" : this.spec.color,
       kind: "slash",
+      dx: hitDirX,
+      dy: this.aim ? this.aim : -0.2,
     });
+    this.bumpCombo();
 
     e.hp -= total;
     this.pop(
@@ -1396,9 +1806,38 @@ export class Escape {
     }
     this.kills++;
     this.cue("break");
-    if (e.kind !== "boss") return true;
+    this.effects.push({
+      x: e.x,
+      y: hitCy,
+      age: 0,
+      angle: hitDirX > 0 ? 0 : Math.PI,
+      color: e.kind === "boss" ? "#ffd85a" : this.spec.color,
+      kind: "ko",
+      dx: hitDirX,
+      dy: -0.35,
+    });
+    if (e.kind !== "boss") {
+      this.freeze = Math.max(this.freeze, 0.064);
+      this.shake = Math.max(this.shake, 0.12);
+      this.impactFlash = Math.max(this.impactFlash, 0.032);
+      this.kickCamera(hitDirX * 8, -3);
+      return true;
+    }
 
     this.arenaState = "cleared";
+    if (this.campaign) {
+      this.campaign.cleared.add(this.level);
+      if (!this.boss) {
+        const n = this.campaign.cleared.size;
+        this.updrafts = currents(this.campaign.cleared);
+        this.narrate(n === 6 ? "The launch is free! Ride the current marked Surface above the dry dock." :
+          n === 1 ? "The first chain breaks. Steam returns to the dock and the shaft outside." :
+          n % 2 === 0 ? "The launch rises. A new current climbs the dry dock." :
+          "Another chain falls. The crew can see daylight through the grates.");
+      }
+      this.campaign.revision++;
+      this.cue(this.boss ? "victory" : "clear");
+    }
     this.bossPogoCount = this.bossOverheadTime = 0;
     this.bossAntiPogoTell = null;
     this.phaseBanner = null;
@@ -1410,14 +1849,16 @@ export class Escape {
     this.mirages = [];
     this.windForce = 0;
     this.bossExposed = null;
-    this.shake = 0.32;
-    this.freeze = 0.1;
+    this.shake = 0.38;
+    this.freeze = 0.125;
+    this.impactFlash = 0.065;
+    this.kickCamera(hitDirX * 14, -6);
     if (this.boss) {
       this.sealFloorRelic();
       this.state = "won";
       return true;
     }
-    this.key = true;
+    this.key = !this.campaign;
     this.pop(this.player, `${this.activeBossConfig.name} defeated!`, "#76ffdb");
     return true;
   }
@@ -1665,10 +2106,27 @@ export class Escape {
     }
   }
 
-  private impact(p: Point, kind: "slash" | "parry" | "pogo" | "clink" | "crystal" = "slash") {
-    this.freeze = Math.max(this.freeze, kind === "parry" ? 0.056 : kind === "pogo" || kind === "crystal" ? 0.034 : 0.04);
-    if (kind === "parry" || kind === "clink") this.shake = Math.max(this.shake, 0.08);
-    this.cue(kind === "slash" ? "cut" : kind);
+  private impact(p: Point, kind: "slash" | "parry" | "pogo" | "clink" | "crystal" | "sweetspot" = "slash") {
+    this.freeze = Math.max(
+      this.freeze,
+      this.campaign && (kind === "slash" || kind === "pogo") ? 2 / 60 :
+      kind === "parry"
+        ? 0.058
+        : kind === "sweetspot"
+          ? 0.054
+          : kind === "pogo" || kind === "crystal"
+            ? 0.036
+            : 0.04,
+    );
+    if (kind === "parry" || kind === "clink" || kind === "sweetspot") {
+      this.shake = Math.max(this.shake, kind === "sweetspot" ? 0.1 : 0.09);
+    }
+    if (kind === "sweetspot") {
+      this.impactFlash = Math.max(this.impactFlash, 0.025);
+      this.cue("sweetspot", this.fruit);
+    } else {
+      this.cue(kind === "slash" ? "cut" : kind);
+    }
     if (kind !== "slash") {
       this.effects.push({
         ...p,
@@ -1681,36 +2139,55 @@ export class Escape {
               ? "#76ffdb"
               : kind === "crystal"
                 ? "#7df9ff"
-                : "#fff1a3",
+                : kind === "sweetspot"
+                  ? "#ffe47a"
+                  : "#fff1a3",
         kind,
       });
     }
   }
 
-  private bounce() {
+  private bounce(targetX?: number) {
     if (this.bounced) return;
     this.bounced = true;
     this.ground = undefined;
     this.wallSlide = 0;
     this.jumpHold = 0;
+    this.recoilLock = 0;
     this.air = 0;
     this.grace = 0;
     this.airDash = true;
-    this.dashDelay = Math.min(this.dashDelay, 0.1);
+    this.dashDelay = this.campaign ? 0 : Math.min(this.dashDelay, 0.1);
+    if (this.campaign?.equipped === 2) this.shadeCooldown = 0;
+    this.jumpVel = JUMP_SPEED;
     this.vy = -this.spec.pogo;
     this.cutJump = false;
     this.hazardGrace = Math.max(this.hazardGrace, 0.1);
+    this.setSquash(0.84, 1.18);
+    this.kickCamera(0, 5);
+    // Subtle separation nudge if dead-center over an enemy crown so pogo never drops into torso
+    if (targetX !== undefined && Math.abs(this.player.x - targetX) < 10) {
+      const nudge = Math.sign(this.player.x - targetX) || -this.face;
+      this.recoil = nudge * 75;
+    }
   }
 
-  private reaches(x: number, y: number, rx: number, ry: number) {
-    const dx = x - this.player.x;
-    const dy = y - (this.player.y - 28);
-    const forward = this.aim ? dy * this.aim : dx * this.strike;
-    const side = this.aim ? dx : dy;
-    const half = this.aim ? ry : rx;
-    const reach = this.spec.reach;
-    const sidePad = this.aim ? this.spec.sideV : this.spec.sideH;
-    return forward >= -half && forward <= reach + half && Math.abs(side) < sidePad + (this.aim ? rx : ry);
+  private isLineClear(ox: number, oy: number, box: AABB): boolean {
+    return hasLineOfSightToAABB(ox, oy, box, (x1, y1, x2, y2) => this.segmentBlocked(x1, y1, x2, y2));
+  }
+
+  private currentMeleeHitbox(): MeleeHitbox {
+    return getPlayerMeleeHitbox(
+      this.player.x,
+      this.player.y,
+      this.strike,
+      this.aim,
+      this.fruit,
+      this.spec,
+      this.chargedSwing,
+      this.prevPlayerX,
+      this.prevPlayerY,
+    );
   }
 
   private activateCrystal(c: DashCrystal, fromDownSlash = false) {
@@ -1726,6 +2203,9 @@ export class Escape {
 
   private airKick() {
     const { x, y } = this.player;
+    const bell = this.bell;
+    if (bell?.needs === 2 && Math.hypot(bell.x - x, bell.y - y + 22) <= 68 &&
+        !this.segmentBlocked(x, y - 22, bell.x, bell.y)) this.ringBell();
     this.bolts = this.bolts.filter(b => b.friendly || b.heavy || (b.delay ?? 0) > 0 ||
       Math.hypot(b.x - x, b.y - y + 22) > 68 || this.segmentBlocked(x, y - 22, b.x, b.y));
     this.effects.push({ x, y: y - 12, angle: 0, age: 0, color: "#ff9b54", kind: "pogo" });
@@ -1790,10 +2270,20 @@ export class Escape {
   }
 
   private resolveBlade() {
-    if (!this.cutting) return;
+    if (!this.cutting) {
+      this.activeMeleeHitbox = null;
+      return;
+    }
     const p = this.player;
-    const px = p.x;
-    const py = p.y - 26;
+    const hitbox = this.currentMeleeHitbox();
+    this.activeMeleeHitbox = hitbox;
+    const px = hitbox.originX;
+    const py = hitbox.originY;
+    const bell = this.bell;
+    if (bell?.needs === 1 && this.chargedSwing) {
+      const target = { x: bell.x - 19, y: bell.y - 22, w: 38, h: 44 };
+      if (testMeleeAgainstAABB(hitbox, target).hit && this.isLineClear(px, py, target)) this.ringBell();
+    }
     const saber = this.saved.includes(1);
     let baseDmg = this.spec.dmg;
     let isStaticBurst = false;
@@ -1804,18 +2294,18 @@ export class Escape {
       baseDmg += 1;
     }
 
-    // Enemies & Bosses (strict solid line-of-sight check — NO hitting through walls/platforms!)
+    // Enemies & Bosses (3-layer silhouette-accurate Hurtbox + Swept Capsule Hitbox + Multi-Ray LoS!)
     for (const e of this.enemies) {
       if (e.hp <= 0 || this.struck.has(e)) continue;
       if (e.kind === "boss" && this.arenaState === "idle") continue;
-      const height = e.kind === "boss" ? Math.round(58 * this.activeBossConfig.scale) : e.kind === "flyer" ? 40 : 50;
-      const rx = e.kind === "boss" ? Math.round(18 * this.activeBossConfig.scale) : 17;
-      const ty = e.y - height / 2;
-      if (!this.reaches(e.x, ty, rx, height / 2)) continue;
-      if (this.segmentBlocked(px, py, e.x, ty)) continue;
+      const hurtbox = this.getEnemyHurtbox(e);
+      const hitRes = testMeleeAgainstAABB(hitbox, hurtbox);
+      if (!hitRes.hit) continue;
+      if (!this.isLineClear(px, py, hurtbox)) continue;
       this.struck.add(e);
       if ((e.phaseInvuln ?? 0) > 0) {
         this.wound(e, baseDmg);
+        this.applyAttackRecoil(e.x, 1.0, true);
         continue;
       }
 
@@ -1827,14 +2317,15 @@ export class Escape {
           e.ripBackBlindspot = false;
           this.pop(e, "BACKSTAB!", "#69ffe6");
           this.strikeEnemy(e, baseDmg, true);
-          this.impact(e, "parry");
-          if (this.aim === 1) this.bounce();
+          this.impact({ x: hitRes.hitX, y: hitRes.hitY }, "parry");
+          if (this.aim === 1) this.bounce(e.x);
+          else this.applyAttackRecoil(e.x, 0.9, false);
           continue;
         }
         e.parryStance = 0;
         e.ripBackBlindspot = false;
-        this.impact({ x: e.x, y: e.y - 52 }, "clink");
-        this.recoil = -this.strike * 240;
+        this.impact({ x: hitRes.hitX, y: hitRes.hitY }, "clink");
+        this.applyAttackRecoil(e.x, 1.05, true);
         this.pop(e, "COUNTER!", "#ff4b6e");
         const dir = Math.sign(p.x - e.x) || 1;
         e.dir = dir;
@@ -1862,30 +2353,30 @@ export class Escape {
 
       // Armored spin/roll deflects frontal slashes, while downward pogo bounces safely & damages!
       if (!this.chargedSwing && (e.rolling || e.armoredFront) && this.aim !== 1) {
-        this.impact({ x: e.x, y: e.y - 34 }, "clink");
-        this.recoil = -this.strike * 230;
+        this.impact({ x: hitRes.hitX, y: hitRes.hitY }, "clink");
+        this.applyAttackRecoil(e.x, 1.0, true);
         this.pop(e, "POGO IT!", "#ff9d5c");
         continue;
       }
 
-      // Riot Shielder frontal block
+      // Riot Shielder frontal Shield Guardbox (jumping over or spacing behind cleanly bypasses the shield!)
+      const shieldBox = getShieldGuardbox(e);
       const hittingFront = !this.aim && Math.sign(p.x - e.x) === e.dir;
       if (
-        e.kind === "shield" &&
+        shieldBox &&
         !this.chargedSwing &&
         hittingFront &&
-        e.frozen <= 0 &&
-        e.stun <= 0 &&
-        e.lunge <= 0 &&
-        e.recovery <= 0.45
+        testMeleeAgainstAABB(hitbox, shieldBox).hit
       ) {
-        this.impact({ x: e.x + e.dir * 16, y: e.y - 28 }, "clink");
-        this.recoil = -this.strike * 220;
-        e.push = this.strike * 70;
+        this.impact({ x: shieldBox.x + shieldBox.w * 0.5, y: shieldBox.y + shieldBox.h * 0.5 }, "clink");
+        this.applyAttackRecoil(e.x, 1.0, true);
+        e.push = this.strike * 95;
         this.pop(e, "BLOCKED", "#b4c9ff");
         continue;
       }
 
+      const sweetspot = hitRes.sweetspot && !this.aim;
+      this.lastHitSweetspot = sweetspot;
       if (!this.strikeEnemy(e, baseDmg)) continue;
       if (this.chargedSwing && (e.kind === "shield" || e.armoredFront || e.rolling)) {
         this.pop(e, "GUARD BREAK!", "#69ffe6");
@@ -1893,28 +2384,34 @@ export class Escape {
         e.armoredFront = false;
       }
       this.applyFruitStatus(e, 0);
-      if (isStaticBurst && e.kind !== "boss") e.stun = Math.max(e.stun, 0.1);
+      if (isStaticBurst && e.kind !== "boss") e.stun = Math.max(e.stun, 0.12);
 
       if (this.gritIcd <= 0) {
         this.grit = Math.min(this.maxGrit, this.grit + 1);
-        this.gritIcd = 0.4;
+        this.gritIcd = this.campaign ? this.spec.contact : 0.4;
       }
 
       if (this.aim === 1) {
-        this.bounce();
-        this.impact({ x: e.x, y: e.y - height * 0.6 }, "pogo");
+        this.bounce(e.x);
+        this.impact({ x: hitRes.hitX, y: hitRes.hitY }, "pogo");
+      } else if (this.aim === -1) {
+        // Tactile downward resistance when up-slashing an airborne/overhead foe
+        if (!this.ground && !this.campaign) this.vy = Math.max(this.vy, 110);
+        this.kickCamera(0, -5);
+        this.impact({ x: hitRes.hitX, y: hitRes.hitY }, "slash");
       } else {
-        this.impact(e, "slash");
-      }
-
-      if (!this.aim) {
-        this.recoil = -this.strike * 110;
-        const basePush = e.kind === "boss" ? 45 : 240;
-        e.push = this.strike * basePush * this.spec.push;
+        this.impact({ x: hitRes.hitX, y: hitRes.hitY }, sweetspot ? "sweetspot" : "slash");
+        // True Hollow Knight attacker knockback recoil + crisp enemy knockback!
+        const recoilScale = this.chargedSwing ? 1.28 : sweetspot ? 1.14 : 1.0;
+        this.applyAttackRecoil(e.x, recoilScale, false);
+        const pushAway = Math.sign(e.x - p.x) || this.strike;
+        const basePush = e.kind === "boss" ? 55 : 285;
+        const sweetMult = this.chargedSwing ? 1.45 : sweetspot ? 1.25 : 1.0;
+        e.push = pushAway * basePush * this.spec.push * sweetMult;
       }
       if (!e.large) {
         e.windup = e.lunge = 0;
-        e.recovery = 0.24;
+        e.recovery = Math.max(e.recovery, 0.28);
       }
     }
 
@@ -1923,8 +2420,10 @@ export class Escape {
       if ((b.delay ?? 0) > 0 || b.friendly) return true;
       const pogoableSpecial = (b.kind === "yoyo" || b.kind === "boomerang") && this.aim === 1;
       if (b.heavy && !pogoableSpecial && !b.deflectable) return true;
-      if (!this.reaches(b.x, b.y, b.deflectable ? 18 : 11, b.deflectable ? 18 : 11)) return true;
-      if (this.segmentBlocked(px, py, b.x, b.y)) return true;
+      const r = b.deflectable ? 20 : 13;
+      const boltBox: AABB = { x: b.x - r, y: b.y - r, w: r * 2, h: r * 2 };
+      if (!testMeleeAgainstAABB(hitbox, boltBox).hit) return true;
+      if (!this.isLineClear(px, py, boltBox)) return true;
       if (b.deflectable) {
         // Failed Champion style: bat slag/boulder BACK into the boss for +3 dmg & bonus stagger!
         const boss = this.chief;
@@ -1941,34 +2440,40 @@ export class Escape {
         b.deflectable = false;
         b.life = 1.6;
         b.color = "#69ffe6";
+        this.bumpCombo();
         this.impact(b, "parry");
         this.pop(b, "DEFLECT!", "#69ffe6");
-        if (this.aim === 1) this.bounce();
+        if (this.aim === 1) this.bounce(b.x);
+        else this.applyAttackRecoil(b.x, 0.85, false);
         return true;
       }
       if (pogoableSpecial) {
-        this.bounce();
+        this.bounce(b.x);
         this.impact(b, "pogo");
         return true; // Pogo bounces off harpoon/boomerang without erasing it
       }
+      this.bumpCombo();
       this.impact(b, "parry");
-      if (this.aim === 1) this.bounce();
+      if (this.aim === 1) this.bounce(b.x);
       return false;
     });
 
     // Slash or Pogo Garmr's Rime-Fang Caltrops!
     this.traps = this.traps.filter((tr) => {
       if (tr.kind !== "caltrop" || tr.warn > 0) return true;
-      if (!this.reaches(tr.x, tr.y - 18, 22, 22)) return true;
-      if (this.segmentBlocked(px, py, tr.x, tr.y - 18)) return true;
+      const box: AABB = { x: tr.x - 22, y: tr.y - 40, w: 44, h: 44 };
+      if (!testMeleeAgainstAABB(hitbox, box).hit) return true;
+      if (!this.isLineClear(px, py, box)) return true;
       if (this.aim === 1) {
-        // Downward pogo bounces cleanly off caltrop without destroying it (or shatters if double hit)
-        this.bounce();
+        // Downward pogo bounces cleanly off caltrop without destroying it
+        this.bounce(tr.x);
         this.impact({ x: tr.x, y: tr.y - 18 }, "pogo");
         return true;
       }
       this.grit = Math.min(this.maxGrit, this.grit + 1);
+      this.bumpCombo();
       this.impact({ x: tr.x, y: tr.y - 18 }, "crystal");
+      this.applyAttackRecoil(tr.x, 0.65, false);
       this.pop(tr, "SHATTER!", "#9be8ff");
       return false;
     });
@@ -1977,8 +2482,9 @@ export class Escape {
     if (this.aim === 1 && !this.bounced) {
       for (const mr of this.mirages) {
         if (!mr.pogoable || (mr.warn ?? 0) > 0) continue;
-        if (!this.reaches(mr.x, mr.y - 24, 28, 28)) continue;
-        this.bounce();
+        const box: AABB = { x: mr.x - 28, y: mr.y - 52, w: 56, h: 56 };
+        if (!testMeleeAgainstAABB(hitbox, box).hit) continue;
+        this.bounce(mr.x);
         this.impact({ x: mr.x, y: mr.y - 24 }, "pogo");
         break;
       }
@@ -1986,21 +2492,26 @@ export class Escape {
 
     // Hit Haki/Soul Totems
     for (const t of this.totems) {
-      if (t.charges <= 0 || this.struckTotems.has(t) || !this.reaches(t.x, t.y - 26, 20, 26)) continue;
-      if (this.segmentBlocked(px, py, t.x, t.y - 26)) continue;
+      if (t.charges <= 0 || this.struckTotems.has(t)) continue;
+      const box: AABB = { x: t.x - 20, y: t.y - 52, w: 40, h: 52 };
+      if (!testMeleeAgainstAABB(hitbox, box).hit) continue;
+      if (!this.isLineClear(px, py, box)) continue;
       this.struckTotems.add(t);
       t.charges--;
       t.hit = 0.2;
       this.grit = Math.min(this.maxGrit, this.grit + 1);
       this.impact({ x: t.x, y: t.y - 26 }, "parry");
       this.pop(t, "+1 Haki", "#69ffe6");
-      if (this.aim === 1) this.bounce();
+      if (this.aim === 1) this.bounce(t.x);
+      else this.applyAttackRecoil(t.x, 0.55, false);
     }
 
     // Slash Dash Refill Crystals
     for (const c of this.crystals) {
-      if (c.timer > 0 || this.struckCrystals.has(c) || !this.reaches(c.x, c.y, 22, 22)) continue;
-      if (this.segmentBlocked(px, py, c.x, c.y)) continue;
+      if (c.timer > 0 || this.struckCrystals.has(c)) continue;
+      const box: AABB = { x: c.x - 22, y: c.y - 22, w: 44, h: 44 };
+      if (!testMeleeAgainstAABB(hitbox, box).hit) continue;
+      if (!this.isLineClear(px, py, box)) continue;
       this.struckCrystals.add(c);
       this.activateCrystal(c, this.aim === 1);
     }
@@ -2009,17 +2520,20 @@ export class Escape {
     if (this.aim === 1 && !this.bounced) {
       for (const s of this.saws) {
         if (this.struckSaws.has(s)) continue;
-        const rp = (s.r + 8) * 0.85;
-        if (!this.reaches(s.x, s.y, rp, rp)) continue;
-        if (this.segmentBlocked(px, py, s.x, s.y)) continue;
+        const rp = (s.r + 8) * 0.88;
+        const box: AABB = { x: s.x - rp, y: s.y - rp, w: rp * 2, h: rp * 2 };
+        if (!testMeleeAgainstAABB(hitbox, box).hit) continue;
+        if (!this.isLineClear(px, py, box)) continue;
         this.struckSaws.add(s);
         this.bounce();
         this.impact({ x: s.x, y: s.y }, "pogo");
         return;
       }
       for (const ln of this.lanterns) {
-        if (this.struckLanterns.has(ln) || !this.reaches(ln.x, ln.y, 22, 22)) continue;
-        if (this.segmentBlocked(px, py, ln.x, ln.y)) continue;
+        if (this.struckLanterns.has(ln)) continue;
+        const box: AABB = { x: ln.x - 24, y: ln.y - 24, w: 48, h: 48 };
+        if (!testMeleeAgainstAABB(hitbox, box).hit) continue;
+        if (!this.isLineClear(px, py, box)) continue;
         this.struckLanterns.add(ln);
         ln.hit = 0.22;
         this.bounce();
@@ -2030,15 +2544,18 @@ export class Escape {
         if (rs.dir === "down") continue;
         const st = retractSpikeState(rs, this.local);
         if (st.phase !== "active") continue;
-        if (!this.reaches(rs.x + rs.w / 2, rs.y - 12, rs.w / 2, 14)) continue;
-        if (this.segmentBlocked(px, py, limit(px, rs.x + 6, rs.x + rs.w - 6), rs.y - 12)) continue;
+        const box: AABB = { x: rs.x, y: rs.y - 26, w: rs.w, h: 28 };
+        if (!testMeleeAgainstAABB(hitbox, box).hit) continue;
+        if (!this.isLineClear(px, py, box)) continue;
         this.bounce();
         this.impact({ x: px, y: rs.y - 14 }, "pogo");
         return;
       }
       for (const l of this.ledges) {
-        if (!l.spikes || l.broken || !this.reaches(l.x + l.w / 2, l.y - 20, 28, 12)) continue;
-        if (this.segmentBlocked(px, py, l.x + l.w / 2, l.y - 16)) continue;
+        if (!l.spikes || l.broken) continue;
+        const box: AABB = { x: l.x + l.w / 2 - 28, y: l.y - 32, w: 56, h: 24 };
+        if (!testMeleeAgainstAABB(hitbox, box).hit) continue;
+        if (!this.isLineClear(px, py, box)) continue;
         this.bounce();
         this.impact({ x: l.x + l.w / 2, y: l.y - 24 }, "pogo");
         return;
@@ -2046,11 +2563,10 @@ export class Escape {
       for (const w of this.walls) {
         if (!w.spikeZones) continue;
         for (const z of w.spikeZones) {
-          const midY = (z.y0 + z.y1) * 0.5;
-          const halfH = (z.y1 - z.y0) * 0.5;
           const sx = z.side === "left" ? w.x - 8 : z.side === "right" ? w.x + w.w + 8 : w.x + w.w * 0.5;
-          if (!this.reaches(sx, midY, 16, halfH)) continue;
-          if (this.segmentBlocked(px, py, sx, limit(py + 30, z.y0, z.y1))) continue;
+          const box: AABB = { x: sx - 16, y: z.y0, w: 32, h: Math.max(4, z.y1 - z.y0) };
+          if (!testMeleeAgainstAABB(hitbox, box).hit) continue;
+          if (!this.isLineClear(px, py, box)) continue;
           this.bounce();
           this.impact({ x: sx, y: p.y + 16 }, "pogo");
           return;
@@ -2066,47 +2582,67 @@ export class Escape {
   }
 
   clearBufferedActions() {
-    this.queuedParry = this.queuedHit = this.queuedCast = this.queuedDash = this.buffer = 0;
+    this.queuedParry = this.queuedHit = this.queuedCast = this.queuedDash = this.queuedDir = this.buffer = 0;
     this.cancelCharge();
   }
 
   step(dt: number, input: Input) {
     if (this.state !== "play") return;
 
-    // Input buffering stays active during hitstop freezes
+    // Input buffering stays active during hitstop freezes and dashes
+    if (input.dir !== 0 && (this.freeze > 0 || this.dash > 0)) {
+      this.queuedDir = input.dir;
+    }
     if (input.hit && !this.chargeTime && !this.queuedCharge) {
-      this.queuedHit = 0.11;
+      this.queuedHit = 0.125;
       this.queuedAim = input.aim ?? 0;
     }
-    if (input.parry) this.queuedParry = 0.10;
+    if (input.parry) this.queuedParry = 0.115;
     if (!input.hit && this.chargeTime > 0) {
       this.queuedCharge = this.chargeReady;
-      if (this.queuedCharge) this.queuedHit = 0.11;
+      if (this.queuedCharge) this.queuedHit = 0.125;
       this.chargeReady = false;
       this.chargeTime = 0;
     }
     if (input.jump) this.buffer = 0.135;
     if (input.dash) {
-      this.queuedDash = 0.11;
+      this.queuedDash = 0.12;
       this.queuedDashUp = input.aim === -1;
     }
     if (input.cast) {
-      this.queuedCast = 0.105;
+      this.queuedCast = 0.115;
       this.queuedAim = input.aim ?? this.queuedAim;
     }
 
     if (this.freeze > 0) {
       this.freeze -= dt;
+      this.impactFlash = Math.max(0, this.impactFlash - dt);
       return;
     }
 
     this.tickParry(dt);
     this.parryFlashTimer = Math.max(0, this.parryFlashTimer - dt);
+    this.impactFlash = Math.max(0, this.impactFlash - dt);
+    this.recoilLock = Math.max(0, this.recoilLock - dt);
+    this.hurtLock = Math.max(0, this.hurtLock - dt);
+    this.bumpCooldown = Math.max(0, this.bumpCooldown - dt);
+    if (this.comboTimer > 0) {
+      this.comboTimer = Math.max(0, this.comboTimer - dt);
+      if (!this.comboTimer) this.comboChain = 0;
+    }
+    // Spring-back player squash-and-stretch and directional camera punch
+    const sqDamp = 1 - Math.exp(-dt * 18);
+    this.squashX += (1 - this.squashX) * sqDamp;
+    this.squashY += (1 - this.squashY) * sqDamp;
+    const kickDamp = Math.exp(-dt * 20);
+    this.shakeX *= kickDamp;
+    this.shakeY *= kickDamp;
+
     this.gateSealRejectTimer = Math.max(0, this.gateSealRejectTimer - dt);
     if (this.phaseBanner && (this.phaseBanner.timer -= dt) <= 0) this.phaseBanner = null;
     if (this.relicBanner && (this.relicBanner.timer -= dt) <= 0) this.relicBanner = null;
     if (this.groundCracks.length) this.groundCracks = this.groundCracks.filter(c => (c.age += dt) < c.maxAge);
-    this.effects = this.effects.filter((f) => (f.age += dt) < (f.kind === "roar" || f.kind === "slam" ? 0.44 : 0.22));
+    this.effects = this.effects.filter((f) => (f.age += dt) < (f.kind === "roar" || f.kind === "slam" || f.kind === "ko" ? 0.44 : 0.24));
     this.spells = this.spells.filter((s) => (s.age += dt) < s.duration);
     this.shake = Math.max(0, this.shake - dt);
     this.dashDelay = Math.max(0, this.dashDelay - dt);
@@ -2114,6 +2650,7 @@ export class Escape {
     this.dash = Math.max(0, this.dash - dt);
     if (this.dash <= 0) this.shadeActive = false;
     this.wallLock = Math.max(0, this.wallLock - dt);
+    this.dropThrough = Math.max(0, this.dropThrough - dt);
     this.wallCoyote = Math.max(0, this.wallCoyote - dt);
     this.updraftCrest = Math.max(0, this.updraftCrest - dt);
     this.spellLock = Math.max(0, this.spellLock - dt);
@@ -2122,7 +2659,33 @@ export class Escape {
     this.checkpointBanner = Math.max(0, this.checkpointBanner - dt);
     if (this.bossIntroTimer > 0) this.bossIntroTimer = Math.max(0, this.bossIntroTimer - dt);
 
-    this.remaining -= dt;
+    if (!this.campaign) this.remaining -= dt;
+    else {
+      const look = this.ground && !input.dir && !input.hit && !input.cast && !input.jump &&
+        !input.heal && !this.swing && this.arenaState !== "locked" ? input.aim ?? 0 : 0;
+      this.lookTime = !look || Math.sign(this.lookTime) !== look ? look * dt : this.lookTime + look * dt;
+      this.lookDirection = Math.abs(this.lookTime) >= 0.36 ? look : 0;
+      this.storyTime = Math.max(0, this.storyTime - dt);
+      if (this.arenaState !== "locked" && !inDock(this.player)) {
+        const id = region(this.player, this.campaign.cleared.size >= 6);
+        if (id !== this.level) this.enterRegion(id);
+        if ((this.ground || this.vy >= 0) && !this.campaign.visited.has(id)) {
+          this.campaign.visited.add(id);
+          this.campaign.revision++;
+          this.narrate(districts[id][1]);
+        }
+      }
+      this.callBanner = Math.max(0, this.callBanner - dt);
+      if (this.arenaState === "locked" && this.local >= this.battleBeat && this.bossIntroTimer <= 0) {
+        this.battleBeat = this.local + 2.4;
+        this.cue(this.bossLastPhase === 1 ? "battle" : this.bossLastPhase === 2 ? "battleRise" : "battleFinal",
+          undefined, this.activeBossConfig.id);
+      }
+      if (this.local >= this.districtBeat && this.arenaState !== "locked") {
+        this.districtBeat = this.local + 11;
+        this.cue("district", undefined, inDock(this.player) ? BOSS_CONFIGS[0].id : this.activeBossConfig.id);
+      }
+    }
     this.elapsed += dt;
     this.local += dt;
     if (this.remaining <= 0) {
@@ -2210,13 +2773,22 @@ export class Escape {
             : a.enterFrom === "bottom"
               ? p.y <= a.triggerY && p.x >= a.x && p.x <= a.x + a.w
               : p.x >= a.triggerX && inY;
-        if (crossed) {
+        const inside = !this.campaign || (p.x >= a.x && p.x <= a.x + a.w &&
+          p.y >= a.y && p.y <= a.floorY + 4 && (!this.boss || this.campaign.cleared.size === 6));
+        if (crossed && inside) {
           this.arenaState = "locked";
+          const rematch = this.campaign?.stops[this.level] === 3;
+          if (this.campaign) {
+            this.campaign.challenge(this.level);
+            for (const cp of this.checkpoints) cp.activated = false;
+            this.storyTime = 0;
+            this.bossQueuedOpener = firstStrike[this.level];
+          }
           this.grit = Math.min(this.maxGrit, this.grit + this.relicBonuses.bossLockGritBonus);
-          this.bossIntroTimer = 1.0;
+          this.bossIntroTimer = rematch ? 0.3 : 1.0;
           this.bossMove = "roar";
-          this.bossTimer = 0.85;
-          this.cue("shutter");
+          this.bossTimer = rematch ? 0.48 : 0.85;
+          if (!this.campaign) this.cue("shutter");
           this.cue("roar", undefined, this.activeBossConfig.id);
           this.shake = 0.24;
           this.safePos = { x: limit(p.x + 28, a.x + 48, a.x + a.w - 48), y: a.floorY };
@@ -2228,7 +2800,10 @@ export class Escape {
       }
     }
 
-    if (input.dir && this.dash <= 0 && this.wallLock <= 0) this.face = input.dir;
+    if (input.dir && this.dash <= 0 && this.wallLock <= 0) {
+      this.face = input.dir;
+      this.queuedDir = 0;
+    }
 
     this.timeGrounded = this.ground ? this.timeGrounded + dt : 0;
     if (this.timeGrounded >= 0.7) this.bossPogoCount = 0;
@@ -2259,12 +2834,17 @@ export class Escape {
     if (this.queuedDash > 0 && this.dashDelay <= 0 && !this.parryTimer && this.parryRecovery <= 0.12 &&
         (this.ground || this.airDash || this.wallSlide !== 0)) {
       const fromWall = this.wallSlide;
+      if (this.queuedDir && !input.dir) this.face = this.queuedDir;
+      this.queuedDir = 0;
       this.parryRecovery = 0;
       this.cancelCharge();
       this.shadeStruck.clear();
       this.dashUp = this.relicBonuses.upDash && this.queuedDashUp;
-      this.dash = DASH_DURATION;
-      this.dashDelay = DASH_COOLDOWN + this.relicBonuses.dashCooldownDelta;
+      this.cutJump = false;
+      this.jumpVel = JUMP_SPEED;
+      this.dash = this.campaign ? (burstFrames - 0.5) / 60 : DASH_DURATION;
+      this.dashDelay = this.campaign ? (this.relicBonuses.upDash ? 0.4 : 0.6) :
+        DASH_COOLDOWN + this.relicBonuses.dashCooldownDelta;
       this.dashDir = fromWall !== 0 ? -fromWall : this.face;
       this.face = this.dashDir;
       if (!this.ground && fromWall === 0) this.airDash = false;
@@ -2274,9 +2854,13 @@ export class Escape {
       this.jumpHold = 0;
       this.diveActive = false;
       this.swing = 0;
+      this.activeMeleeHitbox = null;
       this.recoil = 0;
+      this.recoilLock = 0;
+      this.hurtLock = 0;
       this.queuedDash = 0;
       this.vy = 0;
+      this.setSquash(1.24, 0.8);
       if (this.shadeCooldown <= 0) {
         this.shadeCooldown = this.shadeCooldownMax;
         this.shadeActive = true;
@@ -2288,8 +2872,10 @@ export class Escape {
       }
     }
 
+    const descending = this.campaign && input.aim === 1;
     let inUpdraft: Updraft | undefined;
     for (const u of this.updrafts) {
+      if (descending) break;
       if (p.x >= u.x && p.x <= u.x + u.w && p.y >= u.y && p.y - 36 <= u.y + u.h) {
         inUpdraft = u;
         break;
@@ -2301,10 +2887,17 @@ export class Escape {
       w?.spikeZones?.some(z => (z.side === side || z.side === "both") && p.y - 9 > z.y0 && p.y - 39 < z.y1);
 
     if (this.dash <= 0) {
-      // Keep direction changes immediate, except on the frozen floor.
+      // Keep direction changes immediate, except on the frozen floor or during brief knockback/recoil arcs.
       if (this.wallLock <= 0 && !this.diveActive) {
-        const targetVx = input.dir * RUN_SPEED * (inUpdraft ? 1.12 : 1);
-        if (this.level === 1 && this.ground && !this.ground.moveAxis && !this.ground.crumble) {
+        let controlScale = 1;
+        if (this.hurtLock > 0) {
+          controlScale = 0.22;
+        } else if (this.recoilLock > 0 && input.dir !== 0 && Math.sign(input.dir) !== Math.sign(this.recoil)) {
+          // Pressing forward into recoil is damped briefly so Hollow Knight spacing recoil actually registers!
+          controlScale = 0.18;
+        }
+        const targetVx = input.dir * RUN_SPEED * controlScale * (inUpdraft ? 1.12 : 1);
+        if (!this.campaign && this.level === 1 && this.ground && !this.ground.moveAxis && !this.ground.crumble) {
           this.vx += (targetVx - this.vx) * Math.min(1, dt * 14);
         } else {
           this.vx = targetVx;
@@ -2328,9 +2921,20 @@ export class Escape {
       // Reserve a late press for landing, even if an air jump is available.
       // One frame of falling at terminal speed covers just under 15 units.
       const landingSoon = this.buffer > 0 && !this.ground && this.vy > 0 &&
-        this.ledges.some(l => !l.broken && l.y >= p.y && l.y - p.y <= Math.min(16, this.vy * 0.065) &&
+        this.ledges.some(l => !l.broken && !(this.dropThrough > 0 && l.oneWay) &&
+          l.y >= p.y && l.y - p.y <= Math.min(16, this.vy * 0.065) &&
           p.x > l.x && p.x < l.x + l.w);
-      if (this.buffer > 0 && activeWall !== 0 && !this.ground) {
+      if (this.buffer > 0 && this.ground?.oneWay && input.aim === 1 && !this.diveActive) {
+        this.dropThrough = 0.18;
+        this.ground = undefined;
+        p.y += 4;
+        this.vy = 140;
+        this.buffer = 0;
+        this.grace = 0;
+        this.jumpHold = 0;
+        this.recoilLock = 0;
+        this.cutJump = false;
+      } else if (this.buffer > 0 && activeWall !== 0 && !this.ground) {
         const kickDir = -activeWall;
         this.vx = kickDir * WALL_JUMP_VX;
         this.vy = WALL_JUMP_VY;
@@ -2345,6 +2949,8 @@ export class Escape {
         this.cutJump = true;
         this.air = 0;
         this.airDash = true;
+        this.recoilLock = 0;
+        this.setSquash(0.84, 1.18);
         this.kickDust(p.x + halfW * activeWall, p.y - 10, kickDir);
         this.cue("wallJump");
       } else if (this.buffer > 0 && !landingSoon &&
@@ -2355,19 +2961,29 @@ export class Escape {
           if (this.relicBonuses.airJumpDeflect) this.airKick();
         }
         this.buffer = this.grace = 0;
-        this.jumpVel = isDouble ? DOUBLE_JUMP_SPEED : JUMP_SPEED;
+        this.recoilLock = 0;
+        this.jumpVel = this.campaign ? ascentSpeed : isDouble ? DOUBLE_JUMP_SPEED : JUMP_SPEED;
         this.vy = this.jumpVel;
-        this.jumpHold = input.jumpHeld === false ? 0 : isDouble ? DOUBLE_JUMP_HOLD_MAX : JUMP_HOLD_MAX;
+        this.jumpHold = input.jumpHeld === false ? 0 : this.campaign ? boostTime : isDouble ? DOUBLE_JUMP_HOLD_MAX : JUMP_HOLD_MAX;
         this.ground = undefined;
         this.diveActive = false;
         this.cutJump = true;
+        this.setSquash(0.85, 1.16);
         this.cue("leap");
       } else if (this.cutJump && input.jumpHeld === false) {
+        // Ease out the cut as the boost expires. A late release should not
+        // take a full short-hop penalty one frame before the apex.
+        const boost = this.jumpVel === WALL_JUMP_VY ? WALL_JUMP_HOLD_MAX : boostTime;
+        const held = this.campaign ? limit(1 - this.jumpHold / boost, 0, 1) : 0;
         this.jumpHold = 0;
-        this.vy = Math.max(JUMP_CUT_SPEED, this.vy);
+        this.vy = Math.max(JUMP_CUT_SPEED + (this.jumpVel - JUMP_CUT_SPEED) * held, this.vy);
         this.cutJump = false;
       }
 
+      if (this.campaign && this.swing > 0 && this.aim === 0 && this.strike !== this.face) {
+        // Turning retracts the weapon without erasing the attack cooldown.
+        this.swingCancelled = true;
+      }
       this.beginParry();
       const canAttack = !this.parryTimer && !this.parryRecovery && !this.diveActive;
       // A tap still slashes immediately. With Busoshoku, holding charges the release.
@@ -2377,9 +2993,13 @@ export class Escape {
         this.queuedAim = input.aim ?? 0;
       }
       if (this.queuedHit > 0 && this.swing <= 0 && canAttack) {
+        if (this.queuedDir && !input.dir) this.face = this.queuedDir;
+        this.queuedDir = 0;
         this.queuedHit = 0;
         this.chargedSwing = this.queuedCharge;
         this.queuedCharge = this.comboConnected = false;
+        this.swingCancelled = false;
+        if (this.campaign) this.gritIcd = 0;
         this.swingDuration = this.spec.cadence;
         this.swing = this.swingDuration;
         this.strike = this.face;
@@ -2403,6 +3023,8 @@ export class Escape {
 
       // Dual-Tier Devil Fruit Cast
       if (!this.parryTimer && this.queuedCast > 0 && (this.cooldown <= 0 || (this.grit >= 3 && this.spellLock <= 0))) {
+        if (this.queuedDir && !input.dir) this.face = this.queuedDir;
+        this.queuedDir = 0;
         this.cancelCharge();
         this.cast(this.queuedAim);
         this.queuedCast = 0;
@@ -2424,11 +3046,13 @@ export class Escape {
         if (this.focus >= this.healDuration) {
           this.grit -= 3;
           this.hp++;
+          this.chainingHeal = true;
           this.focus = 0;
           this.pop(p, "+1", "#60ffe7");
           this.cue("heal");
         }
       } else {
+        this.chainingHeal = false;
         this.focus = 0;
       }
 
@@ -2444,7 +3068,9 @@ export class Escape {
       } else {
         this.jumpHold = 0;
         const crestScale = this.updraftCrest > 0 && this.vy < -140 ? 0.65 : 1;
-        this.vy = Math.min(MAX_FALL, this.vy + GRAVITY * crestScale * dt);
+        const gravity = this.campaign && this.jumpVel === ascentSpeed && this.vy < 0 && !this.updraftCrest ?
+          ascentGravity : GRAVITY;
+        this.vy = Math.min(MAX_FALL, this.vy + gravity * crestScale * dt);
       }
       if (this.wallSlide !== 0 && this.vy > WALL_SLIDE_SPEED) {
         this.vy = WALL_SLIDE_SPEED;
@@ -2453,8 +3079,10 @@ export class Escape {
     } else {
       this.focus = 0;
       this.jumpHold = 0;
-      this.vy = this.dashUp ? -DASH_SPEED * Math.SQRT1_2 : 0;
-      this.vx = this.dashDir * DASH_SPEED * (this.dashUp ? Math.SQRT1_2 : 1);
+      this.chainingHeal = false;
+      const speed = this.campaign ? burstSpeed : DASH_SPEED;
+      this.vy = this.dashUp ? -speed * Math.SQRT1_2 : 0;
+      this.vx = this.dashDir * speed * (this.dashUp ? Math.SQRT1_2 : 1);
     }
 
     this.queuedParry = Math.max(0, this.queuedParry - dt);
@@ -2462,6 +3090,9 @@ export class Escape {
     if (!this.queuedHit) this.queuedCharge = false;
     this.queuedCast = Math.max(0, this.queuedCast - dt);
     this.queuedDash = Math.max(0, this.queuedDash - dt);
+    if (this.dash <= 0 && this.queuedDash <= 0 && this.queuedHit <= 0 && this.queuedCast <= 0) {
+      this.queuedDir = 0;
+    }
     this.buffer = Math.max(0, this.buffer - dt);
     if (this.state !== "play") return;
 
@@ -2472,10 +3103,13 @@ export class Escape {
     // Step over a lip only when the full standing rectangle above it
     // is clear. This also handles a dash that would otherwise clip the edge.
     const prevX = p.x;
+    this.prevPlayerX = p.x;
+    this.prevPlayerY = p.y;
     const windVx = this.dash > 0 ? 0 : this.windForce;
     let resolvedX = limit(prevX + (this.vx + this.recoil + windVx) * dt, 18, this.width - 18);
     if (this.vy >= 0 && !this.diveActive && resolvedX !== prevX) {
       for (const r of solidRects) {
+        if (r.ledge?.oneWay && (this.dropThrough > 0 || (descending && input.jumpHeld && r.ledge.drain))) continue;
         const rise = p.y - r.y;
         if (rise <= 0 || rise > 10 || r.ledge?.spikes || r.wall?.spikeZones) continue;
         const crosses = (prevX + halfW <= r.x && resolvedX + halfW > r.x) ||
@@ -2494,6 +3128,7 @@ export class Escape {
     let touchingWall: -1 | 0 | 1 = 0;
 
     for (const r of solidRects) {
+      if (r.ledge?.oneWay) continue;
       // Ignore floors whose top is at or below player's feet (walk across flush seams cleanly!)
       if (bodyBot <= r.y + 1 || bodyTop >= r.y + r.h - 1) continue;
       const climbable = Boolean(r.wall) || r.h >= 60;
@@ -2529,16 +3164,21 @@ export class Escape {
 
     p.x = resolvedX;
     // The animated final shutter must also block a blink or dash on the lock frame.
-    if (this.boss && this.arenaState === "locked" && this.activeArena) {
+    if (this.campaign && this.arenaState === "locked" && this.activeArena) {
+      const a = this.activeArena;
+      p.x = limit(p.x, a.x + halfW, a.x + a.w - halfW);
+    } else if (this.boss && this.arenaState === "locked" && this.activeArena) {
       const shutter = this.activeArena.shutters[0];
       const edge = shutter.x + shutter.w + halfW;
       if (p.x <= edge && input.dir < 0 && this.relicPickup) this.gateSealRejectTimer = 0.4;
       p.x = Math.max(edge, p.x);
     }
-    this.recoil *= Math.exp(-dt * 12);
+    this.recoil *= Math.exp(-dt * (this.hurtLock > 0 ? 6.5 : 9.2));
+    if (Math.abs(this.recoil) < 4) this.recoil = 0;
 
     // Restore air abilities on a safe grip, without interrupting the ascent.
     if (!this.ground && this.dash <= 0 && touchingWall !== 0 && this.vy > -120 && !this.diveActive && this.wallLock <= 0) {
+      if (this.campaign) this.dashDelay = 0;
       this.wallSlide = touchingWall;
       this.lastWallDir = touchingWall;
       this.wallCoyote = 0.11;
@@ -2556,8 +3196,9 @@ export class Escape {
     this.ground = undefined;
 
     if (this.vy < 0) {
-      // Moving upward: solid ceiling bonk against ALL solid walls & platforms!
+      // Moving upward: solid ceiling bonk against ALL solid walls & platforms (except oneWay perches!)
       for (const r of solidRects) {
+        if (r.ledge?.oneWay) continue;
         if (p.x + halfW <= r.x + 2 || p.x - halfW >= r.x + r.w - 2) continue;
         const rectBottom = r.y + r.h;
         if (lastY - 44 >= rectBottom - 6 && p.y - 44 < rectBottom) {
@@ -2581,11 +3222,17 @@ export class Escape {
     } else if (this.dash <= 0) {
       // Moving downward: solid landing on ALL ledges AND wall tops!
       for (const r of solidRects) {
+        if (r.ledge?.oneWay && (this.dropThrough > 0 || (descending && input.jumpHeld && r.ledge.drain))) continue;
         if (p.x + halfW <= r.x + 1 || p.x - halfW >= r.x + r.w - 1) continue;
         if (lastY <= r.y + 8 && p.y >= r.y) {
           p.y = r.y;
-          if (!wasGrounded && this.vy > 325) this.kickDust(p.x, p.y, 0);
+          if (!wasGrounded && this.vy > 325) {
+            if (this.campaign) this.cue("land", undefined, this.activeBossConfig.id);
+            this.kickDust(p.x, p.y, 0);
+            this.setSquash(1.18, 0.84);
+          }
           this.vy = 0;
+          this.jumpVel = JUMP_SPEED;
           this.wallSlide = 0;
           this.wallCoyote = 0;
           if (r.ledge) {
@@ -2605,6 +3252,18 @@ export class Escape {
           }
           break;
         }
+      }
+    }
+    if (this.campaign) {
+      if (!wasGrounded && this.ground) {
+        this.airDash = true;
+        this.cutJump = false;
+      }
+      this.footTravel = wasGrounded && this.ground && input.dir && !this.recoilLock ?
+        this.footTravel + Math.abs(p.x - prevX) : 0;
+      if (this.footTravel >= 47) {
+        this.footTravel %= 47;
+        this.cue("step", undefined, this.activeBossConfig.id);
       }
     }
     p.y = Math.max(46, p.y);
@@ -2654,8 +3313,14 @@ export class Escape {
 
     // Touch Mid-Floor Safe Cell Checkpoints
     for (const cp of this.checkpoints) {
+      if (this.campaign && region(cp) === 6 && this.campaign.cleared.size < 6) continue;
       if (!cp.activated && Math.abs(p.x - cp.x) < 38 && Math.abs(p.y - cp.y) < 52) {
         cp.activated = true;
+        if (this.campaign) {
+          for (const other of this.checkpoints) other.activated = cp === other;
+          this.campaign.camp(this.checkpoints.indexOf(cp));
+        }
+        if (this.campaign) this.hp = this.maxHp;
         this.midCheckpoint = {
           x: cp.x,
           y: cp.y,
@@ -2670,18 +3335,16 @@ export class Escape {
       }
     }
 
-    // Forgiving Hazard Hurtbox (14x30 inset inside 22x44 solid collider)
-    const hLeft = p.x - 7;
-    const hRight = p.x + 7;
-    const hTop = p.y - 39;
-    const hBot = p.y - 9;
+    // Forgiving State-Aware Player Hurtbox (shaves off hat, coat, boots; compresses during dash!)
+    const pHurt = this.getPlayerHurtbox();
+    const hLeft = pHurt.x;
+    const hRight = pHurt.x + pHurt.w;
+    const hTop = pHurt.y;
+    const hBot = pHurt.y + pHurt.h;
 
     for (const s of this.saws) {
-      const rKill = s.r * 0.73;
-      const cx = limit(s.x, hLeft, hRight);
-      const cy = limit(s.y, hTop, hBot);
-      if (Math.hypot(s.x - cx, s.y - cy) < rKill) {
-        this.hurt("Buzzsaw", false, 2);
+      if (circleIntersectsAABB({ x: s.x, y: s.y, r: s.r * 0.73 }, pHurt)) {
+        this.hurt("Buzzsaw", false, 2, s.x);
         break;
       }
     }
@@ -2689,12 +3352,14 @@ export class Escape {
     for (const rs of this.retractSpikes) {
       const st = retractSpikeState(rs, this.local);
       if (st.phase !== "active") continue;
-      const sx0 = rs.x + 4;
-      const sx1 = rs.x + rs.w - 4;
-      const sy0 = rs.dir === "down" ? rs.y : rs.y - 14;
-      const sy1 = rs.dir === "down" ? rs.y + 14 : rs.y;
-      if (hRight > sx0 && hLeft < sx1 && hBot > sy0 && hTop < sy1) {
-        this.hurt("Retracting spikes", false, 1);
+      const spikeBox: AABB = {
+        x: rs.x + 4,
+        y: rs.dir === "down" ? rs.y : rs.y - 14,
+        w: Math.max(2, rs.w - 8),
+        h: 14,
+      };
+      if (aabbIntersectsAABB(pHurt, spikeBox)) {
+        this.hurt("Retracting spikes", false, 1, rs.x + rs.w * 0.5);
         break;
       }
     }
@@ -2706,11 +3371,11 @@ export class Escape {
         const zy1 = z.y1 - 6;
         if (hBot <= zy0 || hTop >= zy1) continue;
         if ((z.side === "left" || z.side === "both") && hRight > w.x - 10 && hLeft < w.x + 2) {
-          this.hurt("Spiked wall", false, 1);
-          this.recoil = -240;
+          this.hurt("Spiked wall", false, 1, w.x);
+          this.recoil = -280;
         } else if ((z.side === "right" || z.side === "both") && hLeft < w.x + w.w + 10 && hRight > w.x + w.w - 2) {
-          this.hurt("Spiked wall", false, 1);
-          this.recoil = 240;
+          this.hurt("Spiked wall", false, 1, w.x + w.w);
+          this.recoil = 280;
         }
       }
     }
@@ -2744,8 +3409,10 @@ export class Escape {
         return true;
       }
       pl.active -= dt;
-      if (Math.abs(p.x - pl.x) < pl.w * 0.44 && p.y > pl.y - 255 && p.y <= pl.y + 10) {
-        this.hurt(`${this.activeBossConfig.name} pillar`, false, 2);
+      const halfWPl = pl.w * 0.42;
+      const plBox: AABB = { x: pl.x - halfWPl, y: pl.y - 255, w: halfWPl * 2, h: 260 };
+      if (aabbIntersectsAABB(pHurt, plBox)) {
+        this.hurt(`${this.activeBossConfig.name} pillar`, false, 2, pl.x);
       }
       return pl.active > 0;
     });
@@ -2766,17 +3433,16 @@ export class Escape {
         const w = bl.width ?? 680;
         const h = bl.height ?? 92;
         const x0 = d > 0 ? bl.x : bl.x - w;
-        const x1 = d > 0 ? bl.x + w : bl.x;
-        if (hRight > x0 && hLeft < x1 && hBot > bl.y - h && hTop < bl.y) {
-          this.hurt("Hell's Judgment", false, bl.dmg);
+        if (aabbIntersectsAABB(pHurt, { x: x0, y: bl.y - h, w, h })) {
+          this.hurt("Hell's Judgment", false, bl.dmg, bl.x);
         }
       } else if (bl.kind === "tidalWall") {
         const vx = bl.vx ?? (bl.dir ?? 1) * 400;
         bl.x += vx * dt;
         const hw = (bl.width ?? 46) * 0.5;
         const bh = bl.height ?? 390;
-        if (hRight > bl.x - hw && hLeft < bl.x + hw && hBot > bl.y - bh && hTop < bl.y) {
-          this.hurt("Kinjite Tidal Wall", false, bl.dmg);
+        if (aabbIntersectsAABB(pHurt, { x: bl.x - hw, y: bl.y - bh, w: hw * 2, h: bh })) {
+          this.hurt("Kinjite Tidal Wall", false, bl.dmg, bl.x);
         }
         if (this.activeArena && (bl.x < this.activeArena.x - 40 || bl.x > this.activeArena.x + this.activeArena.w + 40)) {
           return false;
@@ -2788,19 +3454,20 @@ export class Escape {
         const targetAng = bl.sweepTo ?? -0.96;
         bl.angle = curAng + (targetAng - curAng) * Math.min(1, dt * 1.45);
         this.bossBreathAngle = bl.angle;
-        const pxRel = (p.x - bl.x) * dir;
-        const pyRel = p.y - 24 - bl.y;
+        const hurtCx = pHurt.x + pHurt.w * 0.5;
+        const hurtCy = pHurt.y + pHurt.h * 0.5;
+        const pxRel = (hurtCx - bl.x) * dir;
+        const pyRel = hurtCy - bl.y;
         const dist = Math.hypot(pxRel, pyRel);
         if (pxRel > 12 && dist < bl.r) {
           const pAng = Math.atan2(pyRel, pxRel);
           if (Math.abs(pAng - bl.angle) < (bl.spread ?? 0.22)) {
-            this.hurt("Garmr Glacial Breath", false, bl.dmg);
+            this.hurt("Garmr Glacial Breath", false, bl.dmg, bl.x);
           }
         }
       } else {
-        const dist = Math.hypot(p.x - bl.x, p.y - 24 - bl.y);
-        if (dist < bl.r - 10) {
-          this.hurt(`${this.activeBossConfig.name} blast`, false, bl.dmg);
+        if (circleIntersectsAABB({ x: bl.x, y: bl.y, r: Math.max(8, bl.r - 10) }, pHurt)) {
+          this.hurt(`${this.activeBossConfig.name} blast`, false, bl.dmg, bl.x);
         }
       }
       return bl.active > 0;
@@ -2814,8 +3481,8 @@ export class Escape {
         return true;
       }
       sn.active -= dt;
-      if (segmentIntersectsRect(sn.x1, sn.y1, sn.x2, sn.y2, hLeft, hTop, hRight - hLeft, hBot - hTop)) {
-        this.hurt("Venom-Thread Snare", false, sn.dmg);
+      if (segmentIntersectsAABB(sn.x1, sn.y1, sn.x2, sn.y2, pHurt)) {
+        this.hurt("Venom-Thread Snare", false, sn.dmg, (sn.x1 + sn.x2) * 0.5);
       }
       return sn.active > 0;
     });
@@ -2847,12 +3514,12 @@ export class Escape {
       }
       tr.life -= dt;
       if (tr.kind === "caltrop") {
-        if (hRight > tr.x - 14 && hLeft < tr.x + 14 && hBot > tr.y - 26 && hTop < tr.y) {
-          this.hurt("Rime-Fang Caltrop", false, tr.dmg);
+        if (aabbIntersectsAABB(pHurt, { x: tr.x - 13, y: tr.y - 25, w: 26, h: 25 })) {
+          this.hurt("Rime-Fang Caltrop", false, tr.dmg, tr.x);
         }
       } else if (tr.kind === "slag") {
-        if (hRight > tr.x - tr.r && hLeft < tr.x + tr.r && hBot > tr.y - 14 && hTop < tr.y + 4) {
-          this.hurt("Molten Slag", false, tr.dmg);
+        if (aabbIntersectsAABB(pHurt, { x: tr.x - tr.r, y: tr.y - 12, w: tr.r * 2, h: 16 })) {
+          this.hurt("Molten Slag", false, tr.dmg, tr.x);
         }
       }
       return tr.life > 0;
@@ -2888,8 +3555,8 @@ export class Escape {
         const floorY = this.activeArena?.floorY ?? 460;
         if (mr.y >= floorY && mr.vy > 0) return false;
       }
-      if (Math.abs(p.x - mr.x) < 26 && Math.abs(p.y - 22 - (mr.y - 24)) < 28) {
-        this.hurt(mr.kind === "wolf" ? "Phantom Pack" : "Mirage Dive", false, 1);
+      if (aabbIntersectsAABB(pHurt, { x: mr.x - 20, y: mr.y - 42, w: 40, h: 38 })) {
+        this.hurt(mr.kind === "wolf" ? "Phantom Pack" : "Mirage Dive", false, 1, mr.x);
       }
       if (this.activeArena && (mr.x < this.activeArena.x - 160 || mr.x > this.activeArena.x + this.activeArena.w + 160)) {
         return false;
@@ -2900,14 +3567,30 @@ export class Escape {
     if (this.state !== "play") return;
 
     this.checkRelic();
+    const bell = this.bell;
+    if (bell?.needs === 0 && this.dashUp && this.dash > 0 &&
+        Math.hypot(bell.x - p.x, bell.y - p.y + 22) < 48) this.ringBell();
+    const lost = this.campaign?.lost;
+    if (this.campaign && lost && Math.hypot(lost.x - p.x, lost.y - p.y) < 48) {
+      this.grit = Math.min(this.maxGrit, this.grit + lost.grit);
+      this.campaign.lost = undefined;
+      this.campaign.revision++;
+      this.pop(p, "Haki recovered", "#86ffe5");
+      this.cue("heal");
+    }
     // Pickups (Captive Mate & Meats)
     const near = (q: Point) => Math.abs(q.x - p.x) < 44 && Math.abs(q.y - p.y + 22) < 55;
     if (this.captive && near(this.captive)) {
       this.saved.push(this.mate);
       this.captive = undefined;
       if (this.mate === 0) this.hp = Math.min(this.maxHp, this.hp + 3);
-      if (this.mate === 4) this.remaining += 25;
+      if (this.campaign) this.campaign.revision++;
+      if (this.mate === 4) {
+        if (this.campaign) this.grit = Math.min(this.maxGrit, this.grit + 3);
+        else this.remaining += 25;
+      }
       if (this.mate === 3 && this.chief) this.chief.hp = Math.max(1, this.chief.hp - 4);
+      if (this.campaign) this.narrate(mates[this.mate][0] + " · “" + voices[this.mate] + "”");
       this.pop(p, mates[this.mate][0] + " joined!", "#69ffe6");
     }
     this.meats = this.meats.filter((m) => {
@@ -2924,6 +3607,8 @@ export class Escape {
     for (const e of this.enemies) {
       if (this.state !== "play") return;
       if (e.hp <= 0) continue;
+      if (this.campaign && e.kind !== "boss" &&
+          (Math.abs(p.x - e.x) > 920 || Math.abs(p.y - e.y) > 680 || this.arenaState === "locked")) continue;
       e.hit = Math.max(0, e.hit - dt);
       e.frozen = Math.max(0, e.frozen - dt);
       e.chill = Math.max(0, e.chill - dt);
@@ -2943,7 +3628,7 @@ export class Escape {
 
       const dx = p.x - e.x;
       if (e.hp < e.max) this.alerted = true;
-      if (!this.alerted && this.level === 0 && e === this.enemies[0]) continue;
+      if (!this.campaign && !this.alerted && this.level === 0 && e === this.enemies[0]) continue;
 
       if (e.kind === "boss") {
         if (this.arenaState !== "locked") continue;
@@ -2965,13 +3650,28 @@ export class Escape {
           this.bossIntroTimer > 0 ||
           this.bossExposed !== null ||
           this.bossMove === "reposition";
-        if (!contactSafe) {
-          const contactW = Math.round(21 * cfg.scale);
-          const contactH = Math.round(42 * cfg.scale);
-          if (Math.abs(p.x - e.x) < contactW && Math.abs(e.y - p.y) < contactH) {
-            const heavyContact = e.rolling || (e.lunge > 0 && cfg.heavyDamage);
-            this.resolveBossThreat(e, heavyContact ? 2 : 1, e.x, e.y - 32, "contact");
-          }
+        const curHurt = this.getPlayerHurtbox();
+        const eContact = this.getEnemyContactHitbox(e);
+        const bossAttackingContact =
+          e.lunge > 0 ||
+          Boolean(e.rolling) ||
+          (e.sweepActive ?? 0) > 0 ||
+          (isMoveParryable(this.bossMove) && e.windup <= 0 && this.bossSubPhase > 0);
+        if (
+          !contactSafe &&
+          this.parryTimer > 0 &&
+          bossAttackingContact &&
+          aabbIntersectsAABB(getPlayerParryBox(this.playerBoxState()), eContact) &&
+          this.canParry(e.x, e.y - 24)
+        ) {
+          this.resolveBossThreat(e, 1, e.x, e.y - 32, "contact");
+        } else if (!contactSafe && aabbIntersectsAABB(curHurt, eContact)) {
+          const heavyContact = e.rolling || (e.lunge > 0 && cfg.heavyDamage);
+          const res = this.resolveBossThreat(e, heavyContact ? 2 : 1, e.x, e.y - 32, "contact");
+          if (res === "ignored") this.resolveEnemyBump(e);
+        } else if (e.hp > 0 && this.bossMove !== "roar" && (e.phaseInvuln ?? 0) <= 0) {
+          // Physical pushbox bump knockback even during i-frames or contact-safe punishes (0 damage!)
+          this.resolveEnemyBump(e);
         }
         continue;
       }
@@ -2985,11 +3685,24 @@ export class Escape {
         e.dir = Math.sign(dx) || 1;
         if (Math.abs(dx) < 440 && Math.abs(p.y - e.y) < 320) {
           const candX = limit(e.x + (e.dir * 82 * chillScale + e.push) * dt, e.patrolMinX, e.patrolMaxX);
-          if (!this.pointInSolid(candX, e.y, 16)) e.x = candX;
+          if (!this.pointInSolid(candX, e.y, 16)) {
+            e.x = candX;
+          } else if (Math.abs(e.push) > 190) {
+            // Knocked hard into a wall -> Wall Slam stun!
+            e.stun = Math.max(e.stun, 0.5);
+            e.push = -e.push * 0.35;
+            this.effects.push({ x: e.x, y: e.y, age: 0, angle: 0, color: "#ffd85a", kind: "wallSlam" });
+            this.pop(e, "WALL SLAM!", "#ffd85a");
+            this.cue("wallSlam");
+            this.shake = Math.max(this.shake, 0.09);
+          }
         }
         e.push *= Math.exp(-dt * 10);
-        if (Math.abs(p.x - e.x) < 22 && Math.abs(e.y - (p.y - 24)) < 26) {
-          this.hurt("Drone sentry");
+        if (aabbIntersectsAABB(this.getPlayerHurtbox(), this.getEnemyContactHitbox(e))) {
+          if (this.invincible > 0) this.resolveEnemyBump(e);
+          else this.hurt("Drone sentry", false, 1, e.x);
+        } else {
+          this.resolveEnemyBump(e);
         }
         if (
           Math.abs(dx) < 460 &&
@@ -3014,21 +3727,23 @@ export class Escape {
       }
 
       // Grounded Guard / Riot Shielder / Beast (blocked by solid walls!)
+      const prevEx = e.x;
       const speed = (e.kind === "beast" ? 168 : e.kind === "shield" ? 50 : 62) * chillScale;
       e.recovery -= dt * chillScale;
       if (e.windup > 0) {
         e.windup -= dt * chillScale;
         if (e.windup <= 0) {
-          e.lunge = 0.18;
+          e.lunge = e.kind === "beast" ? 0.24 : 0.22;
           e.recovery = this.level >= 4 ? 0.62 : 0.78;
         }
       } else if (e.lunge > 0) {
-        e.lunge -= dt;
+        e.lunge = Math.max(0, e.lunge - dt);
       } else {
         if (Math.abs(dx) < 410 && Math.abs(p.y - e.y) < 160 && !this.segmentBlocked(e.x, e.y - 26, p.x, p.y - 26)) {
           e.dir = Math.sign(dx) || 1;
         }
-        if (e.recovery <= 0 && Math.abs(dx) < 160 && Math.abs(p.y - e.y) < 76 && !this.segmentBlocked(e.x, e.y - 26, p.x, p.y - 26)) {
+        if (e.recovery <= 0 && Math.abs(dx) < 175 && Math.abs(p.y - e.y) < 76 && !this.segmentBlocked(e.x, e.y - 26, p.x, p.y - 26)) {
+          e.dir = Math.sign(dx) || e.dir; // Lock facing direction on windup start!
           e.windup = e.kind === "shield" ? 0.38 : 0.33;
         }
       }
@@ -3037,21 +3752,42 @@ export class Escape {
       const candX = limit(e.x + (e.dir * advance + e.push) * dt, e.patrolMinX, e.patrolMaxX);
       if (!this.pointInSolid(candX + Math.sign(candX - e.x) * 14, e.y - 24, 0)) {
         e.x = candX;
+      } else if (Math.abs(e.push) > 190) {
+        // Knocking an enemy hard into a solid prison wall triggers Wall Slam stun!
+        e.stun = Math.max(e.stun, 0.55);
+        e.push = -e.push * 0.3;
+        this.effects.push({ x: e.x, y: e.y - 26, age: 0, angle: 0, color: "#ffd85a", kind: "wallSlam" });
+        this.pop(e, "WALL SLAM!", "#ffd85a");
+        this.cue("wallSlam");
+        this.shake = Math.max(this.shake, 0.09);
       } else if (e.windup <= 0 && e.lunge <= 0) {
         e.dir *= -1;
       }
       e.push *= Math.exp(-dt * 12);
       if ((e.x === e.patrolMinX || e.x === e.patrolMaxX) && e.windup <= 0 && e.lunge <= 0) e.dir *= -1;
 
-      if (Math.abs(p.x - e.x) < 24 && Math.abs(e.y - p.y) < 42) {
-        if (e.lunge > 0 && this.canParry(e.x, e.y - 24)) {
-          e.lunge = e.windup = 0;
-          e.stun = 0.9;
-          this.perfectParry(e, false, e.x, e.y - 24);
-          continue;
+      // Active Charge/Lunge Hitbox (forward-extended + swept prevEx -> e.x) evaluated FIRST!
+      // Guarantees charging mobs NEVER snowplow or skip past the player without dealing damage!
+      const curHurt = this.getPlayerHurtbox();
+      const activeThreatBox = e.lunge > 0 ? getEnemyChargeHitbox(e, prevEx) : this.getEnemyContactHitbox(e);
+      if (e.lunge > 0 && this.parryTimer > 0 &&
+          aabbIntersectsAABB(getPlayerParryBox(this.playerBoxState()), activeThreatBox) &&
+          this.canParry(e.x, e.y - 24)) {
+        e.lunge = e.windup = 0;
+        e.stun = 0.9;
+        this.perfectParry(e, false, e.x, e.y - 24);
+        continue;
+      }
+      if (aabbIntersectsAABB(curHurt, activeThreatBox)) {
+        if (this.invincible > 0) {
+          this.resolveEnemyBump(e);
+        } else {
+          const heavyBeast = e.kind === "beast" && e.lunge > 0 && this.level >= 4;
+          const label = e.kind === "shield" ? "Riot Shielder" : e.kind === "beast" ? "Prison Beast" : "Jailer attack";
+          this.hurt(label, false, heavyBeast ? 2 : 1, e.x);
         }
-        const heavyBeast = e.kind === "beast" && e.lunge > 0 && this.level >= 4;
-        this.hurt(e.kind === "shield" ? "Riot Shielder" : "Jailer attack", false, heavyBeast ? 2 : 1);
+      } else if (e.lunge <= 0) {
+        this.resolveEnemyBump(e);
       }
 
       if (
@@ -3089,7 +3825,7 @@ export class Escape {
     salvo.length = kept;
 
     // 2D Exit Gate check
-    if (this.state === "play" && this.key && Math.abs(p.x - this.gatePos.x) < 38 && Math.abs(p.y - this.gatePos.y) < 70) {
+    if (!this.campaign && this.state === "play" && this.key && Math.abs(p.x - this.gatePos.x) < 38 && Math.abs(p.y - this.gatePos.y) < 70) {
       this.sealFloorRelic();
       this.state = "clear";
     }
@@ -3102,6 +3838,8 @@ export class Escape {
       return true;
     }
     s.age = (s.age ?? 0) + dt;
+    const prevX = s.x;
+    const prevY = s.y;
 
     // Yo-Yo Harpoon (with taut pause window!) & Converging Boomerang Sickles reverse cleanly!
     if (!s.friendly && (s.kind === "yoyo" || s.kind === "boomerang")) {
@@ -3155,26 +3893,36 @@ export class Escape {
       }
     }
 
+    const boltR = getBoltHitRadius(s.kind, s.heavy, s.friendly);
     if (s.friendly) {
       for (const e of this.enemies) {
         if (e.hp <= 0 || (e.kind === "boss" && this.arenaState !== "locked")) continue;
-        const cy = e.y - (e.large ? 48 : 24);
-        if (Math.abs(s.x - e.x) >= (e.large ? 42 : 23) || Math.abs(s.y - cy) >= (e.large ? 58 : 30) ||
-            this.segmentBlocked(s.x, s.y, e.x, cy)) continue;
+        const eHurt = this.getEnemyHurtbox(e);
+        if (!sweptCircleIntersectsAABB(prevX, prevY, s.x, s.y, boltR, eHurt)) continue;
+        if (!this.isLineClear(prevX, prevY, eHurt)) continue;
         const boulder = s.kind === "boulder";
         if (this.wound(e, boulder || s.heavy ? 3 : 2, true, boulder ? 3 : 2)) {
           this.impact(s, "parry");
           this.shake = Math.max(this.shake, 0.16);
+          this.kickCamera(Math.sign(s.dx || 1) * 9, -2);
         }
         return false;
       }
-    } else if (Math.abs(s.x - p.x) < 19 && s.y > p.y - 46 && s.y < p.y + 4) {
-      if (s.reflectable !== false && this.canParry(s.x, s.y)) {
-        this.reflectBolt(s);
-        return true;
+    } else {
+      // Generous parry box check BEFORE tight hurtbox check (favor the player!)
+      if (s.reflectable !== false && this.parryTimer > 0) {
+        const parryBox = getPlayerParryBox(this.playerBoxState());
+        if (sweptCircleIntersectsAABB(prevX, prevY, s.x, s.y, boltR + 4, parryBox) && this.canParry(s.x, s.y)) {
+          this.reflectBolt(s);
+          return true;
+        }
       }
-      this.hurt(s.heavy ? "Heavy attack" : "Boss projectile", false, s.dmg ?? 1);
-      return s.kind === "yoyo" || s.kind === "boomerang";
+      // Tight favor-the-player hurtbox with continuous swept-circle collision (zero tunneling!)
+      const pHurt = this.getPlayerHurtbox();
+      if (sweptCircleIntersectsAABB(prevX, prevY, s.x, s.y, boltR, pHurt)) {
+        this.hurt(s.heavy ? "Heavy attack" : "Boss projectile", false, s.dmg ?? 1, s.x);
+        return s.kind === "yoyo" || s.kind === "boomerang";
+      }
     }
     return (s.life -= dt) > 0;
   }
