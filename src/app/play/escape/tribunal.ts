@@ -22,7 +22,7 @@ export function phaseColor(g: Escape) {
 // attack silhouettes, even where a diving enemy crosses the window.
 let plate: { art: HTMLImageElement; color: string; canvas: HTMLCanvasElement; halo: HTMLCanvasElement } | undefined;
 
-function tintedPlate(art: HTMLImageElement, color: string) {
+function tintedPlate(art: HTMLImageElement, color: string, monochrome: boolean) {
   if (plate?.art === art && plate.color === color) return plate;
   const canvas = document.createElement("canvas");
   canvas.width = art.naturalWidth;
@@ -31,12 +31,14 @@ function tintedPlate(art: HTMLImageElement, color: string) {
   if (!c) return;
   c.drawImage(art, 0, 0);
   c.globalCompositeOperation = "multiply";
+  c.globalAlpha = monochrome ? 1 : .13;
   c.fillStyle = color;
   c.fillRect(0, 0, canvas.width, canvas.height);
+  c.globalAlpha = 1;
   c.globalCompositeOperation = "source-over";
   const wash = c.createLinearGradient(0, 0, 0, canvas.height);
-  wash.addColorStop(0, "#06091b99");
-  wash.addColorStop(0.38, "#07112b52");
+  wash.addColorStop(0, "#06091b66");
+  wash.addColorStop(0.38, "#07112b1f");
   wash.addColorStop(0.79, "#090d23a6");
   wash.addColorStop(1, "#05071a");
   c.fillStyle = wash;
@@ -63,19 +65,32 @@ export function drawTribunal(
   blend: number,
   t: number,
 ) {
-  const tinted = tintedPlate(art, phaseColor(g));
+  const tinted = tintedPlate(art, phaseColor(g), g.level === 6);
   const bg = tinted?.canvas ?? art;
-  const scale = Math.max(w / bg.width, h / bg.height);
+  const scale = Math.max(w / bg.width, h * .68 / bg.height);
   c.save();
   c.globalAlpha = blend;
-  c.drawImage(bg, (w - bg.width * scale) / 2, (h - bg.height * scale) * 0.26, bg.width * scale, bg.height * scale);
+  const dy = h - bg.height * scale;
+  if (dy > 0) {
+    c.fillStyle = "#05091b";
+    c.fillRect(0, 0, w, h);
+  }
+  c.drawImage(bg, (w - bg.width * scale) / 2, dy * (dy > 0 ? .12 : .18), bg.width * scale, bg.height * scale);
+
+  if (dy > 0) {
+    const mist = c.createLinearGradient(0,dy*.12,0,dy*.12+h*.23);
+    mist.addColorStop(0,"#05091b");
+    mist.addColorStop(1,"#05091b00");
+    c.fillStyle = mist;
+    c.fillRect(0,dy*.12-1,w,h*.23+1);
+  }
 
   // Backlight through the lock responds to the phase change.
   const x = w / 2,
     y = h * 0.28;
   const intensity = g.bossLastPhase === 3 ? .34 : g.bossLastPhase === 2 ? .22 : .146;
   c.globalAlpha = blend * (intensity + .025 * Math.sin(t * 1.9) + g.bossRoar * .32);
-  const r = h * .59;
+  const r = Math.min(h,w) * .59;
   if (tinted) c.drawImage(tinted.halo, x - r, y - r, r * 2, r * 2);
   c.restore();
 }

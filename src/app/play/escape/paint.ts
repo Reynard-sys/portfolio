@@ -1157,7 +1157,7 @@ function drawBossShutter(c: Pen, sh: Wall, progress: number) {
   c.restore();
 }
 
-function drawSaw(c: Pen, s: Saw, g: Escape, reduce: boolean) {
+function drawSaw(c: Pen, s: Saw, g: Escape, reduce: boolean, art?: HTMLImageElement) {
   const bx = s.baseX ?? s.x;
   const by = s.baseY ?? s.y;
 
@@ -1205,6 +1205,12 @@ function drawSaw(c: Pen, s: Saw, g: Escape, reduce: boolean) {
   }
 
   c.rotate(angle);
+
+  if (art?.naturalWidth) {
+    c.drawImage(art,25,637,596,601,-r-1,-r-1,2*r+2,2*r+2);
+    c.restore();
+    return;
+  }
 
   // Outer toothed saw blade (crimson outer teeth + steel roots)
   c.beginPath();
@@ -1536,7 +1542,7 @@ function drawSignpost(c: Pen, sg: Signpost, theme: FloorTheme) {
   c.restore();
 }
 
-function drawCheckpoint(c: Pen, cp: Checkpoint, t: number, reduce: boolean) {
+function drawCheckpoint(c: Pen, cp: Checkpoint, t: number, reduce: boolean, art?: HTMLImageElement) {
   const { x, y, activated } = cp;
   const lampY = y - 54;
 
@@ -1548,37 +1554,15 @@ function drawCheckpoint(c: Pen, cp: Checkpoint, t: number, reduce: boolean) {
     glowAt(c, x, lampY, 68 * pulse, [[0, "#69ffe68f"], [.45, "#69ffe633"], [1, "#69ffe600"]]);
   }
 
-  // Carved stone plinth & tall wrought-iron lantern post
-  box(c, x - 14, y - 9, 28, 9, INK);
-  box(c, x - 11, y - 7, 22, 6, "#3a4566");
-  box(c, x - 4, y - 42, 8, 34, INK);
-  box(c, x - 2, y - 41, 4, 32, activated ? "#5d749c" : "#323b59");
-  // Subtle soul rune on post
-  box(c, x - 1.5, y - 30, 3, 12, activated ? "#69ffe6" : "#222940");
-
-  // Ornate gothic lantern housing
-  box(c, x - 12, lampY - 12, 24, 24, INK);
-  box(c, x - 9, lampY - 9, 18, 18, activated ? "#69ffe6" : "#1d253d");
-  if (activated) {
-    circle(c, x, lampY, 6.5, WHITE);
+  if (art?.naturalWidth) {
+    c.drawImage(art,288,477,192,543,x-15,y-79,30,81);
+    if (activated) {
+      glowAt(c,x,lampY-4,24,[[0,WHITE],[.26,"#79fff7"],[1,"#45ffe300"]]);
+    }
   } else {
-    circle(c, x, lampY, 2.5, "#4a5c82");
+    box(c,x-5,y-55,10,55,INK);
+    circle(c,x,lampY,11,activated ? "#69ffe6" : "#798ba4");
   }
-
-  // Lantern iron crossbars & spire hood
-  box(c, x - 1, lampY - 10, 2, 20, INK);
-  box(c, x - 14, lampY - 14, 28, 4, "#4b577c");
-  box(c, x - 12, lampY + 10, 24, 4, "#4b577c");
-  c.beginPath();
-  c.moveTo(x - 13, lampY - 14);
-  c.lineTo(x, lampY - 26);
-  c.lineTo(x + 13, lampY - 14);
-  c.closePath();
-  c.fillStyle = activated ? "#465a82" : "#262e47";
-  c.fill();
-  c.strokeStyle = INK;
-  c.lineWidth = 1.6;
-  c.stroke();
 
   // Rising Soul wisps when lit
   if (activated && !reduce) {
@@ -1655,7 +1639,7 @@ function drawLantern(c: Pen, ln: Lantern, t: number, reduce: boolean) {
   c.restore();
 }
 
-function drawTotem(c: Pen, tm: Totem, t: number, reduce: boolean) {
+function drawTotem(c: Pen, tm: Totem, t: number, reduce: boolean, art?: HTMLImageElement) {
   const { x, y, charges, hit } = tm;
   c.save();
   const active = charges > 0;
@@ -1666,14 +1650,16 @@ function drawTotem(c: Pen, tm: Totem, t: number, reduce: boolean) {
     glowAt(c, x, y - 34, r, [[0, flash ? "#b4fffa99" : "#60ffe847"], [1, "transparent"]]);
   }
 
-  box(c, x - 18, y - 8, 36, 8, INK);
-  box(c, x - 15, y - 6, 30, 5, "#4d5575");
-  box(c, x - 11, y - 34, 22, 26, INK);
-  box(c, x - 8, y - 31, 16, 21, flash ? WHITE : "#232a45");
-  box(c, x - 17, y - 40, 34, 9, INK);
-  box(c, x - 14, y - 38, 28, 5, GOLD);
-  box(c, x - 2, y - 27, 4, 13, active ? "#69ffe6" : "#3a405c");
-
+  if (art?.naturalWidth) {
+    c.save();
+    if (!active) c.globalAlpha *= .48;
+    c.drawImage(art,709,624,458,619,x-20,y-54,40,55);
+    c.restore();
+    if (flash) glowAt(c,x,y-28,26,[[0,WHITE],[1,"#6fffff00"]]);
+  } else {
+    box(c,x-16,y-42,32,42,INK);
+    circle(c,x,y-26,8,active ? "#69ffe6" : "#3a405c");
+  }
   for (let i = 0; i < charges; i++) {
     const a = (reduce ? 0 : t * 2.6) + (i * Math.PI * 2) / Math.max(1, charges);
     const ox = x + Math.cos(a) * 18;
@@ -1715,6 +1701,87 @@ function drawBossPillar(c: Pen, pl: Pillar, g: Escape, t: number, reduce: boolea
 // ============================================================================
 // CHARACTERS, ENEMIES & 7 DISTINCT IMPEL DOWN BOSSES (ZERO ctx.filter!)
 // ============================================================================
+// Flatten each articulated pose once. The alpha mask keeps the key light
+// on the upper, source-facing edge regardless of the actor's facing.
+let actor: Pen | null = null;
+let edge: Pen | null = null;
+let patina: HTMLCanvasElement | null = null;
+function litPose(c: Pen, g: Escape, x: number, facing: number, paint: (target: Pen) => void) {
+  actor ??= makeOffscreenCanvas(544, 608)?.getContext("2d") ?? null;
+  edge ??= makeOffscreenCanvas(544, 608)?.getContext("2d") ?? null;
+  if (!actor || !edge) return paint(c);
+  const a = actor,
+    rim = edge;
+  const arena = g.arenaState === "locked" ? g.activeArena : undefined;
+  const source = arena ? arena.x + arena.w * 0.5 : x - 1;
+  const side = (x < source ? 1 : -1) * facing;
+  const light = THEMES[g.campaign && inDock(g.player) ? 0 : g.level].mote;
+  a.clearRect(0, 0, 544, 608);
+  a.save();
+  a.setTransform(2, 0, 0, 2, 272, 336);
+  paint(a);
+  a.restore();
+  rim.clearRect(0, 0, 544, 608);
+  rim.drawImage(a.canvas, 0, 0);
+  rim.globalCompositeOperation = "source-in";
+  rim.fillStyle = light;
+  rim.fillRect(0, 0, 544, 608);
+  rim.globalCompositeOperation = "source-over";
+  a.save();
+  a.globalCompositeOperation = "source-atop";
+  const grade = a.createLinearGradient(272 + side * 55, 202, 272 - side * 28, 342);
+  grade.addColorStop(0, light + "4a");
+  grade.addColorStop(0.32, light + "10");
+  grade.addColorStop(0.68, "#12203935");
+  grade.addColorStop(1, "#080f226b");
+  a.fillStyle = grade;
+  a.fillRect(0, 0, 544, 608);
+  // Fixed grain, never regenerated per frame or sampled from the screen.
+  if (!patina) {
+    patina = makeOffscreenCanvas(544, 608);
+    const brush = patina?.getContext("2d");
+    if (brush) {
+      const grain = brush.createImageData(544, 608);
+      let seed = 47;
+      for (let i = 0; i < grain.data.length; i += 4) {
+        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+        grain.data[i] = grain.data[i + 1] = grain.data[i + 2] = seed & 256 ? 255 : 0;
+        grain.data[i + 3] = (seed >>> 24) * 0.085;
+      }
+      brush.putImageData(grain, 0, 0);
+    }
+  }
+  if (patina) a.drawImage(patina, 0, 0);
+  a.restore();
+  c.save();
+  c.globalAlpha *= 0.72;
+  c.drawImage(rim.canvas, -136 + side * 0.85, -169.1, 272, 304);
+  c.restore();
+  c.drawImage(a.canvas, -136, -168, 272, 304);
+}
+
+function contact(c: Pen, x: number, y: number, radius: number, strength = 1) {
+  const shadow = ramp("radial", [
+    [0, "#010410f5"],
+    [0.52, "#030511a6"],
+    [1, "#03051100"],
+  ]);
+  if (!shadow) return;
+  c.save();
+  c.globalAlpha *= strength;
+  const h = 3 + radius * 0.096;
+  c.drawImage(shadow, x - radius, y - h, radius * 2, h * 2);
+  c.restore();
+}
+
+function groundShadow(c: Pen, g: Escape, x: number, y: number, radius: number) {
+  let distance = 150;
+  for (const l of g.ledges) {
+    if (!l.broken && l.x <= x && x <= l.x + l.w && l.y >= y - 3) distance = Math.min(distance, l.y - y);
+  }
+  if (distance < 150) contact(c, x, y + distance, radius + distance * 0.08, sat(1 - distance / 150) ** 2);
+}
+
 function drawPlayer(
   c: Pen,
   g: Escape,
@@ -1727,7 +1794,7 @@ function drawPlayer(
     g.showingStrike && (g.cutting || g.swing > g.swingDuration * 0.18) ? g.strike : g.wallSlide !== 0 ? -g.wallSlide : g.face;
   joint(c, p.x, p.y);
   c.scale(dir, 1);
-  drawRunner(c, g, reduce, camState.landSquash, g.shadeActive);
+  litPose(c, g, p.x, dir, target => drawRunner(target, g, reduce, camState.landSquash, g.shadeActive));
   c.restore();
 
   // Wall-slide friction sparks
@@ -1749,6 +1816,7 @@ function drawEnemy(c: Pen, e: Enemy, g: Escape, t: number, reduce: boolean) {
     : undefined;
   const k = isBoss && cfg ? cfg.scale : e.large ? 1.46 : 1;
   c.save();
+  groundShadow(c,g,e.x,e.y,(cfg ? 35 : 25)*k);
   if (cfg) drawBossTell(c, g, e, cfg, reduce);
   else if (e.windup > 0 && e.frozen <= 0) {
     const len = e.large ? 140 : 100;
@@ -1769,15 +1837,9 @@ function drawEnemy(c: Pen, e: Enemy, g: Escape, t: number, reduce: boolean) {
     c.scale(1 - 0.12 * hRatio, 1 + 0.12 * hRatio);
   }
   c.scale(e.dir * k, k);
-  if (!cfg && e.kind !== "flyer") {
-    c.fillStyle = "#04051990";
-    c.beginPath();
-    c.ellipse(0, -1, e.kind === "beast" ? 25 : 18, 3, 0, 0, Math.PI * 2);
-    c.fill();
-  }
   if (!cfg && e.lunge > 0 && !reduce && !e.frozen) rushArt(c, e, t);
   if (cfg) drawBossBody(c, g, e, cfg, reduce);
-  else drawJailer(c, e, g, undefined, reduce);
+  else litPose(c,g,e.x,e.dir,target => drawJailer(target, e, g, undefined, reduce));
   c.restore();
 
   if (isBoss && cfg) {
@@ -3195,6 +3257,8 @@ export const draw = (
   stepDt?: number,
   tribunal?: HTMLImageElement,
   masonry?: HTMLImageElement,
+  rigging?: HTMLImageElement,
+  ironwork?: HTMLImageElement,
 ) => {
   const c = ctx;
   const biome = g.campaign && inDock(g.player) ? 0 : g.level;
@@ -3286,16 +3350,20 @@ export const draw = (
   c.translate(-camX, -camY);
 
   // LAYER 2: FLOOR-SPECIFIC ATMOSPHERE
-  if (g.campaign && blend > 0.001) drawArenaScenery(c, g, t, blend);
+  // The six paintings already carry their keeper's insignia. Retain
+  // the hanging pieces as a fallback while a chamber is loading.
+  if (g.level === 6 || !tribunal?.naturalWidth) {
+    if (camState.arenaBlend > .001) drawArenaScenery(c, g, t, camState.arenaBlend);
+  }
   if (blend > 0.001) drawRail(c, g, blend, t);
   drawFloorAtmosphere(c, g, camX, camY, viewW, viewH, t, theme, reduce);
 
   if (g.campaign) {
-    drawGalleries(c, g, t, camX, camY, viewW, viewH);
+    drawGalleries(c, g, t, camX, camY, viewW, viewH, ironwork, rigging);
     if (camY < 470) drawHorizon(c, t, blend);
-    drawDetails(c, g, t, camX, camY, viewW, viewH);
-    drawDock(c, g, t);
-    drawLamps(c, g, t, camX, camY, viewW, viewH);
+    drawDetails(c, g, t, camX, camY, viewW, viewH, rigging);
+    drawDock(c, g, t, rigging);
+    drawLamps(c, g, t, camX, camY, viewW, viewH, rigging);
     drawDistrict(c, g, t);
     if (g.shutterProgress > .01) drawUndertow(c, g, t);
   }
@@ -3307,16 +3375,26 @@ export const draw = (
     drawUpdraft(c, u, g, theme, reduce);
   }
 
-  if (!g.campaign) for (const l of g.ledges) {
+  for (const l of g.ledges) {
+    if (g.campaign && (!l.oneWay || l.drain)) continue;
     if (l.y < camY - 90 || l.x + l.w < camX || l.x > camX + viewW) continue;
+    if (g.campaign && l.y > camY + viewH + 440) continue;
     const ceiling = g.ledges.reduce((above, other) => {
       const underside = other.y + (other.h ?? 26);
       if (other.moveAxis || other.crumble || other.ice !== undefined || underside >= l.y) return above;
       return other.x < l.x + l.w && other.x + other.w > l.x ? Math.max(above, underside - 2) : above;
     }, -10);
-    drawSupports(c, l, g.walls, ceiling);
+    drawSupports(c, l, g.walls, g.campaign ? Math.max(ceiling,l.y-440) : ceiling);
   }
 
+  // Exclude the upper storey from the locked view without obscuring
+  // airborne effects or the chamber painting behind the fighting lane.
+  c.save();
+  if (blend > .98 && g.activeArena) {
+    c.beginPath();
+    c.rect(camX-32, g.activeArena.y + 1, viewW+64, viewH+64);
+    c.clip();
+  }
   // Climbable walls (safe grip notches + crimson spiked wall zones)
   for (const wall of g.walls) {
     if (!inView(wall.x - 16, wall.y, wall.x + wall.w + 16, wall.y + wall.h, 40)) continue;
@@ -3375,6 +3453,12 @@ export const draw = (
   if (g.campaign && camY + viewH >= 4035) drawBilge(c, camX - 20, viewW + 40, t);
   drawGroundCracks(c, g.groundCracks);
 
+  for (const wall of g.walls) {
+    if (inView(wall.x,wall.y+wall.h,wall.x+wall.w,wall.y+wall.h)) {
+      contact(c,wall.x+wall.w/2,wall.y+wall.h,wall.w*.8+14);
+    }
+  }
+
   // Retracting Spikes
   for (const rs of g.retractSpikes) {
     if (!inView(rs.x, rs.y - 26, rs.x + rs.w, rs.y + 26, 30)) continue;
@@ -3384,6 +3468,7 @@ export const draw = (
   // Directional Signposts
   for (const sg of g.signposts) {
     if (!inView(sg.x - 36, sg.y - 84, sg.x + 36, sg.y + 8, 40)) continue;
+    contact(c,sg.x,sg.y,22);
     drawSignpost(c, sg, theme);
   }
 
@@ -3391,7 +3476,8 @@ export const draw = (
   for (const cp of g.checkpoints) {
     if (g.campaign && cp === g.checkpoints[0]) continue;
     if (!inView(cp.x - 68, cp.y - 110, cp.x + 68, cp.y + 12, 40)) continue;
-    drawCheckpoint(c, cp, t, reduce);
+    contact(c,cp.x,cp.y,23);
+    drawCheckpoint(c, cp, t, reduce, rigging);
   }
 
   // Hanging pogo-able prison lanterns (ceiling-anchored locally!)
@@ -3410,7 +3496,8 @@ export const draw = (
   // Impel Down Haki/Soul Totems
   for (const tm of g.totems) {
     if (!inView(tm.x - 54, tm.y - 88, tm.x + 54, tm.y + 10, 30)) continue;
-    drawTotem(c, tm, t, reduce);
+    contact(c,tm.x,tm.y,25);
+    drawTotem(c, tm, t, reduce, ironwork);
   }
 
   for (const relic of g.campaign ? shrines : [g.blueprint.relic]) {
@@ -3455,6 +3542,10 @@ export const draw = (
       } else {
         for (let j = -2; j <= 2; j++) box(c, gx + j * 11 - 2, gy - 108, 4, 108, INK);
         box(c, gx - 33, gy - 56, 66, 6, GOLD);
+      }
+      if (ironwork?.naturalWidth) {
+        if (g.key) c.drawImage(ironwork,40,0,562,626,gx-57,gy-128,114,129);
+        else c.drawImage(ironwork,646,0,582,621,gx-56,gy-128,112,129);
       }
       if (g.relicWarning && g.key) {
         const x = limit(gx, camX + 114, camX + viewW - 114);
@@ -3521,6 +3612,7 @@ export const draw = (
   // Bounce Springs
   for (const sp of g.springs) {
     if (!inView(sp.x - 42, sp.y - 46, sp.x + 42, sp.y + 42, 30)) continue;
+    contact(c,sp.x,sp.y,32);
     drawSpring(c, sp, t, reduce);
   }
 
@@ -3540,7 +3632,7 @@ export const draw = (
     const minY = Math.min(s.y - s.r, by - (s.axis === "y" || s.axis === "orbit" ? spanR : s.r));
     const maxY = Math.max(s.y + s.r, by + (s.axis === "y" || s.axis === "orbit" ? spanR : s.r));
     if (!inView(minX, minY, maxX, maxY, 30)) continue;
-    drawSaw(c, s, g, reduce);
+    drawSaw(c, s, g, reduce, ironwork);
   }
 
   // Boss Pillars (color-matched to boss config)
@@ -3558,6 +3650,8 @@ export const draw = (
     c.restore();
   }
 
+  c.restore();
+
   // Enemies & Floor Bosses (2D-culled!)
   for (const e of g.enemies) {
     if (e.hp <= 0) continue;
@@ -3572,8 +3666,9 @@ export const draw = (
     const deck = g.activeArena.floorY;
     c.save();
     c.globalAlpha = Math.min(1, camState.arenaBlend * 1.03);
-    wash(c, camX - 16, deck, viewW + 32, 92, [[0, "#05081700"], [1, "#050817"]]);
-    box(c, camX - 16, deck + 92, viewW + 32, viewH, "#050817");
+    const falloff = Math.min(270, viewH * .16);
+    wash(c, camX - 16, deck, viewW + 32, falloff, [[0, "#05081700"], [1, "#050817"]]);
+    box(c, camX - 16, deck + falloff, viewW + 32, viewH, "#050817");
     c.restore();
   }
 
@@ -3643,11 +3738,11 @@ export const draw = (
     c.restore();
   }
 
-  if (g.ground) {
-    c.fillStyle = "#03051699";
-    c.beginPath();
-    c.ellipse(p.x, p.y - 1, 17, 3, 0, 0, Math.PI * 2);
-    c.fill();
+  groundShadow(c,g,p.x,p.y,26);
+  if (g.wallSlide) {
+    joint(c,p.x+11*g.wallSlide,p.y-23,Math.PI/2);
+    contact(c,0,0,25);
+    c.restore();
   }
   if (g.riposteTimer > 0) glowAt(c, px, py, 62, [[0, "#ffdc6688"], [1, "#ffb83000"]], sat(g.riposteTimer * 8));
   if (g.campaign) drawWick(c, g, t);
@@ -3829,14 +3924,14 @@ function drawBossBody(c: Pen, g: Escape, e: Enemy, cfg: Escape["activeBossConfig
     if (cfg.id === "rhino" && e.rolling) drawRoll(target, t, reduce, e.hit > 0 && !reduce);
     else drawJailer(target, e, g, cfg, reduce);
   }
-  if (!awakened && !echo && !impact) return poseBody(c);
+  if (!awakened && !echo && !impact) return litPose(c,g,e.x,e.dir,poseBody);
   figure ??= makeOffscreenCanvas(512, 448)?.getContext("2d") ?? null;
   mask ??= makeOffscreenCanvas(512, 448)?.getContext("2d") ?? null;
   if (!figure || !mask) return poseBody(c);
   figure.clearRect(0, 0, 512, 448);
   figure.save();
   figure.setTransform(2, 0, 0, 2, 256, 340);
-  poseBody(figure);
+  litPose(figure,g,e.x,e.dir,poseBody);
   figure.restore();
   mask.clearRect(0, 0, 512, 448);
   mask.drawImage(figure.canvas, 0, 0);

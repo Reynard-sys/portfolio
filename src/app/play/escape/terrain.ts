@@ -27,7 +27,9 @@ function band(
   const sh = art.naturalHeight / 4;
   for (let i = Math.max(0, Math.floor(left / stride)); i < count && i * stride < right; i++) {
     const x = Math.round(i * stride);
-    c.drawImage(art, 0, sh * row + 2, art.naturalWidth, sh - 4, x, 0, Math.round((i + 1) * stride) - x, height);
+    // Crop short stair risers instead of squeezing a whole wall into 24px.
+    const sw = Math.round(art.naturalWidth * Math.min(1, stride / size));
+    c.drawImage(art, 0, sh * row + 2, sw, sh - 4, x, 0, Math.round((i + 1) * stride) - x, height);
   }
 }
 
@@ -105,6 +107,11 @@ export function drawPier(
     }
     c.restore();
   }
+  const foot = c.createLinearGradient(0,h-60,0,h);
+  foot.addColorStop(0,"#01071300");
+  foot.addColorStop(1,"#010713da");
+  c.fillStyle = foot;
+  c.fillRect(0,Math.max(0,h-60),w,Math.min(60,h));
   c.translate(0, h - 8);
   trim(c, w, 8, theme.trim);
   c.restore();
@@ -193,6 +200,9 @@ export function drawDeck(
     // Open iron grate body with rhythmic bright ventilation slits
     c.fillStyle = "#1c263b";
     c.fillRect(0, 2, w, deckH - 3);
+    band(c,art,iron,w,deckH,78);
+    c.fillStyle = theme.accent + "31";
+    c.fillRect(0,0,w,deckH);
     c.fillStyle = "rgba(186, 214, 245, 0.28)";
     for (let gx = 6; gx < w - 6; gx += 9) {
       c.fillRect(gx, 3.5, 4, deckH - 5.5);
@@ -230,10 +240,20 @@ export function drawDeck(
     band(c, art, w < 135 ? blocks : arch, w, 70, 320, left, right);
     c.restore();
     const shade = c.createLinearGradient(0, 32, 0, 196);
-    shade.addColorStop(0, theme.stoneA + "33");
+    shade.addColorStop(0, ink + "aa");
+    shade.addColorStop(.09, theme.accent + "23");
+    shade.addColorStop(.24, theme.stoneA + "55");
     shade.addColorStop(1, ink + "cc");
     c.fillStyle = shade;
     c.fillRect(0, 26, w, h - 26);
+    const edge = Math.min(32,w/3);
+    const relief = c.createLinearGradient(0,0,w,0);
+    relief.addColorStop(0,theme.mote + "45");
+    relief.addColorStop(edge/w,theme.accent + "00");
+    relief.addColorStop(1-edge/w,ink + "00");
+    relief.addColorStop(1,ink + "b5");
+    c.fillStyle = relief;
+    c.fillRect(0,0,w,h);
   }
   const face = l.foundation ? 26 : h;
   c.fillStyle = theme.stoneB;

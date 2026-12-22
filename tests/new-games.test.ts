@@ -498,7 +498,7 @@ test("Hollow Knight movement provides instant zero-inertia snap and crisp step-h
   assert.ok(shortMinY - fullMinY >= 40, `Full hold jump (${800 - fullMinY}px) should be much higher than short tap (${800 - shortMinY}px)`);
 });
 
-test("all 7 Boss Arenas have zero lanterns, zero spikes, and platforms ONLY on the flying boss (Floor 3)", () => {
+test("all seven arenas keep clear ground lanes below their combat balconies", () => {
   for (let floor = 0; floor <= 6; floor++) {
     const g = new Escape("Rubber", `arena-clean-${floor}`);
     g.level = floor;
@@ -511,10 +511,11 @@ test("all 7 Boss Arenas have zero lanterns, zero spikes, and platforms ONLY on t
     );
     assert.equal(arenaLanterns.length, 0, `Floor ${floor} boss arena must have 0 lanterns`);
     assert.equal(arenaSpikes.length, 0, `Floor ${floor} boss arena must have 0 floor spikes`);
-    if (g.activeBossConfig.flying) {
-      assert.ok(arenaPlatforms.length >= 1, `Flying boss on floor ${floor} should have clean elevated perches`);
-    } else {
-      assert.equal(arenaPlatforms.length, 0, `Grounded boss on floor ${floor} must have 0 arena platforms`);
+    assert.equal(arenaPlatforms.length, [0, 1, 2, 2, 2, 3, 3][floor]);
+    for (const platform of arenaPlatforms) {
+      assert.equal(platform.oneWay, true);
+      assert.ok(platform.x > a.x && platform.x + platform.w < a.x + a.w);
+      assert.ok(platform.y + (platform.h ?? 26) <= a.floorY - 70);
     }
     assert.ok(g.activeBossConfig.hp >= 42, `Floor ${floor} boss HP (${g.activeBossConfig.hp}) must be substantial`);
   }

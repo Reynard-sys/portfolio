@@ -694,6 +694,8 @@ export function drawJailer(c: Pen, e: Enemy, g: Escape, cfg: BossConfig | undefi
   if (prince && stage === 3) cel(c, "#c12435", "M-10 -20 Q1 -14 12 -20 L10 -9 L-6 -10Z", 0);
   c.translate(rhino ? 9 : 2, (bull ? -37 : rhino ? -31 : -33) + 0.65 * Math.sin(t * 4 - 0.8) - 2 * wind + m.reach * 2);
   c.rotate(-m.lean * .46 + (roar ? -.32 : 0) - flip * .51 + (rhino ? .18 * wind : 0));
+  const headScale = heavy ? .82 : chief ? .85 : .88;
+  c.scale(headScale,headScale);
   face(c, id, color, light, roar || strike || cast || stage === 3, demon, stage, t);
   eyeGlint(c, bull ? 11.5 : chief ? 0 : prince ? 1 : 2, bull ? -1.5 : chief ? 0 : prince ? -1 : -2, glint, t, stage);
   c.restore();

@@ -106,193 +106,229 @@ export function PrisonChart({ game: g, onChange }: { game: Escape; onChange: () 
   }
   return (
     <section className={s.chart} aria-label="Prison chart">
-      <div className={s.mission}>
-        <strong>{sealed ? districts[g.level][0] : quest.target}</strong>
-        <span>{sealed ? districts[g.level][2] : quest.arrow + " " + quest.step}</span>
-      </div>
-      <svg
-        viewBox="0 0 660 440"
-        role="img"
-        aria-label={`You are in ${g.place}. ${c.cleared.size} of six chains broken. ${quest.target}. ${quest.step}.`}
-      >
-        <defs>
-          <pattern id="soundings" width="33" height="33" patternUnits="userSpaceOnUse">
-            <path d="M33 0H0V33" fill="none" stroke="#9fcbda16" />
-          </pattern>
-          <radialGradient id="survey">
-            <stop stopColor="#173446" />
-            <stop offset="1" stopColor="#081525" />
-          </radialGradient>
-        </defs>
-        <rect width="660" height="440" fill="url(#survey)" />
-        <rect width="660" height="440" fill="url(#soundings)" />
-        <g transform="translate(72 56)" stroke="#688a99" fill="none">
-          <circle r="24" />
-          <circle r="20" />
-          <path d="M0 -34L6 -6L32 0L6 6L0 34L-6 6L-32 0L-6 -6Z" />
-          <path d="M0 -33L6 -6L0 0L-6 -6Z" fill="#f7d18c" />
-        </g>
-        <g strokeLinecap="square" strokeLinejoin="round" fill="none">
-          {passages.map(({ d }, i) => (
-            <path key={i} d={d} stroke="#385261" strokeWidth="16" opacity=".5" />
-          ))}
-          {[19, 15].map((width) =>
-            passages.map(
-              ({ d, lit }, i) =>
-                lit && (
+      <div className={s.survey}>
+        <svg
+          viewBox="-26 -14 712 454"
+          role="img"
+          aria-label={`You are in ${g.place}. ${c.cleared.size} of six chains broken. ${quest.target}. ${quest.step}.`}
+        >
+          <defs>
+            <pattern id="soundings" width="33" height="33" patternUnits="userSpaceOnUse">
+              <path d="M33 0H0V33" fill="none" stroke="#9fcbda16" />
+            </pattern>
+            <radialGradient id="survey">
+              <stop stopColor="#173446" />
+              <stop offset="1" stopColor="#081525" />
+            </radialGradient>
+          </defs>
+          <rect x="-26" y="-14" width="712" height="454" fill="url(#survey)" />
+          <rect x="-26" y="-14" width="712" height="454" fill="url(#soundings)" />
+          <g transform="translate(72 56)" stroke="#688a99" fill="none">
+            <circle r="24" />
+            <circle r="20" />
+            <path d="M0 -34L6 -6L32 0L6 6L0 34L-6 6L-32 0L-6 -6Z" />
+            <path d="M0 -33L6 -6L0 0L-6 -6Z" fill="#f7d18c" />
+          </g>
+          <g strokeLinecap="square" strokeLinejoin="round" fill="none">
+            {passages.map(({ d }, i) => (
+              <path key={i} d={d} stroke="#385261" strokeWidth="16" opacity=".5" />
+            ))}
+            {[19, 15].map((width) =>
+              passages.map(
+                ({ d, lit }, i) =>
+                  lit && (
+                    <path
+                      key={width + "-" + i}
+                      d={d}
+                      stroke={width === 19 ? "#88adb7" : "#25495a"}
+                      strokeWidth={width}
+                    />
+                  ),
+              ),
+            )}
+            {rooms.map(([x, y], i) => (
+              <path
+                key={i}
+                transform={`translate(${x} ${y})`}
+                d="M-44 15V-6L-33 -17H33L44 -6V15Z"
+                stroke={known(i) ? "#93b4bd" : "#2d4554"}
+                fill={known(i) ? "#26475b" : "#12283a"}
+                strokeWidth="2"
+              />
+            ))}
+          </g>
+          {shafts.map((x, col) =>
+            [0, 1].map(
+              (row) =>
+                operating(g.updrafts, row, col) && (
                   <path
-                    key={width + "-" + i}
-                    d={d}
-                    stroke={width === 19 ? "#88adb7" : "#25495a"}
-                    strokeWidth={width}
+                    key={col + "-" + row}
+                    transform={`translate(${x / 10} ${rows[row] - 52})`}
+                    d="M-5 6L0 0L5 6M-5 -3L0 -9L5 -3"
+                    fill="none"
+                    stroke="#92efdf"
+                    strokeWidth="2"
                   />
                 ),
             ),
           )}
-          {rooms.map(([x, y], i) => (
-            <path
+          {rows.slice(0, 3).map((y, i) => (
+            <rect
               key={i}
-              transform={`translate(${x} ${y})`}
-              d="M-44 15V-6L-33 -17H33L44 -6V15Z"
-              stroke={known(i) ? "#93b4bd" : "#2d4554"}
-              fill={known(i) ? "#26475b" : "#12283a"}
-              strokeWidth="2"
+              x={i === 2 ? 266 : 299}
+              y={y - 13}
+              width={i === 2 ? 104 : 70}
+              height="26"
+              rx="4"
+              fill="#1f4152"
+              stroke="#9ab7bd"
             />
           ))}
-        </g>
-        {shafts.map((x, col) =>
-          [0, 1].map(
-            (row) =>
-              operating(g.updrafts, row, col) && (
-                <path
-                  key={col + "-" + row}
-                  transform={`translate(${x / 10} ${rows[row] - 52})`}
-                  d="M-5 6L0 0L5 6M-5 -3L0 -9L5 -3"
-                  fill="none"
-                  stroke="#92efdf"
-                  strokeWidth="2"
-                />
-              ),
-          ),
-        )}
-        {rows.slice(0, 3).map((y, i) => (
-          <rect
-            key={i}
-            x={i === 2 ? 266 : 299}
-            y={y - 13}
-            width={i === 2 ? 104 : 70}
-            height="26"
-            rx="4"
-            fill="#1f4152"
-            stroke="#9ab7bd"
-          />
-        ))}
-        {!sealed && (
-          <polyline
-            points={route.map((p) => p.x + "," + p.y).join(" ")}
-            fill="none"
-            stroke="#ffcf6b"
-            strokeWidth="4"
-            strokeDasharray="3 8"
-            strokeLinecap="round"
-          />
-        )}
-        <g fontFamily="Georgia, serif" fontSize="19" fontWeight="bold" textAnchor="middle">
-          {rooms.map(([x, y], i) => {
-            const free = c.cleared.has(i);
-            const goal = quest.id === i;
-            const tint = free ? "#75e2c4" : goal ? "#ffdb89" : known(i) ? "#d9e9eb" : "#688598";
-            return (
-              <g key={i}>
-                <text x={x} y={y - 26} fill={tint}>
-                  {known(i) || i === 6 ? districts[i][0] : "?"}
-                </text>
-                {free ? (
-                  <path d={`M${x - 9} ${y}l6 6 12 -13`} stroke={tint} strokeWidth="4" fill="none" />
-                ) : (
-                  <path
-                    d={`M${x} ${y - 11}l8 11 -8 11 -8 -11Z`}
-                    stroke={tint}
-                    strokeWidth="2"
-                    fill={goal && !quest.rescue ? tint : "none"}
-                  />
-                )}
-              </g>
-            );
-          })}
-          <text x="330" y="410" fill="#d6e5e5">
-            Dry Dock
-          </text>
-          <text x="321" y="235" fill="#9ec3ca">
-            Pump House
-          </text>
-          <text x="337" y="199" fill="#9ec3ca">
-            Crown Walk
-          </text>
-        </g>
-        {shrines.map(
-          (r, i) =>
-            c.visited.has(i) &&
-            g.relicLedger[r.floor] === "available" && (
-              <path key={i} transform={at(r)} d="M0 -10L6 -1L0 8L-6 -1Z" fill="#daacff" />
-            ),
-        )}
-        {cells.map(
-          (p, i) =>
-            (c.visited.has(i) || (!i && quest.rescue)) &&
-            !g.saved.includes(i) && (
-              <circle key={i} transform={at(p)} r="7" fill="#ff9887" stroke="#30192c" strokeWidth="2" />
-            ),
-        )}
-        {bells.map(
-          (b, i) =>
-            c.visited.has(i) && !c.calls.has(i) && <circle key={i} transform={at(b)} r="5" fill="#ffc45a" />,
-        )}
-        <g transform={at(ship)}>
-          <path d="M-19 -18H15L8 -11H-12ZM-4 -39V-21H-16ZM0 -39L13 -21H0Z" fill="#f9d79a" />
-        </g>
-        <circle transform={at(rest)} r="12" fill="none" stroke="#6bf6cd" strokeWidth="3" />
-        {c.lost && <circle transform={at(c.lost)} r="10" stroke="#66ceff" strokeWidth="3" fill="none" />}
-        <circle transform={at(g.player)} r="8" fill="white" stroke="#07182a" strokeWidth="3" />
-      </svg>
-      <div className={s.legend}>
-        <span>● You</span>
-        <span style={{ color: "#ffd477" }}>┄ Route</span>
-        <span style={{ color: "#67ffe2" }}>○ Rest</span>
-        <span style={{ color: "#d29cff" }}>◆ Relic</span>
-        <span style={{ color: "#ff9887" }}>● Crew</span>
-        <span style={{ color: "#ffc45a" }}>● Bell</span>
-        {c.lost && <span style={{ color: "#66ceff" }}>○ Haki</span>}
-      </div>
-      <p>
-        Break the six moorings to float the launch. {c.cleared.size}/6 released · {g.saved.length}/6 crew aboard
-      </p>
-      {bell && !inDock(g.player) && (
-        <p>
-          {bell.name} bell · {bell.action} with {RELICS[bell.needs].name}.
-        </p>
-      )}
-      {c.calls.size > 0 && (
-        <div className={s.calls}>
-          {bells.map(
-            (b, i) =>
-              c.calls.has(i) && (
-                <button
-                  key={i}
-                  disabled={sealed}
-                  aria-pressed={i === c.equipped}
-                  onClick={() => {
-                    g.equip(i);
-                    onChange();
-                  }}
-                >
-                  {b.name}
-                </button>
+          {!sealed && (
+            <polyline
+              points={route.map((p) => p.x + "," + p.y).join(" ")}
+              fill="none"
+              stroke="#ffcf6b"
+              strokeWidth="4"
+              strokeDasharray="3 8"
+              strokeLinecap="round"
+            />
+          )}
+          <g fontSize="20" fontWeight="750" textAnchor="middle">
+            {rooms.map(([x, y], i) => {
+              const free = c.cleared.has(i);
+              const goal = quest.id === i;
+              const tint = free ? "#75e2c4" : goal ? "#ffdb89" : known(i) ? "#d9e9eb" : "#688598";
+              return (
+                <g key={i}>
+                  <text x={x} y={y - 30} fill={tint}>
+                    {known(i) || i === 6 ? districts[i][0] : "?"}
+                  </text>
+                  {free ? (
+                    <path d={`M${x - 9} ${y}l6 6 12 -13`} stroke={tint} strokeWidth="4" fill="none" />
+                  ) : (
+                    <path
+                      d={`M${x} ${y - 11}l8 11 -8 11 -8 -11Z`}
+                      stroke={tint}
+                      strokeWidth="2"
+                      fill={goal && !quest.rescue ? tint : "none"}
+                    />
+                  )}
+                </g>
+              );
+            })}
+            <text x="330" y="416" fill="#d6e5e5">
+              Dry Dock
+            </text>
+            <text x="285" y="310" fill="#9ec3ca">
+              Pump House
+            </text>
+            <text x="286" y="207" fill="#9ec3ca">
+              Crown Walk
+            </text>
+          </g>
+          {shrines.map(
+            (r, i) =>
+              c.visited.has(i) &&
+              g.relicLedger[r.floor] === "available" && (
+                <path key={i} transform={at(r)} d="M0 -10L6 -1L0 8L-6 -1Z" fill="#daacff" />
               ),
           )}
-          <small>Wick’s call · {bells[c.equipped].effect}</small>
+          {cells.map(
+            (p, i) =>
+              (c.visited.has(i) || (!i && quest.rescue)) &&
+              !g.saved.includes(i) && (
+                <circle key={i} transform={at(p)} r="7" fill="#ff9887" stroke="#30192c" strokeWidth="2" />
+              ),
+          )}
+          {bells.map(
+            (b, i) =>
+              c.visited.has(i) && !c.calls.has(i) && <circle key={i} transform={at(b)} r="5" fill="#ffc45a" />,
+          )}
+          <g transform={at(ship)}>
+            <path d="M-19 -18H15L8 -11H-12ZM-4 -39V-21H-16ZM0 -39L13 -21H0Z" fill="#f9d79a" />
+          </g>
+          <circle transform={at(rest)} r="12" fill="none" stroke="#6bf6cd" strokeWidth="3" />
+          {c.lost && <circle transform={at(c.lost)} r="10" stroke="#66ceff" strokeWidth="3" fill="none" />}
+          <circle transform={at(g.player)} r="8" fill="white" stroke="#07182a" strokeWidth="3" />
+        </svg>
+        <div className={s.legend}>
+          <span>● You</span>
+          <span style={{ color: "#ffd477" }}>┄ Route</span>
+          <span style={{ color: "#67ffe2" }}>○ Rest</span>
+          <span style={{ color: "#d29cff" }}>◆ Relic</span>
+          <span style={{ color: "#ff9887" }}>● Crew</span>
+          <span style={{ color: "#ffc45a" }}>● Bell</span>
+          {c.lost && <span style={{ color: "#66ceff" }}>○ Haki</span>}
         </div>
-      )}
+      </div>
+      <aside className={s.log}>
+        <div className={s.mission}>
+          <strong>{sealed ? districts[g.level][0] : quest.target}</strong>
+          <span>{sealed ? districts[g.level][2] : quest.arrow + " " + quest.step}</span>
+        </div>
+        <div>
+          <strong>{c.cleared.size}/6 moorings released</strong>
+          <div className={s.moorings}>
+            {districts.slice(0, 6).map(([name], i) => {
+              const free = c.cleared.has(i);
+              const title = (known(i) ? name : "Unknown district") + (free ? " · released" : " · locked");
+              return (
+                <svg
+                  key={i}
+                  role="img"
+                  aria-label={title}
+                  viewBox="0 0 36 32"
+                  data-free={free}
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  fill="none"
+                >
+                  <title>{title}</title>
+                  <g transform="rotate(-36 18 16)">
+                    <path
+                      d={
+                        free
+                          ? "M12 10H8a6 6 0 0 0 0 12h4M24 10h4a6 6 0 0 1 0 12h-4"
+                          : "M15 10H9a6 6 0 0 0 0 12h6a6 6 0 0 0 5-3M21 22h6a6 6 0 0 0 0-12h-6a6 6 0 0 0-5 3M12 16h12"
+                      }
+                    />
+                    {free && <path d="M16 7l2 4m0 10 2 4M14 17l7-3" strokeWidth="2" />}
+                  </g>
+                </svg>
+              );
+            })}
+          </div>
+          <p>{g.saved.length}/6 crew aboard</p>
+        </div>
+        {bell && !inDock(g.player) && (
+          <p>
+            {bell.name} bell · {bell.action} with {RELICS[bell.needs].name}.
+          </p>
+        )}
+        {c.calls.size > 0 && (
+          <div className={s.calls}>
+            {bells.map(
+              (b, i) =>
+                c.calls.has(i) && (
+                  <button
+                    key={i}
+                    disabled={sealed}
+                    aria-pressed={i === c.equipped}
+                    onClick={() => {
+                      g.equip(i);
+                      onChange();
+                    }}
+                  >
+                    {b.name}
+                  </button>
+                ),
+            )}
+            <small>Wick’s call · {bells[c.equipped].effect}</small>
+          </div>
+        )}
+      </aside>
     </section>
   );
 }

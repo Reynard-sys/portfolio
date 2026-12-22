@@ -33,14 +33,11 @@ function arch(c: Pen, x: number, y: number, w: number, h: number, tint: string) 
   c.restore();
 }
 
-function lamp(c: Pen, x: number, y: number, t: number, dir: number) {
+function lamp(c: Pen, x: number, y: number, t: number, dir: number, art?: HTMLImageElement) {
   joint(c, x, y);
   glow(c, 0, -114, 128 + Math.cos(t * 3 + x) * 5, "#ff9d32");
-  cel(c, "#2c2630", "M-13 0V-15H-6V-88H6V-15H13V0ZM-20 -88H20L11 -99H-11ZM-20 -133L0 -153L20 -133Z", 3);
-  cel(c, "#ffa13a", "M-16 -132H16L11 -94H-11Z", 3);
-  cel(c, "#ffeb9a", "M-12 -129H12L7 -99H-7Z", 0);
-  cel(c, paper, "M-6 -126H4L0 -105H-3Z", 0);
-  cel(c, "", "M-17 -128H17M-15 -99H15M-9 -137H9M-3 -75V-41", 2, brass);
+  if (art?.naturalWidth) c.drawImage(art,288,477,192,543,-28,-158,56,162);
+  else dot(c,0,-114,10,paper);
   if (dir) {
     c.scale(dir, 1);
     cel(c, "#221c28", "M-35 -76H23L40 -60L23 -44H-35Z", 2);
@@ -50,7 +47,7 @@ function lamp(c: Pen, x: number, y: number, t: number, dir: number) {
   c.restore();
 }
 
-function wheel(c: Pen, x: number, y: number, r: number, t: number) {
+function wheel(c: Pen, x: number, y: number, r: number, t: number, art?: HTMLImageElement) {
   joint(c, x, y, t * 0.065);
   c.scale(r / 110, r / 110);
   for (let i = 0; i < 18; i++) {
@@ -59,30 +56,19 @@ function wheel(c: Pen, x: number, y: number, r: number, t: number) {
     if (i % 3 === 0) cel(c, "#312f39", "M-6 -11L-12 -98H12L6 -11Z", 4);
   }
   c.beginPath();
-  c.arc(0, 0, 96, 0, Math.PI * 2);
-  c.lineWidth = 21;
-  c.strokeStyle = ink;
-  c.stroke();
-  c.lineWidth = 13;
-  c.strokeStyle = "#795438";
-  c.stroke();
-  for (let i = 0; i < 12; i++) {
-    c.rotate(Math.PI / 6);
-    dot(c, 0, -96, 3, "#c49452");
-  }
-  dot(c, 0, 0, 31, ink);
-  dot(c, 0, 0, 24, "#886342");
-  dot(c, 0, 0, 13, ink);
+  c.arc(0,0,105,0,Math.PI*2);
+  c.clip();
+  if (art?.naturalWidth) c.drawImage(art,902,497,450,456,-106,-106,212,212);
   c.restore();
 }
 
 // Borough motifs are fixed in space so the next landmark is visible
 // through the mouth of a tunnel before its colour or music changes.
-function landmark(c: Pen, id: number, t: number) {
+function landmark(c: Pen, id: number, t: number, art?: HTMLImageElement) {
   switch (id) {
     case 0:
-      wheel(c, 0, -14, 152, t);
-      wheel(c, 198, 56, 74, -t * 2);
+      wheel(c, 0, -14, 152, t, art);
+      wheel(c, 198, 56, 74, -t * 2, art);
       cel(c, "#161725", "M-210 -300H210V-287H-210ZM-154 -280H-144V176H-154ZM143 -280H153V176H143Z");
       break;
     case 1:
@@ -188,7 +174,7 @@ const lamps = [
   [4830, 1670],
 ];
 
-export function drawGalleries(c: Pen, g: Escape, t: number, x: number, y: number, w: number, h: number) {
+export function drawGalleries(c: Pen, g: Escape, t: number, x: number, y: number, w: number, h: number, art?: HTMLImageElement, rigging?: HTMLImageElement) {
   const near = (a: number, b: number, pad: number) =>
     a > x - pad && a < x + w + pad && b > y - pad && b < y + h + pad;
   c.save();
@@ -196,13 +182,19 @@ export function drawGalleries(c: Pen, g: Escape, t: number, x: number, y: number
   for (const [start, base, span, rise, n, tint] of vaults) {
     for (let i = 0; i < n; i++) {
       const center = start + (i + 0.5) * span;
-      if (near(center, base, rise + 100)) arch(c, center, base, span, rise, tint);
+      if (!near(center,base,rise+100)) continue;
+      if (art?.naturalWidth) {
+        c.save();
+        c.globalAlpha *= .68;
+        c.drawImage(art,40,0,562,626,center-span*.535,base-rise,span*1.07,rise);
+        c.restore();
+      } else arch(c,center,base,span,rise,tint);
     }
   }
   for (const [i, [cx, cy]] of landmarks.entries()) {
     if (!near(cx, cy, 530)) continue;
     joint(c, cx, cy);
-    landmark(c, i, t);
+    landmark(c, i, t, rigging);
     c.restore();
   }
   // The high walkways have visible piers behind the lower passage.
@@ -228,7 +220,7 @@ export function drawGalleries(c: Pen, g: Escape, t: number, x: number, y: number
   c.restore();
 }
 
-export function drawLamps(c: Pen, g: Escape, t: number, x: number, y: number, w: number, h: number) {
+export function drawLamps(c: Pen, g: Escape, t: number, x: number, y: number, w: number, h: number, art?: HTMLImageElement) {
   if (g.arenaState === "locked") return;
   const quest = guide(g);
   for (const [lx, ly] of lamps) {
@@ -243,6 +235,7 @@ export function drawLamps(c: Pen, g: Escape, t: number, x: number, y: number, w:
         (quest.arrow === "←" || quest.arrow === "→")
         ? Math.sign(quest.path[0].x - lx)
         : 0,
+      art,
     );
   }
 }
@@ -296,22 +289,6 @@ function shaft(c: Pen, x: number, top: number, bottom: number, on: boolean) {
   c.restore();
 }
 
-function cargo(c: Pen, x: number, y: number) {
-  joint(c, x, y);
-  for (const x of [-45, 12]) {
-    joint(c, x, 0);
-    cel(c, "#56372f", "M-24 0V-53H29V0Z", 3);
-    cel(c, "", "M-22 -47H25M-23 -5H26M-18 -41L21 -11M-18 -11L21 -41", 6, "#946140");
-    cel(c, "", "M-23 -51H27M-16 -42L21 -14", 2, "#d7a467");
-    c.restore();
-  }
-  cel(c, "#6f4935", "M25 0Q14 -40 25 -69H66Q74 -36 66 0Z", 3);
-  cel(c, "", "M36 -69Q28 -32 37 0M48 -69V0M58 -69Q64 -37 58 0", 2, "#352131");
-  cel(c, "", "M21 -58H68M21 -12H68", 9, ink);
-  cel(c, "", "M21 -59H68M21 -13H68", 3, "#596376");
-  c.restore();
-}
-
 function weeds(c: Pen, x: number, y: number, t: number) {
   joint(c, x, y);
   for (let i = -6; i <= 6; i++) {
@@ -324,7 +301,7 @@ function weeds(c: Pen, x: number, y: number, t: number) {
   c.restore();
 }
 
-export function drawDetails(c: Pen, g: Escape, t: number, x: number, y: number, w: number, h: number) {
+export function drawDetails(c: Pen, g: Escape, t: number, x: number, y: number, w: number, h: number, art?: HTMLImageElement) {
   const near = (cx: number, cy: number) => cx > x - 140 && cx < x + w + 140 && cy > y - 20 && cy < y + h + 200;
   for (const [cx, top, bottom] of [
     [1400, 1810, 2740],
@@ -347,7 +324,9 @@ export function drawDetails(c: Pen, g: Escape, t: number, x: number, y: number, 
     [3900, 1880],
     [3140, 1950],
   ]) {
-    if (near(cx, cy)) cargo(c, cx, cy);
+    if (near(cx, cy) && art?.naturalWidth) {
+      c.drawImage(art,870,70,612,398,cx-73,cy-90,146,95);
+    }
   }
   for (const [cx, cy] of [
     [1590, 1810],

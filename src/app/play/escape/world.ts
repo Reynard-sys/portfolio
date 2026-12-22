@@ -1,5 +1,5 @@
 import { BOSS_CONFIGS } from "./bosses";
-import { type BossArenaSpec, type FloorBlueprint, type Ledge, type Point, type Updraft } from "./levels";
+import { arenaBalconies, type BossArenaSpec, type FloorBlueprint, type Ledge, type Point, type Updraft } from "./levels";
 import { RELICS, RELIC_ORDER, type FloorId } from "./relics";
 
 export const dock = { x: 3300, y: 3960 };
@@ -153,14 +153,11 @@ export function buildPrison(freed: Set<number>): FloorBlueprint {
   function saw(x: number, y: number, axis: "x" | "y", amp: number) {
     bp.saws.push({ x, y, axis, amp, r: 23, speed: 1.85, phase: 0 });
   }
-  for (const [i, a] of arenas.entries()) {
+  for (const a of arenas) {
     const west = a.enterFrom === "right";
     bp.walls.push({ x: west ? a.x : a.x + a.w - 24, y: a.y, w: 24, h: 420 });
     bp.totems.push({ x: west ? a.x + a.w + 72 : a.x - 72, y: a.floorY, hit: 0, charges: 2 });
-    if (i === 3) {
-      grate(a.x + 150, a.floorY - 128, 145, false);
-      grate(a.x + 645, a.floorY - 128, 145, false);
-    }
+    ledges.push(...arenaBalconies(a));
   }
 
   // The old quay. A shallow stair takes the player straight to Patch.

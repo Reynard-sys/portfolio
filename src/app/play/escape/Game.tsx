@@ -72,17 +72,27 @@ const bindings: Record<string, string> = {
   KeyC: "cast",
 };
 
-const controls = [
-  ["left", ArrowLeft, "Left", "A", "LS ←"],
-  ["right", ArrowRight, "Right", "D", "LS →"],
-  ["heal", HeartPulse, "Heal", "F", "B"],
-  ["parry", Shield, "Parry", "E", "LB"],
-  ["upper", ArrowUpFromLine, "Rise", "W+J", "↑+X"],
-  ["dive", ArrowDownToLine, "Dive", "S+J", "↓+X"],
-  ["dash", ChevronsRight, "Dash", "Shift", "RT"],
-  ["cast", Zap, "Fruit", "K", "RB"],
-  ["jump", ArrowUp, "Jump", "Space", "A"],
-  ["hit", Swords, "Slash", "J", "X"],
+const controlGroups = [
+  {
+    label: "Movement",
+    controls: [
+      ["left", ArrowLeft, "Left", "A", "LS ←"],
+      ["right", ArrowRight, "Right", "D", "LS →"],
+      ["jump", ArrowUp, "Jump", "Space", "A"],
+      ["dive", ArrowDownToLine, "Dive", "S+J", "↓+X"],
+    ],
+  },
+  {
+    label: "Combat and utility",
+    controls: [
+      ["heal", HeartPulse, "Heal", "F", "B"],
+      ["parry", Shield, "Parry", "E", "LB"],
+      ["upper", ArrowUpFromLine, "Rise", "W+J", "↑+X"],
+      ["dash", ChevronsRight, "Dash", "Shift", "RT"],
+      ["cast", Zap, "Fruit", "K", "RB"],
+      ["hit", Swords, "Slash", "J", "X"],
+    ],
+  },
 ] as const;
 
 type InputMode = "keyboard" | "gamepad";
@@ -280,6 +290,7 @@ function SoulOrb({ game, inputMode }: { game: Escape; inputMode: InputMode }) {
         <span className={s.orbCount}>{grit}</span>
       </div>
 
+      <span className={s.orbTitle}>Haki</span>
       {/* Tiny Shade Cloak pip */}
       <div
         className={s.shadePip}
@@ -360,7 +371,7 @@ function FruitCrest({
           <FruitGlyph fruit={fruit} size={15} />
         </span>
       </div>
-      {hakiReady && <span className={s.hakiBadge}>HAKI</span>}
+      {hakiReady && <span className={s.hakiBadge}>Ready</span>}
     </div>
   );
 }
@@ -368,9 +379,12 @@ function FruitCrest({
 function RelicStrip({ game }: { game: Escape }) {
   return (
     <div className={s.relicStrip} role="list" aria-label="Floor relics">
+      <strong aria-hidden="true">Relics</strong>
       {RELIC_ORDER.map((floor) => {
-        const status = (game.campaign ? !game.campaign.visited.has(floor) : floor > game.level) ? "upcoming" : game.relicLedger[floor];
-        const label = `${RELICS[floor].name} · ${status}`;
+        const unknown = game.campaign ? !game.campaign.visited.has(floor) : floor > game.level;
+        const status = unknown && game.relicLedger[floor] === "available" ? "upcoming" : game.relicLedger[floor];
+        const label = status === "upcoming" ? "Unseen relic" :
+          `${RELICS[floor].name} · ${status === "collected" ? "Equipped" : status === "missed" ? "Sealed" : "Available"}`;
         return (
           <span key={floor} role="listitem" data-status={status} aria-label={label} title={label}>
             {status === "missed" ? <LockKeyhole size={12} aria-hidden /> : <i />}
@@ -386,8 +400,12 @@ function RelicLedger({ game }: { game: Escape }) {
   return (
     <section className={s.ledger} aria-label="Relic ledger">
       <div className={s.ledgerHeading}>
-        <strong>Relics</strong>
+        <strong aria-hidden="true">Relics</strong>
         <span>{collectedRelicCount(ledger)}/7 collected{!game.campaign && ` · ${missedRelicCount(ledger)} sealed`}</span>
+      </div>
+      <div className={s.relicKey}>
+        <span>◇ Unseen</span><span>◈ Available</span><span>◆ Equipped</span>
+        {!game.campaign && <span><LockKeyhole size={12} /> Sealed</span>}
       </div>
       <ul>
         {RELIC_ORDER.filter(floor => game.campaign ? game.campaign.visited.has(floor) : floor <= game.level).map(floor => {
@@ -413,7 +431,23 @@ function RelicLedger({ game }: { game: Escape }) {
   );
 }
 
+function loadPrisonArt() {
+  const load = (name: string) => {
+    const image = new Image();
+    image.src = `/arcade/${name}.webp`;
+    return image;
+  };
+  return {
+    art: load("prison"),
+    masonry: load("masonry"),
+    rigging: load("rigging"),
+    ironwork: load("ironwork"),
+    chambers: BOSS_CONFIGS.map((_, i) => load(i === 6 ? "tribunal" : `arena-${i}`)),
+  };
+}
+
 export default function GreatEscape() {
+  const images = useRef<ReturnType<typeof loadPrisonArt> | null>(null);
   const [fruit, pick] = useState<Fruit>("Rubber");
   const [game, start] = useState(() => new Escape("Rubber", "preview"));
   const [, refresh] = useState(0);
@@ -573,10 +607,13 @@ export default function GreatEscape() {
       if (padEvent.hasActivity) setActiveInputMode("gamepad");
 
       if ((mode === "pause" || mode === "clear") && game.campaign && menu.current) {
-        const buttons = Array.from(menu.current.querySelectorAll<HTMLButtonElement>("button:enabled"));
-        const selected = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const buttons = Array.from(menu.current.querySelectorAll<HTMLElement>("button:enabled, a[href], summary"));
+        const selected = buttons.indexOf(document.activeElement as HTMLElement);
         const move = padEvent.menuDy || padEvent.menuDx;
-        if (move && buttons.length) buttons[(selected + move + buttons.length) % buttons.length].focus();
+        if (move && buttons.length) {
+          const start = selected < 0 && move < 0 ? 0 : selected;
+          buttons[(start + move + buttons.length) % buttons.length].focus();
+        }
         if (selected >= 0 && padEvent.justPressed.jump) {
           buttons[selected].click();
           if (game.state !== mode) return;
@@ -653,11 +690,9 @@ export default function GreatEscape() {
   }, [game, mode, gamepadName, save, replacing]);
 
   useEffect(() => {
-    const el = canvas.current!,
-      ctx = el.getContext("2d", { alpha: false })!,
-      art = new Image(),
-      tribunal = new Image(),
-      masonry = new Image();
+    const el = canvas.current!;
+    const ctx = el.getContext("2d", { alpha: false })!;
+    const { art, masonry, rigging, ironwork, chambers } = images.current ??= loadPrisonArt();
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const STEP = 1 / 60;
     let w = 1,
@@ -703,7 +738,7 @@ export default function GreatEscape() {
       ].join("|");
     };
     const paint = (stepDt = 0) => {
-      if (w && h) draw(ctx, game, w, h, art, reduce, stepDt, tribunal, masonry);
+      if (w && h) draw(ctx, game, w, h, art, reduce, stepDt, chambers[game.level], masonry, rigging, ironwork);
     };
     function resize() {
       const dpr = Math.min(1.5, devicePixelRatio || 1);
@@ -714,11 +749,8 @@ export default function GreatEscape() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       paint(0);
     }
-    art.onload = () => paint(0);
-    art.src = "/arcade/prison.webp";
-    tribunal.src = "/arcade/tribunal.webp";
-    masonry.onload = () => paint(0);
-    masonry.src = "/arcade/masonry.webp";
+    const layers = [art, masonry, rigging, ironwork, ...chambers];
+    for (const layer of layers) layer.onload = () => paint(0);
     const observer = new ResizeObserver(resize);
     observer.observe(el);
     resize();
@@ -824,7 +856,7 @@ export default function GreatEscape() {
     window.addEventListener("keyup", up);
     return () => {
       cancelAnimationFrame(frame);
-      masonry.onload = art.onload = null;
+      for (const layer of layers) layer.onload = null;
       observer.disconnect();
       window.removeEventListener("blur", pause);
       document.removeEventListener("visibilitychange", pause);
@@ -1008,15 +1040,7 @@ export default function GreatEscape() {
                   </span>
                 )}
 
-                <span
-                  className={s.crewDots}
-                  title={`${game.saved.length} of 6 crew rescued`}
-                  aria-label={`${game.saved.length} of 6 crew rescued`}
-                >
-                  {Array.from({ length: 6 }, (_, i) => (
-                    <i key={i} data-lit={i < game.saved.length} />
-                  ))}
-                </span>
+                <span className={s.crewCount}>{game.saved.length}/6 crew</span>
 
                 <time className={s.timer} data-urgent={game.remaining <= 45}>
                   {format(game.campaign ? Math.floor(game.elapsed) : Math.max(0, Math.ceil(game.remaining)))}
@@ -1144,44 +1168,48 @@ export default function GreatEscape() {
               )}
 
               <div className={s.controls} data-quiet={!!game.campaign && (game.local >= 4 || game.arenaState === "locked")}>
-                {controls.map(([key, Icon, name, shortcut, padShortcut]) => (
-                  <button
-                    key={key}
-                    aria-label={name}
-                    data-action={key}
-                    data-ready={key === "parry" ? game.parryTimer > 0 :
-                      key === "hit" && (game.riposteTimer > 0 || game.chargeReady)}
-                    data-cooling={
-                      key === "parry" ? game.parryCooldown > 0 || game.parryAirUsed :
-                      key === "dash"
-                        ? game.dashDelay > 0
-                        : key === "heal"
-                          ? game.grit < 3 || game.hp === game.maxHp
-                          : key === "cast" && game.grit < 3 && game.cooldown > 0
-                    }
-                    onContextMenu={(e) => e.preventDefault()}
-                    onPointerDown={(e) => {
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      keys.current.add(key);
-                      taps.current.add(key);
-                    }}
-                    onLostPointerCapture={() => keys.current.delete(key)}
-                  >
-                    <Icon size={21} />
-                    <span>
-                      {key === "cast"
-                        ? game.grit >= 3 ? "Haki" : game.cooldown > 0
-                          ? Math.ceil(game.cooldown) + "s"
-                          : fruit
-                        : key === "heal" && game.focus > 0
-                          ? Math.floor((game.focus / game.healDuration) * 100) + "%"
-                          : key === "hit" && game.chargeReady ? "Release"
-                          : key === "hit" && game.riposteTimer > 0 ? "Riposte" : name}
-                    </span>
-                    <kbd data-pad={inputMode === "gamepad"}>
-                      {inputMode === "gamepad" ? padShortcut : shortcut}
-                    </kbd>
-                  </button>
+                {controlGroups.map(({ label, controls }) => (
+                  <div key={label} role="group" aria-label={label}>
+                    {controls.map(([key, Icon, name, shortcut, padShortcut]) => (
+                      <button
+                        key={key}
+                        aria-label={name}
+                        data-action={key}
+                        data-ready={key === "parry" ? game.parryTimer > 0 :
+                          key === "hit" && (game.riposteTimer > 0 || game.chargeReady)}
+                        data-cooling={
+                          key === "parry" ? game.parryCooldown > 0 || game.parryAirUsed :
+                          key === "dash"
+                            ? game.dashDelay > 0
+                            : key === "heal"
+                              ? game.grit < 3 || game.hp === game.maxHp
+                              : key === "cast" && game.grit < 3 && game.cooldown > 0
+                        }
+                        onContextMenu={(e) => e.preventDefault()}
+                        onPointerDown={(e) => {
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                          keys.current.add(key);
+                          taps.current.add(key);
+                        }}
+                        onLostPointerCapture={() => keys.current.delete(key)}
+                      >
+                        <Icon size={21} />
+                        <span>
+                          {key === "cast"
+                            ? game.grit >= 3 ? "Haki" : game.cooldown > 0
+                              ? Math.ceil(game.cooldown) + "s"
+                              : fruit
+                            : key === "heal" && game.focus > 0
+                              ? Math.floor((game.focus / game.healDuration) * 100) + "%"
+                              : key === "hit" && game.chargeReady ? "Release"
+                              : key === "hit" && game.riposteTimer > 0 ? "Riposte" : name}
+                        </span>
+                        <kbd data-pad={inputMode === "gamepad"}>
+                          {inputMode === "gamepad" ? padShortcut : shortcut}
+                        </kbd>
+                      </button>
+                    ))}
+                  </div>
                 ))}
               </div>
             </>
@@ -1204,7 +1232,11 @@ export default function GreatEscape() {
                 </h2>
                 {game.campaign && storageError && <p role="alert">Storage unavailable · Saved in this tab only</p>}
                 {game.campaign && mode === "pause" && <>
-                  <button className={s.go} onClick={() => change("play")}>Resume</button>
+                  <nav className={s.session} aria-label="Session">
+                    <button autoFocus onClick={() => change("play")}>Resume</button>
+                    <button onClick={() => change("intro")}>Save &amp; quit</button>
+                    <Link prefetch={false} href="/#gl-arcade">Arcade</Link>
+                  </nav>
                   <PrisonChart game={game} onChange={() => { persist(game); change(game.state); }} />
                 </>}
                 {mode === "clear" && !game.campaign && (
@@ -1242,6 +1274,7 @@ export default function GreatEscape() {
                   <>
                     <details open={!game.campaign}>
                     <summary>Controls &amp; abilities</summary>
+                    <p>Hits and parries build Haki in the orb. Spend 3 to heal or use an Art. Gold relics stay equipped for the run.</p>
                     <p>{game.campaign ? "Stand in steam to rise. Hold Down and Jump to descend through a brass grate. On touch, hold Dive and Jump." : hint}</p>
                     {inputMode === "gamepad" ? (
                       <>
@@ -1324,7 +1357,7 @@ export default function GreatEscape() {
                   </p>
                 )}
                 {(mode === "pause" || mode === "won" || mode === "clear") && <RelicLedger game={game} />}
-                <div className={s.links}>
+                {!(game.campaign && mode === "pause") && <div className={s.links}>
                   <button onClick={() => change("intro")}>
                     {game.campaign && mode !== "won" ? "Save & quit" : "New run"}
                     {inputMode === "gamepad" && (mode === "won" || (mode === "lost" && (game.retries <= 0 || game.remaining <= 0))) && (
@@ -1337,7 +1370,7 @@ export default function GreatEscape() {
                   <Link prefetch={false} href="/#gl-arcade">
                     Arcade
                   </Link>
-                </div>
+                </div>}
               </div>
             </section>
           )}

@@ -121,7 +121,16 @@ test("all permanent rests and rescues stand on physical ground", () => {
       JSON.stringify(p),
     );
   }
-  assert.ok(g.ledges.filter((l) => l.oneWay).length < 10);
+  // Only the seven shaft mouths allow continuous descent. Combat
+  // balconies can be dropped through individually without leaving the room.
+  const grates = g.ledges.filter(l => l.oneWay);
+  assert.equal(grates.filter(l => l.drain).length, 7);
+  const balconies = grates.filter(l => !l.drain);
+  const counts = arenas.map(a => balconies.filter(l =>
+    l.x > a.x && l.x+l.w < a.x+a.w && l.y > a.y && l.y < a.floorY
+  ).length);
+  assert.deepEqual(counts, [0,1,2,2,2,3,3]);
+  assert.equal(balconies.length, counts.reduce((a,b) => a+b,0));
   assert.ok(g.ledges.filter((l) => !l.oneWay).every((l) => (l.h ?? 0) >= 100));
 });
 

@@ -2,9 +2,9 @@ import type { Escape, Fruit } from "./engine";
 import { type Pen, ink, paper, brass, cel, dot, joint, limb, pose, sat, mix } from "./cel";
 
 const day = {
-  skin: "#ffb478", shade: "#c35c43", light: "#ffdea1", hair: "#100f20", sheen: "#374066",
-  straw: "#ffcb4b", weave: "#b45b26", rim: "#fff5bc", coat: "#ef1e39", fold: "#890e35",
-  lining: "#420d2c", piping: "#ff7952", shorts: "#23609e", cuff: "#ffefcd",
+  skin: "#e3a476", shade: "#c35c43", light: "#ffdea1", hair: "#100f20", sheen: "#374066",
+  straw: "#e7b257", weave: "#b45b26", rim: "#fff5bc", coat: "#c92d3c", fold: "#890e35",
+  lining: "#420d2c", piping: "#ea885a", shorts: "#335278", cuff: "#ffefcd",
 };
 const night = {
   skin: "#7bc9ed", shade: "#38519a", light: "#b2ffff", hair: "#081636", sheen: "#2169ac",
@@ -267,6 +267,7 @@ export function drawRunner(c: Pen, g: Escape, reduce: boolean, landing: number, 
   jacket(c, p);
   c.translate(1, -27 + breath * .48 + run * Math.sin(2 * m.stride) * .85);
   c.rotate(-tilt * .78 + g.aim * attack * .25 + (air ? (.5 - rise) * .36 : 0));
+  c.scale(.78, .8);
   head(c, p, -.12 + .032 * breath + .065 * run * Math.sin(m.stride * 2 - 1) + .16 * squash + .19 * focus,
     !guard && ((!reduce && t % 3.7 > 3.59) || focus > 0 || hurt > 0), !!(guard || charging || attack || dash || dive || cast), !!hurt);
   if (guard) dot(c, 3.6, 2, .8, paper);
