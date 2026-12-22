@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
+  Cloud,
   Compass,
   Eye,
   Flame,
@@ -44,6 +45,8 @@ export function Gear5ScrollStage({
   onSelectHaki,
   drumSound = false,
   onToggleDrumSound,
+  companionEnabled = false,
+  onToggleCompanion,
   chapters = [],
 }: {
   children: React.ReactNode;
@@ -54,6 +57,8 @@ export function Gear5ScrollStage({
   onSelectHaki?: (next: HakiKind | null, el: Element | null) => void;
   drumSound?: boolean;
   onToggleDrumSound?: () => void;
+  companionEnabled?: boolean;
+  onToggleCompanion?: () => void;
   chapters?: Array<{ id: string; label: string; short?: string; gearTag?: string }>;
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -683,6 +688,39 @@ export function Gear5ScrollStage({
                       </sakuga-tooltip>
                     );
                   })}
+                </div>
+              </div>
+            )}
+
+            {/* Docked Gear 5 Luffy Companion Toggle */}
+            {onToggleCompanion && (
+              <div className="mt-2.5 border-t border-border-subtle pt-2">
+                <div className="voyage-label mb-1.5 flex items-center justify-between px-1 font-mono text-[9px] font-extrabold uppercase tracking-wider text-muted">
+                  <span className="inline-flex items-center gap-1">
+                    <Cloud className="h-3 w-3 text-accent" />
+                    NIKA LUFFY
+                  </span>
+                  <span className={companionEnabled ? "text-punch" : "text-muted"}>
+                    {companionEnabled ? "ON" : "OFF"}
+                  </span>
+                </div>
+                <div className="voyage-options">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={companionEnabled}
+                    onClick={onToggleCompanion}
+                    className={`flex w-full cursor-pointer items-center justify-center gap-1 rounded-lg border py-1.5 font-mono text-[9px] font-extrabold transition-colors ${
+                      companionEnabled
+                        ? "border-border-ink bg-gradient-to-r from-[#6D28D9] to-[#D91B7A] text-white shadow-[2px_2px_0_var(--color-stroke-ink)]"
+                        : "border-border-subtle bg-surface-alt text-ink hover:border-border-ink"
+                    }`}
+                  >
+                    <Cloud className="h-3 w-3" />
+                    <span className="voyage-label">
+                      {companionEnabled ? "ACTIVE · OFF" : "PLAY AS LUFFY"}
+                    </span>
+                  </button>
                 </div>
               </div>
             )}

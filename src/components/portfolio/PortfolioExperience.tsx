@@ -57,6 +57,10 @@ import type { HakiActivation } from "@/lib/hakiActivationEffects";
 import { GEAR_ACTIVATION_DURATIONS } from "@/lib/gearActivationEffects";
 import type { SakugaButtonElement } from "@/types/sakuga";
 import { IntroExperienceHost } from "@/components/intro/IntroExperienceHost";
+import {
+  Gear5CompanionHeaderToggle,
+  Gear5CompanionHost,
+} from "@/components/gear5-companion/Gear5CompanionHost";
 
 const CHAPTERS = [
   { id: "gl-top", label: "Hero & Gears", short: "01 · Hero" },
@@ -78,6 +82,7 @@ export function PortfolioExperience() {
   const [gearMode, setGearMode] = useState<GearLevel>(0);
   const [gearBurst, setGearBurst] = useState<{ level: GearLevel; duration: number } | null>(null);
   const [drumSound, setDrumSound] = useState(true);
+  const [companionEnabled, setCompanionEnabled] = useState(false);
   const [audioPlaybackState, setAudioPlaybackState] =
     useState<AudioPlaybackState>("waiting-gesture");
 
@@ -295,6 +300,8 @@ export function PortfolioExperience() {
       onSelectHaki={handleSelectHaki}
       drumSound={drumSound && audioPlaybackState !== "waiting-gesture"}
       onToggleDrumSound={handleToggleSiteSound}
+      companionEnabled={companionEnabled}
+      onToggleCompanion={() => setCompanionEnabled((prev) => !prev)}
       chapters={CHAPTERS}
     >
       {conquerorOn && (
@@ -386,6 +393,11 @@ export function PortfolioExperience() {
               audioState={audioPlaybackState}
               onToggleGear5={(el) => handleShiftGear(gearMode === 5 ? 0 : 5, el)}
               onToggleSound={handleToggleSiteSound}
+            />
+
+            <Gear5CompanionHeaderToggle
+              enabled={companionEnabled}
+              onToggle={() => setCompanionEnabled((prev) => !prev)}
             />
 
             <DevilFruitThemeSwitch />
@@ -662,6 +674,15 @@ export function PortfolioExperience() {
         onCloseProject={() => setSelectedProject(null)}
         onCloseEvent={() => setSelectedEvent(null)}
         onCloseCert={() => setSelectedCert(null)}
+      />
+
+      <Gear5CompanionHost
+        enabled={companionEnabled}
+        isDark={isDark}
+        gearMode={gearMode}
+        activeHaki={activeHaki}
+        soundOn={drumSound}
+        onToggleEnabled={() => setCompanionEnabled((prev) => !prev)}
       />
     </Gear5ScrollStage>
   );
