@@ -1,3 +1,4 @@
+import { makeOffscreenCanvas, ramp, type Stops, arrow, sprite, pool, sailor, type PrisonArt } from "./prisonArt";
 import {
   ArenaTrap,
   BOSS_BY_ID,
@@ -20,6 +21,7 @@ import {
   Updraft,
   Wall,
   limit,
+  mates,
   retractSpikeState,
 } from "./engine";
 import { CamState, createCamState, updateCamera } from "./camera";
@@ -36,7 +38,7 @@ import {
   type AABB,
   type Capsule,
 } from "./hitboxes";
-import { drawGalleries, drawDetails, drawHorizon, drawBilge, drawLamps } from "./galleries";
+import { deckLights, propShadows, drawGalleries, drawShafts, drawFittings, drawHorizon, drawBilge, drawLamps } from "./galleries";
 import { drawDock, drawUndertow } from "./dryDock";
 import { cells, inDock, shrines } from "./world";
 import { bells } from "./campaign";
@@ -168,6 +170,7 @@ const THEMES: FloorTheme[] = [
 ];
 
 type CamTracker = {
+  lights: ReturnType<typeof deckLights>;
   cam: CamState;
   lastLevel: number;
   lastLocal: number;
@@ -178,14 +181,6 @@ type CamTracker = {
 
 const camTrackers = new WeakMap<Escape, CamTracker>();
 
-
-function makeOffscreenCanvas(w: number, h: number): HTMLCanvasElement | null {
-  if (typeof document === "undefined") return null;
-  const el = document.createElement("canvas");
-  el.width = Math.max(1, Math.round(w));
-  el.height = Math.max(1, Math.round(h));
-  return el;
-}
 
 function makeRadialSprite(size: number, innerR: number, color: string): HTMLCanvasElement | null {
   const el = makeOffscreenCanvas(size, size);
@@ -198,30 +193,6 @@ function makeRadialSprite(size: number, innerR: number, color: string): HTMLCanv
   grad.addColorStop(1, "rgba(0,0,0,0)");
   g.fillStyle = grad;
   g.fillRect(0, 0, size, size);
-  return el;
-}
-
-// Bake only palette and shape. Position, extent and animated intensity never enter the cache.
-type Stops = readonly (readonly [number, string])[];
-const ramps = new Map<string, HTMLCanvasElement>();
-function ramp(kind: "x" | "y" | "radial", stops: Stops) {
-  const key = kind + stops.join("|");
-  const cached = ramps.get(key);
-  if (cached) return cached;
-  const el = makeOffscreenCanvas(kind === "y" ? 1 : 192, kind === "x" ? 1 : 192);
-  const g = el?.getContext("2d");
-  if (!g || !el) return;
-  const gradient = kind === "radial" ? g.createRadialGradient(96, 96, 0, 96, 96, 96)
-    : g.createLinearGradient(0, 0, kind === "x" ? 192 : 0, kind === "y" ? 192 : 0);
-  for (const [offset, color] of stops) gradient.addColorStop(offset, color);
-  if (kind === "radial") {
-    g.beginPath();
-    g.arc(96, 96, 96, 0, Math.PI * 2);
-    g.clip();
-  }
-  g.fillStyle = gradient;
-  g.fillRect(0, 0, el.width, el.height);
-  ramps.set(key, el);
   return el;
 }
 
@@ -397,7 +368,7 @@ function getVignetteCanvas(w: number, h: number, kind: VigKind): HTMLCanvasEleme
 function getCamTracker(g: Escape): CamTracker {
   let tr = camTrackers.get(g);
   if (!tr) {
-    tr = { cam: createCamState(), lastLevel: g.level, lastLocal: g.local };
+    tr = { lights: [], cam: createCamState(), lastLevel: g.level, lastLocal: g.local };
     camTrackers.set(g, tr);
   }
   return tr;
@@ -835,68 +806,41 @@ function drawFloorAtmosphere(
 // ============================================================================
 // LAYER 3: PLAYABLE GEOMETRY & WHITE PALACE x CELESTE PARKOUR OBSTACLES
 // ============================================================================
-function drawUpdraft(c: Pen, u: Updraft, g: Escape, theme: FloorTheme, reduce: boolean) {
-  c.save();
-  const isHot = !g.campaign && (g.level === 2 || g.hazard?.kind === "lava");
-  const baseCol = isHot ? "#ff8844" : "#69ffe6";
-  const ribbonCol = isHot ? "#ffd685" : "#c4ffff";
+function drawUpdraft(c: Pen, u: Updraft, g: Escape, reduce: boolean) {
+  const hot = !g.campaign && (g.level === 2 || g.hazard?.kind === "lava");
+  const mist = hot ? "#ff7938" : "#52cce7";
+  const spray = hot ? "#ffd98b" : "#b0ecff";
   const t = reduce ? 0 : g.local;
-
-  // Soft-edged flowing plume, with its widest point at the mouth of the vent.
-  const cx = u.x + u.w * 0.5;
+  const cx = u.x + u.w / 2;
   c.save();
-  c.translate(cx, u.y + u.h * 0.65);
-  c.scale(u.w * 0.54, u.h * 0.68);
-  c.beginPath();
-  c.rect(-1, -1, 2, 1.55);
-  c.clip();
-  glowAt(c, 0, 0, 1, [[0, baseCol + "38"], [.65, baseCol + "17"], [1, baseCol + "00"]]);
-  c.restore();
-
-  const ribbonCount = Math.max(4, Math.floor(u.w / 18));
-  const span = u.h + 90;
-  for (let i = 0; i < ribbonCount; i++) {
-    const frac = (i + 0.5) / ribbonCount;
-    const rx = u.x + frac * u.w;
-    const scroll = posMod(t * 340 + i * 73, span);
-    const ry = u.y + u.h + 30 - scroll;
-    const edgeFade = limit(Math.min((ry - u.y) / 48, (u.y + u.h - ry) / 48), 0, 1);
-    const len = 34 + (i % 3) * 14;
-    const sway = reduce ? 0 : Math.sin(t * 7 + i * 1.9) * 4.5;
-
-    c.strokeStyle = hexToRgba(ribbonCol, 0.52 * edgeFade);
-    c.lineWidth = 2;
+  c.globalCompositeOperation = "lighter";
+  pool(c, cx, u.y + u.h * .53, u.w * .65, u.h * .59, mist + "48");
+  pool(c, cx, u.y + u.h, u.w * .68, 135, mist + "6a");
+  pool(c, cx, u.y + 80, u.w * .62, 149, mist + "37");
+  // Broad vapour trails curl around the faster droplets in the core.
+  const count = Math.max(5, Math.ceil(u.h / 61));
+  for (let i = 0; i < count; i++) {
+    const phase = posMod(t * (106 + (i % 4) * 23) + i * 187, u.h);
+    const y = u.y + u.h - phase;
+    const x = cx + Math.sin(i * 18.2 + phase * .006) * u.w * .29;
+    const sway = Math.cos(i * 3 + t) * u.w * .19;
+    const height = Math.min(185, u.h * .45);
+    c.globalAlpha = Math.min(1, phase / 66, (u.h - phase) / height);
+    pool(c, x, y, u.w * .35, 84, mist + "22");
     c.beginPath();
-    c.moveTo(rx + sway, ry);
-    c.quadraticCurveTo(rx - sway, ry - len * 0.5, rx + sway * 0.6, ry - len);
-    c.stroke();
+    c.moveTo(x, y);
+    c.bezierCurveTo(x + sway, y - 36, x - sway, y - height * .74, x, y - height);
+    c.bezierCurveTo(x - sway + 9, y - height * .66, x + sway + 6, y - 37, x, y);
+    c.fillStyle = spray + "25";
+    c.fill();
   }
-
-  // Subtle pulsing upward chevron guides
-  const chevStep = 74;
-  const chevShift = posMod(t * 110, chevStep);
-  for (let cy = u.y + u.h - 24 - chevShift; cy > u.y + 14; cy -= chevStep) {
-    const fade = limit(Math.min((cy - u.y) / 46, (u.y + u.h - cy) / 46), 0, 1);
-    const pulse = reduce ? 0.65 : 0.45 + 0.35 * Math.sin(t * 5 + cy * 0.04);
-    c.strokeStyle = hexToRgba(WHITE, fade * pulse * 0.72);
-    c.lineWidth = 2.2;
-    c.beginPath();
-    c.moveTo(cx - 12, cy + 6);
-    c.lineTo(cx, cy - 5);
-    c.lineTo(cx + 12, cy + 6);
-    c.stroke();
-  }
-
-  c.restore();
-
-  // Floor vent grate glow at bottom of updraft
-  c.save();
-  glowAt(c, cx, u.y + u.h, u.w * .6, [[0, baseCol + "57"], [1, "transparent"]]);
-  for (let i = 0; i < 18; i++) {
-    const life = posMod(i * 0.618 + t * (0.36 + (i % 4) * 0.1), 1);
-    const x = cx + Math.sin(i * 9 + life * 3) * u.w * 0.45;
-    const y = u.y + u.h * (1 - life);
-    circle(c, x, y, 1 + (i % 3) * 0.45, hexToRgba(theme.accent, 0.8 * Math.sin(Math.PI * life)));
+  for (let i = 0; i < count * 5; i++) {
+    const rise = posMod(t * (246 + i % 7 * 42) + i * 137.53, u.h);
+    const x = cx + Math.sin(i * 42.1 + rise * .004) * u.w * .41;
+    const y = u.y + u.h - rise;
+    c.globalAlpha = Math.min(1, rise / 32, (u.h - rise) / 70);
+    const length = i % 4 ? 2 + i % 3 : 22 + i % 19;
+    pool(c, x, y, 1.3 + (i % 3) * .55, length, spray + "ac");
   }
   c.restore();
 }
@@ -905,44 +849,26 @@ function drawLedge(
   c: Pen,
   l: Ledge,
   g: Escape,
-  theme: FloorTheme,
   t: number,
   reduce: boolean,
   camX: number,
   viewW: number,
   camY: number,
   viewH: number,
-  masonry?: HTMLImageElement,
+  assets: PrisonArt,
 ) {
   const lh = l.h ?? 26;
 
   // Moving cargo lift rail track (drawn behind platform)
   if (l.moveAxis && l.baseX !== undefined && l.baseY !== undefined) {
     const amp = l.moveAmp ?? 40;
-    c.save();
-    c.strokeStyle = "#3c4666";
-    c.lineWidth = 4;
-    c.beginPath();
-    if (l.moveAxis === "x") {
-      const ry = l.baseY + lh * 0.5;
-      c.moveTo(l.baseX - amp + 14, ry);
-      c.lineTo(l.baseX + amp + l.w - 14, ry);
-      c.stroke();
-      box(c, l.baseX - amp + 10, ry - 6, 6, 12, "#677398");
-      box(c, l.baseX + amp + l.w - 16, ry - 6, 6, 12, "#677398");
-    } else {
-      const rx = l.baseX + l.w * 0.5;
-      c.moveTo(rx, l.baseY - amp);
-      c.lineTo(rx, l.baseY + amp + lh);
-      c.stroke();
-      box(c, rx - 7, l.baseY - amp - 3, 14, 5, "#677398");
-      box(c, rx - 7, l.baseY + amp + lh - 2, 14, 5, "#677398");
-    }
+    joint(c, l.baseX + l.w / 2, l.baseY + lh / 2, l.moveAxis === "y" ? Math.PI / 2 : 0);
+    machineTrack(c, assets, amp + (l.moveAxis === "x" ? l.w / 2 - 14 : lh / 2));
     c.restore();
   }
 
   if (l.broken) {
-    drawRubble(c, l, reduce, masonry);
+    drawRubble(c, l, reduce, assets.masonry);
     return;
   }
 
@@ -1003,13 +929,7 @@ function drawLedge(
   const strain = shaking ? limit(1 - (l.crumbleTimer ?? 0) / 0.42, 0, 1) : 0;
   c.save();
   c.translate(lx, ly);
-  const block = g.campaign && !l.oneWay && !l.ice && lh >= 100;
-  if (block) {
-    c.beginPath();
-    c.rect(0,0,l.w,lh);
-    c.clip();
-  }
-  drawDeck(c, block ? {...l, foundation:true} : l, theme, g.level, masonry, visLeft, visRight, camY - ly - 24, camY - ly + viewH + 24, strain);
+  drawDeck(c, l, g.ledges, assets, getCamTracker(g).lights, visLeft, visRight, camY - ly - 24, camY - ly + viewH + 24, strain);
   c.restore();
 
   // Razor-sharp crimson-tipped ledge spikes
@@ -1157,7 +1077,17 @@ function drawBossShutter(c: Pen, sh: Wall, progress: number) {
   c.restore();
 }
 
-function drawSaw(c: Pen, s: Saw, g: Escape, reduce: boolean, art?: HTMLImageElement) {
+function machineTrack(c: Pen, assets: PrisonArt, reach: number) {
+  const count = Math.max(1, Math.ceil(reach / 60));
+  const width = reach * 2 / count;
+  for (let i = 0; i < count; i++) {
+    sprite(c, assets, "sluice", i * width - reach - 1, -6, width + 2, 12);
+  }
+  for (const x of [-reach, reach]) sprite(c, assets, "cap", x - 6, -10, 12, 20);
+}
+
+function drawSaw(c: Pen, s: Saw, g: Escape, reduce: boolean, assets: PrisonArt) {
+  const art = assets.ironwork;
   const bx = s.baseX ?? s.x;
   const by = s.baseY ?? s.y;
 
@@ -1167,15 +1097,7 @@ function drawSaw(c: Pen, s: Saw, g: Escape, reduce: boolean, art?: HTMLImageElem
   if (s.axis === "x" || s.axis === "y") {
     if (s.axis === "y") c.rotate(Math.PI / 2);
     const reach = s.amp ?? (s.axis === "x" ? 90 : 80);
-    box(c, -reach, -5, reach * 2, 10, INK);
-    box(c, -reach, -4, reach * 2, 2, "#57617c");
-    box(c, -reach, 2, reach * 2, 2, "#313a53");
-    for (const x of [-reach, reach]) {
-      circle(c, x, 0, 8, INK);
-      circle(c, x, 0, 6, "#495571");
-      circle(c, x, 0, 3, "#171d30");
-      circle(c, x, -1, 1.5, "#dbc299");
-    }
+    machineTrack(c, assets, reach);
   } else if (s.axis === "orbit") {
     c.rotate(Math.atan2(s.y - by, s.x - bx));
     const radius = s.orbitR ?? s.amp ?? 85;
@@ -1270,7 +1192,7 @@ function drawSaw(c: Pen, s: Saw, g: Escape, reduce: boolean, art?: HTMLImageElem
   c.restore();
 }
 
-function drawRetractSpike(c: Pen, rs: RetractSpike, g: Escape, reduce: boolean) {
+function drawRetractSpike(c: Pen, rs: RetractSpike, g: Escape, reduce: boolean, assets: PrisonArt) {
   const st = retractSpikeState(rs, g.local);
   const down = rs.dir === "down";
   const dirSign = down ? 1 : -1;
@@ -1324,30 +1246,21 @@ function drawRetractSpike(c: Pen, rs: RetractSpike, g: Escape, reduce: boolean) 
     }
   }
 
-  // Base iron plate housing
-  const plateY = down ? rs.y - 7 : rs.y - 3;
-  box(c, rs.x - 1, plateY - 1, rs.w + 2, 11, INK);
-  box(c, rs.x, plateY, rs.w, 9, "#2d354f");
-  box(c, rs.x + 2, plateY + 2, rs.w - 4, 3, "#58648a");
-
-  // Amber-crimson warning rim during warn phase
-  if (st.phase === "warn") {
-    const pulse = reduce ? 0.8 : 0.55 + 0.45 * Math.abs(Math.sin(g.local * 26));
-    c.strokeStyle = st.ratio > 0.6 ? `rgba(255, 56, 92, ${pulse})` : `rgba(255, 174, 54, ${pulse})`;
-    c.lineWidth = 2.4;
-    c.strokeRect(rs.x - 1, plateY - 1, rs.w + 2, 11);
-  } else if (st.phase === "active") {
-    box(c, rs.x + 2, down ? plateY + 7 : plateY, rs.w - 4, 2, "#ff4b6e");
+  const plateY = down ? rs.y - 10 : rs.y - 3;
+  sprite(c, assets, "sluice", rs.x - 2, plateY, rs.w + 4, 14);
+  if (st.phase === "warn" || st.phase === "active") {
+    const danger = st.phase === "active" || st.ratio > .6;
+    c.globalCompositeOperation = "lighter";
+    c.globalAlpha = reduce ? .8 : .65 + .35 * Math.abs(Math.sin(g.local * 19));
+    pool(c, rs.x + rs.w / 2, rs.y, rs.w * .83, 24, danger ? "#ff2639c8" : "#ffad39bd");
+    for (let x = rs.x + 6; x < rs.x + rs.w; x += 12) {
+      pool(c, x, rs.y, 6, 5, danger ? "#ff364afc" : "#ffd67efa");
+    }
   }
-
-  // End rivets
-  box(c, rs.x + 3, plateY + 3, 3, 3, "#9aa8cc");
-  box(c, rs.x + rs.w - 6, plateY + 3, 3, 3, "#9aa8cc");
-
   c.restore();
 }
 
-function drawCrystal(c: Pen, cr: DashCrystal, t: number, reduce: boolean) {
+function drawCrystal(c: Pen, cr: DashCrystal, t: number, reduce: boolean, assets: PrisonArt) {
   const ready = cr.timer <= 0;
   const bob = ready && !reduce ? Math.sin(t * 3.5 + cr.x * 0.04) * 4 : 0;
   const cx = cr.x;
@@ -1359,61 +1272,14 @@ function drawCrystal(c: Pen, cr: DashCrystal, t: number, reduce: boolean) {
     const pulse = reduce ? 0.5 : 0.5 + 0.5 * Math.sin(t * 4.4 + cr.x * 0.03);
     glowAt(c, cx, cy, 32, [[0, "#7df9ff73"], [1, "#7df9ff00"]]);
 
-    // Pulsing outer Haki ring
-    c.strokeStyle = `rgba(125, 249, 255, ${0.32 + pulse * 0.45})`;
-    c.lineWidth = 2;
-    c.beginPath();
-    c.arc(cx, cy, 18 + pulse * 4.5, 0, Math.PI * 2);
-    c.stroke();
-
-    // Faceted cyan diamond crystal
-    c.beginPath();
-    c.moveTo(cx, cy - 16);
-    c.lineTo(cx + 11, cy);
-    c.lineTo(cx, cy + 16);
-    c.lineTo(cx - 11, cy);
-    c.closePath();
-    c.fillStyle = "#7df9ff";
-    c.fill();
-    c.strokeStyle = INK;
-    c.lineWidth = 2.2;
-    c.stroke();
-
-    // Lower shadow facet
-    c.beginPath();
-    c.moveTo(cx, cy);
-    c.lineTo(cx + 10, cy);
-    c.lineTo(cx, cy + 14.5);
-    c.lineTo(cx - 10, cy);
-    c.closePath();
-    c.fillStyle = "#2ab4dc";
-    c.fill();
-
-    // Top-left bright specular facet
-    c.beginPath();
-    c.moveTo(cx, cy - 14.5);
-    c.lineTo(cx - 9.5, cy);
-    c.lineTo(cx, cy);
-    c.closePath();
-    c.fillStyle = "#e3ffff";
-    c.fill();
-
-    star4(c, cx, cy - 2, 6, 2, reduce ? 0 : t * 2.2, WHITE);
+    sprite(c, assets, "crystal", cx - 16, cy - 23, 32, 46);
+    pool(c, cx, cy, 10 + 5 * pulse, 17, "#c7ffff80");
+    star4(c, cx + 4, cy - 5, 4 + 2 * pulse, 1, reduce ? 0 : t * 2.2, WHITE);
   } else {
-    // Recharging: dim wireframe diamond + radial progress arc
     const progress = limit(1 - cr.timer / Math.max(0.01, cr.cooldown), 0, 1);
-
-    c.strokeStyle = "rgba(125, 249, 255, 0.34)";
-    c.lineWidth = 1.6;
-    c.setLineDash([4, 3]);
-    c.beginPath();
-    c.moveTo(cx, cy - 14);
-    c.lineTo(cx + 9.5, cy);
-    c.lineTo(cx, cy + 14);
-    c.lineTo(cx - 9.5, cy);
-    c.closePath();
-    c.stroke();
-    c.setLineDash([]);
+    c.globalAlpha = .32;
+    sprite(c, assets, "crystal", cx - 11, cy - 15, 22, 30);
+    c.globalAlpha = 1;
 
     // Faint circular recharge track
     c.strokeStyle = "rgba(125, 249, 255, 0.16)";
@@ -1432,113 +1298,29 @@ function drawCrystal(c: Pen, cr: DashCrystal, t: number, reduce: boolean) {
   c.restore();
 }
 
-function drawSpring(c: Pen, sp: Spring, t: number, reduce: boolean) {
-  const ext = sp.anim > 0 ? Math.sin(limit(sp.anim / 0.22, 0, 1) * Math.PI) : 0;
-  const h = 14 + ext * 20;
-
-  c.save();
-  c.translate(sp.x, sp.y);
-  if (sp.dir === "left") c.rotate(-Math.PI / 2);
-  else if (sp.dir === "right") c.rotate(Math.PI / 2);
-
-  // Subtle glow halo when ready / compressed
-  const glow = reduce ? 0.22 : 0.2 + 0.12 * Math.sin(t * 5) + ext * 0.35;
-  glowAt(c, 0, -h, 28 + ext * 10, [[0, "#69ffe6"], [.55, "#ffd85a99"], [1, "transparent"]], glow);
-
-  // Metallic zig-zag coiled spring struts
-  const coils = 4;
-  c.strokeStyle = INK;
-  c.lineWidth = 5;
-  c.lineJoin = "round";
-  c.beginPath();
-  c.moveTo(-10, -4);
-  for (let i = 1; i <= coils; i++) {
-    const cy = -4 - ((h - 4) * i) / coils;
-    const cx = i % 2 === 1 ? 10 : -10;
-    c.lineTo(cx, cy);
+function drawSpring(c: Pen, sp: Spring, t: number, reduce: boolean, assets: PrisonArt) {
+  const extension = 19 * Math.sin(limit(sp.anim / .22, 0, 1) * Math.PI);
+  joint(c, sp.x, sp.y, sp.dir === "left" ? -Math.PI / 2 : sp.dir === "right" ? Math.PI / 2 : 0);
+  pool(c, 0, 0, 39, 6, "#050d16fe");
+  sprite(c, assets, "spring", -29, -23, 58, 26);
+  if (extension > 0) {
+    sprite(c, assets, "coil", -25, -12 - extension, 50, 10 + extension);
+    sprite(c, assets, "piston", -28, -23 - extension, 56, 13);
   }
-  c.stroke();
-
-  c.strokeStyle = "#a8b8dc";
-  c.lineWidth = 2.6;
-  c.stroke();
-
-  // Iron base plate
-  box(c, -17, -6, 34, 7, INK);
-  box(c, -15, -5, 30, 5, "#3a4566");
-  box(c, -13, -4, 3, 3, GOLD);
-  box(c, 10, -4, 3, 3, GOLD);
-
-  // Glowing amber-teal bounce cap
-  const capY = -h - 7;
-  box(c, -19, capY - 1, 38, 10, INK);
-  wash(c, -17, capY, 34, 8, [[0, "#69ffe6"], [.5, "#ffd85a"], [1, "#69ffe6"]], true);
-  box(c, -16, capY, 32, 2, WHITE);
-
-  // Upward launch shock chevron when triggered
-  if (ext > 0.08) {
-    c.strokeStyle = `rgba(105, 255, 230, ${ext})`;
-    c.lineWidth = 2.5;
-    c.beginPath();
-    c.moveTo(-12, capY - 5 - ext * 8);
-    c.lineTo(0, capY - 13 - ext * 12);
-    c.lineTo(12, capY - 5 - ext * 8);
-    c.stroke();
-  }
-
+  c.globalCompositeOperation = "lighter";
+  c.globalAlpha = reduce ? .65 : .7 + Math.sin(t * 4) * .18;
+  pool(c, 0, -14 - extension, 36, 18, "#ffa0247e");
   c.restore();
 }
 
-function drawSignpost(c: Pen, sg: Signpost, theme: FloorTheme) {
+function drawSignpost(c: Pen, sg: Signpost, assets: PrisonArt) {
   const vertical = sg.dir === "up" || sg.dir === "down";
-  c.save();
-  c.translate(sg.x, sg.y);
-  c.font = "bold 11px Georgia, serif";
-  const label = sg.label ?? "";
-  const w = label ? Math.ceil(c.measureText(label).width / 2) + 11 : 10;
-  box(c, -5, -55, 10, 55, INK);
-  box(c, -3, -55, 6, 55, "#5a4234");
-  box(c, -3, -55, 2, 55, "#987665");
-  box(c, -7, -8, 14, 8, "#131724");
-  box(c, -6, -8, 12, 2, "#aa8456");
-  c.translate(0, -44);
-  c.save();
-  if (sg.dir === "left") c.scale(-1, 1);
-  if (vertical) c.rotate(sg.dir === "up" ? -Math.PI / 2 : Math.PI / 2);
-  const half = vertical ? 12 : w;
-  c.beginPath();
-  c.moveTo(-half, -11);
-  c.lineTo(half, -11);
-  c.lineTo(half + 13, 0);
-  c.lineTo(half, 11);
-  c.lineTo(-half, 11);
-  c.lineTo(-half + 4, 3);
-  c.closePath();
-  c.fillStyle = "#241e25";
-  c.strokeStyle = INK;
-  c.lineWidth = 5;
-  c.stroke();
-  c.fill();
-  c.lineWidth = 1.2;
-  c.strokeStyle = "#c4975a";
-  c.stroke();
-  c.beginPath();
-  c.moveTo(half - 2, -6);
-  c.lineTo(half + 6, 0);
-  c.lineTo(half - 2, 6);
-  c.strokeStyle = theme.mote;
-  c.lineWidth = 2.5;
-  c.stroke();
-  circle(c, -half + 6, 0, 1.5, GOLD);
+  joint(c, sg.x, sg.y);
+  sprite(c, assets, "column", -9, -58, 18, 59);
+  joint(c, 0, -53, vertical ? (sg.dir === "up" ? -1 : 1) * Math.PI / 2 : 0);
+  arrow(c, assets, sg.dir === "left" ? -1 : 1);
   c.restore();
-  if (label) {
-    c.textAlign = "center";
-    c.lineWidth = 3;
-    c.strokeStyle = INK;
-    c.fillStyle = WHITE;
-    c.strokeText(label, 0, vertical ? -31 : 4);
-    c.fillText(label, 0, vertical ? -31 : 4);
-  }
+  if (sg.label) label(c, 0, vertical ? -94 : -76, sg.label, "#ffdfab", 12);
   c.restore();
 }
 
@@ -1577,7 +1359,7 @@ function drawCheckpoint(c: Pen, cp: Checkpoint, t: number, reduce: boolean, art?
   label(
     c,
     x,
-    lampY - 32,
+    lampY + 38,
     activated ? "SAFE CELL" : "CELL",
     activated ? "#69ffe6" : "#8795ba",
     11,
@@ -1585,7 +1367,7 @@ function drawCheckpoint(c: Pen, cp: Checkpoint, t: number, reduce: boolean, art?
   c.restore();
 }
 
-function drawLantern(c: Pen, ln: Lantern, t: number, reduce: boolean) {
+function drawLantern(c: Pen, ln: Lantern, t: number, reduce: boolean, assets: PrisonArt) {
   const hit = ln.hit > 0;
   const sway = reduce ? 0 : Math.sin(t * 2.2 + ln.x * 0.03) * 2.5 + (hit ? Math.sin(t * 60) * 4 : 0);
   const lx = ln.x + sway;
@@ -1594,11 +1376,8 @@ function drawLantern(c: Pen, ln: Lantern, t: number, reduce: boolean) {
 
   c.save();
   joint(c, ln.x, anchorY, -Math.atan2(sway, ly - anchorY));
-  for (let y = 0; y < ly - anchorY - 22; y += 13) {
-    joint(c, 0, y);
-    cel(c, "", "M-2 3 Q-2 -1 0 -1 Q2 -1 2 3 V6 Q2 10 0 10 Q-2 10 -2 6Z M0 7 V15", 3.6, INK);
-    cel(c, "", "M-2 4 Q-2 -1 0 -1 M2 4 V7 M0 9 V13", 1.25, "#71809b");
-    c.restore();
+  for (let y = 0; y < ly - anchorY - 22; y += 25) {
+    sprite(c, assets, "chain", -5, y, 10, Math.min(27, ly - anchorY - y - 20));
   }
   c.restore();
   if (anchorY > 0) {
@@ -1617,15 +1396,9 @@ function drawLantern(c: Pen, ln: Lantern, t: number, reduce: boolean) {
   }
 
   joint(c, lx, ly, -sway * .025);
-  c.lineJoin = "round";
-  const metal = hit ? "#8afff0" : "#f8bc65";
-  cel(c, "#222444", "M0 -24 L5 -17 Q6 -14 13 -11 L10 -8 L8 10 L11 12 L4 15 L0 22 L-4 15 L-11 12 L-8 10 L-10 -8 L-13 -11 Q-6 -14 -5 -17Z", 2);
-  cel(c, metal, "M-9 -9 Q0 -13 9 -9 L6 9 Q0 12 -6 9Z", 1.3);
-  cel(c, hit ? "#2eceda" : "#ff7e31", "M-8 -9 Q0 -11 8 -9 L6 6 L3 -6 L-4 -6 L-6 7Z", 0);
-  cel(c, WHITE, "M-4 4 Q-4 1 -2 -1 L-2 2 Q1 -1 0 -7 C7 0 5 9 0 9 Q-4 8 -4 4", 0);
-  cel(c, "", "M-8 -9 Q-3 -4 -5 10 M8 -9 Q3 -4 5 10", 1.5, "#402245");
-  cel(c, metal, "M-12 -11 L-4 -16 L-2 -20 L-1 -16 L5 -14 L-3 -14Z M-9 12 Q0 15 9 12 L1 16 L0 19 L-2 15Z", 0);
-  cel(c, "", "M-10 -6 L-15 1 L-8 8 M10 -6 L15 1 L8 8", 1.2, metal);
+  sprite(c, assets, "lantern", -16, -26, 32, 52);
+  c.globalCompositeOperation = "lighter";
+  pool(c, 0, 4, 19, 24, hit ? "#56fdfbdc" : "#ffb83a88");
   c.restore();
 
   if (hit) {
@@ -1706,14 +1479,22 @@ function drawBossPillar(c: Pen, pl: Pillar, g: Escape, t: number, reduce: boolea
 let actor: Pen | null = null;
 let edge: Pen | null = null;
 let patina: HTMLCanvasElement | null = null;
-function litPose(c: Pen, g: Escape, x: number, facing: number, paint: (target: Pen) => void) {
+function litPose(c: Pen, g: Escape, x: number, y: number, facing: number, paint: (target: Pen) => void) {
   actor ??= makeOffscreenCanvas(544, 608)?.getContext("2d") ?? null;
   edge ??= makeOffscreenCanvas(544, 608)?.getContext("2d") ?? null;
   if (!actor || !edge) return paint(c);
   const a = actor,
     rim = edge;
   const arena = g.arenaState === "locked" ? g.activeArena : undefined;
-  const source = arena ? arena.x + arena.w * 0.5 : x - 1;
+  let source = arena ? arena.x + arena.w * .5 : x - 1;
+  let warmth = 0;
+  for (const lamp of getCamTracker(g).lights) {
+    const intensity = 1 - Math.hypot(lamp.x - x, lamp.y - y + 33) / lamp.radius;
+    if (intensity > warmth) {
+      warmth = intensity;
+      source = lamp.x;
+    }
+  }
   const side = (x < source ? 1 : -1) * facing;
   const light = THEMES[g.campaign && inDock(g.player) ? 0 : g.level].mote;
   a.clearRect(0, 0, 544, 608);
@@ -1736,6 +1517,15 @@ function litPose(c: Pen, g: Escape, x: number, facing: number, paint: (target: P
   grade.addColorStop(1, "#080f226b");
   a.fillStyle = grade;
   a.fillRect(0, 0, 544, 608);
+  if (warmth > 0) {
+    const bounce = a.createLinearGradient(272 + side * 41, 260, 272 - side * 20, 305);
+    bounce.addColorStop(0, "#ffab43ae");
+    bounce.addColorStop(1, "#ff983000");
+    a.globalAlpha = warmth;
+    a.fillStyle = bounce;
+    a.fillRect(0, 0, 544, 608);
+    a.globalAlpha = 1;
+  }
   // Fixed grain, never regenerated per frame or sampled from the screen.
   if (!patina) {
     patina = makeOffscreenCanvas(544, 608);
@@ -1794,7 +1584,7 @@ function drawPlayer(
     g.showingStrike && (g.cutting || g.swing > g.swingDuration * 0.18) ? g.strike : g.wallSlide !== 0 ? -g.wallSlide : g.face;
   joint(c, p.x, p.y);
   c.scale(dir, 1);
-  litPose(c, g, p.x, dir, target => drawRunner(target, g, reduce, camState.landSquash, g.shadeActive));
+  litPose(c, g, p.x, p.y, dir, target => drawRunner(target, g, reduce, camState.landSquash, g.shadeActive));
   c.restore();
 
   // Wall-slide friction sparks
@@ -1839,7 +1629,7 @@ function drawEnemy(c: Pen, e: Enemy, g: Escape, t: number, reduce: boolean) {
   c.scale(e.dir * k, k);
   if (!cfg && e.lunge > 0 && !reduce && !e.frozen) rushArt(c, e, t);
   if (cfg) drawBossBody(c, g, e, cfg, reduce);
-  else litPose(c,g,e.x,e.dir,target => drawJailer(target, e, g, undefined, reduce));
+  else litPose(c,g,e.x,e.y,e.dir,target => drawJailer(target, e, g, undefined, reduce));
   c.restore();
 
   if (isBoss && cfg) {
@@ -3252,14 +3042,13 @@ export const draw = (
   g: Escape,
   w: number,
   h: number,
-  art: HTMLImageElement | null,
+  assets: PrisonArt,
   reduce: boolean,
   stepDt?: number,
-  tribunal?: HTMLImageElement,
-  masonry?: HTMLImageElement,
-  rigging?: HTMLImageElement,
-  ironwork?: HTMLImageElement,
+  input: RescueInput = "keyboard",
 ) => {
+  const {art,masonry,rigging,ironwork,chambers} = assets;
+  const tribunal = chambers[g.level];
   const c = ctx;
   const biome = g.campaign && inDock(g.player) ? 0 : g.level;
   const theme = THEMES[limit(biome, 0, THEMES.length - 1)];
@@ -3276,6 +3065,8 @@ export const draw = (
 
   const camState = tracker.cam;
   const { camX, camY, zoom, viewW, viewH, dt: camStateDelta } = updateCamera(g, camState, w, h, reduce, stepDt);
+
+  tracker.lights = deckLights(g).filter(({x,y,radius}) => x + radius > camX && x - radius < camX + viewW && y + radius > camY && y - radius < camY + viewH);
 
   // 2D Viewport Culling helpers (X and Y!)
   const inView = (x0: number, y0: number, x1: number, y1: number, pad = 60) =>
@@ -3331,6 +3122,17 @@ export const draw = (
     c.save();
     c.globalAlpha = 0.48;
     drawParallaxPrisonLayer(c, w, h, camX, camY, t, biome, theme, reduce);
+    // Hang the near chains behind every interaction, even at the edges
+    // of the viewport when a relic or a prisoner scrolls into view.
+    c.globalAlpha = .52;
+    const spacing = 420;
+    const offset = camX * 1.24;
+    for (let i = Math.floor(offset / spacing); i * spacing < offset + w + 16; i++) {
+      const end = h * .24 + Math.sin(camY * .004 + i * 1.9) * 26;
+      for (let y = end; y > 0; y -= 62) {
+        sprite(c, assets, "chain", i * spacing - offset - 12, y - 65, 24, 67);
+      }
+    }
     c.restore();
   }
   if (tribunal && blend > 0.001) drawTribunal(c, g, tribunal, w, h, blend, t);
@@ -3359,12 +3161,13 @@ export const draw = (
   drawFloorAtmosphere(c, g, camX, camY, viewW, viewH, t, theme, reduce);
 
   if (g.campaign) {
-    drawGalleries(c, g, t, camX, camY, viewW, viewH, ironwork, rigging);
+    drawGalleries(c, g, t, camX, camY, viewW, viewH, assets);
     if (camY < 470) drawHorizon(c, t, blend);
-    drawDetails(c, g, t, camX, camY, viewW, viewH, rigging);
-    drawDock(c, g, t, rigging);
-    drawLamps(c, g, t, camX, camY, viewW, viewH, rigging);
-    drawDistrict(c, g, t);
+    drawShafts(c, g, camX, camY, viewW, viewH, assets);
+    drawDock(c, g, t, assets);
+    drawFittings(c, g, camX, camY, viewW, viewH, t, assets);
+    drawLamps(c, g, t, camX, camY, viewW, viewH, assets);
+    drawDistrict(c, g, t, assets);
     if (g.shutterProgress > .01) drawUndertow(c, g, t);
   }
 
@@ -3372,7 +3175,7 @@ export const draw = (
   // Thermal Updrafts (behind ledges & characters)
   for (const u of g.updrafts) {
     if (!inView(u.x, u.y, u.x + u.w, u.y + u.h, 30)) continue;
-    drawUpdraft(c, u, g, theme, reduce);
+    drawUpdraft(c, u, g, reduce);
   }
 
   for (const l of g.ledges) {
@@ -3384,7 +3187,7 @@ export const draw = (
       if (other.moveAxis || other.crumble || other.ice !== undefined || underside >= l.y) return above;
       return other.x < l.x + l.w && other.x + other.w > l.x ? Math.max(above, underside - 2) : above;
     }, -10);
-    drawSupports(c, l, g.walls, g.campaign ? Math.max(ceiling,l.y-440) : ceiling);
+    drawSupports(c, l, g.walls, Math.max(ceiling, camY - 48, g.campaign ? l.y - 440 : 0), assets);
   }
 
   // Exclude the upper storey from the locked view without obscuring
@@ -3447,10 +3250,11 @@ export const draw = (
     const minY = (l.moveAxis === "y" ? Math.min(l.y, by - amp) : l.y) - (l.spikes ? 30 : 6);
     const maxY = (l.moveAxis === "y" ? Math.max(l.y, by + amp) : l.y) + lh + (l.broken ? 160 : 20);
     if (!inView(minX, minY, maxX, maxY, 60)) continue;
-    drawLedge(c, l, g, theme, t, reduce, camX, viewW, camY, viewH, masonry);
+    drawLedge(c, l, g, t, reduce, camX, viewW, camY, viewH, assets);
   }
 
   if (g.campaign && camY + viewH >= 4035) drawBilge(c, camX - 20, viewW + 40, t);
+  if (g.campaign) propShadows(c, g);
   drawGroundCracks(c, g.groundCracks);
 
   for (const wall of g.walls) {
@@ -3462,14 +3266,14 @@ export const draw = (
   // Retracting Spikes
   for (const rs of g.retractSpikes) {
     if (!inView(rs.x, rs.y - 26, rs.x + rs.w, rs.y + 26, 30)) continue;
-    drawRetractSpike(c, rs, g, reduce);
+    drawRetractSpike(c, rs, g, reduce, assets);
   }
 
   // Directional Signposts
   for (const sg of g.signposts) {
     if (!inView(sg.x - 36, sg.y - 84, sg.x + 36, sg.y + 8, 40)) continue;
     contact(c,sg.x,sg.y,22);
-    drawSignpost(c, sg, theme);
+    drawSignpost(c, sg, assets);
   }
 
   // Mid-Floor Safe Cell Checkpoints
@@ -3484,12 +3288,12 @@ export const draw = (
   for (const ln of g.lanterns) {
     const anchorY = Math.max(0, ln.y - 220);
     if (!inView(ln.x - 56, anchorY, ln.x + 56, ln.y + 56, 30)) continue;
-    drawLantern(c, ln, t, reduce);
+    drawLantern(c, ln, t, reduce, assets);
   }
 
   if (g.campaign) {
     for (const [i, b] of bells.entries()) {
-      if (!g.campaign.calls.has(i) && inView(b.x - 22, b.y - 780, b.x + 22, b.y + 26)) drawBell(c, g, t, b);
+      if (!g.campaign.calls.has(i) && inView(b.x - 22, b.y - 780, b.x + 22, b.y + 26)) drawBell(c, g, t, b, assets);
     }
   }
 
@@ -3503,7 +3307,7 @@ export const draw = (
   for (const relic of g.campaign ? shrines : [g.blueprint.relic]) {
     if (!inView(relic.x - 70, relic.y - 240, relic.x + 70, relic.y + 38)) continue;
     const status = g.relicLedger[relic.floor];
-    if (status === "available" || status === "collected") drawRelicShrine(c, g, t, status === "collected", reduce, relic);
+    if (status === "available" || status === "collected") drawRelicShrine(c, g, t, status === "collected", reduce, relic, assets);
   }
 
   // 2D Exit Gate at g.gatePos
@@ -3559,38 +3363,11 @@ export const draw = (
     }
   }
 
-  // Captive Mate (local ceiling chain!)
   const cages = g.campaign ? cells : g.captive ? [g.captive] : [];
   for (const [i, {x, y}] of cages.entries()) {
-    if (g.campaign && g.saved.includes(i)) continue;
-    const anchorY = Math.max(0, y - 220);
-    if (inView(x - 40, anchorY, x + 40, y + 36, 40)) {
-      const bob = reduce ? 0 : Math.sin(t * 2.5) * 3;
-      c.save();
-      c.strokeStyle = "#4c577a";
-      c.lineWidth = 2;
-      c.beginPath();
-      c.moveTo(x, anchorY);
-      c.lineTo(x, y - 24 + bob);
-      c.stroke();
-      joint(c, x, y + bob);
-      c.lineJoin = "round";
-      cel(c, "#110f23", "M-22 20 V-8 Q-22 -21 0 -26 Q22 -21 22 -8 V20Z", 2);
-      cel(c, "#63304a", "M-17 12 V-6 Q-14 -19 0 -19 Q17 -16 17 -5 V12Z", 0);
-      cel(c, "#ffab74", "M-10 4 Q-15 -9 0 -10 Q14 -9 10 4 L7 9 L11 20 H-11 L-7 9Z");
-      cel(c, INK, "M-11 4 Q-18 -11 -7 -9 Q1 -17 8 -11 L15 -12 L12 -7 L15 -5 L10 3 L7 -5 L3 -2 L2 -5 L-10 0Z", 0);
-      cel(c, "", "M-7 2 L-3 3 M7 2 L3 3", 1.6);
-      cel(c, WHITE, "M-4 7 Q0 4 4 7Z", 1);
-      cel(c, "#6280a7", "M-22 -11 H-18 V20 H-22Z M-12 -12 H-8 V20 H-12Z M8 -12 H12 V20 H8Z M18 -12 H22 V20 H18Z", 1.2);
-      cel(c, "#ffbc78", "M-15 6 Q-16 0 -11 1 Q-4 0 -5 7 Q-10 11 -15 6Z M5 6 Q4 0 10 1 Q16 0 15 7 Q10 11 5 6Z", 1.3);
-      cel(c, GOLD, "M-25 -9 Q-21 -18 0 -27 Q21 -18 25 -9 L17 -12 Q0 -16 -17 -12Z M-25 19 H25 L22 24 H-22Z");
-      cel(c, "#2c354f", "M-19 -14 Q0 -26 19 -14 Q0 -18 -19 -14", 0);
-      cel(c, GOLD, "M-6 16 L0 12 L6 16 V25 L0 29 L-6 25Z");
-      circle(c, 0, 20, 2.5, INK);
-      c.restore();
-      label(c, x, y - 36 + bob, "RESCUE", GOLD, 13);
-      c.restore();
-    }
+    const mate = g.campaign ? i : g.mate;
+    if (g.saved.includes(mate) || !inView(x - 90, y - 96, x + 90, y + 48, 40)) continue;
+    drawCage(c, g, assets, mate, x, propBase(g, x, y) ?? y + 30, input);
   }
 
   // All Feast Meats in g.meats
@@ -3599,12 +3376,8 @@ export const draw = (
     if (!inView(x - 32, y - 40, x + 32, y + 24, 30)) continue;
     const bob = reduce ? 0 : Math.sin(t * 3.4 + x * 0.03) * 3;
     joint(c, x, y + bob, -.27);
-    c.lineJoin = "round";
-    cel(c, WHITE, "M-21 -3 C-21 -13 -32 -8 -27 0 C-32 7 -22 11 -20 3 H20 C22 11 32 7 27 0 C32 -8 21 -13 21 -3Z", 2);
-    cel(c, "#983224", "M-16 -6 Q-11 -21 3 -15 Q18 -15 17 4 Q15 19 -5 15 Q-20 13 -16 -6Z", 2);
-    cel(c, "#fc7433", "M-15 1 Q-16 -16 0 -14 Q18 -13 15 5 Q9 11 5 9 L6 4 L-1 10 Q-10 11 -15 1", 0);
-    cel(c, "#b3402d", "M-10 -11 L-6 -13 L-9 -4Z M-1 -13 L4 -13 L0 -3Z M8 -11 L12 -7 L6 -3Z", 0);
-    cel(c, "#ffdfa1", "M-14 0 Q-14 -8 -9 -8 L-11 -3 L-8 -5Z M-6 -7 L-3 -9 L-4 -6Z", 0);
+    pool(c, 0, 0, 35, 25, "#ffa14544");
+    sprite(c, assets, "meat", -29, -16, 58, 32);
     c.restore();
     label(c, x, y - 26 + bob, "+1 HP", "#9cffa0", 13);
   }
@@ -3613,13 +3386,13 @@ export const draw = (
   for (const sp of g.springs) {
     if (!inView(sp.x - 42, sp.y - 46, sp.x + 42, sp.y + 42, 30)) continue;
     contact(c,sp.x,sp.y,32);
-    drawSpring(c, sp, t, reduce);
+    drawSpring(c, sp, t, reduce, assets);
   }
 
   // Dash Refill Crystals
   for (const cr of g.crystals) {
     if (!inView(cr.x - 36, cr.y - 36, cr.x + 36, cr.y + 36, 30)) continue;
-    drawCrystal(c, cr, t, reduce);
+    drawCrystal(c, cr, t, reduce, assets);
   }
 
   // Buzzsaws (with track/orbit culling bounds)
@@ -3632,7 +3405,7 @@ export const draw = (
     const minY = Math.min(s.y - s.r, by - (s.axis === "y" || s.axis === "orbit" ? spanR : s.r));
     const maxY = Math.max(s.y + s.r, by + (s.axis === "y" || s.axis === "orbit" ? spanR : s.r));
     if (!inView(minX, minY, maxX, maxY, 30)) continue;
-    drawSaw(c, s, g, reduce, ironwork);
+    drawSaw(c, s, g, reduce, assets);
   }
 
   // Boss Pillars (color-matched to boss config)
@@ -3826,26 +3599,8 @@ export const draw = (
   c.restore();
 
   // -------------------------------------------------------------------------
-  // LAYER 4: FOREGROUND CHAINS & RADIAL VIGNETTE
+  // LAYER 4: SCREEN WARNINGS & RADIAL VIGNETTE
   // -------------------------------------------------------------------------
-  const fgSpanX = 420;
-  const fgBaseCol = Math.floor((camX * 1.24) / fgSpanX) - 1;
-  const fgStartX = fgBaseCol * fgSpanX - camX * 1.24;
-  c.save();
-  c.globalAlpha = 1 - blend;
-  for (let i = 0, x = fgStartX; x < w + fgSpanX; x += fgSpanX, i++) {
-    if (g.campaign && Math.abs(x - w/2) < w * .22) continue;
-    const colIdx = fgBaseCol + i;
-    const chainTopH = h * 0.24 + Math.sin(camY * 0.004 + colIdx * 1.9) * 26;
-    for (let y = chainTopH; y > -44; y -= 39) {
-      joint(c, x, y);
-      cel(c, "", "M0 -14 C10 -14 9 -3 9 3 Q9 15 0 15 Q-9 15 -9 3 C-9 -3 -10 -14 0 -14Z M0 -7 V-31", 9, "#040718a3");
-      cel(c, "", "M-11 0 Q-12 -10 -6 -14 M-3 -23 V-11", 2, "#5374a545");
-      c.restore();
-    }
-  }
-  c.restore();
-
   // Off-screen rising lava heat warning bar (bottom screen edge)
   drawOffscreenLavaWarning(c, g, w, h, camY, viewH, t, reduce);
 
@@ -3924,14 +3679,14 @@ function drawBossBody(c: Pen, g: Escape, e: Enemy, cfg: Escape["activeBossConfig
     if (cfg.id === "rhino" && e.rolling) drawRoll(target, t, reduce, e.hit > 0 && !reduce);
     else drawJailer(target, e, g, cfg, reduce);
   }
-  if (!awakened && !echo && !impact) return litPose(c,g,e.x,e.dir,poseBody);
+  if (!awakened && !echo && !impact) return litPose(c,g,e.x,e.y,e.dir,poseBody);
   figure ??= makeOffscreenCanvas(512, 448)?.getContext("2d") ?? null;
   mask ??= makeOffscreenCanvas(512, 448)?.getContext("2d") ?? null;
   if (!figure || !mask) return poseBody(c);
   figure.clearRect(0, 0, 512, 448);
   figure.save();
   figure.setTransform(2, 0, 0, 2, 256, 340);
-  litPose(figure,g,e.x,e.dir,poseBody);
+  litPose(figure,g,e.x,e.y,e.dir,poseBody);
   figure.restore();
   mask.clearRect(0, 0, 512, 448);
   mask.drawImage(figure.canvas, 0, 0);
@@ -4054,122 +3809,106 @@ function drawPhaseBanner(c: Pen, g: Escape, w: number, h: number, reduce: boolea
   c.restore();
 }
 
-function drawRelicShrine(c: Pen, g: Escape, t: number, claimed: boolean, reduce: boolean, relic: Escape["blueprint"]["relic"]) {
+// Timed and expedition pickups use different offsets above the landing.
+function propBase(g: Escape, x: number, y: number) {
+  let base = Infinity;
+  for (const l of g.ledges) {
+    if (x < l.x || x > l.x + l.w || l.broken || l.y < y || l.y > y + 58) continue;
+    base = Math.min(base, l.y);
+  }
+  return Number.isFinite(base) ? base : undefined;
+}
+
+type RescueInput = "keyboard" | "gamepad" | "touch";
+
+function drawCage(c: Pen, g: Escape, assets: PrisonArt, mate: number, x: number, y: number, input: RescueInput) {
+  contact(c, x, y, 42);
+  joint(c, x, y);
+  // Opaque interior sits between the moorings and the prisoner.
+  c.beginPath();
+  c.roundRect(-26, -60, 52, 55, [14, 14, 2, 2]);
+  c.fillStyle = "#0b1420";
+  c.fill();
+  pool(c, 0, -38, 27, 28, "#fb933454");
+  sailor(c, assets, mate, 0, -7, 50);
+  c.globalCompositeOperation = "lighter";
+  pool(c, 0, -40, 23, 26, "#ffbd754d");
+  c.globalCompositeOperation = "source-over";
+  sprite(c, assets, "cage", -33, -84, 66, 86);
+  pool(c, 23, -36, 14, 46, "#ffa23e28");
+
+  // Rescue is automatic on approach. Show the actual movement control.
+  const dx = x - g.player.x;
+  const distance = Math.hypot(dx, y - g.player.y);
+  const fade = limit((340 - distance) / 128, 0, 1);
+  if (fade > 0) {
+    const direction = dx < 0 ? "←" : "→";
+    const key = input === "gamepad" ? "LS " + direction : input === "touch" ? direction : dx < 0 ? "A" : "D";
+    c.globalAlpha *= fade * fade * (3 - 2 * fade);
+    c.font = "600 13px system-ui, sans-serif";
+    const name = "Rescue " + mates[mate][0];
+    const keyWidth = Math.ceil(c.measureText(key).width) + 13;
+    const width = Math.ceil(c.measureText(name).width) + keyWidth + 26;
+    const relic = g.relicPickup;
+    const above = relic && Math.abs(relic.x - x) < width / 2 + 15 && Math.abs(y - 104 - relic.y) < 67;
+    c.translate(-width / 2, above ? 10 : -119);
+    c.beginPath();
+    c.roundRect(0, 0, width, 30, 6);
+    c.fillStyle = "#091422ec";
+    c.fill();
+    c.lineWidth = 1;
+    c.strokeStyle = "#c9a56c";
+    c.stroke();
+    c.beginPath();
+    c.roundRect(5, 5, keyWidth, 20, 4);
+    c.fillStyle = "#f2cf90";
+    c.fill();
+    c.textBaseline = "middle";
+    c.textAlign = "center";
+    c.fillStyle = "#111929";
+    c.fillText(key, 5 + keyWidth / 2, 15);
+    c.textAlign = "left";
+    c.fillStyle = "#fff0d4";
+    c.fillText(name, 13 + keyWidth, 15);
+  }
+  c.restore();
+}
+
+function drawRelicShrine(c: Pen, g: Escape, t: number, claimed: boolean, reduce: boolean, relic: Escape["blueprint"]["relic"], assets: PrisonArt) {
   const { x, y, accent } = relic;
-  c.save();
-
-  if (!claimed) {
-    const pulse = reduce ? 0.92 : 0.84 + 0.16 * Math.sin(t * 3.6);
-    // Soft vertical sky-shaft so shrines read cleanly from across a chamber
-    wash(
-      c,
-      x - 20,
-      y - 166,
-      40,
-      194,
-      [[0, "#ffd66000"], [0.45, "#ffd66024"], [0.85, "#ffdc661c"], [1, "#ffdc6600"]],
-      false,
-      0.85 * pulse,
-    );
-    // Cached radial beacon sprite (zero per-frame gradient allocation!)
-    const beacon = getGlowSprite("relicBeacon");
-    if (beacon) {
-      c.save();
-      c.globalAlpha *= 0.88 * pulse;
-      c.drawImage(beacon, x - 72, y - 82, 144, 144);
-      c.restore();
-    } else {
-      glowAt(c, x, y - 10, 72, [[0, "#ffd6605c"], [1, "#ffd66000"]], 0.88 * pulse);
+  const landing = propBase(g, x, y);
+  const base = landing ?? y + 53;
+  if (landing === undefined) {
+    // The aerial challenges have no walkable stone under the pickup.
+    // Hang the socket off the vault without suggesting another landing.
+    for (const side of [-1, 1]) {
+      for (let sy = base - 6; sy > 0; sy -= 28) {
+        sprite(c, assets, "chain", x + side * 22 - 5, sy - 29, 10, 31);
+      }
     }
+  } else {
+    contact(c, x, base, 39);
   }
+  sprite(c, assets, "plinth", x - 26, base - 31, 52, 32);
+  if (claimed) return;
 
-  // Tiered obsidian-basalt altar pedestal (bottom at y + 30 sits flush on ledges)
-  joint(c, x, y + 30);
-  c.lineJoin = "round";
-  // Bottom plinth bevel + subtle floating socket crystal for aerial alcoves
-  cel(c, "#1a2038", "M-24 0 L-22 -8 H22 L24 0Z", 2);
-  cel(c, "#4d5575", "M-21 -7 H21 L22 -4 H-22Z", 0);
-  // Central altar stone block
-  cel(c, "#232a45", "M-19 -8 L-17 -22 H17 L19 -8Z", 2);
-  cel(c, "#394468", "M-16 -21 H-5 L-6 -9 H-17Z", 0);
-  // Top altar slab cap
-  cel(c, "#2d3556", "M-23 -22 L-21 -27 H21 L23 -22Z", 2);
-  cel(c, "#616c94", "M-20 -26 H20 L21 -24 H-21Z", 0);
-  // Twin brass Impel Down corner rivets
-  circle(c, -16, -24.5, 2.1, GOLD);
-  circle(c, 16, -24.5, 2.1, GOLD);
-  // Engraved center rune slot
-  box(c, -4, -20, 8, 10, INK);
-  box(c, -2.5, -18.5, 5, 7, claimed ? "#3a405c" : "#ffd966");
-  if (!claimed) box(c, -1, -17, 2, 4, WHITE);
-  c.restore();
-
-  if (claimed) {
-    // Claimed pedestal retains a quiet warm ember glow
-    glowAt(c, x, y + 3, 24, [[0, "#ffd66047"], [1, "#ffd66000"]], 0.72);
-    c.restore();
-    return;
-  }
-
-  const bob = reduce ? 0 : Math.sin(t * 3.2) * 4.5;
-  const ry = y - 16 + bob;
-
-  // Two counter-rotating broken sacred filigree rings
+  const ry = base - 53 + (reduce ? 0 : Math.sin(t * 2.5) * 3.5);
   c.save();
-  c.translate(x, ry);
-  c.lineCap = "round";
-  const ringA = reduce ? 0.35 : t * 1.35;
-  const ringB = reduce ? -0.45 : -t * 0.9;
-  for (let seg = 0; seg < 3; seg++) {
-    const a0 = ringA + seg * ((Math.PI * 2) / 3);
-    c.strokeStyle = GOLD;
-    c.lineWidth = 1.9;
-    c.beginPath();
-    c.arc(0, 0, 22, a0, a0 + 1.15);
-    c.stroke();
-
-    const b0 = ringB + seg * ((Math.PI * 2) / 3);
-    c.strokeStyle = seg % 2 === 0 ? "#70fff0" : accent;
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.arc(0, 0, 30, b0, b0 + 0.92);
-    c.stroke();
-  }
-  c.restore();
-
-  // Hovering Golden Ancient Scroll / Poneglyph Medallion
-  joint(c, x, ry, -0.12 + (reduce ? 0 : Math.sin(t * 2.1) * 0.05));
-  c.lineJoin = "round";
-  cel(c, "#ffca4b", "M0 -15 L12 -8 L12 8 L0 15 L-12 8 L-12 -8Z", 2);
-  cel(c, "#b45b26", "M0 15 L12 8 L12 -8 L5 -4 L5 5 L0 9Z", 0);
-  cel(c, "#fff1a8", "M0 -13 L-10 -7 L-10 3 L-5 0 L-5 -5 L0 -8Z", 0);
-  cel(c, "#17142b", "M-7 -6 H7 V6 H-7Z", 1.2);
-  cel(c, "#70fff0", "M0 -6.5 L5.5 0 L0 6.5 L-5.5 0Z", 1);
-  circle(c, -1.2, -1.6, 1.8, WHITE);
-  // Decorative scroll end-caps in relic's signature accent
-  cel(c, accent, "M-14 -10 H-9 V-7 H-14Z M9 7 H14 V10 H9Z", 1);
-  c.restore();
-
-  star4(c, x + 10, ry - 11, reduce ? 5.5 : 5 + Math.sin(t * 6.5) * 1.8, 1.6, reduce ? 0 : t * 1.4, WHITE);
-
-  // 6 rising diamond-shaped cel sparks spiraling upward around the pedestal
-  for (let i = 0; i < 6; i++) {
-    const rise = reduce ? ((i + 0.5) / 6) * 64 : posMod(t * 24 + i * 19, 64);
-    const u = rise / 64;
-    const ang = i * 1.05 + (reduce ? 0 : t * 2.1 + u * 2.8);
-    const mx = x + Math.cos(ang) * (16 + (1 - u) * 10);
-    const my = y + 6 - rise;
-    const s = Math.max(0.1, (1 - u) * 4.4);
-    if (s <= 0.35) continue;
-    joint(c, mx, my);
-    c.scale(s / 4, s / 4);
-    cel(c, i % 2 === 0 ? GOLD : "#70fff0", "M0 -5 L3.2 0 L0 5 L-3.2 0Z", 0.9);
-    c.restore();
-  }
-
-  // Subtle proximity prompt when within 190px
-  if (Math.hypot(g.player.x - x, g.player.y - 22 - y) < 190) {
-    label(c, x, y - 52 + bob * 0.4, "RELIC", GOLD, 11);
+  c.globalCompositeOperation = "lighter";
+  const glow = getGlowSprite("relicBeacon");
+  if (glow) c.drawImage(glow, x - 82, ry - 82, 164, 164);
+  pool(c, x, base - 31, 47, 27, "#ffac3382");
+  pool(c, x, ry, 52, 57, "#ffb5305d");
+  c.globalCompositeOperation = "source-over";
+  sprite(c, assets, "gem", x - 13, ry - 19, 26, 38);
+  c.globalCompositeOperation = "lighter";
+  pool(c, x, ry, 9, 13, "#ffd54cca");
+  for (let i = 0; i < 15; i++) {
+    const life = posMod(i * .618 + t * (.26 + (i % 3) * .09), 1);
+    const px = x + Math.sin(i * 7 + life * 3) * (16 + i % 5 * 5);
+    const py = base - 24 - life * 94;
+    c.globalAlpha = Math.sin(life * Math.PI);
+    pool(c, px, py, 2.2, 3, i % 4 === 0 ? accent + "eb" : "#ffd57afa");
   }
   c.restore();
 }

@@ -1,24 +1,21 @@
+import { sprite, sailor, pool, type PrisonArt } from "./prisonArt";
 import { cel, dot, ink, joint, type Pen } from "./cel";
 import type { Escape } from "./engine";
 import { arenas, dock, vessel } from "./world";
 
 // The same derrick carries the grates at all three waterlines.
-function drawRigging(c: Pen, g: Escape) {
+function drawRigging(c: Pen, g: Escape, assets: PrisonArt) {
   if (Math.abs(g.player.x - dock.x) > 1400 || g.player.y < 900) return;
   joint(c, dock.x, 1950);
   c.globalAlpha = .42;
-  cel(c,"#111c2c","M-18 -172L-10 -207H10L18 -172L35 2010H-35Z",5);
-  cel(c,"#5a5751","M-16 -166H-12L-19 2010H-32ZM1 -160H4L11 2010H-3Z",0);
+  for (let y = -205; y < 2010; y += 288) sprite(c, assets, "column", -45, y, 90, 296);
   for (const y of [-100, 405, 898, 1380, 1840]) {
     joint(c,0,y);
-    cel(c,"#121a2c","M-304 0L-302 -14H304V0L48 9L29 43H-29L-48 9Z",3);
-    cel(c,"","M-299 -11H301M-24 31H23",2,"#bc9b6d");
+    for (const x of [-304, -101, 102]) sprite(c, assets, "sluice", x, -20, 206, 36);
     cel(c,"","M-286 0L-15 286M286 0L15 286M-260 0V482M260 0V482",5,ink);
     cel(c,"","M-286 0L-15 286M286 0L15 286M-260 0V482M260 0V482",1,"#c8ac80");
     for (const x of [-260,260]) {
-      dot(c,x,-3,17,ink);
-      dot(c,x,-3,12,"#a88a55");
-      dot(c,x,-3,7,ink);
+      if (assets.rigging.naturalWidth) c.drawImage(assets.rigging,902,497,450,456,x-20,-23,40,40);
     }
     c.restore();
   }
@@ -76,9 +73,10 @@ function drawChain(c: Pen, x: number, y: number, dx: number, dy: number) {
   c.restore();
 }
 
-export function drawDock(c: Pen, g: Escape, t: number, art?: HTMLImageElement) {
+export function drawDock(c: Pen, g: Escape, t: number, assets: PrisonArt) {
+  const art = assets.rigging;
   if (g.arenaState === "locked") return;
-  drawRigging(c, g);
+  drawRigging(c, g, assets);
   const campaign = g.campaign!;
   const ship = vessel(campaign.cleared.size);
   const y = ship.y - 117 + Math.sin(t * 1.5) * (campaign.cleared.size < 6 ? 1 : 4);
@@ -91,19 +89,24 @@ export function drawDock(c: Pen, g: Escape, t: number, art?: HTMLImageElement) {
     c.fillStyle = light;
     c.fillRect(-270, -340, 540, 540);
     c.drawImage(art, 48, 0, 704, 467, -167, -184, 334, 228);
+    // The crew shares the same rail contour. Clip their coats behind the
+    // gunwale, leaving the rope, metal trim and hanging rings in front.
+    c.save();
+    c.beginPath();
+    c.moveTo(-110,-112);
+    c.lineTo(105,-112);
+    c.lineTo(105,-32);
+    c.quadraticCurveTo(32,-9,-105,-35);
+    c.clip();
     for (const i of g.saved) {
-      joint(c, -84 + i * 30, -26, Math.sin(t * 2 + i) * 0.08);
-      cel(c, "#131d31", "M-8 0Q-8 -13 0 -13Q8 -12 8 0Z", 1);
-      dot(c, 0, -15, 6, ink);
-      dot(c, 1, -15, 4, "#e4a366");
-      cel(
-        c,
-        ["#e56765", "#5dc7e2", "#f8e480", "#8bb272", "#cf84e1", "#fd8a44"][i],
-        "M-7 -15Q-6 -26 6 -19L8 -16Z",
-        1,
-      );
-      c.restore();
+      const x = -82+i*31;
+      const rail = -22-x*x*.001;
+      sailor(c, assets, i, x, rail+5, 40 + (i%3)*2 + Math.sin(t*1.8+i)*1.3);
+      pool(c,x,rail+1,24,10,"#0b101ce8");
+      pool(c,x+Math.sign(x)*9,rail-20,16,26,"#ffac4938");
     }
+    c.restore();
+    for (const x of [-111,149]) pool(c,x,-48,58,72,"#ffad482d");
     c.restore();
   }
   for (const [i, a] of arenas.entries()) {

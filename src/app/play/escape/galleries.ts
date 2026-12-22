@@ -1,4 +1,7 @@
-import { brass, cel, dot, ink, joint, paper, type Pen } from "./cel";
+import { arrow, sprite, pool, type PrisonArt } from "./prisonArt";
+import { vessel, shrines } from "./world";
+import type { Bounce } from "./terrain";
+import { cel, dot, joint, paper, type Pen } from "./cel";
 import type { Escape } from "./engine";
 import { guide } from "./guidance";
 
@@ -33,16 +36,16 @@ function arch(c: Pen, x: number, y: number, w: number, h: number, tint: string) 
   c.restore();
 }
 
-function lamp(c: Pen, x: number, y: number, t: number, dir: number, art?: HTMLImageElement) {
+function lamp(c: Pen, x: number, y: number, t: number, dir: number, assets: PrisonArt) {
+  const art = assets.rigging;
   joint(c, x, y);
   glow(c, 0, -114, 128 + Math.cos(t * 3 + x) * 5, "#ff9d32");
-  if (art?.naturalWidth) c.drawImage(art,288,477,192,543,-28,-158,56,162);
-  else dot(c,0,-114,10,paper);
+  if (art?.naturalWidth) c.drawImage(art, 288, 477, 192, 543, -28, -158, 56, 162);
+  else dot(c, 0, -114, 10, paper);
   if (dir) {
-    c.scale(dir, 1);
-    cel(c, "#221c28", "M-35 -76H23L40 -60L23 -44H-35Z", 2);
-    cel(c, "", "M-31 -72H21L34 -60L21 -48H-31Z", 1, "#af743e");
-    cel(c, "#ffdb7c", "M-22 -63H5L2 -70L23 -60L2 -50L5 -57H-22Z", 0);
+    c.translate(0, -55);
+    arrow(c, assets, dir);
+    pool(c, 0, -9, 46, 18, "#ffbc5d45");
   }
   c.restore();
 }
@@ -56,85 +59,69 @@ function wheel(c: Pen, x: number, y: number, r: number, t: number, art?: HTMLIma
     if (i % 3 === 0) cel(c, "#312f39", "M-6 -11L-12 -98H12L6 -11Z", 4);
   }
   c.beginPath();
-  c.arc(0,0,105,0,Math.PI*2);
+  c.arc(0, 0, 105, 0, Math.PI * 2);
   c.clip();
-  if (art?.naturalWidth) c.drawImage(art,902,497,450,456,-106,-106,212,212);
+  if (art?.naturalWidth) c.drawImage(art, 902, 497, 450, 456, -106, -106, 212, 212);
   c.restore();
 }
 
 // Borough motifs are fixed in space so the next landmark is visible
 // through the mouth of a tunnel before its colour or music changes.
-function landmark(c: Pen, id: number, t: number, art?: HTMLImageElement) {
+// Feather the painted landmarks into the gallery once per loaded image.
+const backdrops = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+function alcove(c: Pen, image: HTMLImageElement) {
+  if (!image.naturalWidth) return;
+  let layer = backdrops.get(image);
+  if (!layer) {
+    layer = document.createElement("canvas");
+    layer.width = 1040;
+    layer.height = 650;
+    const brush = layer.getContext("2d");
+    if (!brush) return;
+    brush.drawImage(image, 0, 0, 1040, 650);
+    brush.globalCompositeOperation = "destination-in";
+    pool(brush, 520, 300, 520, 334, "#ffffffff");
+    backdrops.set(image, layer);
+  }
+  c.drawImage(layer, -570, -334, 1140, 715);
+}
+
+function landmark(c: Pen, id: number, t: number, assets: PrisonArt) {
   switch (id) {
     case 0:
-      wheel(c, 0, -14, 152, t, art);
-      wheel(c, 198, 56, 74, -t * 2, art);
-      cel(c, "#161725", "M-210 -300H210V-287H-210ZM-154 -280H-144V176H-154ZM143 -280H153V176H143Z");
+      for (const x of [-150, 150]) sprite(c, assets, "column", x - 70, -300, 140, 537);
+      sprite(c, assets, "sluice", -222, -332, 444, 71);
+      wheel(c, 0, -14, 152, t, assets.rigging);
+      wheel(c, 198, 56, 74, -t * 2, assets.rigging);
       break;
     case 1:
-      for (let i = -5; i <= 5; i++) {
-        joint(c, i * 59, 270, Math.sin(i * 5) * 0.18);
-        const h = 1.28 + Math.cos(i * 3) * 0.36;
-        c.scale(1, h);
-        cel(c, "#1c5370", "M-32 54L-23 -138L9 -209L31 -149L16 54Z", 3, "#143654");
-        cel(c, "#56a6b8", "M-23 -138L9 -209L0 -139L-19 -13Z", 0);
-        cel(c, "#bcf7ff", "M9 -209L1 -176L-22 -137Z", 0);
+      for (const [x, h] of [
+        [-195, 238],
+        [172, 244],
+        [-51, 342],
+      ]) {
+        joint(c, x, 286);
+        if (x < 0) c.scale(-1, 1);
+        pool(c, 0, -h * 0.48, h * 0.75, h * 0.74, "#5fb2db45");
+        sprite(c, assets, "salt", -h * 0.52, -h, h * 1.04, h);
         c.restore();
       }
-      break;
-    case 2:
-      glow(c, 0, 12, 320, "#ff4d16");
-      cel(c, "#241424", "M-152 214V-20Q-152 -205 0 -205Q152 -205 152 -20V214Z", 12);
-      cel(c, "#cc461a", "M-117 210V-20Q-117 -165 0 -165Q117 -165 117 -20V210Z", 9, "#763724");
-      for (let i = -3; i <= 3; i++) {
-        const h = 72 + Math.sin(t * 3 + i * 5) * 27;
-        joint(c, i * 31, -h);
-        cel(c, "#ffb331", "M-19 280V75Q3 12 -11 -32Q29 13 19 70V280Z", 0);
-        c.restore();
-        c.fillStyle = "#241322";
-        c.fillRect(i * 32 - 7, -166, 14, 395);
-      }
-      cel(c, "#37222a", "M-129 -21H129V-2H-129ZM-126 70H126V85H-126Z", 4);
       break;
     case 3:
       for (const side of [-1, 1]) {
-        joint(c, side * 210, 0);
-        cel(c, "#301e1a", "M-48 221V-65H48V221ZM-21 -65V-124H21V-65Z", 3);
-        for (let i = 0; i < 4; i++) {
-          c.fillStyle = "#9c6842";
-          c.fillRect(-46, i * 54 - 45, 92, 6);
-        }
-        c.restore();
+        sprite(c, assets, "column", side * 233 - 72, -155, 144, 570);
+        for (let y = -276; y > -573; y -= 69) sprite(c, assets, "chain", side * 104 - 16, y, 32, 72);
       }
-      cel(c, "#342733", "M-110 -80L-61 -336M110 -80L61 -336", 6);
-      cel(c, "#4a3934", "M-142 -94H142Q120 92 0 92Q-120 92 -142 -94Z", 8);
-      cel(c, "#ae7043", "M-150 -100H150V-77H-150ZM-96 -53H94L81 -45H-79Z", 2);
-      glow(c, 0, 115, 145, "#ff8737");
-      break;
-    case 4:
-      for (let i = -4; i <= 4; i++) {
-        joint(c, i * 91, 0, i * 0.09);
-        c.scale(i < 0 ? -1 : 1, 1 - Math.abs(i) * 0.09);
-        cel(c, "#64745e", "M-72 -210Q82 -59 20 168Q155 -90 -34 -231Z", 5, "#15282a");
-        cel(c, "#babe86", "M-58 -211Q58 -92 39 87Q76 -96 -58 -211Z", 0);
-        c.restore();
+      pool(c, 0, 38, 272, 190, "#f574234d");
+      sprite(c, assets, "cauldron", -129, -208, 258, 340);
+      for (let i = 0; i < 6; i++) {
+        const phase = (i * 0.36 + t * 0.24) % 1;
+        pool(c, Math.sin(i * 9 + phase * 3) * 62, -81 - phase * 103, 47, 42, "#f6d6b617");
       }
       break;
-    case 5:
-      glow(c, 0, -55, 304, "#ce3741");
-      for (const i of [-1, 0, 1]) {
-        joint(c, 148 * i, -240 + 48 * Math.abs(i));
-        cel(c, "#731b34", "M-52 -205H52V116L23 95L0 153L-29 90L-52 126Z", 4);
-        cel(
-          c,
-          "",
-          "M-43 -166V86L-28 77L0 132L30 75L44 90V-166M0 -73V68M-33 -16H33M-31 -56L0 -83L31 -56",
-          4,
-          "#cb8b54",
-        );
-        c.restore();
-      }
-      break;
+    default:
+      alcove(c, assets.chambers[id]);
+      if (id === 2) glow(c, 0, 0, 221 + 9 * Math.sin(t * 3), "#ff7128");
   }
 }
 
@@ -174,27 +161,36 @@ const lamps = [
   [4830, 1670],
 ];
 
-export function drawGalleries(c: Pen, g: Escape, t: number, x: number, y: number, w: number, h: number, art?: HTMLImageElement, rigging?: HTMLImageElement) {
-  const near = (a: number, b: number, pad: number) =>
-    a > x - pad && a < x + w + pad && b > y - pad && b < y + h + pad;
+export function drawGalleries(
+  c: Pen,
+  g: Escape,
+  t: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  assets: PrisonArt,
+) {
+  const art = assets.ironwork;
+  const near = (a: number, b: number, pad: number) => a > x - pad && a < x + w + pad && b > y - pad && b < y + h + pad;
   c.save();
   c.globalAlpha = 0.8 * (1 - g.shutterProgress);
   for (const [start, base, span, rise, n, tint] of vaults) {
     for (let i = 0; i < n; i++) {
       const center = start + (i + 0.5) * span;
-      if (!near(center,base,rise+100)) continue;
+      if (!near(center, base, rise + 100)) continue;
       if (art?.naturalWidth) {
         c.save();
-        c.globalAlpha *= .68;
-        c.drawImage(art,40,0,562,626,center-span*.535,base-rise,span*1.07,rise);
+        c.globalAlpha *= 0.68;
+        c.drawImage(art, 40, 0, 562, 626, center - span * 0.535, base - rise, span * 1.07, rise);
         c.restore();
-      } else arch(c,center,base,span,rise,tint);
+      } else arch(c, center, base, span, rise, tint);
     }
   }
   for (const [i, [cx, cy]] of landmarks.entries()) {
     if (!near(cx, cy, 530)) continue;
     joint(c, cx, cy);
-    landmark(c, i, t, rigging);
+    landmark(c, i, t, assets);
     c.restore();
   }
   // The high walkways have visible piers behind the lower passage.
@@ -211,16 +207,12 @@ export function drawGalleries(c: Pen, g: Escape, t: number, x: number, y: number
     [4380, 1510, 220],
   ]) {
     if (!near(cx, cy, 420)) continue;
-    joint(c, cx + 16, cy);
-    c.scale(1, height / 300);
-    cel(c, "#131c2d", "M-37 0H37V27L15 47V273H27V300H-27V273H-15V47L-37 27Z", 3);
-    cel(c, "", "M-29 22H29M-9 50V262M-20 278H20", 3, "#405068");
-    c.restore();
+    sprite(c, assets, "column", cx - 26, cy, 84, height);
   }
   c.restore();
 }
 
-export function drawLamps(c: Pen, g: Escape, t: number, x: number, y: number, w: number, h: number, art?: HTMLImageElement) {
+export function drawLamps(c: Pen, g: Escape, t: number, x: number, y: number, w: number, h: number, assets: PrisonArt) {
   if (g.arenaState === "locked") return;
   const quest = guide(g);
   for (const [lx, ly] of lamps) {
@@ -230,12 +222,10 @@ export function drawLamps(c: Pen, g: Escape, t: number, x: number, y: number, w:
       lx,
       ly,
       t,
-      Math.abs(ly - g.player.y) < 450 &&
-        Math.abs(lx - g.player.x) < 760 &&
-        (quest.arrow === "←" || quest.arrow === "→")
+      Math.abs(ly - g.player.y) < 450 && Math.abs(lx - g.player.x) < 760 && (quest.arrow === "←" || quest.arrow === "→")
         ? Math.sign(quest.path[0].x - lx)
         : 0,
-      art,
+      assets,
     );
   }
 }
@@ -262,47 +252,53 @@ export function drawBilge(c: Pen, x: number, w: number, t: number) {
 
 // A tide gauge and two rails tie the three mouths of a shaft together.
 // Oxidised brass marks a drain. Pale steam marks an operating pump.
-function shaft(c: Pen, x: number, top: number, bottom: number, on: boolean) {
+function shaft(c: Pen, x: number, top: number, bottom: number, on: boolean, assets: PrisonArt) {
   joint(c, x, top);
   const h = bottom - top;
-  const g = c.createLinearGradient(-106, 0, 106, 0);
-  g.addColorStop(0, "#040919cc");
-  g.addColorStop(0.55, on ? "#204a5f88" : "#0d1b3088");
-  g.addColorStop(1, "#030717cc");
-  c.fillStyle = g;
-  c.fillRect(-106, 0, 212, h);
-  for (const side of [-94, 94]) {
-    c.fillStyle = ink;
-    c.fillRect(side - 10, 0, 20, h);
-    c.fillStyle = "#574040";
-    c.fillRect(side - 6, 0, 12, h);
-    c.fillStyle = "#b18654";
-    c.fillRect(side - 5, 0, 2, h);
-    for (let k = 12; k < h; k += 100) {
-      c.fillStyle = "#1b1b2c";
-      c.fillRect(side - 12, k, 24, 14);
-      c.fillStyle = "#745542";
-      c.fillRect(side - 12, k + 2, 24, 4);
-      dot(c, side, k + 7, 3, on ? "#83d4cb" : "#be914f");
-    }
-  }
-  c.restore();
-}
-
-function weeds(c: Pen, x: number, y: number, t: number) {
-  joint(c, x, y);
-  for (let i = -6; i <= 6; i++) {
-    joint(c, i * 8, 0, 0.17 * i + Math.sin(i * 8 + t * 1.5) * 0.18);
-    c.scale(1, 0.6 + Math.sin(i * 31 + 3) * 0.45);
-    cel(c, i % 2 ? "#47684e" : "#273f3a", "M-2 0Q-14 -31 7 -56Q3 -42 3 0Z", 1);
-    cel(c, "", "M0 -12L3 -45", 1, "#a1ad60");
+  const spans = Math.ceil(h / 164);
+  pool(c, 0, h * 0.48, 207, h * 0.85, "#020916ff");
+  pool(c, 0, h * 0.74, 144, h * 0.5, "#020717ff");
+  for (const side of [-1, 1]) {
+    joint(c, side * 101, 0, Math.PI / 2);
+    c.scale(1, side);
+    c.globalAlpha *= on ? 0.91 : 0.66;
+    for (let i = 0; i < spans; i++) sprite(c, assets, "sluice", (i * h) / spans - 3, -27, h / spans + 6, 54);
     c.restore();
   }
+  pool(c, 0, h, 170, 248, on ? "#173f5866" : "#031124ee");
   c.restore();
 }
 
-export function drawDetails(c: Pen, g: Escape, t: number, x: number, y: number, w: number, h: number, art?: HTMLImageElement) {
-  const near = (cx: number, cy: number) => cx > x - 140 && cx < x + w + 140 && cy > y - 20 && cy < y + h + 200;
+const cargo = [
+  [3135, 3960],
+  [2340, 3860],
+  [3900, 2940],
+  [4620, 2580],
+  [3900, 1880],
+  [3140, 1950],
+];
+const compass = [3030, 2940];
+
+export function deckLights(g: Escape) {
+  const lights: Bounce[] = [];
+  if (g.campaign && g.arenaState !== "locked") {
+    for (const [x, y] of lamps) lights.push({ x, y: y - 83, radius: 175 });
+    const ship = vessel(g.campaign.cleared.size);
+    for (const offset of [-111, 149]) lights.push({ x: ship.x + offset, y: ship.y - 123, radius: 224 });
+  }
+  for (const relic of g.campaign ? shrines : [g.blueprint.relic]) {
+    if (g.relicLedger[relic.floor] === "available") lights.push({ x: relic.x, y: relic.y, radius: 119 });
+  }
+  return lights;
+}
+
+export function propShadows(c: Pen, g: Escape) {
+  for (const [x, y] of cargo) pool(c, x, y, 93, 11, "#040815ef");
+  if (g.arenaState !== "locked") for (const [x, y] of lamps) pool(c, x, y, 33, 8, "#030818ff");
+  pool(c, compass[0], compass[1], 62, 9, "#020812ff");
+}
+
+export function drawShafts(c: Pen, g: Escape, x: number, y: number, w: number, h: number, assets: PrisonArt) {
   for (const [cx, top, bottom] of [
     [1400, 1810, 2740],
     [1400, 2740, 3800],
@@ -314,18 +310,25 @@ export function drawDetails(c: Pen, g: Escape, t: number, x: number, y: number, 
   ]) {
     if (cx < x - 132 || cx > x + w + 132 || top > y + h || bottom < y) continue;
     const powered = g.updrafts.some((u) => cx > u.x && cx < u.x + u.w && u.y < bottom && u.y + u.h >= bottom);
-    shaft(c, cx, top, bottom, powered);
+    shaft(c, cx, top, bottom, powered, assets);
   }
-  for (const [cx, cy] of [
-    [3135, 3960],
-    [2340, 3860],
-    [3900, 2940],
-    [4620, 2580],
-    [3900, 1880],
-    [3140, 1950],
-  ]) {
+}
+
+export function drawFittings(
+  c: Pen,
+  g: Escape,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  t: number,
+  assets: PrisonArt,
+) {
+  const near = (cx: number, cy: number) => cx > x - 140 && cx < x + w + 140 && cy > y - 20 && cy < y + h + 200;
+  const art = assets.rigging;
+  for (const [cx, cy] of cargo) {
     if (near(cx, cy) && art?.naturalWidth) {
-      c.drawImage(art,870,70,612,398,cx-73,cy-90,146,95);
+      c.drawImage(art, 870, 70, 612, 398, cx - 73, cy - 90, 146, 95);
     }
   }
   for (const [cx, cy] of [
@@ -339,26 +342,52 @@ export function drawDetails(c: Pen, g: Escape, t: number, x: number, y: number, 
     [2730, 1950],
     [3440, 1950],
   ]) {
-    if (near(cx, cy)) weeds(c, cx, cy, t);
-  }
-  // The pump's needle moves up one notch at each new waterline.
-  if (near(3030, 2940)) {
-    joint(c, 3030, 2940);
-    cel(c, "#37292e", "M-51 0V-92H51V0ZM-78 -38V-140H-63V-38ZM64 -17V-165H79V-17Z", 4);
-    cel(c, "", "M-87 -97H-55M52 -121H90M-86 -61H-56M52 -38H91", 10, "#99744d");
-    dot(c, 0, -94, 64, ink);
-    dot(c, 0, -94, 59, "#ae7852");
-    dot(c, 0, -94, 52, ink);
-    dot(c, 0, -94, 45, "#ded1a4");
-    joint(
-      c,
-      0,
-      -94,
-      -1.35 + Math.min(3, Math.floor(g.campaign!.cleared.size / 2)) * 0.9 + 0.035 * Math.sin(t * 6),
-    );
-    cel(c, "#cf3b30", "M-5 9L0 -40L5 9Z", 2);
-    dot(c, 0, 0, 7, ink);
+    if (!near(cx, cy)) continue;
+    const size = 59 + ((cx * 23) % 54);
+    joint(c, cx, cy, 0.028 * Math.sin(cx + t * 1.4));
+    c.scale(cx % 3 === 0 ? -1 : 1, 1);
+    sprite(c, assets, "weeds", -size * 0.55, -size * 0.59, size * 1.1, size * 0.67);
     c.restore();
+  }
+  // Each pair of released moorings advances the Log Pose one division.
+  const [cx, cy] = compass;
+  if (near(cx, cy) && sprite(c, assets, "compass", cx - 66, cy - 164, 132, 166)) {
+    joint(c, cx, cy - 92);
+    pool(c, 48, 16, 87, 95, "#ffae4838");
+    joint(c, 0, 0, -1.35 + Math.min(3, Math.floor(g.campaign!.cleared.size / 2)) * 0.9 + 0.025 * Math.sin(t * 5));
+    c.shadowColor = "#0e1127bc";
+    c.shadowBlur = 4;
+    c.shadowOffsetY = 3;
+    cel(c, "#812416", "M-5 0L0 -39L5 0L0 26Z", 0);
+    c.shadowColor = "transparent";
+    cel(c, "#ff9561", "M-5 0L0 -39V0Z", 0);
+    cel(c, "#33425a", "M-5 0H5L0 26Z", 0);
+    cel(c, "#a8c0c5", "M-5 0H0V26Z", 0);
+    dot(c, 0, 0, 5, "#4a2818");
+    dot(c, 0, 0, 3, "#e8b369");
+    dot(c, -1, -1, 1.5, paper);
+    c.restore();
+    c.beginPath();
+    c.arc(0, 0, 44, 0, 2 * Math.PI);
+    c.clip();
+    const glass = c.createLinearGradient(-33, -34, 27, 28);
+    for (const [offset, alpha] of [
+      [0, "40"],
+      [0.2, "0c"],
+      [0.27, "65"],
+      [0.32, "10"],
+      [0.39, "2a"],
+      [0.42, "00"],
+      [1, "12"],
+    ] as const)
+      glass.addColorStop(offset, "#d5f6ff" + alpha);
+    c.fillStyle = glass;
+    c.fillRect(-45, -45, 90, 90);
+    const bevel = c.createRadialGradient(0, 1, 32, 0, 0, 45);
+    bevel.addColorStop(0, "#11203500");
+    bevel.addColorStop(1, "#100d1abe");
+    c.fillStyle = bevel;
+    c.fillRect(-45, -45, 90, 90);
     c.restore();
   }
 }

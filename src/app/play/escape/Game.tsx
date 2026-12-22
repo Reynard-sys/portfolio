@@ -43,6 +43,7 @@ import { guide } from "./guidance";
 import { PrisonChart } from "./PrisonChart";
 import { bells, districts, objective, readCampaign, saveKey, type CampaignSave } from "./campaign";
 import { draw } from "./paint";
+import { loadPrisonArt } from "./prisonArt";
 import { drawCover } from "./runner";
 import s from "./escape.module.css";
 
@@ -431,21 +432,6 @@ function RelicLedger({ game }: { game: Escape }) {
   );
 }
 
-function loadPrisonArt() {
-  const load = (name: string) => {
-    const image = new Image();
-    image.src = `/arcade/${name}.webp`;
-    return image;
-  };
-  return {
-    art: load("prison"),
-    masonry: load("masonry"),
-    rigging: load("rigging"),
-    ironwork: load("ironwork"),
-    chambers: BOSS_CONFIGS.map((_, i) => load(i === 6 ? "tribunal" : `arena-${i}`)),
-  };
-}
-
 export default function GreatEscape() {
   const images = useRef<ReturnType<typeof loadPrisonArt> | null>(null);
   const [fruit, pick] = useState<Fruit>("Rubber");
@@ -692,7 +678,7 @@ export default function GreatEscape() {
   useEffect(() => {
     const el = canvas.current!;
     const ctx = el.getContext("2d", { alpha: false })!;
-    const { art, masonry, rigging, ironwork, chambers } = images.current ??= loadPrisonArt();
+    const assets = images.current ??= loadPrisonArt();
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const STEP = 1 / 60;
     let w = 1,
@@ -737,8 +723,10 @@ export default function GreatEscape() {
         (game.chief?.stagger ?? 0) > 0 ? 1 : 0,
       ].join("|");
     };
+    const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
     const paint = (stepDt = 0) => {
-      if (w && h) draw(ctx, game, w, h, art, reduce, stepDt, chambers[game.level], masonry, rigging, ironwork);
+      const prompt = inputModeRef.current === "gamepad" ? "gamepad" : coarsePointer ? "touch" : "keyboard";
+      if (w && h) draw(ctx, game, w, h, assets, reduce, stepDt, prompt);
     };
     function resize() {
       const dpr = Math.min(1.5, devicePixelRatio || 1);
@@ -749,7 +737,7 @@ export default function GreatEscape() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       paint(0);
     }
-    const layers = [art, masonry, rigging, ironwork, ...chambers];
+    const layers = Object.values(assets).flat();
     for (const layer of layers) layer.onload = () => paint(0);
     const observer = new ResizeObserver(resize);
     observer.observe(el);
