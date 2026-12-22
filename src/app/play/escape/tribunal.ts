@@ -1,18 +1,34 @@
-import type { Escape } from "./engine";
+import type { BossId, Escape } from "./engine";
 
 type Pen = CanvasRenderingContext2D;
 
-// Tint the monochrome plate once per floor. Keep the brightest whites for
+// Phase accents are also used by the boss silhouette and sky cracks.
+const colors: Record<BossId, [string, string]> = {
+  blugori: ["#60f6ff", "#ff4d6d"],
+  garmr: ["#aef6ff", "#8adfff"],
+  rhino: ["#ffbe44", "#ff4a24"],
+  manticore: ["#ffe283", "#ff9934"],
+  minotaurus: ["#9bf060", "#ff3856"],
+  hannyabal: ["#ff653c", "#ff481d"],
+  magellan: ["#ce6fff", "#ff315f"],
+};
+
+export function phaseColor(g: Escape) {
+  const { id, accent } = g.activeBossConfig;
+  return colors[id][g.bossLastPhase - 2] ?? accent;
+}
+
+// Tint the monochrome plate once per phase. Keep the brightest whites for
 // attack silhouettes, even where a diving enemy crosses the window.
-let plate: { art: HTMLImageElement; color: string; canvas: HTMLCanvasElement } | undefined;
+let plate: { art: HTMLImageElement; color: string; canvas: HTMLCanvasElement; halo: HTMLCanvasElement } | undefined;
 
 function tintedPlate(art: HTMLImageElement, color: string) {
-  if (plate?.art === art && plate.color === color) return plate.canvas;
+  if (plate?.art === art && plate.color === color) return plate;
   const canvas = document.createElement("canvas");
   canvas.width = art.naturalWidth;
   canvas.height = art.naturalHeight;
   const c = canvas.getContext("2d", { alpha: false });
-  if (!c) return art;
+  if (!c) return;
   c.drawImage(art, 0, 0);
   c.globalCompositeOperation = "multiply";
   c.fillStyle = color;
@@ -25,8 +41,17 @@ function tintedPlate(art: HTMLImageElement, color: string) {
   wash.addColorStop(1, "#05071a");
   c.fillStyle = wash;
   c.fillRect(0, 0, canvas.width, canvas.height);
-  plate = { art, color, canvas };
-  return canvas;
+  const halo = document.createElement("canvas");
+  halo.width = halo.height = 256;
+  const light = halo.getContext("2d");
+  if (!light) return;
+  const glow = light.createRadialGradient(128, 128, 0, 128, 128, 128);
+  glow.addColorStop(0, color);
+  glow.addColorStop(1, color + "00");
+  light.fillStyle = glow;
+  light.fillRect(0, 0, 256, 256);
+  plate = { art, color, canvas, halo };
+  return plate;
 }
 
 export function drawTribunal(
@@ -38,8 +63,8 @@ export function drawTribunal(
   blend: number,
   t: number,
 ) {
-  const color = g.activeBossConfig.id === "magellan" && g.phase === 3 ? "#ff4969" : g.activeBossConfig.accent;
-  const bg = tintedPlate(art, color);
+  const tinted = tintedPlate(art, phaseColor(g));
+  const bg = tinted?.canvas ?? art;
   const scale = Math.max(w / bg.width, h / bg.height);
   c.save();
   c.globalAlpha = blend;
@@ -48,12 +73,10 @@ export function drawTribunal(
   // Backlight through the lock responds to the phase change.
   const x = w / 2,
     y = h * 0.28;
-  const halo = c.createRadialGradient(x, y, 0, x, y, h * 0.59);
-  halo.addColorStop(0, color);
-  halo.addColorStop(1, color + "00");
-  c.globalAlpha = blend * (0.1 + g.phase * 0.046 + 0.025 * Math.sin(t * 1.9) + g.bossRoar * 0.32);
-  c.fillStyle = halo;
-  c.fillRect(0, 0, w, h);
+  const intensity = g.bossLastPhase === 3 ? .34 : g.bossLastPhase === 2 ? .22 : .146;
+  c.globalAlpha = blend * (intensity + .025 * Math.sin(t * 1.9) + g.bossRoar * .32);
+  const r = h * .59;
+  if (tinted) c.drawImage(tinted.halo, x - r, y - r, r * 2, r * 2);
   c.restore();
 }
 
@@ -61,7 +84,7 @@ export function drawTribunal(
 export function drawRail(c: Pen, g: Escape, blend: number, t: number) {
   const a = g.activeArena;
   if (!a) return;
-  const color = g.activeBossConfig.accent;
+  const color = phaseColor(g);
   const span = a.w / 8;
   c.save();
   c.translate(a.x, a.floorY);
@@ -92,11 +115,12 @@ export function drawRail(c: Pen, g: Escape, blend: number, t: number) {
     c.lineTo(8, 13);
     c.lineTo(-8, 13);
     c.fill();
-    const glow = c.createRadialGradient(0, -12, 0, 0, -12, 76);
-    glow.addColorStop(0, color + "98");
-    glow.addColorStop(1, color + "00");
-    c.fillStyle = glow;
-    c.fillRect(-76, -88, 152, 152);
+    if (plate?.color === color) {
+      c.save();
+      c.globalAlpha *= .6;
+      c.drawImage(plate.halo, -76, -88, 152, 152);
+      c.restore();
+    }
     for (let i = 0; i < 2; i++) {
       const sway = Math.sin(t * 8 + x + i) * 6;
       c.fillStyle = i ? "#fff7d4" : color;

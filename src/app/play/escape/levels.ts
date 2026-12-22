@@ -1,4 +1,5 @@
 import type { BossId } from "./bosses";
+import { getRelicForFloor, type RelicSpec } from "./relics";
 
 export type Point = { x: number; y: number };
 
@@ -22,6 +23,10 @@ export type Ledge = Point & {
   prevX?: number;
   prevY?: number;
   upper?: boolean;
+  /** Combat perch you can jump and slash upward through, solid on top. */
+  oneWay?: boolean;
+  /** A shaft mouth that allows sustained downward travel. */
+  drain?: boolean;
 };
 
 export type SpikeZone = {
@@ -107,6 +112,7 @@ export type FloorBlueprint = {
   spawn: Point;
   checkpoints: Checkpoint[];
   gate: Point;
+  relic: RelicSpec;
   captive?: Point;
   meat: Point[];
   ledges: Ledge[];
@@ -128,6 +134,7 @@ export type FloorBlueprint = {
 function buildFloor0(): FloorBlueprint {
   return {
     id: 0,
+    relic: getRelicForFloor(0),
     worldWidth: 2400,
     worldHeight: 980,
     spawn: { x: 75, y: 800 },
@@ -164,6 +171,7 @@ function buildFloor0(): FloorBlueprint {
     signposts: [
       { x: 263, y: 800, dir: "right", label: "JUMP" },
       { x: 1120, y: 800, dir: "up", label: "WALL JUMP" },
+      { x: 1000, y: 295, dir: "left", label: "RELIC" },
       { x: 1238, y: 380, dir: "right" },
     ],
     enemies: [
@@ -192,6 +200,7 @@ function buildFloor0(): FloorBlueprint {
 function buildFloor1(): FloorBlueprint {
   return {
     id: 1,
+    relic: getRelicForFloor(1),
     worldWidth: 2260,
     worldHeight: 1380,
     spawn: { x: 80, y: 1220 },
@@ -295,6 +304,7 @@ function buildFloor1(): FloorBlueprint {
       { x: 1045, y: 780, dir: "left" },
       { x: 390, y: 780, dir: "up", label: "SUMMIT" },
       { x: 380, y: 400, dir: "right", label: "GARMR" },
+      { x: 925, y: 365, dir: "up", label: "RELIC" },
     ],
     enemies: [
       { kind: "shield", x: 320, y: 1220, patrolMinX: 200, patrolMaxX: 440, hp: 4 },
@@ -327,6 +337,7 @@ function buildFloor1(): FloorBlueprint {
 function buildFloor2(): FloorBlueprint {
   return {
     id: 2,
+    relic: getRelicForFloor(2),
     worldWidth: 1380,
     worldHeight: 1780,
     spawn: { x: 150, y: 1620 },
@@ -411,6 +422,7 @@ function buildFloor2(): FloorBlueprint {
       { x: 255, y: 1620, dir: "up", label: "CLIMB!" },
       { x: 1085, y: 1280, dir: "up", label: "SHAFT" },
       { x: 500, y: 980, dir: "left", label: "ASCEND" },
+      { x: 260, y: 460, dir: "up", label: "RELIC" },
       { x: 395, y: 460, dir: "right", label: "RHINO" },
     ],
     enemies: [
@@ -449,6 +461,7 @@ function buildFloor3(): FloorBlueprint {
   const arenaX = 1580;
   return {
     id: 3,
+    relic: getRelicForFloor(3),
     worldWidth: 2560,
     worldHeight: 1280,
     spawn: { x: 80, y: 400 },
@@ -482,8 +495,8 @@ function buildFloor3(): FloorBlueprint {
       { x: 1350, y: 460, w: 230, h: 36 },
 
       { x: arenaX, y: 460, w: 940, h: 36 },
-      { x: arenaX + 150, y: 315, w: 145, h: 24, upper: true },
-      { x: arenaX + 645, y: 315, w: 145, h: 24, upper: true },
+      { x: arenaX + 150, y: 332, w: 145, h: 20, upper: true, oneWay: true },
+      { x: arenaX + 645, y: 332, w: 145, h: 20, upper: true, oneWay: true },
     ],
     walls: [
       { x: 436, y: 400, w: 44, h: 640 },
@@ -546,6 +559,7 @@ function buildFloor3(): FloorBlueprint {
       { x: 1840, y: 1040, dir: "up", label: "CLIMB" },
       { x: 1845, y: 750, dir: "left", label: "UPPER SHAFT" },
       { x: 1430, y: 750, dir: "up", label: "SUMMIT" },
+      { x: 1110, y: 350, dir: "left", label: "RELIC" },
       { x: 1545, y: 460, dir: "right" },
     ],
     enemies: [
@@ -578,6 +592,7 @@ function buildFloor3(): FloorBlueprint {
 function buildFloor4(): FloorBlueprint {
   return {
     id: 4,
+    relic: getRelicForFloor(4),
     worldWidth: 2240,
     worldHeight: 1580,
     spawn: { x: 90, y: 1420 },
@@ -678,6 +693,7 @@ function buildFloor4(): FloorBlueprint {
       { x: 560, y: 940, dir: "left" },
       { x: 232, y: 940, dir: "up" },
       { x: 390, y: 460, dir: "right", label: "MINOTAURUS" },
+      { x: 596, y: 460, dir: "up", label: "RELIC" },
     ],
     enemies: [
       // Lower Beast Pen crossfire
@@ -710,6 +726,7 @@ function buildFloor4(): FloorBlueprint {
 function buildFloor5(): FloorBlueprint {
   return {
     id: 5,
+    relic: getRelicForFloor(5),
     worldWidth: 2520,
     worldHeight: 1660,
     spawn: { x: 80, y: 1500 },
@@ -824,6 +841,7 @@ function buildFloor5(): FloorBlueprint {
       { x: 155, y: 1500, dir: "right", label: "GAUNTLET" },
       { x: 1365, y: 1500, dir: "up", label: "CRIMSON SPIRE" },
       { x: 1560, y: 960, dir: "up", label: "UPDRAFT" },
+      { x: 985, y: 340, dir: "left", label: "RELIC" },
       { x: 1445, y: 460, dir: "right" },
     ],
     enemies: [
@@ -854,6 +872,7 @@ function buildFloor5(): FloorBlueprint {
 function buildFloor6(): FloorBlueprint {
   return {
     id: 6,
+    relic: getRelicForFloor(6),
     worldWidth: 1320,
     worldHeight: 640,
     spawn: { x: 75, y: 490 },
@@ -877,6 +896,7 @@ function buildFloor6(): FloorBlueprint {
     springs: [],
     updrafts: [],
     signposts: [
+      { x: 42, y: 490, dir: "up", label: "RELIC" },
       { x: 192, y: 490, dir: "right" },
     ],
     enemies: [],

@@ -147,6 +147,70 @@ export function drawDeck(
 ) {
   const w = l.w,
     h = l.h ?? 26;
+  if (l.oneWay) {
+    // Slender, airy suspended Impel Down iron-and-brass catwalk grate:
+    // ~9px deck + translucent lattice underside + upward chevrons so players
+    // immediately read "jump-through & up-slashable perch" on sight!
+    const deckH = 9;
+    c.save();
+
+    // Subtle translucent open-lattice underside truss (no solid stone block!)
+    c.save();
+    c.globalAlpha = 0.46;
+    c.strokeStyle = "#7a8db0";
+    c.lineWidth = 1.25;
+    c.beginPath();
+    c.moveTo(6, deckH + 7);
+    c.lineTo(w - 6, deckH + 7);
+    for (let x = 8; x < w - 12; x += 18) {
+      const next = Math.min(w - 8, x + 18);
+      c.moveTo(x, deckH);
+      c.lineTo(next, deckH + 7);
+      c.moveTo(next, deckH);
+      c.lineTo(x, deckH + 7);
+    }
+    c.stroke();
+    c.restore();
+
+    // Delicate upward chevron markings signaling jump-through & up-slash affordance
+    c.save();
+    c.strokeStyle = "rgba(255, 224, 138, 0.58)";
+    c.lineWidth = 1.5;
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    for (let cx = 24; cx <= w - 24; cx += 32) {
+      c.beginPath();
+      c.moveTo(cx - 4.5, deckH + 6);
+      c.lineTo(cx, deckH + 2);
+      c.lineTo(cx + 4.5, deckH + 6);
+      c.stroke();
+    }
+    c.restore();
+
+    // Crisp dark ink casing around the slender 9px catwalk grate
+    c.fillStyle = ink;
+    c.fillRect(-1, -1, w + 2, deckH + 2);
+    // Open iron grate body with rhythmic bright ventilation slits
+    c.fillStyle = "#1c263b";
+    c.fillRect(0, 2, w, deckH - 3);
+    c.fillStyle = "rgba(186, 214, 245, 0.28)";
+    for (let gx = 6; gx < w - 6; gx += 9) {
+      c.fillRect(gx, 3.5, 4, deckH - 5.5);
+    }
+    // Lower iron flange & slim brass top trim rail
+    c.fillStyle = "#3e4e6e";
+    c.fillRect(0, deckH - 2, w, 2);
+    c.fillStyle = brass;
+    c.fillRect(0, 0, w, 2.5);
+    c.fillStyle = "#fff5d6";
+    c.fillRect(0, 0, w, 1);
+
+    // End-cap brass rivets
+    c.fillStyle = "#ffe39c";
+    for (const rx of [4, w - 7]) c.fillRect(rx, 3.5, 3, 3);
+    c.restore();
+    return;
+  }
   c.save();
   c.fillStyle = ink;
   c.fillRect(-1, 0, w + 2, h + 1);
@@ -163,7 +227,7 @@ export function drawDeck(
     }
     c.save();
     c.translate(0, 26);
-    band(c, art, arch, w, 70, 320, left, right);
+    band(c, art, w < 135 ? blocks : arch, w, 70, 320, left, right);
     c.restore();
     const shade = c.createLinearGradient(0, 32, 0, 196);
     shade.addColorStop(0, theme.stoneA + "33");
@@ -255,6 +319,24 @@ export function drawSupports(c: Pen, ledge: Ledge, walls: Wall[], ceiling: numbe
     c.stroke();
     c.fillStyle = "#927353";
     c.fillRect(6, 6, 5, 5);
+  } else if (ledge.oneWay) {
+    // Airy slender brass-pinned suspension cables for one-way catwalk perches
+    c.globalAlpha = 0.42;
+    for (const sx of [x + 12, x + w - 12]) {
+      c.strokeStyle = "#05091a";
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(sx, y);
+      c.lineTo(sx, ceiling);
+      c.stroke();
+      c.strokeStyle = "#8a9ab8";
+      c.lineWidth = 1.25;
+      c.setLineDash([5, 5]);
+      c.stroke();
+      c.setLineDash([]);
+      c.fillStyle = brass;
+      c.fillRect(sx - 2.5, y - 4, 5, 4);
+    }
   } else {
     c.globalAlpha = 0.65;
     for (const sx of [x + 13, x + w - 13]) {

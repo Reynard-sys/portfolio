@@ -18,11 +18,11 @@ const games = [
     id: "escape",
     title: "The Great Escape",
     genre: "Action platformer",
-    detail: "Clear six floors and beat the Warden in five minutes.",
+    detail: "Explore the flooded prison, free your crew and sail out.",
     art: "/arcade/prison.webp",
     scoreKey: "arcade:escape:best",
     record: (seconds: number) =>
-      `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} escape`,
+      `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} timed escape`,
   },
   {
     id: "davy",
