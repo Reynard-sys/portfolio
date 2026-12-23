@@ -134,14 +134,14 @@ export function V4DetailModals({
               type="button"
               onClick={onCloseEvent}
               aria-label="Close event modal"
-              className="rubber-pill grid shrink-0 h-9 w-9 place-items-center rounded-lg border-2 border-[#DC2626] bg-surface text-ink"
+              className="rubber-pill grid shrink-0 h-9 w-9 place-items-center rounded-lg border-2 border-[#DC2626] bg-surface text-ink dark:border-[#F59E0B]"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
           {/* Event Evidence Image / Placeholder */}
-          <div className="mt-4 overflow-hidden rounded-xl border-2 border-dashed border-[#DC2626]/45 bg-surface/80">
+          <div className="mt-4 overflow-hidden rounded-xl border-2 border-dashed border-[#DC2626]/45 bg-surface/80 dark:border-[#F59E0B]/45 dark:bg-[#0F091D]/85">
             {selectedEvent.evidenceImage ? (
               <img
                 src={selectedEvent.evidenceImage}
@@ -150,7 +150,7 @@ export function V4DetailModals({
               />
             ) : (
               <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 p-4 text-center">
-                <div className="grid h-11 w-11 place-items-center rounded-xl border-2 border-[#DC2626]/35 bg-[#DC2626]/10 text-[#DC2626] dark:text-[#FCD34D]">
+                <div className="grid h-11 w-11 place-items-center rounded-xl border-2 border-[#DC2626]/35 bg-[#DC2626]/10 text-[#DC2626] dark:border-[#F59E0B]/45 dark:bg-[#F59E0B]/15 dark:text-[#FCD34D]">
                   <ImageIcon className="h-5 w-5" />
                 </div>
                 <div className="font-mono text-xs font-extrabold uppercase tracking-wider text-ink">
@@ -165,8 +165,8 @@ export function V4DetailModals({
           </div>
 
           <p className="mt-4 text-sm leading-relaxed text-ink/90">{selectedEvent.summary}</p>
-          <div className="mt-4 rounded-xl border-2 border-[#DC2626]/30 bg-surface/85 p-3.5 text-xs leading-relaxed text-ink">
-            <strong className="text-[#DC2626]">Key Takeaway:</strong> {selectedEvent.takeaway}
+          <div className="mt-4 rounded-xl border-2 border-[#DC2626]/30 bg-surface/85 p-3.5 text-xs leading-relaxed text-ink dark:border-[#F59E0B]/40 dark:bg-[#0F091D]/85">
+            <strong className="text-[#DC2626] dark:text-[#FCD34D]">Key Takeaway:</strong> {selectedEvent.takeaway}
           </div>
         </div>
       )}

@@ -1540,6 +1540,7 @@ export function V6SeaChartSection({
                   >
                     <button
                       type="button"
+                      data-dominion=""
                       onClick={(e) => {
                         if (armamentOn) {
                           fireArmamentClang(
@@ -1555,7 +1556,11 @@ export function V6SeaChartSection({
                         setSelectedModal({ island: isl, isPast: isPastEvent });
                       }}
                       className={`manga-panel rubber-card gear-reactive-frame ${drumDelay} group relative w-full cursor-pointer overflow-visible p-4 text-left ${
-                        armamentOn ? "haki-armament-surface" : ""
+                        armamentOn
+                          ? "haki-armament-surface"
+                          : observationOn
+                            ? "haki-observation-surface"
+                            : ""
                       } ${isDockedHere ? "ring-[3px] ring-[#F59E0B]" : ""}`}
                     >
                       <ArmamentShineOverlay active={armamentOn} />

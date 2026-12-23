@@ -74,10 +74,11 @@ export function StrawHatDenDenMushi({
   isDark = false,
   ringing = false,
 }: ArtProps & { ringing?: boolean }) {
-  const ink = isDark ? "#F5F2FF" : "#1B1136";
-  const body = isDark ? "#261842" : "#F3EEFF";
-  const shell = isDark ? "#A855F7" : "#6D28D9";
-  const shellShade = isDark ? "#4C1D95" : "#4C1D95";
+  const stroke = isDark ? "#EDE9FE" : "#1B1136";
+  const eyeInk = "#1B1136";
+  const body = isDark ? "#432D6B" : "#F3EEFF";
+  const shell = isDark ? "#9333EA" : "#6D28D9";
+  const shellShade = isDark ? "#581C87" : "#4C1D95";
   const accent = isDark ? "#F59E0B" : "#D91B7A";
 
   return (
@@ -92,7 +93,7 @@ export function StrawHatDenDenMushi({
       )}
 
       {/* Snail Shell */}
-      <circle cx="116" cy="86" r="40" fill={shell} stroke="#1B1136" strokeWidth="4" />
+      <circle cx="116" cy="86" r="40" fill={shell} stroke={stroke} strokeWidth="4" />
       <path
         d="M116 48C138 48 154 64 154 86C154 108 138 124 116 124"
         fill={shellShade}
@@ -115,7 +116,7 @@ export function StrawHatDenDenMushi({
       />
       <path
         d="M90 50C106 38 134 40 148 54"
-        stroke="#1B1136"
+        stroke={stroke}
         strokeWidth="3.2"
         strokeLinecap="round"
       />
@@ -124,27 +125,27 @@ export function StrawHatDenDenMushi({
       <path
         d="M34 124C30 96 42 76 66 76C86 76 92 94 102 110C118 118 148 118 156 126C158 130 152 134 142 134H42C36 134 34 130 34 124Z"
         fill={body}
-        stroke="#1B1136"
+        stroke={stroke}
         strokeWidth="4"
         strokeLinejoin="round"
       />
 
       {/* Eyestalks (wiggle when ringing!) */}
       <g className={ringing ? "animate-g5-wiggle" : ""} style={{ transformOrigin: "58px 80px" }}>
-        <path d="M52 78L44 48" stroke="#1B1136" strokeWidth="5" strokeLinecap="round" />
-        <path d="M68 78L72 48" stroke="#1B1136" strokeWidth="5" strokeLinecap="round" />
-        <circle cx="43" cy="44" r="10" fill="#FFFFFF" stroke="#1B1136" strokeWidth="3.5" />
-        <circle cx="72" cy="44" r="10" fill="#FFFFFF" stroke="#1B1136" strokeWidth="3.5" />
+        <path d="M52 78L44 48" stroke={stroke} strokeWidth="5" strokeLinecap="round" />
+        <path d="M68 78L72 48" stroke={stroke} strokeWidth="5" strokeLinecap="round" />
+        <circle cx="43" cy="44" r="10" fill="#FFFFFF" stroke={stroke} strokeWidth="3.5" />
+        <circle cx="72" cy="44" r="10" fill="#FFFFFF" stroke={stroke} strokeWidth="3.5" />
         {/* Half-lidded classic Den Den Mushi eyes */}
-        <path d="M34 41H52M63 41H81" stroke="#1B1136" strokeWidth="2.8" />
-        <circle cx="44" cy="46" r="3" fill="#1B1136" />
-        <circle cx="72" cy="46" r="3" fill="#1B1136" />
+        <path d="M34 41H52M63 41H81" stroke={eyeInk} strokeWidth="2.8" />
+        <circle cx="44" cy="46" r="3" fill={eyeInk} />
+        <circle cx="72" cy="46" r="3" fill={eyeInk} />
       </g>
 
       {/* Big Luffy Grin + Scar under eye */}
       <path
         d="M46 102C54 110 70 110 78 102"
-        stroke={ink === "#F5F2FF" ? "#F5F2FF" : "#1B1136"}
+        stroke={stroke}
         strokeWidth="3.2"
         strokeLinecap="round"
       />
@@ -154,16 +155,16 @@ export function StrawHatDenDenMushi({
       <path
         d="M96 36C98 20 107 14 118 14C129 14 138 20 140 36Z"
         fill="#FCD34D"
-        stroke="#1B1136"
+        stroke={stroke}
         strokeWidth="3.5"
       />
       <path
         d="M96 31C110 35 126 35 140 31V37C126 41 110 41 96 37Z"
         fill="#DC2626"
-        stroke="#1B1136"
+        stroke={stroke}
         strokeWidth="3"
       />
-      <ellipse cx="118" cy="38" rx="30" ry="6.5" fill="#FBBF24" stroke="#1B1136" strokeWidth="3.5" />
+      <ellipse cx="118" cy="38" rx="30" ry="6.5" fill="#FBBF24" stroke={stroke} strokeWidth="3.5" />
     </svg>
   );
 }
