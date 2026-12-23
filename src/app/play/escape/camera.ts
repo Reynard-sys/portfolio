@@ -13,6 +13,7 @@ export type CameraTarget = {
   worldHeight: number;
   arenaState?: "idle" | "locked" | "cleared";
   activeArena?: { x: number; y: number; w: number; h: number; floorY: number };
+  activeBossConfig?: { scale: number };
   chief?: { x: number; y: number; hp: number };
 };
 
@@ -95,7 +96,13 @@ export const updateCamera = (
   const safeH = Math.max(1, h);
   // Keep both corners visible throughout a duel, including the initial tell.
   const normal = Math.min(safeH / 540, safeW / 660);
-  const arenaZoom = g.campaign && g.activeArena ? Math.min(normal, safeW / (g.activeArena.w + 24)) : normal;
+  // Fit both walls even in the timed route. Compact duelists get a
+  // closer lens, while tall keepers leave room for weapons above the head.
+  const scale = g.activeBossConfig?.scale ?? 1.7;
+  const duelHeight = 485 + (scale - 1.2) * 87;
+  const arenaZoom = g.activeArena
+    ? Math.min(safeH / duelHeight, safeW / (g.activeArena.w + 32))
+    : normal;
   const framing = cam.init ? cam.arenaBlend : g.arenaState === "locked" ? 1 : 0;
   const zoom = normal + (arenaZoom - normal) * framing;
   const viewW = safeW / zoom;
@@ -123,7 +130,8 @@ export const updateCamera = (
     if (g.activeArena && cam.arenaBlend > 0.0001) {
       const arena = g.activeArena;
       // On tall screens frame the fight, not the traversal shaft below it.
-      const arenaCamY = arena.floorY - Math.min(viewH - 84, viewH * 0.5 + 186);
+      const footRoom = Math.max(86, Math.min(132, viewH * .19));
+      const arenaCamY = arena.floorY - Math.min(viewH - footRoom, viewH * 0.5 + 186);
       const focusX = p.x * 0.65 + (g.chief?.x ?? p.x) * 0.35;
       const arenaCamX =
         viewW >= arena.w

@@ -1101,3 +1101,31 @@ test("every single one of the 7 relics applies its real movement or combat gamep
   }
   assert.equal(farDummy.hp, 8, "awakenedGear 3rd connected slash must fire 180px piercing Fruit wave for 2 damage");
 });
+
+test("duel framing fits both walls and contact stays inside each keeper's hurtbox", () => {
+  const heights: number[] = [];
+  const zooms: number[] = [];
+  const layouts = new Set<string>();
+  for (let i = 0; i < 7; i++) {
+    const game = encounter(i);
+    const boss = game.chief!;
+    const hurt = game.getEnemyHurtbox(boss);
+    const contact = game.getEnemyContactHitbox(boss);
+    const push = game.getEnemyPushbox(boss);
+    heights.push(hurt.h);
+    assert.ok(contact.w < hurt.w && contact.h < hurt.h && push.w <= contact.w);
+    assert.equal(hurt.y + hurt.h, contact.y + contact.h);
+    const arena = game.activeArena!;
+    layouts.add(JSON.stringify(game.ledges.filter(l => l.oneWay && l.x >= arena.x)
+      .map(l => [l.x - arena.x, arena.floorY - l.y, l.w])));
+    for (const [w,h] of [[390,844], [844,390], [1280,720], [1920,810]]) {
+      const view = updateCamera(game, createCamState(), w,h,false,1/60);
+      assert.ok(view.camX <= arena.x && view.camX + view.viewW >= arena.x + arena.w);
+      assert.ok((arena.floorY-view.camY)*view.zoom <= h-60);
+      if (w === 1920) zooms.push(view.zoom);
+    }
+  }
+  assert.equal(layouts.size,7);
+  assert.ok(heights[6] > 3 * heights[1]);
+  assert.ok(zooms[6] < zooms[1]);
+});

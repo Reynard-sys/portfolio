@@ -495,8 +495,6 @@ function buildFloor3(): FloorBlueprint {
       { x: 1350, y: 460, w: 230, h: 36 },
 
       { x: arenaX, y: 460, w: 940, h: 36 },
-      { x: arenaX + 150, y: 332, w: 145, h: 20, upper: true, oneWay: true },
-      { x: arenaX + 645, y: 332, w: 145, h: 20, upper: true, oneWay: true },
     ],
     walls: [
       { x: 436, y: 400, w: 44, h: 640 },
@@ -916,23 +914,50 @@ function buildFloor6(): FloorBlueprint {
   };
 }
 
+// [fraction across the chamber, rise from the deck, span]. Keep the
+// ground lane clear for charges and allow a downward escape from every shelf.
+const balconies: Record<BossId, number[][]> = {
+  blugori: [], // Uninterrupted runway for the opening keel plow.
+  garmr: [[0.5, 104, 116]], // A single pivot for crossing under a pounce.
+  rhino: [
+    [0.13, 112, 122],
+    [0.87, 148, 100],
+  ], // Uneven boiler flanks.
+  manticore: [
+    [222.5 / 940, 128, 145],
+    [717.5 / 940, 128, 145],
+  ],
+  minotaurus: [
+    [0.32, 134, 104],
+    [0.68, 134, 104],
+  ], // Wide batting lane.
+  hannyabal: [
+    [0.21, 96, 96],
+    [0.5, 188, 124],
+    [0.79, 96, 96],
+  ], // Vault over the wheel.
+  magellan: [
+    [0.19, 146, 148],
+    [0.51, 98, 92],
+    [0.81, 146, 148],
+  ], // Cross the poison road.
+};
+
+export function arenaBalconies(a: BossArenaSpec): Ledge[] {
+  return balconies[a.bossId].map(([fraction, rise, w]) => ({
+    x: Math.round(a.x + fraction * a.w - w / 2),
+    y: a.floorY - rise,
+    w,
+    h: 20,
+    upper: true,
+    oneWay: true,
+    drain: false,
+  }));
+}
+
 export function buildFloorBlueprint(level: number): FloorBlueprint {
-  const clamped = Math.max(0, Math.min(6, Math.floor(level)));
-  switch (clamped) {
-    case 0:
-      return buildFloor0();
-    case 1:
-      return buildFloor1();
-    case 2:
-      return buildFloor2();
-    case 3:
-      return buildFloor3();
-    case 4:
-      return buildFloor4();
-    case 5:
-      return buildFloor5();
-    case 6:
-    default:
-      return buildFloor6();
-  }
+  const floors = [buildFloor0, buildFloor1, buildFloor2, buildFloor3, buildFloor4, buildFloor5, buildFloor6];
+  const bp = floors[Math.max(0, Math.min(6, Math.floor(level)))]();
+  bp.ledges.push(...arenaBalconies(bp.bossArena));
+  return bp;
 }

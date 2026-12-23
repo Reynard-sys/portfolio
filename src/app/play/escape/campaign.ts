@@ -9,28 +9,28 @@ export const firstStrike: readonly ActiveBossMove[] = [
 ];
 
 export const districts = [
-  ["Anchorworks", "The keeper wound the launch’s chain around the anchor mill.", "Jump the charge. Close in when the anchor hits stone."],
+  ["Anchorworks", "The keeper wound the Sunny’s chain around the anchor mill.", "Jump the charge. Close in when the axe hits stone."],
   ["Salt Vault", "The ballast tanks froze solid. Saber knows which pipe will thaw them.", "Wait for the pounce to commit, then dash under it."],
-  ["Furnace Hall", "Pip kept the boilers burning for the night the launch would need steam.", "Evade three attacks and punish the boiler vent."],
-  ["Empty Mess", "The crew smuggled fresh water out in soup tins. Fuse hid the last ones beside the blade pit.", "Use the low perches. Strike up as the wings pass."],
+  ["Furnace Hall", "Pip kept the boilers burning for the night the Sunny would need steam.", "Evade three attacks and punish the boiler vent."],
+  ["Empty Mess", "The crew smuggled fresh water out in soup tins. Fuse hid the last ones beside the blade pit.", "Use the low perches. Strike up as the beast passes."],
   ["Bone Yard", "Bells stitched a sail from feed sacks while the beasts slept.", "Leave the landing spot. Attack from behind after the smash."],
   ["Red Watch", "Ash stole the watch book. The warden checks the sea wall at high tide.", "Hold your swing when the blades cross. Bait the counter."],
-  ["Sea Wall", "The launch is afloat. Only the warden stands between the crew and open water.", "Save your dash for the poison wall. Move between the marked lanes."],
+  ["Sea Wall", "The Sunny is afloat. Only the warden stands between the crew and open water.", "Save your dash for the poison wall. Move between the marked lanes."],
 ];
 
 export const voices = [
   "Hull’s patched! Blugori guards the first chain. Keep going west.",
-  "I can thaw the ballast pipes. Get me back to the launch.",
+  "I can thaw the ballast pipes. Get me back to the Sunny.",
   "Steam’s up! Follow the vents to the mess.",
   "Fresh water for the whole crew. I’ll stow it aboard.",
-  "A sail for the launch. Never mind the bite marks.",
+  "A sail for the Sunny. Never mind the bite marks.",
   "I saw the warden on the sea wall. He knows we’re coming.",
 ];
 
 export function objective(count: number) {
-  if (count === 6) return "The launch is free. Ride the west current on Crown Walk to the Sea Wall.";
-  if (count >= 4) return "The launch is near the surface. Find the last keepers along the remaining chains.";
-  if (count >= 2) return "The launch is rising. Updrafts in the dry dock now carry you higher.";
+  if (count === 6) return "The Sunny is free. Ride the west current on Crown Walk to the Sea Wall.";
+  if (count >= 4) return "The Sunny is near the surface. Find the last keepers along the remaining chains.";
+  if (count >= 2) return "The Sunny is rising. Updrafts in the dry dock now carry you higher.";
   return "Break all six moorings by defeating the keepers. Follow the lamps west from the dock.";
 }
 

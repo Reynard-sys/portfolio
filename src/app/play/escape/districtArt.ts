@@ -1,3 +1,4 @@
+import { pool, sprite, type PrisonArt } from "./prisonArt";
 import { bells } from "./campaign";
 import { brass, cel, dot, ink, joint, paper, type Pen } from "./cel";
 import type { Escape } from "./engine";
@@ -13,28 +14,23 @@ const devices = [
   "M0 -24V24M-16 24V-12Q0 -35 16 -12V24M-26 8Q-16 -2 0 8T26 8M-26 18Q-16 8 0 18T26 18",
 ];
 
-function pennant(c: Pen, x: number, y: number, g: Escape, t: number) {
+function pennant(c: Pen, x: number, y: number, g: Escape, t: number, assets: PrisonArt) {
   const tint = g.campaign?.cleared.has(g.level) ? "#6af2ca" : g.blueprint.relic.accent;
   joint(c, x, y, Math.sin(t * 0.87) * 0.025);
-  c.globalAlpha = 0.68;
-  cel(c, "", "M-39 0V-600M39 0V-600", 3, "#020715");
-  cel(c, "#111528", "M-43 0H43V113L36 104L35 125L9 149L11 137L-3 159L-25 135L-23 113L-30 131L-43 119Z", 3);
-  cel(c, tint, "M-42 3H42V112L37 104L36 124L-2 154L-42 118Z", 0);
-  c.globalAlpha = 0.89;
-  cel(c, "#0b132a", "M-40 0H40V108L35 99L34 123L9 145L11 125L-3 152L-24 130L-22 101L-31 126L-40 116Z", 0);
-  cel(c, "#34456366", "M-30 1H-6L-21 97L-31 126ZM14 1H28L18 77L11 125Z", 0);
-  cel(c, "", "M-32 8V91L0 123L32 91V8M-32 35L0 12L32 35M0 111L0 100", 1, tint);
-  cel(c, "#0d1120", "M-54 -3H54V3H-54Z", 1, "#6b6471");
-  joint(c, 0, 63);
+  c.globalAlpha = .91;
+  cel(c, "", "M-72 0V-600M38 0V-600", 2, "#0a1323");
+  sprite(c, assets, "pennant", -89, -31, 156, 187);
+  joint(c, 0, 59);
+  c.scale(.88, .88);
   cel(c, "", devices[g.level], 3.4, tint);
   c.restore();
   c.restore();
 }
 
-export function drawDistrict(c: Pen, g: Escape, t: number) {
+export function drawDistrict(c: Pen, g: Escape, t: number, assets: PrisonArt) {
   const a = g.activeArena!;
   const x = a.enterFrom === "right" ? a.x + a.w + 148 : a.x - 148;
-  pennant(c, x, a.floorY - 325, g, t);
+  pennant(c, x, a.floorY - 325, g, t, assets);
   const lost = g.campaign?.lost;
   if (lost) {
     joint(c, lost.x, lost.y - 38 + 4 * Math.sin(t * 3));
@@ -49,7 +45,7 @@ export function drawDistrict(c: Pen, g: Escape, t: number) {
 }
 
 // Draw after the lantern chains so they never run through the bell.
-export function drawBell(c: Pen, g: Escape, t: number, b: typeof bells[number]) {
+export function drawBell(c: Pen, g: Escape, t: number, b: typeof bells[number], assets: PrisonArt) {
   joint(c, b.x, b.y, .05 * Math.sin(t * 1.7));
   const tint = b.color;
   const lit = g.relicLedger[b.needs] === "collected";
@@ -58,14 +54,11 @@ export function drawBell(c: Pen, g: Escape, t: number, b: typeof bells[number]) 
   glow.addColorStop(1, tint + "00");
   c.fillStyle = glow;
   c.fillRect(-85,-85,170,170);
-  cel(c, "", "M0 -24V-780", 3.5, ink);
-  cel(c, "", "M-1 -24V-780", 1, "#766965");
-  cel(c, "", "M-6 -17V-25Q0 -35 6 -25V-17", 3, tint);
-  dot(c, 0, 19, 6, tint);
-  cel(c, "#57374a", "M-24 14C-9 2 -23 -21 0 -21S9 2 24 14V18Q0 13 -24 18Z", 2.5);
-  cel(c, tint, "M-19 11Q-12 3 -13 -8Q-11 -17 1 -18L-4 -14L0 -11L-7 11ZM6 -16Q13 -13 13 0L19 11L10 10Z M-22 13Q0 10 22 13L23 16Q0 13 -23 16Z", 0);
-  cel(c, paper, "M-13 -4L-10 -10L-8 -8L-11 5Z", 0);
-  cel(c, lit ? paper : ink, "M0 -8L6 0L0 8L-6 0Z", 1.4, tint);
+  for (let y = -29; y > -780; y -= 31) sprite(c, assets, "chain", -6, y - 32, 12, 34);
+  sprite(c, assets, "bell", -24, -32, 48, 58);
+  c.globalCompositeOperation = "lighter";
+  pool(c, 0, -4, 24, 25, tint + (lit ? "b6" : "55"));
+  if (lit) pool(c, 0, 20, 9, 10, "#fff9beed");
   c.restore();
 }
 

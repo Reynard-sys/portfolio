@@ -1,3 +1,4 @@
+import { sprite, pool, ramp, type PrisonArt } from "./prisonArt";
 import type { Ledge, Wall } from "./levels";
 
 type Pen = CanvasRenderingContext2D;
@@ -8,7 +9,6 @@ const brass = "#e3b674";
 // Each quarter of the atlas is one continuous material. Tile in world space,
 // never from the screen edge, so joints don't crawl when the camera moves.
 const coping = 0,
-  arch = 1,
   blocks = 2,
   iron = 3;
 function band(
@@ -27,7 +27,9 @@ function band(
   const sh = art.naturalHeight / 4;
   for (let i = Math.max(0, Math.floor(left / stride)); i < count && i * stride < right; i++) {
     const x = Math.round(i * stride);
-    c.drawImage(art, 0, sh * row + 2, art.naturalWidth, sh - 4, x, 0, Math.round((i + 1) * stride) - x, height);
+    // Crop short stair risers instead of squeezing a whole wall into 24px.
+    const sw = Math.round(art.naturalWidth * Math.min(1, stride / size));
+    c.drawImage(art, 0, sh * row + 2, sw, sh - 4, x, 0, Math.round((i + 1) * stride) - x, height);
   }
 }
 
@@ -90,9 +92,7 @@ export function drawPier(
     for (let i = 24; i < h - 12; i += 36) {
       if (y + i < top || y + i > bottom) continue;
       if (
-        wall.spikeZones?.some(
-          (z) => (z.side === side || z.side === "both") && y + i >= z.y0 - 8 && y + i <= z.y1 + 8,
-        )
+        wall.spikeZones?.some((z) => (z.side === side || z.side === "both") && y + i >= z.y0 - 8 && y + i <= z.y1 + 8)
       )
         continue;
       c.fillStyle = theme.mote;
@@ -105,198 +105,221 @@ export function drawPier(
     }
     c.restore();
   }
+  const foot = c.createLinearGradient(0, h - 60, 0, h);
+  foot.addColorStop(0, "#01071300");
+  foot.addColorStop(1, "#010713da");
+  c.fillStyle = foot;
+  c.fillRect(0, Math.max(0, h - 60), w, Math.min(60, h));
   c.translate(0, h - 8);
   trim(c, w, 8, theme.trim);
   c.restore();
 }
 
-function fringe(c: Pen, level: number, w: number, h: number, seed: number, theme: Tone) {
-  // Non-solid details sit in shadow, below the solid lower edge.
-  for (let x = 12; x < w - 9; x += 13) {
-    const n = (x * 31 + seed * 17) % 53;
-    if (n > 23) continue;
-    const size = 3 + n * 0.46;
-    c.fillStyle = level === 1 ? "#90dafa9c" : level === 4 ? "#425937" : ink;
-    c.beginPath();
-    c.moveTo(x - 3, h - 2);
-    c.lineTo(x + 1, h + size);
-    c.lineTo(x + 4, h - 2);
-    c.fill();
-    if (level === 4 || level === 0) {
-      c.fillStyle = level === 4 ? "#567740" : "#22505a";
-      c.fillRect(x - 4, 0, 10, 3);
-      c.fillRect(x - 2, 2, 4, size * 0.55);
-    } else if (level === 2 || level === 5) {
-      c.fillStyle = theme.accent;
-      c.fillRect(x, 2, 1.5, size * 0.6);
-    }
+// The artwork follows the collision slices. Where two slices touch, bury
+// the shared edge and expose only the height of the riser above the join.
+export function exposedSide(l: Ledge, ledges: Ledge[], right: boolean) {
+  let depth = l.h ?? 26;
+  if (l.moveAxis || l.crumble) return depth;
+  for (const n of ledges) {
+    if (n.oneWay || n.moveAxis || n.crumble || n.ice !== undefined || n.broken) continue;
+    if (right ? n.x !== l.x + l.w : n.x + n.w !== l.x) continue;
+    if (n.y + (n.h ?? 26) <= l.y) continue;
+    depth = Math.min(depth, Math.max(0, n.y - l.y));
   }
+  return depth;
 }
+
+function variation(x: number, y: number) {
+  let hash = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+  hash = Math.imul(hash ^ (hash >>> 13), 1274126177);
+  return (hash ^ (hash >>> 16)) >>> 0;
+}
+
+// Full blocks, weathered nosings, iron straps and recessed drains.
+const cuts = [
+  [1, 2, 218, 241],
+  [225, 2, 211, 238],
+  [441, 2, 201, 242],
+  [648, 2, 205, 233],
+  [858, 2, 193, 241],
+  [1, 314, 232, 250],
+  [242, 314, 185, 250],
+  [433, 314, 184, 250],
+  [623, 314, 232, 250],
+  [860, 314, 280, 250],
+];
+
+export type Bounce = { x: number; y: number; radius: number };
 
 export function drawDeck(
   c: Pen,
   l: Ledge,
-  theme: Tone,
-  level: number,
-  art: HTMLImageElement | undefined,
+  ledges: Ledge[],
+  art: PrisonArt,
+  lights: Bounce[],
   left: number,
   right: number,
   top: number,
   bottom: number,
   strain: number,
 ) {
-  const w = l.w,
-    h = l.h ?? 26;
+  const { w, h = 26 } = l;
   if (l.oneWay) {
-    // Slender, airy suspended Impel Down iron-and-brass catwalk grate:
-    // ~9px deck + translucent lattice underside + upward chevrons so players
-    // immediately read "jump-through & up-slashable perch" on sight!
-    const deckH = 9;
-    c.save();
-
-    // Subtle translucent open-lattice underside truss (no solid stone block!)
-    c.save();
-    c.globalAlpha = 0.46;
-    c.strokeStyle = "#7a8db0";
-    c.lineWidth = 1.25;
-    c.beginPath();
-    c.moveTo(6, deckH + 7);
-    c.lineTo(w - 6, deckH + 7);
-    for (let x = 8; x < w - 12; x += 18) {
-      const next = Math.min(w - 8, x + 18);
-      c.moveTo(x, deckH);
-      c.lineTo(next, deckH + 7);
-      c.moveTo(next, deckH);
-      c.lineTo(x, deckH + 7);
+    const count = Math.ceil(w / 166);
+    for (let i = 0; i < count; i++) {
+      const x = (w * i) / count;
+      if (!sprite(c, art, "grate", x - 2, -1, w / count + 4, Math.min(34, h + 8))) {
+        c.fillStyle = "#8c938f";
+        c.fillRect(x, 0, w / count, 8);
+      }
     }
-    c.stroke();
-    c.restore();
-
-    // Delicate upward chevron markings signaling jump-through & up-slash affordance
-    c.save();
-    c.strokeStyle = "rgba(255, 224, 138, 0.58)";
-    c.lineWidth = 1.5;
-    c.lineCap = "round";
-    c.lineJoin = "round";
-    for (let cx = 24; cx <= w - 24; cx += 32) {
-      c.beginPath();
-      c.moveTo(cx - 4.5, deckH + 6);
-      c.lineTo(cx, deckH + 2);
-      c.lineTo(cx + 4.5, deckH + 6);
-      c.stroke();
-    }
-    c.restore();
-
-    // Crisp dark ink casing around the slender 9px catwalk grate
-    c.fillStyle = ink;
-    c.fillRect(-1, -1, w + 2, deckH + 2);
-    // Open iron grate body with rhythmic bright ventilation slits
-    c.fillStyle = "#1c263b";
-    c.fillRect(0, 2, w, deckH - 3);
-    c.fillStyle = "rgba(186, 214, 245, 0.28)";
-    for (let gx = 6; gx < w - 6; gx += 9) {
-      c.fillRect(gx, 3.5, 4, deckH - 5.5);
-    }
-    // Lower iron flange & slim brass top trim rail
-    c.fillStyle = "#3e4e6e";
-    c.fillRect(0, deckH - 2, w, 2);
-    c.fillStyle = brass;
-    c.fillRect(0, 0, w, 2.5);
-    c.fillStyle = "#fff5d6";
-    c.fillRect(0, 0, w, 1);
-
-    // End-cap brass rivets
-    c.fillStyle = "#ffe39c";
-    for (const rx of [4, w - 7]) c.fillRect(rx, 3.5, 3, 3);
-    c.restore();
     return;
   }
+
+  const stone = art.masonry;
+  const deep = h >= 100;
+  const a = exposedSide(l, ledges, false),
+    b = exposedSide(l, ledges, true);
+  const bevel = Math.min(w / 5, deep ? 6 : 5);
+  const face = Math.min(h, w < 40 ? 13 : 47);
+  // Follow the outside silhouette only. A fractional overlap on shared
+  // seams prevents subpixel background leaks during camera interpolation.
   c.save();
-  c.fillStyle = ink;
-  c.fillRect(-1, 0, w + 2, h + 1);
-  if (l.foundation) {
-    // A recessed arcade supports the promenade. Below the arch the wall
-    // disappears into shadow, leaving the jump surface high contrast.
-    const offset = 94;
-    for (let y = offset + Math.max(0, Math.floor((top - offset) / 68)) * 68; y < Math.min(bottom, h); y += 68) {
+  c.beginPath();
+  c.moveTo(a ? bevel : -0.6, 0);
+  c.lineTo(b ? w - bevel : w + 0.6, 0);
+  c.lineTo(w + 0.6, b ? 5 : 0);
+  c.lineTo(w + 0.6, h - (b === h ? 9 : 0));
+  c.lineTo(w - (b === h ? 10 : 0), h);
+  for (let x = w - 14; x > 10; x -= 13) c.lineTo(x, h - (variation(x, l.y) % 5));
+  c.lineTo(a === h ? 9 : 0, h);
+  c.lineTo(-0.6, h - (a === h ? 10 : 0));
+  c.lineTo(-0.6, a ? 5 : 0);
+  c.closePath();
+  c.clip();
+  c.fillStyle = stone.naturalWidth ? "#0d1823" : "#45586a";
+  c.fillRect(-1, 0, w + 2, h);
+  if (stone.naturalWidth && deep) {
+    // Continuous staggered courses, even across the ten narrow dock steps.
+    const tw = 498,
+      th = 124;
+    for (let y = Math.floor((l.y + Math.max(0, top)) / th) * th - l.y; y < Math.min(bottom, h); y += th) {
+      for (let x = Math.floor((l.x + left) / tw) * tw - l.x; x < right; x += tw) {
+        c.drawImage(stone, 1, 940, 1251, 312, x - 1, y, tw + 2, th + 1);
+      }
+    }
+    if (w >= 180 && h > 120 && top < 245) {
+      const count = Math.max(1, Math.round(w / 261));
+      const height = Math.min(h - face, (w / count) * 0.63, 190);
+      for (let i = 0; i < count; i++) {
+        const x = (i * w) / count;
+        if (x > right || x + w / count < left) continue;
+        c.drawImage(stone, (i % 2) * 626 + 1, 571, 625, 365, x - 1, face - 4, w / count + 2, height);
+      }
+    }
+    const fade = ramp("y", [
+      [0, "#12243910"],
+      [0.24, "#08203338"],
+      [1, "#061223e8"],
+    ]);
+    const falloff = Math.min(h, 335);
+    if (fade) c.drawImage(fade, -1, 0, w + 2, falloff);
+    if (h > falloff) {
+      c.fillStyle = "#061223e8";
+      c.fillRect(-1, falloff, w + 2, h - falloff);
+    }
+  }
+  if (stone.naturalWidth && top < face + 40) {
+    let last = -1;
+    for (let x = 0; x < w;) {
+      const seed = variation(l.x + x, l.y);
+      let width = 58 + (seed % 52);
+      if (w - x < width + 39) width = w - x;
+      let index = w < 40 ? seed % 3 : (seed >>> 8) % cuts.length;
+      if (index === last || (index === 8 && width < 70)) index = (index + 3) % cuts.length;
+      last = index;
+      if (x + width >= left && x <= right) {
+        const [sx, sy, sw, sh] = cuts[index];
+        c.save();
+        c.translate(x, 0);
+        if (seed & 128) {
+          c.translate(width, 0);
+          c.scale(-1, 1);
+        }
+        c.drawImage(stone, sx, sy, sw, sh, -0.7, 0, width + 1.4, face);
+        c.restore();
+        if (deep && width > 40) pool(c, x + width * 0.63, face, width * 0.45, 34 + (seed % 63), "#09162080");
+      }
+      x += width;
+    }
+    const patina = ramp("y", [
+      [0, "#99dfff4a"],
+      [0.23, "#142b3d00"],
+      [1, "#04102099"],
+    ]);
+    if (patina) c.drawImage(patina, -1, 0, w + 2, face);
+  }
+  for (const side of [-1, 1]) {
+    const depth = side === 1 ? b : a;
+    const x = side === 1 ? w : 0;
+    if (!depth) {
+      pool(c, x, 0, Math.min(w * 0.4, 31), 54, "#050a14dc");
+      continue;
+    }
+    if (depth > 24 && w > 42) {
       c.save();
-      c.translate(0, y);
-      c.globalAlpha = 0.52;
-      band(c, art, blocks, w, 68, 290, left, right);
+      c.translate(x, 0);
+      c.scale(side, 1);
+      if (depth > 80) sprite(c, art, "column", -34, 8, 46, Math.min(196, depth - 8));
+      sprite(c, art, "cap", -15, -1, 16, Math.min(29, depth));
       c.restore();
     }
+    if (depth < h) pool(c, x, depth, Math.min(w * 0.4, 43), Math.min(depth, 44), "#06101bd9");
+  }
+  for (const lamp of lights) {
+    const x = lamp.x - l.x,
+      y = lamp.y - l.y,
+      r = lamp.radius;
+    if (x < -r || x > w + r || y < -r || y > h + r) continue;
     c.save();
-    c.translate(0, 26);
-    band(c, art, w < 135 ? blocks : arch, w, 70, 320, left, right);
+    c.globalCompositeOperation = "lighter";
+    pool(c, x, y, r, r, "#ff9c424f");
     c.restore();
-    const shade = c.createLinearGradient(0, 32, 0, 196);
-    shade.addColorStop(0, theme.stoneA + "33");
-    shade.addColorStop(1, ink + "cc");
-    c.fillStyle = shade;
-    c.fillRect(0, 26, w, h - 26);
   }
-  const face = l.foundation ? 26 : h;
-  c.fillStyle = theme.stoneB;
-  c.fillRect(0, 0, w, face);
-  band(c, art, l.moveAxis ? iron : l.crumble ? blocks : coping, w, face, l.moveAxis ? 128 : 204, left, right);
-  const wash = c.createLinearGradient(0, 0, 0, face);
-  wash.addColorStop(0, theme.accent + "30");
-  wash.addColorStop(0.4, theme.stoneA + "42");
-  wash.addColorStop(1, ink + "db");
-  c.fillStyle = wash;
-  c.fillRect(0, 0, w, face);
-  if (!l.foundation) {
-    c.fillStyle = ink;
-    c.fillRect(-1, h - 4, w + 2, 5);
-    c.fillStyle = theme.trim;
-    c.fillRect(0, h - 4, w, 1.5);
-    if (!l.moveAxis) fringe(c, level, w, h, Math.round(l.x), theme);
-  }
-  const rim = l.crumble ? (strain ? "#ff7548" : "#ffcb85") : l.moveAxis ? brass : theme.mote;
-  c.fillStyle = rim;
-  c.fillRect(0, 0, w, level === 1 ? 4 : 2);
-  c.fillStyle = "#ffffff9c";
-  c.fillRect(0, 0, w, 1);
   if (l.crumble) {
-    c.lineWidth = 1.4 + strain;
-    for (let i = 1; i < 4; i++) {
-      const x = (i * w) / 4;
-      c.strokeStyle = ink;
+    for (let x = 20; x < w; x += 39) {
       c.beginPath();
       c.moveTo(x, 0);
-      c.lineTo(x - 6, 10);
-      c.lineTo(x + 2, 13);
+      c.lineTo(x - 7, 10);
+      c.lineTo(x + 1, 13);
       c.lineTo(x - 6, h);
+      c.strokeStyle = ink;
+      c.lineWidth = 4;
       c.stroke();
-      c.strokeStyle = rim;
-      c.beginPath();
-      c.moveTo(x + 2, 0);
-      c.lineTo(x - 3, 9);
-      if (strain) {
-        c.lineTo(x + 5, 13);
-        c.lineTo(x - 3, 13 + strain * (h - 13));
-      }
+      c.strokeStyle = strain ? "#ff7548" : "#f4bb79";
+      c.lineWidth = 1.3 + strain;
       c.stroke();
-    }
-  } else if (l.moveAxis) {
-    for (const x of [10, w / 2, w - 10]) {
-      c.fillStyle = ink;
-      c.beginPath();
-      c.arc(x, h / 2, 7, 0, 2 * Math.PI);
-      c.fill();
-      c.strokeStyle = brass;
-      c.lineWidth = 2.5;
-      c.stroke();
-      c.fillStyle = brass;
-      c.fillRect(x - 2, h / 2 - 2, 4, 4);
     }
   }
+  if (l.moveAxis) sprite(c, art, "sluice", -1, 0, w + 2, h);
   c.restore();
+
+  if (w > 58 && !l.crumble && !l.moveAxis && bottom > h - 16) {
+    const size = Math.min(w * 0.47, deep ? 72 : 43);
+    for (const side of [-1, 1]) {
+      if ((side === 1 ? b : a) !== h) continue;
+      c.save();
+      c.translate(side === 1 ? w : 0, h - size * 0.36);
+      c.scale(side, 1);
+      sprite(c, art, "corbel", -size, 0, size, size * 0.74);
+      c.restore();
+    }
+  }
 }
 
 // Cantilever brackets carry shelves attached to a wall. Free platforms hang
 // from the vault, with the supports behind the player and the solid rim.
-export function drawSupports(c: Pen, ledge: Ledge, walls: Wall[], ceiling: number) {
+export function drawSupports(c: Pen, ledge: Ledge, walls: Wall[], ceiling: number, assets: PrisonArt) {
   if (ledge.foundation || ledge.ice !== undefined || ledge.crumble || ledge.moveAxis) return;
   const { x, y, w, h = 26 } = ledge;
   const pier = walls.find(
@@ -307,52 +330,15 @@ export function drawSupports(c: Pen, ledge: Ledge, walls: Wall[], ceiling: numbe
     const left = pier.x <= x;
     c.translate(left ? pier.x + pier.w : pier.x, y + h);
     c.scale(left ? 1 : -1, 1);
-    c.fillStyle = "#0a1021";
-    c.strokeStyle = "#3d465c";
-    c.lineWidth = 1.7;
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(65, 0);
-    c.quadraticCurveTo(12, 9, 0, 51);
-    c.closePath();
-    c.fill();
-    c.stroke();
-    c.fillStyle = "#927353";
-    c.fillRect(6, 6, 5, 5);
-  } else if (ledge.oneWay) {
-    // Airy slender brass-pinned suspension cables for one-way catwalk perches
-    c.globalAlpha = 0.42;
-    for (const sx of [x + 12, x + w - 12]) {
-      c.strokeStyle = "#05091a";
-      c.lineWidth = 3;
-      c.beginPath();
-      c.moveTo(sx, y);
-      c.lineTo(sx, ceiling);
-      c.stroke();
-      c.strokeStyle = "#8a9ab8";
-      c.lineWidth = 1.25;
-      c.setLineDash([5, 5]);
-      c.stroke();
-      c.setLineDash([]);
-      c.fillStyle = brass;
-      c.fillRect(sx - 2.5, y - 4, 5, 4);
-    }
+    sprite(c, assets, "corbel", 0, -8, 73, 59);
   } else {
-    c.globalAlpha = 0.65;
+    const width = ledge.oneWay ? 7 : 10;
+    c.globalAlpha = ledge.oneWay ? 0.52 : 0.75;
     for (const sx of [x + 13, x + w - 13]) {
-      c.strokeStyle = "#05091a";
-      c.lineWidth = 5;
-      c.beginPath();
-      c.moveTo(sx, y);
-      c.lineTo(sx, ceiling);
-      c.stroke();
-      c.strokeStyle = "#596079";
-      c.lineWidth = 2;
-      c.setLineDash([7, 5]);
-      c.stroke();
-      c.setLineDash([]);
-      c.fillStyle = "#10162a";
-      c.fillRect(sx - 5, y - 8, 10, 8);
+      for (let sy = y; sy > ceiling; sy -= width * 3) {
+        const length = Math.min(width * 3, sy - ceiling);
+        sprite(c, assets, "chain", sx - width / 2, sy - length, width, length + 2);
+      }
     }
   }
   c.restore();
