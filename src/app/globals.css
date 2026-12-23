@@ -2522,68 +2522,389 @@ section[data-in-view="false"] .haki-obs-scanline,
   border-color: #f59e0b;
 }
 
-/* 7. Realistic Paper Page-Turn Leaf Animations */
-@keyframes opPaperLeafNext {
-  0% {
-    opacity: 0.95;
-    transform: perspective(1800px) rotateY(0deg);
-    box-shadow: -8px 0 24px rgba(27, 17, 54, 0.18);
-  }
-  45% {
-    opacity: 1;
-    box-shadow: -22px 0 36px rgba(27, 17, 54, 0.36);
-  }
-  100% {
-    opacity: 0;
-    transform: perspective(1800px) rotateY(-178deg);
-    box-shadow: 0 0 8px rgba(27, 17, 54, 0.08);
-  }
+/* 7. Real-Paper Articulated 3D Page-Flip Surfaces, Lighting, Stacks & Curls */
+.op-logbook-perspective-stage {
+  transform-style: preserve-3d;
 }
 
-@keyframes opPaperLeafPrev {
-  0% {
-    opacity: 0.95;
-    transform: perspective(1800px) rotateY(0deg);
-    box-shadow: 8px 0 24px rgba(27, 17, 54, 0.18);
-  }
-  45% {
-    opacity: 1;
-    box-shadow: 22px 0 36px rgba(27, 17, 54, 0.36);
-  }
-  100% {
-    opacity: 0;
-    transform: perspective(1800px) rotateY(178deg);
-    box-shadow: 0 0 8px rgba(27, 17, 54, 0.08);
-  }
+/* Subtle organic cotton/parchment fiber tooth (static SVG fractalNoise — zero frame cost) */
+.op-paper-grain {
+  opacity: 0.045;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
 }
 
-.op-paper-leaf-next {
-  transform-origin: left center;
-  animation: opPaperLeafNext 620ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+[data-theme="blackbeard"] .op-paper-grain {
+  opacity: 0.06;
+  mix-blend-mode: screen;
 }
 
-.op-paper-leaf-prev {
-  transform-origin: right center;
-  animation: opPaperLeafPrev 620ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+/* Natural subtle page curvature shading dipping down into the center spine */
+.op-page-inner-curve-left {
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(68, 42, 18, 0.04) 45%,
+    rgba(48, 28, 12, 0.14) 100%
+  );
 }
 
-/* Dog-ear Paper Curl Corner */
+.op-page-inner-curve-right {
+  background: linear-gradient(
+    to left,
+    transparent 0%,
+    rgba(68, 42, 18, 0.04) 45%,
+    rgba(48, 28, 12, 0.14) 100%
+  );
+}
+
+[data-theme="blackbeard"] .op-page-inner-curve-left {
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(0, 0, 0, 0.14) 48%,
+    rgba(0, 0, 0, 0.36) 100%
+  );
+}
+
+[data-theme="blackbeard"] .op-page-inner-curve-right {
+  background: linear-gradient(
+    to left,
+    transparent 0%,
+    rgba(0, 0, 0, 0.14) 48%,
+    rgba(0, 0, 0, 0.36) 100%
+  );
+}
+
+/* Recessed center binding crease + subtle stitched seam */
+.op-logbook-spine-gutter {
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(45, 25, 10, 0.12) 34%,
+    rgba(28, 14, 5, 0.28) 50%,
+    rgba(45, 25, 10, 0.12) 66%,
+    transparent 100%
+  );
+}
+
+[data-theme="blackbeard"] .op-logbook-spine-gutter {
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(0, 0, 0, 0.25) 34%,
+    rgba(0, 0, 0, 0.58) 50%,
+    rgba(0, 0, 0, 0.25) 66%,
+    transparent 100%
+  );
+}
+
+/* Dynamic spine darkening while page arches steeply near 90deg */
+.op-logbook-spine-dynamic {
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(36, 18, 8, 0.28) 38%,
+    rgba(20, 10, 4, 0.44) 50%,
+    rgba(36, 18, 8, 0.28) 62%,
+    transparent 100%
+  );
+}
+
+[data-theme="blackbeard"] .op-logbook-spine-dynamic {
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(4, 2, 10, 0.42) 38%,
+    rgba(0, 0, 0, 0.68) 50%,
+    rgba(4, 2, 10, 0.42) 62%,
+    transparent 100%
+  );
+}
+
+/* Narrow center stitch valley overlaid at the spine so turning pages stay visibly sewn in */
+.op-logbook-spine-seam {
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(35, 18, 8, 0.14) 30%,
+    rgba(24, 12, 5, 0.34) 50%,
+    rgba(35, 18, 8, 0.14) 70%,
+    transparent 100%
+  );
+}
+
+[data-theme="blackbeard"] .op-logbook-spine-seam {
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(0, 0, 0, 0.28) 30%,
+    rgba(0, 0, 0, 0.62) 50%,
+    rgba(0, 0, 0, 0.28) 70%,
+    transparent 100%
+  );
+}
+
+/* Multi-sheet layered paper stack striations along outer left/right book margins */
+.op-paper-stack-edge {
+  background-image: repeating-linear-gradient(
+    to right,
+    #f2ead7 0px,
+    #f2ead7 1px,
+    #c9bc9f 1px,
+    #c9bc9f 2px
+  );
+  border-top: 1px solid rgba(92, 62, 34, 0.45);
+  border-bottom: 1px solid rgba(92, 62, 34, 0.45);
+  transition: width 240ms var(--ease-out);
+}
+
+.op-paper-stack-edge-left {
+  border-left: 1px solid rgba(92, 62, 34, 0.55);
+  box-shadow: -2px 2px 6px rgba(27, 17, 54, 0.18);
+}
+
+.op-paper-stack-edge-right {
+  border-right: 1px solid rgba(92, 62, 34, 0.55);
+  box-shadow: 2px 2px 6px rgba(27, 17, 54, 0.18);
+}
+
+[data-theme="blackbeard"] .op-paper-stack-edge {
+  background-image: repeating-linear-gradient(
+    to right,
+    #25193d 0px,
+    #25193d 1px,
+    #4c337a 1px,
+    #4c337a 2px
+  );
+  border-color: rgba(168, 85, 247, 0.55);
+}
+
+/* Per-strip composite-only paper shading & overhead lamp specular sheen */
+.op-paper-strip-shade {
+  background-color: #2f1b0a;
+}
+
+[data-theme="blackbeard"] .op-paper-strip-shade {
+  background-color: #04010a;
+}
+
+.op-paper-strip-sheen {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 254, 248, 0.94) 0%,
+    rgba(255, 251, 238, 0.82) 52%,
+    rgba(255, 253, 246, 0.9) 100%
+  );
+}
+
+[data-theme="blackbeard"] .op-paper-strip-sheen {
+  background: linear-gradient(
+    180deg,
+    rgba(233, 213, 255, 0.42) 0%,
+    rgba(245, 158, 11, 0.24) 52%,
+    rgba(192, 132, 252, 0.34) 100%
+  );
+}
+
+/* Crisp physical edge-thickness rim on the outermost strip of the turning leaf */
+.op-paper-outer-edge-right {
+  box-shadow: inset -2px 0 0 rgba(255, 252, 240, 0.9),
+    inset -3px 0 0 rgba(122, 92, 58, 0.35);
+}
+
+.op-paper-outer-edge-left {
+  box-shadow: inset 2px 0 0 rgba(255, 252, 240, 0.9),
+    inset 3px 0 0 rgba(122, 92, 58, 0.35);
+}
+
+[data-theme="blackbeard"] .op-paper-outer-edge-right {
+  box-shadow: inset -2px 0 0 rgba(245, 158, 11, 0.55),
+    inset -3px 0 0 rgba(168, 85, 247, 0.45);
+}
+
+[data-theme="blackbeard"] .op-paper-outer-edge-left {
+  box-shadow: inset 2px 0 0 rgba(245, 158, 11, 0.55),
+    inset 3px 0 0 rgba(168, 85, 247, 0.45);
+}
+
+/* Dynamic cast shadows sweeping across the underlying left & right pages */
+.op-cast-shadow-right {
+  background: linear-gradient(
+    to right,
+    rgba(42, 22, 8, 0.62) 0%,
+    rgba(42, 22, 8, 0.34) 48%,
+    rgba(42, 22, 8, 0.12) 78%,
+    transparent 100%
+  );
+}
+
+.op-cast-shadow-left {
+  background: linear-gradient(
+    to left,
+    rgba(42, 22, 8, 0.62) 0%,
+    rgba(42, 22, 8, 0.34) 48%,
+    rgba(42, 22, 8, 0.12) 78%,
+    transparent 100%
+  );
+}
+
+[data-theme="blackbeard"] .op-cast-shadow-right {
+  background: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.78) 0%,
+    rgba(6, 2, 14, 0.48) 50%,
+    rgba(6, 2, 14, 0.16) 80%,
+    transparent 100%
+  );
+}
+
+[data-theme="blackbeard"] .op-cast-shadow-left {
+  background: linear-gradient(
+    to left,
+    rgba(0, 0, 0, 0.78) 0%,
+    rgba(6, 2, 14, 0.48) 50%,
+    rgba(6, 2, 14, 0.16) 80%,
+    transparent 100%
+  );
+}
+
+/* Companion under-sheet draft lift & translucent flipbook vellum sheet */
+.op-companion-vellum {
+  background-color: rgba(252, 246, 232, 0.76);
+  background-image: linear-gradient(
+    to bottom,
+    transparent 27px,
+    rgba(109, 40, 217, 0.09) 28px
+  );
+  background-size: 100% 28px;
+}
+
+.op-companion-draft-right {
+  background: linear-gradient(
+    to right,
+    rgba(252, 247, 235, 0.12) 0%,
+    rgba(252, 247, 235, 0.46) 55%,
+    rgba(248, 240, 222, 0.84) 100%
+  );
+}
+
+.op-companion-draft-left {
+  background: linear-gradient(
+    to left,
+    rgba(252, 247, 235, 0.12) 0%,
+    rgba(252, 247, 235, 0.46) 55%,
+    rgba(248, 240, 222, 0.84) 100%
+  );
+}
+
+[data-theme="blackbeard"] .op-companion-vellum {
+  background-color: rgba(26, 17, 46, 0.78);
+  background-image: linear-gradient(
+    to bottom,
+    transparent 27px,
+    rgba(168, 85, 247, 0.14) 28px
+  );
+  background-size: 100% 28px;
+}
+
+[data-theme="blackbeard"] .op-companion-draft-right {
+  background: linear-gradient(
+    to right,
+    rgba(24, 15, 42, 0.15) 0%,
+    rgba(30, 19, 54, 0.5) 55%,
+    rgba(38, 24, 66, 0.82) 100%
+  );
+}
+
+[data-theme="blackbeard"] .op-companion-draft-left {
+  background: linear-gradient(
+    to left,
+    rgba(24, 15, 42, 0.15) 0%,
+    rgba(30, 19, 54, 0.5) 55%,
+    rgba(38, 24, 66, 0.82) 100%
+  );
+}
+
+/* Layered Folded Dog-Ear Paper Corner Curls (composite-only transform, hover-gated!) */
 .op-page-curl-right {
-  background: linear-gradient(135deg, transparent 50%, rgba(109, 40, 217, 0.18) 50%, rgba(109, 40, 217, 0.32) 100%);
-  transition: width 180ms var(--ease-out), height 180ms var(--ease-out);
+  transform-origin: bottom right;
+  background: linear-gradient(
+    135deg,
+    transparent 47%,
+    rgba(45, 24, 10, 0.16) 49%,
+    #f5edd8 50%,
+    #e5d6b5 68%,
+    #d2be96 100%
+  );
+  box-shadow: -3px -3px 8px rgba(45, 24, 10, 0.16);
+  border-top-left-radius: 3px;
+  transition: transform 220ms var(--ease-out);
 }
 
 .op-page-curl-left {
-  background: linear-gradient(225deg, transparent 50%, rgba(109, 40, 217, 0.18) 50%, rgba(109, 40, 217, 0.32) 100%);
-  transition: width 180ms var(--ease-out), height 180ms var(--ease-out);
+  transform-origin: bottom left;
+  background: linear-gradient(
+    225deg,
+    transparent 47%,
+    rgba(45, 24, 10, 0.16) 49%,
+    #f5edd8 50%,
+    #e5d6b5 68%,
+    #d2be96 100%
+  );
+  box-shadow: 3px -3px 8px rgba(45, 24, 10, 0.16);
+  border-top-right-radius: 3px;
+  transition: transform 220ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .op-corner-trigger:hover .op-page-curl-right,
+  .op-corner-trigger:focus-visible .op-page-curl-right {
+    transform: scale(1.36) translate3d(-1px, -1px, 0);
+  }
+
+  .op-corner-trigger:hover .op-page-curl-left,
+  .op-corner-trigger:focus-visible .op-page-curl-left {
+    transform: scale(1.36) translate3d(1px, -1px, 0);
+  }
 }
 
 [data-theme="blackbeard"] .op-page-curl-right {
-  background: linear-gradient(135deg, transparent 50%, rgba(245, 158, 11, 0.24) 50%, rgba(245, 158, 11, 0.45) 100%);
+  background: linear-gradient(
+    135deg,
+    transparent 47%,
+    rgba(0, 0, 0, 0.42) 49%,
+    #2b1b4a 50%,
+    #3d2469 72%,
+    rgba(245, 158, 11, 0.55) 100%
+  );
+  box-shadow: -3px -3px 10px rgba(0, 0, 0, 0.45);
 }
 
 [data-theme="blackbeard"] .op-page-curl-left {
-  background: linear-gradient(225deg, transparent 50%, rgba(245, 158, 11, 0.24) 50%, rgba(245, 158, 11, 0.45) 100%);
+  background: linear-gradient(
+    225deg,
+    transparent 47%,
+    rgba(0, 0, 0, 0.42) 49%,
+    #2b1b4a 50%,
+    #3d2469 72%,
+    rgba(245, 158, 11, 0.55) 100%
+  );
+  box-shadow: 3px -3px 10px rgba(0, 0, 0, 0.45);
+}
+
+/* Gentle opacity crossfade when prefers-reduced-motion: reduce is active */
+@keyframes opLogbookReducedFade {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.op-logbook-reduced-fade {
+  animation: opLogbookReducedFade 180ms var(--ease-out) both;
 }
 
 /* 8. Poneglyph Ancient Glyph Flicker & Content Reveal */
@@ -2627,8 +2948,11 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .op-paper-leaf-next,
-  .op-paper-leaf-prev,
+  .op-page-curl-right,
+  .op-page-curl-left {
+    transition: none !important;
+    transform: none !important;
+  }
   .op-poneglyph-glyph,
   .op-poneglyph-revealed {
     animation: none !important;
