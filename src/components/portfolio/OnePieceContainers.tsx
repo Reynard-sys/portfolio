@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { PaperFlipLogbook } from "./PaperFlipLogbook";
 
 /**
  * Wooden/brass corner rivet for physical board and desk containers.
@@ -222,174 +222,20 @@ export interface LogbookSpread {
 
 /**
  * 3. Captain's Open Logbook Container (Flippable Multi-Spread Bound Journal).
- * Supports flipping between two-page spreads with 3D page-turn animation,
- * bookmark tabs, page numbers, and corner flip controls.
+ * Supports flipping between two-page spreads with multi-strip curved 3D paper
+ * physics, organic non-repeating variations, corner-peel drag, and paper foley.
  */
 export function CaptainLogbookContainer({
   isDark,
   spreads,
+  soundOn = true,
 }: {
   isDark: boolean;
   spreads: LogbookSpread[];
+  soundOn?: boolean;
 }) {
-  const [spreadIndex, setSpreadIndex] = useState(0);
-  const [turningDir, setTurningDir] = useState<"next" | "prev" | null>(null);
-  const [flipTick, setFlipTick] = useState(0);
-
-  const activeSpread = spreads[spreadIndex] ?? spreads[0];
-  const totalPages = spreads.length * 2;
-  const leftPageNum = String(spreadIndex * 2 + 1).padStart(2, "0");
-  const rightPageNum = String(spreadIndex * 2 + 2).padStart(2, "0");
-
-  const goToSpread = (nextIndex: number) => {
-    if (nextIndex === spreadIndex || nextIndex < 0 || nextIndex >= spreads.length) {
-      return;
-    }
-    const dir = nextIndex > spreadIndex ? "next" : "prev";
-    setTurningDir(dir);
-    setFlipTick((t) => t + 1);
-    setSpreadIndex(nextIndex);
-    window.setTimeout(() => {
-      setTurningDir((cur) => (cur === dir ? null : cur));
-    }, 640);
-  };
-
   return (
-    <div className="op-logbook-cover relative rounded-2xl p-2.5 sm:p-4">
-      {/* Top Spread Bookmark Tabs */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
-        <div className="flex flex-wrap items-center gap-2">
-          {spreads.map((sp, idx) => {
-            const active = idx === spreadIndex;
-            return (
-              <button
-                key={sp.id}
-                type="button"
-                onClick={() => goToSpread(idx)}
-                className={`cursor-pointer rounded-t-lg border-2 px-3 py-1.5 font-mono text-xs font-extrabold transition ${
-                  active
-                    ? isDark
-                      ? "border-[#F59E0B] bg-[#F59E0B] text-[#08050E]"
-                      : "border-[#1B1136] bg-[#FCF9F0] text-[#1B1136]"
-                    : isDark
-                      ? "border-purple-500/40 bg-[#120C1F]/80 text-purple-200 hover:border-[#F59E0B]"
-                      : "border-[#3B1F0E] bg-[#7C4D2B] text-[#FFF8E7] hover:bg-[#935D36]"
-                }`}
-              >
-                {sp.tabLabel}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-xs font-bold text-[#FFF8E7]/85">
-            Pages {leftPageNum}–{rightPageNum} / {String(totalPages).padStart(2, "0")}
-          </span>
-          <button
-            type="button"
-            disabled={spreadIndex === 0}
-            onClick={() => goToSpread(spreadIndex - 1)}
-            aria-label="Previous logbook spread"
-            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 border-[#1B1136] bg-[#FCF9F0] px-2.5 py-1 font-mono text-xs font-extrabold text-[#1B1136] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" /> Prev
-          </button>
-          <button
-            type="button"
-            disabled={spreadIndex >= spreads.length - 1}
-            onClick={() => goToSpread(spreadIndex + 1)}
-            aria-label="Next logbook spread"
-            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 border-[#1B1136] bg-[#FACC15] px-2.5 py-1 font-mono text-xs font-extrabold text-[#1B1136] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            Flip <ChevronRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Ribbon Bookmark */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute -top-2 right-10 z-20 h-10 w-5 rounded-b-md border-2 border-t-0 shadow-md ${
-          isDark
-            ? "border-[#1B1136] bg-[#F59E0B]"
-            : "border-[#1B1136] bg-[#D91B7A]"
-        }`}
-      />
-
-      {/* Open Two-Page Spread with Layered Paper Stack & 3D Turning Paper Leaf */}
-      <div className="op-logbook-spread-stack relative grid grid-cols-1 overflow-hidden rounded-md border-2 border-border-ink/60 lg:grid-cols-2">
-        {/* Realistic Turning Paper Leaf Overlay */}
-        {turningDir === "next" ? (
-          <div
-            key={`leaf-next-${flipTick}`}
-            aria-hidden="true"
-            className="op-logbook-page op-paper-leaf-next pointer-events-none absolute inset-y-0 right-0 z-30 hidden w-1/2 border-l-2 border-border-ink/30 lg:block"
-          />
-        ) : null}
-        {turningDir === "prev" ? (
-          <div
-            key={`leaf-prev-${flipTick}`}
-            aria-hidden="true"
-            className="op-logbook-page op-paper-leaf-prev pointer-events-none absolute inset-y-0 left-0 z-30 hidden w-1/2 border-r-2 border-border-ink/30 lg:block"
-          />
-        ) : null}
-
-        {/* Left Page */}
-        <div className="op-logbook-page relative flex flex-col justify-between p-6 pb-14 sm:p-8 sm:pb-14 lg:border-r-[3px] lg:border-border-ink/40">
-          {activeSpread.leftPage}
-          <div className="pointer-events-none absolute bottom-3 left-6 font-mono text-xs font-extrabold text-muted/70">
-            PAGE {leftPageNum}
-          </div>
-          {spreadIndex > 0 ? (
-            <button
-              type="button"
-              onClick={() => goToSpread(spreadIndex - 1)}
-              aria-label="Turn page back"
-              className="group absolute bottom-0 left-0 z-20 flex h-12 w-36 cursor-pointer items-end justify-start pl-3 pb-2.5"
-            >
-              <span
-                aria-hidden="true"
-                className="op-page-curl-left absolute bottom-0 left-0 h-8 w-8 group-hover:h-11 group-hover:w-11"
-              />
-              <span className="relative z-10 inline-flex items-center gap-1 pl-5 font-mono text-xs font-extrabold text-accent group-hover:underline">
-                <ChevronLeft className="h-3.5 w-3.5" /> Turn Back
-              </span>
-            </button>
-          ) : null}
-        </div>
-
-        {/* Center Spine Shadow on Desktop */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-1/2 hidden w-8 -translate-x-1/2 bg-gradient-to-r from-black/15 via-black/5 to-black/15 lg:block"
-        />
-
-        {/* Right Page */}
-        <div className="op-logbook-page relative flex flex-col justify-between border-t-[3px] border-border-ink/40 p-6 pb-14 sm:p-8 sm:pb-14 lg:border-t-0">
-          {activeSpread.rightPage}
-          <div className="pointer-events-none absolute bottom-3 left-6 font-mono text-xs font-extrabold text-muted/70">
-            PAGE {rightPageNum}
-          </div>
-          {spreadIndex < spreads.length - 1 ? (
-            <button
-              type="button"
-              onClick={() => goToSpread(spreadIndex + 1)}
-              aria-label="Turn to next page"
-              className="group absolute right-0 bottom-0 z-20 flex h-12 w-36 cursor-pointer items-end justify-end pr-8 pb-2.5"
-            >
-              <span
-                aria-hidden="true"
-                className="op-page-curl-right absolute right-0 bottom-0 h-8 w-8 group-hover:h-11 group-hover:w-11"
-              />
-              <span className="relative z-10 inline-flex items-center gap-1 font-mono text-xs font-extrabold text-accent group-hover:underline">
-                Turn Page <ChevronRight className="h-3.5 w-3.5" />
-              </span>
-            </button>
-          ) : null}
-        </div>
-      </div>
-    </div>
+    <PaperFlipLogbook isDark={isDark} spreads={spreads} soundOn={soundOn} />
   );
 }
 

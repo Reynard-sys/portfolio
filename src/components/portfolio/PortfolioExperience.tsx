@@ -564,6 +564,7 @@ export function PortfolioExperience() {
           sectionId="gl-experience"
           isDark={isDark}
           gearMode={gearMode}
+          soundOn={drumSound}
         />
 
         {/* SECTION 04 · CARVED ROAD PONEGLYPHS (Hackathons & Community) */}

@@ -431,10 +431,12 @@ export function LogbookExperienceSection({
   sectionId,
   isDark,
   gearMode,
+  soundOn = true,
 }: {
   sectionId: string;
   isDark: boolean;
   gearMode: GearLevel;
+  soundOn?: boolean;
 }) {
   return (
     <section id={sectionId} className="py-14 sm:py-20">
@@ -451,6 +453,7 @@ export function LogbookExperienceSection({
 
         <CaptainLogbookContainer
           isDark={isDark}
+          soundOn={soundOn}
           spreads={[
             {
               id: "bio-stack",
