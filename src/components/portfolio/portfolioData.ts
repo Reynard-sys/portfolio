@@ -50,6 +50,8 @@ export interface PortfolioEvent {
   summary: string;
   takeaway: string;
   stack: string[];
+  evidenceImage?: string;
+  evidenceCaption?: string;
 }
 
 export interface PortfolioCertificate {
@@ -75,6 +77,39 @@ export interface GearSpec {
   accentHex: string;
 }
 
+export interface BountyEra {
+  id: string;
+  arc: string;
+  year: string;
+  bounty: string;
+  role: string;
+  callout: string;
+  milestone: string;
+  unlocked: string[];
+}
+
+export interface CrewMatcherRole {
+  id: "captain" | "swordsman" | "navigator" | "shipwright";
+  character: string;
+  title: string;
+  callout: string;
+  color: string;
+  focus: string;
+  skills: string[];
+}
+
+export interface PortfolioPlannedTodo {
+  id: string;
+  title: string;
+  category: "Certification" | "Project" | "Activity";
+  targetWindow: string;
+  status: "In Progress" | "Up Next" | "Queued";
+  progressPct: number;
+  note: string;
+  initialVotes: number;
+  stampText: string;
+}
+
 export const PORTFOLIO_NOW_STATUS = {
   building: "Gear 5 Interactive Portfolio V5",
   location: "Manila · UTC+8",
@@ -85,6 +120,157 @@ export const PORTFOLIO_NOW_STATUS = {
   github: "https://github.com/Reynard-sys",
   linkedin: "https://www.linkedin.com/in/reynard-john-rabanal/",
 };
+
+export const BOUNTY_ERAS: BountyEra[] = [
+  {
+    id: "east-blue",
+    arc: "East Blue · PUP Year 1",
+    year: "2023",
+    bounty: "฿ 30,000,000-",
+    role: "BSIT President's Lister",
+    callout: "GOMU GOMU NO!",
+    milestone: "Entered PUP Sta. Mesa BSIT, maintaining a 1.18 GWA across DSA, OS, and DBMS foundations.",
+    unlocked: ["Java", "MySQL", "DSA"],
+  },
+  {
+    id: "enies-lobby",
+    arc: "Enies Lobby · Systems",
+    year: "2025",
+    bounty: "฿ 300,000,000-",
+    role: "Full-Stack & Desktop Builder",
+    callout: "GEAR SECOND!",
+    milestone: "Shipped PUP Library (Java/JDBC), Laravel CRM, CV webcam prototypes, and joined GDG PUP.",
+    unlocked: ["Next.js", "Laravel", "OpenCV"],
+  },
+  {
+    id: "wano",
+    arc: "Wano · AI & Web3",
+    year: "2026 H1",
+    bounty: "฿ 1,500,000,000-",
+    role: "Hackathon Lead & GDG PUP Dev",
+    callout: "SANTORYU!!",
+    milestone: "Led Aniverse Nexus (Polkadot) & AccessPulse (SparkFest), shipped PUP-iFinder, Kublian, and GDG PUP Nexus.",
+    unlocked: ["Gemini AI", "Flutter", "Solidity"],
+  },
+  {
+    id: "yonko",
+    arc: "New World · Production",
+    year: "2026 H2",
+    bounty: "฿ 3,000,000,000-",
+    role: "Full-Stack & AI Product Engineer",
+    callout: "SHI SHI SHI!",
+    milestone: "Scaled SnappyStrip (368 organic clicks week 1), DeskAtlas zero-hold bookings, GlassFit 3D/CV, and ISC2 CC.",
+    unlocked: ["Supabase RLS", "Cloudflare R2", "ISC2 CC"],
+  },
+];
+
+export const CREW_MATCHER_ROLES: CrewMatcherRole[] = [
+  {
+    id: "captain",
+    character: "Luffy · Captain",
+    title: "Full-Stack Product & UI",
+    callout: "GOMU GOMU NO!",
+    color: "#DC2626",
+    focus: "End-to-end Next.js & TypeScript web products shipped for real users and live events.",
+    skills: ["Next.js", "TypeScript", "Tailwind CSS", "TanStack Query"],
+  },
+  {
+    id: "swordsman",
+    character: "Zoro · Swordsman",
+    title: "AI, Vision & Security",
+    callout: "SANTORYU!!",
+    color: "#15803D",
+    focus: "Structured Gemini PDF/evidence pipelines, OpenCV/YOLOv8 computer vision, and defensive security labs.",
+    skills: ["Gemini API", "FastAPI", "OpenCV / YOLOv8", "ISC2 CC"],
+  },
+  {
+    id: "navigator",
+    character: "Nami · Navigator",
+    title: "Data, Auth & Zero-Hold Backends",
+    callout: "COUP DE BURST!",
+    color: "#D97706",
+    focus: "Relational modeling, PostgreSQL exclusion locks, Supabase RLS, MySQL procedures, and Prisma APIs.",
+    skills: ["PostgreSQL", "Supabase RLS", "MySQL", "Cloudflare R2"],
+  },
+  {
+    id: "shipwright",
+    character: "Franky · Shipwright",
+    title: "Mobile & Web3 Systems",
+    callout: "SUUUUPER!!",
+    color: "#0284C7",
+    focus: "Cross-platform Flutter civic/health MVPs and wallet-connected Polkadot EVM & Stellar dApps.",
+    skills: ["Flutter / Dart", "Solidity", "Polkadot / Stellar", "Firebase"],
+  },
+];
+
+export const PORTFOLIO_PLANNED_TODOS: PortfolioPlannedTodo[] = [
+  {
+    id: "todo-cks",
+    title: "AWS Developer Associate + Terraform",
+    category: "Certification",
+    targetWindow: "Q2 2026",
+    status: "In Progress",
+    progressPct: 72,
+    note: "Finishing Infrastructure-as-Code labs and automated multi-region failover drills.",
+    initialVotes: 18,
+    stampText: "72% READY",
+  },
+  {
+    id: "todo-webgl-sea",
+    title: "3D Thousand Sunny WebGL Playground",
+    category: "Project",
+    targetWindow: "Q2 2026",
+    status: "In Progress",
+    progressPct: 55,
+    note: "Interactive mini-ocean shader where visitors sail a cel-shaded ship between portfolio islands.",
+    initialVotes: 34,
+    stampText: "BUILDING",
+  },
+  {
+    id: "todo-oss-pack",
+    title: "Publish Open-Source React Sakuga Hooks",
+    category: "Project",
+    targetWindow: "Q3 2026",
+    status: "Up Next",
+    progressPct: 30,
+    note: "Package the Gear 5 spring scroll, Haki X-Ray lens, and comic impact hooks into a tiny npm library.",
+    initialVotes: 27,
+    stampText: "UP NEXT",
+  },
+  {
+    id: "todo-hack-host",
+    title: "Host a 24h Anime-UI Creative Jam",
+    category: "Activity",
+    targetWindow: "Q3 2026",
+    status: "Up Next",
+    progressPct: 20,
+    note: "Organize a weekend design-engineering jam with local builders focused on playful, accessible web craft.",
+    initialVotes: 22,
+    stampText: "PLANNED",
+  },
+  {
+    id: "todo-rust-wasm",
+    title: "Rust + WebAssembly Physics Engine Study",
+    category: "Certification",
+    targetWindow: "Q4 2026",
+    status: "Queued",
+    progressPct: 10,
+    note: "Porting custom 2D spring & particle simulations to WASM for ultra-smooth 120Hz displays.",
+    initialVotes: 15,
+    stampText: "QUEUED",
+  },
+  {
+    id: "todo-tech-talk",
+    title: "Record Interactive CSS & Motion Video Series",
+    category: "Activity",
+    targetWindow: "Q4 2026",
+    status: "Queued",
+    progressPct: 15,
+    note: "Short Josh-Comeau-style visual explainers breaking down cubic-bezier physics and cel-shading on the web.",
+    initialVotes: 29,
+    stampText: "QUEUED",
+  },
+];
 
 export const PORTFOLIO_PROJECTS: PortfolioProject[] = [
   {

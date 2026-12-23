@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Gamepad2, Flame, Github, Linkedin, Shield } from "lucide-react";
+import Link from "next/link";
+import { Gamepad2, Github, Linkedin, Menu, X } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import { DevilFruitThemeSwitch } from "@/components/DevilFruitThemeSwitch";
 import { StrawHatJollyRoger } from "@/components/portfolio/OnePieceArt";
@@ -16,7 +17,6 @@ import { HeroPortraitFrame } from "@/components/portfolio/HeroPortraitFrame";
 import {
   ElasticHeroWords,
   Gear5ScrollStage,
-  RubberBounceDivider,
   chapterProbe,
 } from "@/components/portfolio/RubberScroll";
 import {
@@ -29,14 +29,14 @@ import {
   type PortfolioProject,
 } from "@/components/portfolio/portfolioData";
 import {
-  BentoProjectsSection,
-  RoadPoneglyphEventsSection,
-  WantedCredentialsRopeSection,
-} from "@/components/portfolio/V4Sections";
+  BountyBoardProjectsSection,
+  DispatchDeskContactSection,
+  LogbookExperienceSection,
+  MarineWarrantsCertsSection,
+  PoneglyphEventsSection,
+} from "@/components/portfolio/RedesignedSections";
 import {
-  FusedBigNewsDenDenContactSection,
   Gear5HeaderControl,
-  QuickCopyEmailPill,
 } from "@/components/portfolio/V4InteractiveWidgets";
 import { V4DetailModals } from "@/components/portfolio/V4DetailModals";
 import { V6SeaChartSection } from "@/components/portfolio/V6SeaChartSection";
@@ -63,14 +63,15 @@ import {
 } from "@/components/gear5-companion/Gear5CompanionHost";
 
 const CHAPTERS = [
-  { id: "gl-top", label: "Hero & Gears", short: "01 · Hero" },
-  { id: "gl-projects", label: "Featured Projects", short: "02 · Projects" },
+  { id: "gl-top", label: "Hero", short: "01 · Hero" },
+  { id: "gl-projects", label: "Bounty Board", short: "02 · Projects" },
   { id: "gl-arcade", label: "Grand Line Arcade", short: "02+ · Arcade" },
-  { id: "gl-events", label: "Hackathons & Events", short: "03 · Events" },
-  { id: "gl-certs", label: "Wanted Certs Line", short: "04 · Certs" },
-  { id: "gl-seachart", label: "Voyage Sea Chart", short: "05 · Sea Chart" },
-  { id: "gl-bounties", label: "Bounty Board", short: "06 · Bounties" },
-  { id: "gl-contact", label: "Guestbook & News", short: "07 · Crew" },
+  { id: "gl-experience", label: "Captain's Logbook", short: "03 · Experience" },
+  { id: "gl-events", label: "Road Poneglyphs", short: "04 · Events" },
+  { id: "gl-certs", label: "Treasure Vault", short: "05 · Certs" },
+  { id: "gl-seachart", label: "Voyage Sea Chart", short: "06 · Sea Chart" },
+  { id: "gl-bounties", label: "Bounty Goals", short: "07 · Bounties" },
+  { id: "gl-contact", label: "Dispatch Desk", short: "08 · Contact" },
 ];
 
 export function PortfolioExperience() {
@@ -80,6 +81,7 @@ export function PortfolioExperience() {
   const heroBtnRef = useRef<SakugaButtonElement | null>(null);
 
   const [gearMode, setGearMode] = useState<GearLevel>(0);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [gearBurst, setGearBurst] = useState<{ level: GearLevel; duration: number } | null>(null);
   const [drumSound, setDrumSound] = useState(true);
   const [companionEnabled, setCompanionEnabled] = useState(false);
@@ -323,39 +325,34 @@ export function PortfolioExperience() {
         onToggleSound={handleToggleSiteSound}
       />
 
-      {/* UNIFIED SHONEN MASTHEAD HEADER */}
-      <header className="sticky top-0 z-40 h-[76px] border-b-[3px] border-border-ink bg-canvas">
-        <div className="mx-auto flex h-full max-w-[1360px] items-center justify-between gap-1.5 px-3 min-[410px]:gap-3 min-[410px]:px-4 sm:px-6 lg:px-8">
+      {/* CLEAN MASTHEAD NAVBAR */}
+      <header className="sticky top-0 z-40 border-b-[3px] border-border-ink bg-canvas">
+        <div className="mx-auto flex h-[72px] max-w-[1360px] items-center justify-between gap-2 px-3 min-[410px]:gap-3 min-[410px]:px-4 sm:px-6 lg:px-8">
           <a
             href="#gl-top"
             onClick={(e) => {
               e.preventDefault();
               scrollToSection("gl-top", gearMode);
             }}
-            className="flex items-center gap-1.5 min-[410px]:gap-3"
+            className="flex shrink-0 items-center gap-2 min-[410px]:gap-3"
             aria-label="Reynard Rabanal, home"
           >
-            <span className="grid h-11 w-11 -rotate-3 place-items-center rounded-xl border-[3px] border-border-ink bg-surface shadow-[4px_4px_0_var(--color-shadow-cel)]">
-              <StrawHatJollyRoger className="h-9 w-9" isDark={isDark} />
+            <span className="grid h-10 w-10 -rotate-3 place-items-center rounded-xl border-[2.5px] border-border-ink bg-surface shadow-[3px_3px_0_var(--color-shadow-cel)]">
+              <StrawHatJollyRoger className="h-8 w-8" isDark={isDark} />
             </span>
-            <div className="hidden min-[360px]:block">
-              <div className="font-display text-xs leading-tight font-extrabold tracking-tight text-ink min-[410px]:text-sm sm:text-lg">
-                REYNARD RABANAL
-              </div>
-              <div className="hidden font-mono text-[10px] font-bold text-punch min-[460px]:block">
-                FULL-STACK &amp; AI ENGINEER
-              </div>
-            </div>
+            <span className="hidden font-display text-sm font-extrabold tracking-tight text-ink min-[360px]:inline sm:text-lg">
+              REYNARD RABANAL
+            </span>
           </a>
 
-          <nav aria-label="Portfolio sections" className="hidden items-center gap-1 min-[1140px]:gap-2 xl:gap-4 lg:flex">
+          <nav aria-label="Portfolio sections" className="hidden items-center gap-5 lg:flex">
             {[
               { id: "gl-projects", label: "Projects" },
+              { id: "gl-experience", label: "Experience" },
               { id: "gl-events", label: "Events" },
               { id: "gl-certs", label: "Certs" },
               { id: "gl-seachart", label: "Sea Chart" },
-              { id: "gl-bounties", label: "Bounties" },
-              { id: "gl-contact", label: "Crew" },
+              { id: "gl-contact", label: "Contact" },
             ].map((item) => (
               <a
                 key={item.id}
@@ -364,14 +361,14 @@ export function PortfolioExperience() {
                   e.preventDefault();
                   scrollToSection(item.id, gearMode);
                 }}
-                className="rubber-pill inline-flex items-center px-1.5 py-2 font-display text-xs font-extrabold uppercase tracking-wide text-ink hover:text-accent"
+                className="font-display text-xs font-extrabold uppercase tracking-wider text-ink transition hover:text-accent"
               >
                 {item.label}
               </a>
             ))}
           </nav>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <a
               href="#gl-arcade"
               aria-label="Play games at the Grand Line Arcade"
@@ -387,6 +384,7 @@ export function PortfolioExperience() {
               <Gamepad2 className="size-4" />
               <span className="hidden min-[480px]:inline lg:max-[1139px]:hidden">Arcade</span>
             </a>
+
             <Gear5HeaderControl
               gearMode={gearMode}
               soundOn={drumSound}
@@ -401,12 +399,54 @@ export function PortfolioExperience() {
             />
 
             <DevilFruitThemeSwitch />
+
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen((prev) => !prev)}
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileNavOpen}
+              className="grid h-10 w-10 cursor-pointer place-items-center rounded-xl border-2 border-border-ink bg-surface text-ink lg:hidden"
+            >
+              {mobileNavOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
           </div>
         </div>
+
+        {mobileNavOpen ? (
+          <nav
+            aria-label="Mobile navigation"
+            className="border-t-2 border-border-subtle bg-canvas px-4 py-3 lg:hidden"
+          >
+            <div className="flex flex-wrap gap-3">
+              {[
+                { id: "gl-projects", label: "Projects" },
+                { id: "gl-arcade", label: "Arcade" },
+                { id: "gl-experience", label: "Experience" },
+                { id: "gl-events", label: "Events" },
+                { id: "gl-certs", label: "Certs" },
+                { id: "gl-seachart", label: "Sea Chart" },
+                { id: "gl-contact", label: "Contact" },
+              ].map((item) => (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setMobileNavOpen(false);
+                    scrollToSection(item.id, gearMode);
+                  }}
+                  className="px-2 py-1.5 font-display text-xs font-extrabold uppercase tracking-wider text-ink hover:text-accent"
+                >
+                  {item.label}
+                </a>
+              ))}
+            </div>
+          </nav>
+        ) : null}
       </header>
 
       <main id="main-content">
-        {/* SECTION 01 · SHONEN DOUBLE-SPREAD HERO (Clean canvas, no dotted background) */}
+        {/* SECTION 01 · SHONEN DOUBLE-SPREAD HERO (Clean canvas, no chips above headline) */}
         <section
           id="gl-top"
           className="border-b-[3px] border-border-ink bg-canvas py-10 sm:py-16"
@@ -419,30 +459,7 @@ export function PortfolioExperience() {
             >
               <ArmamentShineOverlay active={armamentOn} variant="hero" />
 
-              <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-                <span
-                  className={`inline-flex -rotate-1 items-center gap-2 rounded-lg border-[2.5px] px-3.5 py-1 font-mono text-xs font-extrabold ${armamentOn
-                    ? "border-[#FBBF24] bg-black/80 text-[#FDE047] shadow-[3px_3px_0_#A855F7]"
-                    : "border-border-ink bg-accent text-on-accent shadow-[3px_3px_0_var(--color-stroke-ink)]"
-                    }`}
-                >
-                  {armamentOn ? (
-                    <Shield className="h-3.5 w-3.5 text-[#FBBF24]" />
-                  ) : (
-                    <Flame className="h-3.5 w-3.5" />
-                  )}
-                  {armamentOn
-                    ? "BUSOSHOKU KOKA · ISC2 CC HARDENED"
-                    : isDark
-                      ? "REYNARD RABANAL · ECLIPSE MODE"
-                      : gearMode === 0
-                        ? "PUP MANILA"
-                        : `REYNARD RABANAL · GEAR ${gearMode} ACTIVE`}
-                </span>
-                <QuickCopyEmailPill armamentOn={armamentOn} />
-              </div>
-
-              <div className="relative z-10 mt-5">
+              <div className="relative z-10">
                 <ElasticHeroWords
                   words={headlineWords}
                   highlightWords={["FULL-STACK", "AI"]}
@@ -480,8 +497,19 @@ export function PortfolioExperience() {
                     scrollToSection("gl-projects", gearMode);
                   }}
                 >
-                  Explore 15 Projects
+                  View Projects
                 </sakuga-button>
+
+                <a
+                  href="#gl-contact"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    scrollToSection("gl-contact", gearMode);
+                  }}
+                  className="rubber-pill inline-flex items-center gap-2 rounded-xl border-[2.5px] border-border-ink bg-accent px-4 py-2.5 font-mono text-xs font-extrabold text-on-accent shadow-[4px_4px_0_var(--color-shadow-cel)]"
+                >
+                  Contact
+                </a>
 
                 <a
                   href={PORTFOLIO_NOW_STATUS.github}
@@ -517,27 +545,13 @@ export function PortfolioExperience() {
           </div>
         </section>
 
-        <RubberBounceDivider
-          targetId="gl-projects"
-          label="Explore Featured Projects"
-          sfx="GOMU GOMU NO!"
-          gearMode={gearMode}
-          onBounce={(el) =>
-            fireGear5Pop(el, { sfxText: "GOMU GOMU NO!", withDonut: true, silentText: true })
-          }
-        />
-
-        {/* SECTION 02 · FEATURED PROJECTS (Asymmetric Bento Grid + Live /now Strip) */}
-        <BentoProjectsSection
+        {/* SECTION 02 · TAVERN / MARINE BOUNTY CORKBOARD (Pinned Projects) */}
+        <BountyBoardProjectsSection
           sectionId="gl-projects"
           isDark={isDark}
-          eyebrow="SECTION 02 · PUBLIC REPOS, COMMITTED BUILDS & SHIP VITALS"
-          title="Shipped Projects"
-          subtitle="Explore the flagships or browse all 15 projects. Open a case study for the architecture, tradeoffs, and results."
           observationOn={observationOn}
           armamentOn={armamentOn}
           obsBurstKey={obsBurstKey}
-          includeNowTile
           onSelectProject={setSelectedProject}
           onHoverReadout={setHoverReadout}
           onActionBurst={conquerorOn ? releaseWave : triggerImpact}
@@ -545,65 +559,32 @@ export function PortfolioExperience() {
 
         <GrandLineArcade />
 
-        <RubberBounceDivider
-          targetId="gl-events"
-          label="Decipher Hackathons & Tech Events"
-          sfx="SANTORYU!!"
+        {/* SECTION 03 · CAPTAIN'S OPEN LOGBOOK (About, Experience & Tech Stack) */}
+        <LogbookExperienceSection
+          sectionId="gl-experience"
+          isDark={isDark}
           gearMode={gearMode}
-          onBounce={(el) =>
-            fireGear5Pop(el, { sfxText: "SANTORYU!!", withBurst: true, silentText: true })
-          }
         />
 
-        {/* SECTION 03 · HACKATHONS & TECH EVENTS (Light-Mode-Friendly Road Poneglyphs) */}
-        <RoadPoneglyphEventsSection
+        {/* SECTION 04 · CARVED ROAD PONEGLYPHS (Hackathons & Community) */}
+        <PoneglyphEventsSection
           sectionId="gl-events"
           isDark={isDark}
-          eyebrow="SECTION 03 · HACKATHONS & COMMUNITY · ROAD PONEGLYPHS"
-          title="Hackathons & Tech Events"
-          subtitle="SparkFest 2026, Polkadot Hackathon, InnOlympics 2026, and GDG on Campus PUP leadership — summarized with concise STAR/CAR impact."
-          observationOn={observationOn}
-          armamentOn={armamentOn}
+          gearMode={gearMode}
           onSelectEvent={setSelectedEvent}
           onHoverReadout={setHoverReadout}
           onActionBurst={conquerorOn ? releaseWave : triggerImpact}
         />
 
-        <RubberBounceDivider
-          targetId="gl-certs"
-          label="Inspect Wanted Credentials Line"
-          sfx="SUUUUPER!!"
-          gearMode={gearMode}
-          onBounce={(el) =>
-            fireGear5Pop(el, { sfxText: "SUUUUPER!!", withDonut: true, silentText: true })
-          }
-        />
-
-        {/* SECTION 04 · WANTED CREDENTIALS LINE */}
-        <WantedCredentialsRopeSection
+        {/* SECTION 05 · TREASURE CHEST VERIFIED CREDENTIALS (Certificates) */}
+        <MarineWarrantsCertsSection
           sectionId="gl-certs"
           isDark={isDark}
-          eyebrow="SECTION 04 · VERIFIED CERTIFICATES · LEARNING VS HACKATHONS"
-          title="Wanted Credentials Line"
-          subtitle="9 verified credentials clearly categorized into Learning Certs (6), Hackathon Certs (2), and Org Recognition (1) — toggle Armament Haki to copy exact Credential IDs."
-          observationOn={observationOn}
-          armamentOn={armamentOn}
           onSelectCert={setSelectedCert}
           onHoverReadout={setHoverReadout}
-          onActionBurst={conquerorOn ? releaseWave : triggerImpact}
         />
 
-        <RubberBounceDivider
-          targetId="gl-seachart"
-          label="Sail the Live Calendar Sea Chart"
-          sfx="COUP DE BURST!"
-          gearMode={gearMode}
-          onBounce={(el) =>
-            fireGear5Pop(el, { sfxText: "COUP DE BURST!", withDonut: true, silentText: true })
-          }
-        />
-
-        {/* SECTION 05 · FULL-PAGE STICKY DEEP-OCEAN SEA CHART (Dated Luma + GCal Events) */}
+        {/* SECTION 06 · FULL-PAGE STICKY DEEP-OCEAN SEA CHART (Island Hopping) */}
         <V6SeaChartSection
           sectionId="gl-seachart"
           isDark={isDark}
@@ -612,7 +593,7 @@ export function PortfolioExperience() {
           onHoverReadout={setHoverReadout}
         />
 
-        {/* SECTION 06 · UNCLAIMED BOUNTY BOARD (Suggest to Raise Bounty!) */}
+        {/* SECTION 07 · UNCLAIMED BOUNTY BOARD (Suggest to Raise Bounty!) */}
         <V6UnifiedHorizonSection
           bountySectionId="gl-bounties"
           isDark={isDark}
@@ -622,13 +603,11 @@ export function PortfolioExperience() {
           onHoverReadout={setHoverReadout}
         />
 
-        {/* SECTION 07 · GRAND LINE CREW GUESTBOOK (View All Messages Modal) + BIG NEWS DEN DEN CONTACT */}
-        <FusedBigNewsDenDenContactSection
+        {/* SECTION 08 · DEN DEN MUSHI DISPATCH DESK (Contact) */}
+        <DispatchDeskContactSection
           sectionId="gl-contact"
           isDark={isDark}
           drumsOn={gearMode === 5}
-          armamentOn={armamentOn}
-          contactSignature="Reynard John B. Rabanal · Quezon City, PH"
           onImpact={(el, lbl) => triggerImpact(el, isDark ? "eclipse" : "dawn", lbl)}
         />
       </main>
@@ -636,9 +615,13 @@ export function PortfolioExperience() {
       <footer className="border-t-[3px] border-border-ink bg-canvas pt-10 pb-24 xl:pb-10">
         <div className="mx-auto flex max-w-[1360px] flex-col items-start justify-between gap-4 px-4 text-sm text-muted sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <p className="font-display font-extrabold text-ink">
-            Reynard John B. Rabanal · BSIT PUP Sta. Mesa
+            Reynard John B. Rabanal · Manila, PH
           </p>
           <div className="flex flex-wrap items-center gap-4 font-mono text-xs font-bold">
+            <Link href="/lab" className="text-accent hover:underline">
+              Grand Line Lab (Sea Chart &amp; Guestbook)
+            </Link>
+            <span>·</span>
             <a
               href={PORTFOLIO_NOW_STATUS.github}
               target="_blank"
