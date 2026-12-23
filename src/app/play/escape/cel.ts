@@ -27,9 +27,14 @@ function finish(c: Pen, color: string) {
 const paths = new Map<string, Path2D>();
 
 // Cache only static linework. Joint and fabric curves change every frame.
-export function cel(c: Pen, fill: string, d: string, width = 1.6, edge = ink) {
+export function traceCel(d: string) {
   let path = paths.get(d);
   if (!path) paths.set(d, path = new Path2D(d));
+  return path;
+}
+
+export function cel(c: Pen, fill: string, d: string, width = 1.6, edge = ink) {
+  const path = traceCel(d);
   if (fill) {
     c.fillStyle = width && fill.length === 7 && fill[0] === "#" && fill !== ink
       ? finish(c,fill) : fill;
@@ -53,37 +58,6 @@ export function joint(c: Pen, x: number, y: number, angle = 0) {
   c.save();
   c.translate(x, y);
   c.rotate(angle);
-}
-
-// A bent sleeve around the joint. Keep both ends on the rig,
-// even when a strike stretches the wrist far beyond its resting length.
-export function limb(c: Pen, x: number, y: number, endX: number, endY: number,
-  length: number, bend: number, width: number, cloth: string) {
-  const dx = endX - x, dy = endY - y;
-  const span = Math.max(0.01, Math.hypot(dx, dy));
-  const depth = bend * Math.sqrt(Math.max(0, length * length - span * span)) / (2 * span);
-  const mx = x + dx / 2 - dy * depth, my = y + dy / 2 + dx * depth;
-  function trace() {
-    c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(mix(x, mx, 0.65), mix(y, my, 0.65));
-    c.quadraticCurveTo(mx, my, mix(mx, endX, 0.35), mix(my, endY, 0.35));
-    c.lineTo(endX, endY);
-  }
-  trace();
-  c.lineWidth = width + 1.8;
-  c.strokeStyle = ink;
-  c.stroke();
-  c.lineWidth = width;
-  c.strokeStyle = cloth;
-  c.stroke();
-  c.save();
-  c.translate(0, width * 0.24);
-  trace();
-  c.lineWidth = width * 0.52;
-  c.strokeStyle = "#13113554";
-  c.stroke();
-  c.restore();
 }
 
 export type Motion = { time: number; x: number; stride: number; gait: number; lean: number; lift: number; reach: number; angle: number; gripTime: number };

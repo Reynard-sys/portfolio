@@ -1496,8 +1496,11 @@ function litPose(c: Pen, g: Escape, x: number, y: number, facing: number,
   // Include the entire charged strike, even when aimed vertically.
   const reach = fx.kind === "player" && g.showingStrike ? Math.ceil((g.spec.reach + 16) * Math.max(1, g.squashX, g.squashY) + 10) : 0;
   const left = patrol ? 64 : boss ? 136 : Math.max(96, reach);
-  const right = patrol ? 64 : boss ? 136 : Math.max(96, reach);
-  const top = patrol ? 80 : boss ? 168 : Math.max(112, reach + 28);
+  // A spinning blade reaches past the normal right edge. The hydra
+  // can rise above the usual overhead clearance on a vertical release.
+  const right = patrol ? 64 : boss ? 152 : Math.max(96, reach);
+  const overhead = boss && g.activeBossConfig.id === "magellan" ? 208 : 168;
+  const top = patrol ? 80 : boss ? overhead : Math.max(112, reach + 28);
   const bottom = patrol ? 56 : boss ? 96 : Math.max(64, reach - 28);
   const w = (left + right) * density, h = (top + bottom) * density;
   actor ??= makeOffscreenCanvas(w, h)?.getContext("2d") ?? null;
