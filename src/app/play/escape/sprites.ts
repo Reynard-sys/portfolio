@@ -6,7 +6,8 @@ import { type Pen, ink, brass, paper, cel, dot, joint, limb, pose, sat, mix } fr
 import { dangerTier, DANGER_COLORS, eyeGlint, type Glint } from "./bossEffects";
 import { isAntiPogoMove } from "./bosses";
 import { phaseColor } from "./tribunal";
-import { animal, drone } from "./beasts";
+import { animal } from "./beasts";
+import { drawPatrol } from "./patrol";
 export { drawRunner } from "./runner";
 
 // The tip follows the shoulder with a delay. Both contours share the same
@@ -43,53 +44,9 @@ function fist(c: Pen, color: string, size = 1) {
   cel(c, "#ffffefa8", "M-4 -3 Q0 -6 3 -3 Q0 -3 -4 -2Z", 0);
 }
 
-type Design = BossConfig["id"] | Exclude<Enemy["kind"], "boss">;
+type Design = BossConfig["id"];
 
 function face(c: Pen, id: Design, color: string, light: string, roar: boolean, demon = false, stage = 1, t = 0) {
-  if (id === "guard") {
-    // The mask hangs clear of the high collar. A slash of orange
-    // inside each empty socket points in the direction of the spear.
-    cel(c, "#221729", "M-16 -8 Q-13 5 -20 12 L-13 10 L-16 15 Q-7 15 -3 12 L-4 15 L11 9 L15 -7Z");
-    cel(c, paper, "M-12 -7 Q-13 4 -5 7 L-4 13 L2 12 L4 15 L12 11 L12 7 Q18 4 14 -7Z", 1.9);
-    cel(c, "#aba7c7", "M-11 -5 Q-12 3 -3 7 L-3 12 L1 9 L-2 3 L13 -2Z", 0);
-    cel(c, ink, "M-6 -2 Q-1 -2 5 2 Q3 8 -3 5 Q-6 4 -6 -2 M9 2 L15 -2 Q15 8 9 2 M5 8 L7 5 L9 8Z M1 13 L1 9 L3 13 M5 14 L5 10 L6 13 M8 13 L9 9 L10 12", .5);
-    cel(c, light, "M-3 1 L4 2 Q1 5 -3 1 M10 2 L14 0 Q13 4 10 2", 0);
-    cel(c, "", "M-19 5 Q-15 2 -17 -4 M-15 6 Q-13 3 -14 -1", 1, "#5885a8");
-    joint(c, -12, -8, roar ? -.48 : 0);
-    cel(c, "#c73f4c", "M0 5 Q-6 -3 -18 0 L-13 -4 L-22 -8 Q-9 -12 -6 -7 L-7 -12 Q2 -7 0 5Z");
-    cel(c, light, "M-17 -8 L-8 -7 L-2 -2Z", 0);
-    c.restore();
-    // An officer's soft peaked cap with a brass anchor.
-    cel(c, "#eef3ff", "M-13 0 C-23 -6 -18 -16 -8 -16 C3 -23 16 -15 15 -6 Q5 -1 -13 0Z");
-    cel(c, "#9c9fc0", "M-13 -1 Q-24 -9 -11 -15 Q-16 -8 -5 -6 L6 -7Z", 0);
-    cel(c, color, "M-14 -4 Q-3 -10 14 -9 L14 -5 Q4 -6 -13 0Z", 1.2);
-    cel(c, "#37334a", "M-7 -3 Q4 -7 16 -6 Q22 -6 19 -4 Q12 -1 -7 -3Z", 1.2);
-    cel(c, "", "M4 -14 V-8 M0 -10 Q4 -5 8 -11 M2 -13 H6", 1.45, "#bd7438");
-    cel(c, paper, "M-18 -7 Q-15 -15 -9 -15 L-11 -12Z M-5 -5 L12 -6 L-1 -4Z", 0);
-    cel(c, "", "M-12 -4 Q-7 -2 0 -6", 1, brass);
-    dot(c, -11, -2, 2.2, brass);
-    cel(c, "#552033", "M-15 0 L-11 2 L-7 13 L-12 11 L-15 14Z");
-    cel(c, light, "M-16 10 L-13 5 L-11 10 L-13 15Z", .8);
-    return;
-  }
-  if (id === "shield") {
-    cel(c, "#88a8cb", "M-16 3 Q-17 -15 0 -16 Q15 -17 16 3 L14 10 Q0 17 -15 10Z", 2);
-    cel(c, "#46557c", "M-15 3 Q-14 -12 -3 -14 Q-11 -6 -6 5 Q4 11 15 4 L13 10 Q-1 15 -14 9Z", 0);
-    cel(c, "#26223e", "M-7 -5 Q6 -9 16 -5 Q19 0 16 5 Q6 10 -6 6 Q-10 2 -7 -5Z", 1.5, brass);
-    cel(c, light, "M-5 -2 Q3 -2 6 2 Q-3 5 -5 -2 M10 2 Q12 -1 15 -2 Q15 4 10 2", 0);
-    cel(c, "", "M-11 -7 Q-6 -16 6 -13 M-7 9 Q1 13 8 10", 1.35, paper);
-    cel(c, "#5377ad", "M-1 -16 C-6 -33 -15 -13 -27 -20 Q-25 -15 -21 -14 L-26 -13 Q-17 -9 -13 -14 L-14 -11 Q-8 -17 -5 -14Z");
-    cel(c, "#90e7ff", "M-4 -18 Q-8 -22 -14 -18 Q-8 -25 -4 -18 M-24 -18 Q-21 -16 -15 -17 Q-21 -14 -24 -18", 0);
-    cel(c, brass, "M-5 -15 L-7 -19 L-1 -20 L2 -16Z");
-    cel(c, "#293153", "M-6 6 Q5 10 14 5 L10 13 L3 16 L-5 12Z", 1);
-    cel(c, "", "M0 9 L1 12 M4 9 V13 M8 9 L7 12", 1.2, "#90dcf7");
-    dot(c, -12, 2, 3.9, ink);
-    dot(c, -12, 2, 2.4, brass);
-    cel(c, "#b6d1ec", "M-9 -9 Q-5 -17 0 -17 L5 -15 L9 -8 L4 -6 L1 -12Z");
-    cel(c, "#274772", "M-5 -12 L-1 -15 L1 -13 L-2 -10Z", 0);
-    cel(c, light, "M-16 0 L-23 -6 L-16 -5 L-18 -10 L-12 -6Z", 1);
-    return;
-  }
   if (id === "blugori") {
     if (stage > 1) c.scale(1, 1.12);
     // Bone diving mask set into a fluted, shark-backed hood.
@@ -207,23 +164,7 @@ function face(c: Pen, id: Design, color: string, light: string, roar: boolean, d
   cel(c, "", "M5 7 C-1 19 18 19 12 6", 2.2, brass);
 }
 
-function weapon(c: Pen, id: Design, light: string, guarding: boolean, stage = 1, t = 0) {
-  if (id === "shield") {
-    c.rotate(guarding ? 0 : -.82);
-    c.scale(1.05, 1.04);
-    cel(c, "#23324d", "M-12 -19 L-3 -18 L4 -27 L12 -19 L18 -21 L17 3 L15 2 L12 13 L5 23 L-8 15Z", 1.7);
-    cel(c, guarding ? light : "#6a7892", "M-10 -17 L-6 -13 L-9 5Z M1 -21 L4 -25 L8 -20Z M14 -13 L17 -18 L16 -3Z", 0);
-    cel(c, "#89abda", "M-8 -16 Q3 -26 15 -18 Q20 10 5 22 Q-9 16 -8 -16Z", 1.9);
-    cel(c, "#2a3659", "M-5 -15 Q4 -22 12 -16 Q16 8 5 17 Q-5 12 -5 -15Z", 1.2);
-    cel(c, "#4a5a84", "M-4 -14 Q0 -18 5 -17 V15 Q-4 9 -4 -14Z", 0);
-    cel(c, "", "M4 -7 V7 M-1 1 Q4 12 10 1 M1 -4 H8", 2, brass);
-    cel(c, "", "M-5 -17 Q5 -24 13 -17", 1.7, paper);
-    cel(c, light, "M-4 -12 L4 -17 L13 -13 L4 -14Z M0 10 L5 14 L11 9 L5 17Z", 0);
-    cel(c, paper, "M-8 -13 L-6 -14 L-6 -5Z M15 -8 L16 -3 L14 3Z", 0);
-    dot(c, 4, -18, 1.5, brass);
-    if (guarding) cel(c, paper, "M12 -22 L13 -17 L18 -16 L13 -15 L12 -9 L11 -15 L5 -16 L11 -17Z", 0);
-    return;
-  }
+function weapon(c: Pen, id: Design, light: string, stage = 1, t = 0) {
   if (id === "rhino") {
     cel(c, "#8394ab", "M-10 -8 Q2 -12 10 -7 Q15 -4 11 6 Q2 12 -9 8Z");
     cel(c, light, "M-6 -6 Q1 -9 7 -6 L10 -2 Q0 -5 -6 -2Z", 0);
@@ -348,12 +289,6 @@ function mantle(c: Pen, id: Design, color: string, light: string, t: number, rea
       }
       hydras(c, light, t, reach, demon, stage);
     }
-  } else if (id === "guard" || id === "shield") {
-    joint(c, 0, 0, -.09 + .12 * Math.sin(t * 5) + .55 * reach);
-    cel(c, color, "M-6 -7 Q-22 -7 -29 14 L-23 11 L-34 25 L-25 22 L-28 29 L-9 22 L-2 26 L6 8Z");
-    cel(c, "#180e2b99", "M-10 -4 L-24 12 L-16 8 L-30 23 L-18 17 L-23 25 L-7 20 L0 14Z", 0);
-    cel(c, light, "M-26 10 Q-20 -3 -12 -4Z M-25 23 L-14 17 L-21 22Z", 0);
-    c.restore();
   } else if (id === "rhino") {
     for (let i = 0; i < 3; i++) {
       joint(c, -26 + i * 5, -3 - i * 6, -.7 + i * .16);
@@ -489,7 +424,8 @@ function torso(c: Pen, id: Design, color: string, light: string) {
 }
 
 export function drawJailer(c: Pen, e: Enemy, g: Escape, cfg: BossConfig | undefined, reduce: boolean) {
-  const id: Design = e.kind === "boss" ? (cfg ?? g.activeBossConfig).id : e.kind;
+  if (e.kind !== "boss") return drawPatrol(c, e, g.local, reduce);
+  const id = (cfg ?? g.activeBossConfig).id;
   const move = cfg ? g.bossMove : "idle";
   const phase = g.bossSubPhase;
   const still = reduce || e.frozen > 0;
@@ -497,21 +433,14 @@ export function drawJailer(c: Pen, e: Enemy, g: Escape, cfg: BossConfig | undefi
   // While frozen the simulation still advances, but this actor's clock stops.
   const t = reduce ? 0 : (g.local + e.frozen) + e.baseY * 0.013;
   c.lineCap = c.lineJoin = "round";
-  if (id === "flyer") {
-    drone(c, e, t, hurt);
-    return;
-  }
   const stage = cfg ? g.bossLastPhase : 1;
   const demon = id === "magellan" && stage >= 3;
   const tempo = stage === 3 ? 1.75 : stage === 2 ? 1.35 : 1;
   const ape = id === "blugori", bull = id === "minotaurus", rhino = id === "rhino";
   const prince = id === "hannyabal", chief = id === "magellan";
-  const sentinel = id === "shield";
   const color = hurt ? paper : demon ? "#8d1733" : stage === 3 && ape ? "#162d4d" : stage === 3 && prince ? "#b82039" : id === "minotaurus" ? "#efe1cc" :
-    id === "rhino" ? "#78839e" : id === "blugori" ? "#397aab" : cfg?.primary ??
-    (id === "beast" ? "#4b7752" : id === "guard" ? "#743154" : "#375280");
-  const light = hurt ? paper : demon ? "#ff4566" : stage > 1 && (rhino || ape) ? phaseColor(g) : cfg?.accent ??
-    (id === "beast" ? "#cdff82" : id === "guard" ? "#ff893a" : "#60dbff");
+    id === "rhino" ? "#78839e" : id === "blugori" ? "#397aab" : (cfg ?? g.activeBossConfig).primary;
+  const light = hurt ? paper : demon ? "#ff4566" : stage > 1 && (rhino || ape) ? phaseColor(g) : (cfg ?? g.activeBossConfig).accent;
   const heavy = id === "blugori" || id === "rhino" || id === "minotaurus";
   const poseBucket = cfg ? bossMovePose(move) : "idle";
   const exposed = Boolean(cfg && g.bossExposed !== null);
@@ -564,26 +493,26 @@ export function drawJailer(c: Pen, e: Enemy, g: Escape, cfg: BossConfig | undefi
   const toss = ape && (move === "harpoonReel" || move === "anchorPendulum");
   const burst = prince && move === "scorchingSpiral" && cast && !still ? sat(g.bossTimer / .38) : 0;
   const flip = rhino && (sweep || move === "volcanicUppercut") ? sat((e.sweepActive ?? 0) / .24) : 0;
-  const load = coil ? .87 : hammer ? -.58 : sentinel ? .42 : prince ? -.35 :
+  const load = coil ? .87 : hammer ? -.58 : prince ? -.35 :
     chief ? -.23 : brace ? -.21 : -.38;
-  const drive = chief ? .26 : prince ? .78 : rhino ? .61 : sentinel ? .32 : .52;
+  const drive = chief ? .26 : prince ? .78 : rhino ? .61 : .52;
   const lean = stagger ? .63 : roar ? -.31 : (stage - 1) * .07 + load * wind + drive * reach +
     landed * .66 + (dive ? .32 : 0) - flip * .92 - e.hit * 2.6;
-  const lift = stagger ? 8 : roar ? -3 : (coil ? 8 : hammer ? -5 : sentinel ? 8 : 4) * wind +
+  const lift = stagger ? 8 : roar ? -3 : (coil ? 8 : hammer ? -5 : 4) * wind +
     (hammer || coil ? 7 * reach : 0) - overhead * 7 - channel * 3 + landed * 9 +
     (lunging ? 5 : 0) - burst * 7 - flip * 6;
   const walk = !still && !stagger && !air && !cfg?.flying && !e.windup && !strike && move === "idle";
-  const m = pose(e, g.local, (rhino ? 43 : bull ? 74 : prince ? 80 : id === "beast" ? 66 : 58) * (cfg?.scale ?? (e.large ? 1.46 : 1)), walk, lean, lift, reach, still);
+  const m = pose(e, g.local, (rhino ? 43 : bull ? 74 : prince ? 80 : 58) * (cfg?.scale ?? (e.large ? 1.46 : 1)), walk, lean, lift, reach, still);
   const step = m.gait * Math.cos(m.stride);
   const bob = Math.sin(t * (heavy ? 3.5 : 4) * tempo) * (stage === 3 ? 2 : 1.25 * tempo) - Math.cos(2 * m.stride) * 2 * m.gait;
-  if (id === "garmr" || id === "beast" || id === "manticore") {
+  if (id === "garmr" || id === "manticore") {
     animal(c, id, t, m, wind, air, roar, hurt, light, move, cast,
-      e.parryStance > 0, stage, e.charge, glint, tremor);
+      e.parryStance > 0, stage, glint, tremor);
     return;
   }
-  const hip = (prince ? -25 : chief ? -23 : bull ? -20 : sentinel ? -15 : -17) + m.lift + bob;
+  const hip = (prince ? -25 : chief ? -23 : bull ? -20 : -17) + m.lift + bob;
   const shoulderX = Math.sin(m.lean) * 20 + tremor, shoulderY = hip - Math.cos(m.lean) * 20;
-  const size = bull ? 1.29 : ape ? 1.2 : rhino || chief ? 1.15 : sentinel ? 1.07 : .91;
+  const size = bull ? 1.29 : ape ? 1.2 : rhino || chief ? 1.15 : .91;
   for (const s of [-1, 1]) {
     let x = s * ((stage - 1) * 3 + (heavy ? 10 : 8) * size * (1 - m.gait) + 12 * step + m.reach * 4 + brace * 7 + landed * 6);
     let y = (heavy ? -6 : -4.5) - Math.max(0, -s * Math.sin(m.stride)) * 8 * m.gait;
@@ -595,11 +524,11 @@ export function drawJailer(c: Pen, e: Enemy, g: Escape, cfg: BossConfig | undefi
     joint(c, x, y + (heavy ? 2 : 0.5), air ? 0.67 : 0);
     if (heavy) c.scale(1.38, 1.15);
     if (prince) cel(c, "#166574", "M-5 -10 L4 -10 L3 0 L-4 2Z", 1.2);
-    if (chief || sentinel) cel(c, "#35416b", "M-6 -9 L6 -11 L4 1 L-5 1Z", 1);
+    if (chief) cel(c, "#35416b", "M-6 -9 L6 -11 L4 1 L-5 1Z", 1);
     cel(c, "#211e34", "M-5 -4 Q1 -5 3 -3 Q9 -2 8 2 Q4 4 -6 3Z");
     cel(c, light, "M-4 -3 Q1 -5 4 -1 L-4 0Z", 0);
     if (heavy) cel(c, "#41435b", "M-5 -6 L4 -6 L4 -3 L-5 -3Z M2 2 L3 -1 L5 2Z", .8);
-    if (prince || chief || sentinel) cel(c, brass, "M-5 -8 L4 -9 L4 -7 L-5 -6Z", 0);
+    if (prince || chief) cel(c, brass, "M-5 -8 L4 -9 L4 -7 L-5 -6Z", 0);
     c.restore();
   }
   joint(c, shoulderX, shoulderY, m.lean * 0.5);
@@ -610,21 +539,20 @@ export function drawJailer(c: Pen, e: Enemy, g: Escape, cfg: BossConfig | undefi
   // as a counterweight, leaving the chest and the eyes clear on windup.
   const polearm = id === "hannyabal" || id === "magellan";
   const farGrip = heavy || polearm;
-  const room = bull ? 36 : chief ? 37 : ape ? 30 : sentinel ? 23 : 25;
-  const handX = shoulderX + (stagger ? 12 : room + m.reach * (sentinel ? 1 : 7) -
-    step * 3 - brace * (sentinel ? 2 : 9) - overhead * 13 + channel * (toss ? -7 : 3));
+  const room = bull ? 36 : chief ? 37 : ape ? 30 : 25;
+  const handX = shoulderX + (stagger ? 12 : room + m.reach * 7 -
+    step * 3 - brace * 9 - overhead * 13 + channel * (toss ? -7 : 3));
   const hoist = (hammer ? 25 : prince ? 8 : 12) * channel + overhead * 25;
   const gripY = shoulderY + (stagger ? 12 : roar ? -10 : 10 - hoist - m.reach * 6 -
     (air ? 8 : 0) + brace * 4 + (coil ? 7 : 0) * wind - burst * 7);
   const arc = sweep ? sat(1 - (e.sweepActive ?? 0) / 0.22) : 0;
   const restingAngle = id === "minotaurus" ? 0.65 : id === "hannyabal" ? 0.97 : 0.43;
   let angle = guard ? -0.55 : restingAngle - wind * (cfg ? 1.15 : 0.6) + m.reach * 1.12 + Math.sin(t * 4) * 0.08;
-  if (brace) angle = mix(restingAngle, sentinel ? 0 : id === "guard" ? .92 : 1.47, brace);
+  if (brace) angle = mix(restingAngle, 1.47, brace);
   if (channel) angle = mix(restingAngle, hammer ? -.67 : chief ? .18 : .33, channel);
   if (hammer && cast) angle = mix(restingAngle, 2.18, m.reach);
   if (chief && cast) angle = .67 + .18 * Math.cos(t * 5);
   if (toss && cast) angle = .26;
-  if (id === "guard" && lunging) angle = 1.23;
   if (dive) angle = 1.95;
   if (landed) angle = mix(restingAngle, 1.95, sat(landed * 1.85));
   if (exposed && g.bossExposed === "wedged") angle = 2.18;
@@ -642,11 +570,10 @@ export function drawJailer(c: Pen, e: Enemy, g: Escape, cfg: BossConfig | undefi
   m.gripTime = g.local;
   // Keep the axe edge above the deck as the knees compress.
   const clearance = ape ? 27 : bull ? 18 : 10;
-  const handY = sentinel ? Math.min(-24, gripY + 6) : rhino ? Math.min(-11, gripY) :
+  const handY = rhino ? Math.min(-11, gripY) :
     Math.min(gripY, -clearance * Math.abs(Math.sin(angle)) + 47 * Math.min(0, Math.cos(angle)));
-  const blocking = !e.frozen && !e.stun && !lunging && e.recovery <= 0.45;
   const drawGrip = () => {
-    joint(c, handX, handY, id === "shield" ? m.reach * 0.16 : angle);
+    joint(c, handX, handY, angle);
     if (id === "hannyabal") {
       // Keep the lower blade above the arena floor throughout a spin.
       const length = Math.min(1, Math.abs(handY) / (46 * Math.abs(Math.cos(angle)) + 3));
@@ -659,12 +586,7 @@ export function drawJailer(c: Pen, e: Enemy, g: Escape, cfg: BossConfig | undefi
         cel(c, paper, "M4 -44 Q-17 -42 -30 -27 Q-11 -40 4 -42Z", 0);
       }
     }
-    if (id !== "shield") {
-      c.save();
-      if (id === "guard") c.scale(1, 1 - .42 * m.reach);
-      weapon(c, id, light, blocking, stage, t);
-      c.restore();
-    }
+    weapon(c, id, light, stage, t);
     if (glint && loading && !e.frozen) {
       // The anticipation flash follows the moving edge, even when mirrored.
       joint(c, id === "blugori" ? 18 : 3, id === "rhino" ? -5 : id === "blugori" ? -26 : -39, -angle);
@@ -675,7 +597,6 @@ export function drawJailer(c: Pen, e: Enemy, g: Escape, cfg: BossConfig | undefi
       c.restore();
     }
     fist(c, heavy ? color : "#a59188", heavy ? 1.36 : 1);
-    if (id === "shield") weapon(c, id, light, blocking, stage, t);
     c.restore();
   };
   const rearX = farGrip ? handX : shoulderX + 12 + 9 * step + 8 * m.reach;

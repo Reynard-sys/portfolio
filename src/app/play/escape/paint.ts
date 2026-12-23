@@ -1474,19 +1474,48 @@ function drawBossPillar(c: Pen, pl: Pillar, g: Escape, t: number, reduce: boolea
 // ============================================================================
 // CHARACTERS, ENEMIES & 7 DISTINCT IMPEL DOWN BOSSES (ZERO ctx.filter!)
 // ============================================================================
-// Flatten each articulated pose once. The alpha mask keeps the key light
-// on the upper, source-facing edge regardless of the actor's facing.
+// Work in the rig's local frame. Only the active rectangle is cleared and
+// sampled. Grow the two shared surfaces in blocks as larger poses appear.
 let actor: Pen | null = null;
 let edge: Pen | null = null;
-let patina: HTMLCanvasElement | null = null;
-function litPose(c: Pen, g: Escape, x: number, y: number, facing: number, paint: (target: Pen) => void) {
-  actor ??= makeOffscreenCanvas(544, 608)?.getContext("2d") ?? null;
-  edge ??= makeOffscreenCanvas(544, 608)?.getContext("2d") ?? null;
+type PoseLighting = {
+  kind: "player" | "patrol" | "boss";
+  echoX?: number;
+  echoY?: number;
+  flash?: boolean;
+  impact?: boolean;
+  emission?: string;
+};
+
+function litPose(c: Pen, g: Escape, x: number, y: number, facing: number,
+  paint: (target: Pen) => void, fx: PoseLighting) {
+  const { a, b } = c.getTransform();
+  const density = limit(Math.ceil(Math.hypot(a, b)), 2, 4);
+  const patrol = fx.kind === "patrol";
+  const boss = fx.kind === "boss";
+  // Include the entire charged strike, even when aimed vertically.
+  const reach = fx.kind === "player" && g.showingStrike ? Math.ceil((g.spec.reach + 16) * Math.max(1, g.squashX, g.squashY) + 10) : 0;
+  const left = patrol ? 64 : boss ? 136 : Math.max(96, reach);
+  const right = patrol ? 64 : boss ? 136 : Math.max(96, reach);
+  const top = patrol ? 80 : boss ? 168 : Math.max(112, reach + 28);
+  const bottom = patrol ? 56 : boss ? 96 : Math.max(64, reach - 28);
+  const w = (left + right) * density, h = (top + bottom) * density;
+  actor ??= makeOffscreenCanvas(w, h)?.getContext("2d") ?? null;
+  edge ??= makeOffscreenCanvas(w, h)?.getContext("2d") ?? null;
   if (!actor || !edge) return paint(c);
-  const a = actor,
-    rim = edge;
+  const body = actor, rim = edge;
+  for (const layer of [body, rim]) {
+    if (layer.canvas.width < w) layer.canvas.width = Math.ceil(w / 128) * 128;
+    if (layer.canvas.height < h) layer.canvas.height = Math.ceil(h / 128) * 128;
+    layer.clearRect(0, 0, w, h);
+  }
+  body.save();
+  body.setTransform(density, 0, 0, density, left * density, top * density);
+  paint(body);
+  body.restore();
+
   const arena = g.arenaState === "locked" ? g.activeArena : undefined;
-  let source = arena ? arena.x + arena.w * .5 : x - 1;
+  let source = arena ? arena.x + arena.w * .5 : x - 40;
   let warmth = 0;
   for (const lamp of getCamTracker(g).lights) {
     const intensity = 1 - Math.hypot(lamp.x - x, lamp.y - y + 33) / lamp.radius;
@@ -1495,59 +1524,65 @@ function litPose(c: Pen, g: Escape, x: number, y: number, facing: number, paint:
       source = lamp.x;
     }
   }
-  const side = (x < source ? 1 : -1) * facing;
-  const light = THEMES[g.campaign && inDock(g.player) ? 0 : g.level].mote;
-  a.clearRect(0, 0, 544, 608);
-  a.save();
-  a.setTransform(2, 0, 0, 2, 272, 336);
-  paint(a);
-  a.restore();
-  rim.clearRect(0, 0, 544, 608);
-  rim.drawImage(a.canvas, 0, 0);
+  const side = limit((source - x) / 28, -1, 1) * facing;
+  const light = fx.emission ?? THEMES[g.campaign && inDock(g.player) ? 0 : g.level].mote;
+  // Subtract a shifted copy of the pose's alpha. The highlight lies inside
+  // the top and lamp-facing contours, including gaps between moving limbs.
+  rim.save();
+  rim.drawImage(body.canvas, 0, 0, w, h, 0, 0, w, h);
+  rim.globalCompositeOperation = "destination-out";
+  rim.drawImage(body.canvas, 0, 0, w, h, -side * density, density, w, h);
   rim.globalCompositeOperation = "source-in";
   rim.fillStyle = light;
-  rim.fillRect(0, 0, 544, 608);
-  rim.globalCompositeOperation = "source-over";
-  a.save();
-  a.globalCompositeOperation = "source-atop";
-  const grade = a.createLinearGradient(272 + side * 55, 202, 272 - side * 28, 342);
-  grade.addColorStop(0, light + "4a");
-  grade.addColorStop(0.32, light + "10");
-  grade.addColorStop(0.68, "#12203935");
-  grade.addColorStop(1, "#080f226b");
-  a.fillStyle = grade;
-  a.fillRect(0, 0, 544, 608);
+  rim.fillRect(0, 0, w, h);
+  rim.globalCompositeOperation = "source-atop";
+  rim.globalAlpha = sat(warmth * 2);
+  rim.fillStyle = "#ffdb91";
+  rim.fillRect(0, 0, w, h);
+  rim.restore();
+
+  body.save();
+  body.globalCompositeOperation = "source-atop";
+  const shade = body.createLinearGradient((left + side * 28) * density, (top - 68) * density,
+    (left - side * 20) * density, top * density);
+  shade.addColorStop(0, light + "20");
+  shade.addColorStop(.39, "#143c4900");
+  shade.addColorStop(.84, "#061c3435");
+  shade.addColorStop(1, fx.emission ? fx.emission + "64" : "#0c28394a");
+  body.fillStyle = shade;
+  body.fillRect(0, 0, w, h);
   if (warmth > 0) {
-    const bounce = a.createLinearGradient(272 + side * 41, 260, 272 - side * 20, 305);
-    bounce.addColorStop(0, "#ffab43ae");
-    bounce.addColorStop(1, "#ff983000");
-    a.globalAlpha = warmth;
-    a.fillStyle = bounce;
-    a.fillRect(0, 0, 544, 608);
-    a.globalAlpha = 1;
+    const bounce = body.createLinearGradient((left + side * 30) * density, (top - 51) * density,
+      (left - side * 15) * density, (top - 22) * density);
+    bounce.addColorStop(0, "#ffa448a0");
+    bounce.addColorStop(1, "#ff902000");
+    body.globalAlpha = warmth;
+    body.fillStyle = bounce;
+    body.fillRect(0, 0, w, h);
   }
-  // Fixed grain, never regenerated per frame or sampled from the screen.
-  if (!patina) {
-    patina = makeOffscreenCanvas(544, 608);
-    const brush = patina?.getContext("2d");
-    if (brush) {
-      const grain = brush.createImageData(544, 608);
-      let seed = 47;
-      for (let i = 0; i < grain.data.length; i += 4) {
-        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-        grain.data[i] = grain.data[i + 1] = grain.data[i + 2] = seed & 256 ? 255 : 0;
-        grain.data[i + 3] = (seed >>> 24) * 0.085;
-      }
-      brush.putImageData(grain, 0, 0);
-    }
+  body.globalAlpha = fx.emission ? .84 : .48 + .32 * warmth;
+  body.drawImage(rim.canvas, 0, 0, w, h, 0, 0, w, h);
+  if (fx.flash || fx.impact) {
+    body.globalAlpha = fx.impact ? 1 : .66;
+    body.fillStyle = fx.impact ? INK : WHITE;
+    body.fillRect(0, 0, w, h);
   }
-  if (patina) a.drawImage(patina, 0, 0);
-  a.restore();
+  body.restore();
+
   c.save();
-  c.globalAlpha *= 0.72;
-  c.drawImage(rim.canvas, -136 + side * 0.85, -169.1, 272, 304);
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = "high";
+  const alpha = c.globalAlpha;
+  if (fx.echoX || fx.echoY) {
+    for (const d of [38, 18]) {
+      c.globalAlpha = alpha * (d === 38 ? .16 : .32);
+      c.drawImage(body.canvas, 0, 0, w, h, -left - d * (fx.echoX ?? 0),
+        -top - d * (fx.echoY ?? 0), w / density, h / density);
+    }
+    c.globalAlpha = alpha;
+  }
+  c.drawImage(body.canvas, 0, 0, w, h, -left, -top, w / density, h / density);
   c.restore();
-  c.drawImage(a.canvas, -136, -168, 272, 304);
 }
 
 function contact(c: Pen, x: number, y: number, radius: number, strength = 1) {
@@ -1565,11 +1600,17 @@ function contact(c: Pen, x: number, y: number, radius: number, strength = 1) {
 }
 
 function groundShadow(c: Pen, g: Escape, x: number, y: number, radius: number) {
-  let distance = 150;
+  let distance = 160;
   for (const l of g.ledges) {
     if (!l.broken && l.x <= x && x <= l.x + l.w && l.y >= y - 3) distance = Math.min(distance, l.y - y);
   }
-  if (distance < 150) contact(c, x, y + distance, radius + distance * 0.08, sat(1 - distance / 150) ** 2);
+  for (const wall of g.walls) {
+    if (wall.x <= x && x <= wall.x + wall.w && wall.y >= y - 3) distance = Math.min(distance, wall.y - y);
+  }
+  if (distance >= 160) return;
+  const strength = sat(1 - distance / 160);
+  contact(c, x, y + distance, radius * (1.52 - .4 * strength), .76 * strength ** 2);
+  if (distance < 18) contact(c, x, y + distance, radius * .62, sat(1 - distance / 18));
 }
 
 function drawPlayer(
@@ -1584,7 +1625,11 @@ function drawPlayer(
     g.showingStrike && (g.cutting || g.swing > g.swingDuration * 0.18) ? g.strike : g.wallSlide !== 0 ? -g.wallSlide : g.face;
   joint(c, p.x, p.y);
   c.scale(dir, 1);
-  litPose(c, g, p.x, p.y, dir, target => drawRunner(target, g, reduce, camState.landSquash, g.shadeActive));
+  litPose(c, g, p.x, p.y, dir, target => drawRunner(target, g, reduce, camState.landSquash, g.shadeActive), {
+    kind: "player",
+    echoX: !reduce && g.dash > 0 ? g.dashDir * dir : 0,
+    echoY: !reduce && g.dash > 0 && g.vy < 0 ? -1 : 0,
+  });
   c.restore();
 
   // Wall-slide friction sparks
@@ -1606,7 +1651,15 @@ function drawEnemy(c: Pen, e: Enemy, g: Escape, t: number, reduce: boolean) {
     : undefined;
   const k = isBoss && cfg ? cfg.scale : e.large ? 1.46 : 1;
   c.save();
-  groundShadow(c,g,e.x,e.y,(cfg ? 35 : 25)*k);
+  if (cfg && g.activeArena && g.arenaState === "locked" && (g.bossLastPhase > 1 || e.windup > 0)) {
+    const floor = g.activeArena.floorY;
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    c.globalAlpha *= sat(1 - Math.abs(floor - e.y) / 200) * (e.windup > 0 ? .85 : .46);
+    pool(c, e.x, floor, k * 66, k * 13, phaseColor(g) + "bb");
+    c.restore();
+  }
+  groundShadow(c, g, e.x, e.y, (cfg ? 35 : e.kind === "beast" ? 27 : 20) * k);
   if (cfg) drawBossTell(c, g, e, cfg, reduce);
   else if (e.windup > 0 && e.frozen <= 0) {
     const len = e.large ? 140 : 100;
@@ -1629,7 +1682,9 @@ function drawEnemy(c: Pen, e: Enemy, g: Escape, t: number, reduce: boolean) {
   c.scale(e.dir * k, k);
   if (!cfg && e.lunge > 0 && !reduce && !e.frozen) rushArt(c, e, t);
   if (cfg) drawBossBody(c, g, e, cfg, reduce);
-  else litPose(c,g,e.x,e.y,e.dir,target => drawJailer(target, e, g, undefined, reduce));
+  else litPose(c, g, e.x, e.y, e.dir, target => drawJailer(target, e, g, undefined, reduce), {
+    kind: "patrol", flash: !reduce && e.hit > .055,
+  });
   c.restore();
 
   if (isBoss && cfg) {
@@ -3463,22 +3518,7 @@ export const draw = (
     circle(c, px, py, haloR, "#67d5ff12");
   }
 
-  if (g.dash > 0 && !reduce) {
-    // A single brushed silhouette per echo keeps the face sharp and
-    // avoids painting all of the hero's internal linework four times.
-    joint(c, p.x, p.y - 27);
-    c.scale(g.dashDir, 1);
-    if (g.vy < 0) c.rotate(-Math.PI / 4);
-    for (let i = 3; i > 0; i--) {
-      joint(c, -i * 23, 0);
-      c.globalAlpha = .42 - i * .1;
-      cel(c, g.shadeActive ? "#64f3ff" : "#b5dfff",
-        "M-49 -7 L-8 -13 L10 -13 L-5 -19 L11 -19 Q25 -43 42 -17 L53 -10 L38 -10 L35 1 L21 4 L9 12 L-34 18 L-20 11 L-54 10 L-19 3 L-61 1 L-17 -3Z", 0);
-      c.restore();
-    }
-    c.restore();
-    drawRush(c, g, false);
-  }
+  if (g.dash > 0 && !reduce) drawRush(c, g, false);
 
   if (g.shadeActive || g.invincible > 0) {
     joint(c, p.x, p.y - 33, reduce ? 0 : t * 3.5);
@@ -3511,7 +3551,7 @@ export const draw = (
     c.restore();
   }
 
-  groundShadow(c,g,p.x,p.y,26);
+  groundShadow(c, g, p.x, p.y, g.dash > 0 ? 34 : g.diveActive ? 19 : 24);
   if (g.wallSlide) {
     joint(c,p.x+11*g.wallSlide,p.y-23,Math.PI/2);
     contact(c,0,0,25);
@@ -3628,10 +3668,6 @@ export const draw = (
   if (g.relicBanner) drawRelicBanner(c, g, w, h, reduce);
 };
 
-// One shared pair of transparent cels, in the rig's local units. Drawing the
-// silhouette from the finished pose keeps its rim on every moving joint.
-let figure: Pen | null = null;
-let mask: Pen | null = null;
 function drawBossBody(c: Pen, g: Escape, e: Enemy, cfg: Escape["activeBossConfig"], reduce: boolean) {
   const stage = g.bossLastPhase;
   const t = reduce ? 0 : g.local + e.frozen;
@@ -3646,13 +3682,7 @@ function drawBossBody(c: Pen, g: Escape, e: Enemy, cfg: Escape["activeBossConfig
   if (stage > 1) {
     glowAt(c, 0, -38, 70, [[0, color + "8c"], [1, color + "00"]]);
     if (awakened) {
-      for (const side of [-1, 1]) {
-        joint(c, 0, -5, side * .06 * Math.sin(t * 7));
-        c.scale(side, 1);
-        cel(c, color + "59", "M4 -2 Q-46 -6 -44 -50 L-34 -37 Q-48 -62 -33 -87 Q-33 -64 -21 -62 L-19 -98 Q-3 -82 3 -44Z", 0);
-        cel(c, color + "93", "M-9 -5 Q-36 -18 -39 -35 L-26 -23 L-34 -58 L-23 -42 L-17 -75 L-5 -35Z", 0);
-        c.restore();
-      }
+      pool(c, 0, -45, 51, 68, color + "73");
       drawHakiArcs(c, 0, -41, .86, t, cfg.id === "garmr" ? "#c0a3ff" : color, 4, reduce);
     }
     for (let i = 0; i < (awakened ? 9 : 5); i++) {
@@ -3679,40 +3709,13 @@ function drawBossBody(c: Pen, g: Escape, e: Enemy, cfg: Escape["activeBossConfig
     if (cfg.id === "rhino" && e.rolling) drawRoll(target, t, reduce, e.hit > 0 && !reduce);
     else drawJailer(target, e, g, cfg, reduce);
   }
-  if (!awakened && !echo && !impact) return litPose(c,g,e.x,e.y,e.dir,poseBody);
-  figure ??= makeOffscreenCanvas(512, 448)?.getContext("2d") ?? null;
-  mask ??= makeOffscreenCanvas(512, 448)?.getContext("2d") ?? null;
-  if (!figure || !mask) return poseBody(c);
-  figure.clearRect(0, 0, 512, 448);
-  figure.save();
-  figure.setTransform(2, 0, 0, 2, 256, 340);
-  litPose(figure,g,e.x,e.y,e.dir,poseBody);
-  figure.restore();
-  mask.clearRect(0, 0, 512, 448);
-  mask.drawImage(figure.canvas, 0, 0);
-  mask.globalCompositeOperation = "source-in";
-  mask.fillStyle = impact ? INK : color;
-  mask.fillRect(0, 0, 512, 448);
-  mask.globalCompositeOperation = "source-over";
-  c.save();
-  if (echo) {
-    const dx = diving ? Math.cos(g.bossDiveAngle) * e.dir : 1;
-    const dy = diving ? Math.sin(g.bossDiveAngle) : 0;
-    for (const d of [38, 18]) {
-      c.globalAlpha = d === 38 ? .15 : .32;
-      c.drawImage(mask.canvas, -128 - d * dx / cfg.scale, -170 - d * dy / cfg.scale, 256, 224);
-    }
-  }
-  if (awakened && !impact) {
-    const r = 2.5 / cfg.scale;
-    c.globalAlpha = .68 + Math.sin(t * 9) * .23;
-    for (const s of [-1, 1]) {
-      c.drawImage(mask.canvas, -128 + s * r, -170, 256, 224);
-      c.drawImage(mask.canvas, -128, -170 + s * r, 256, 224);
-    }
-  }
-  c.restore();
-  c.drawImage(impact ? mask.canvas : figure.canvas, -128, -170, 256, 224);
+  litPose(c, g, e.x, e.y, e.dir, poseBody, {
+    kind: "boss",
+    impact: !!impact,
+    emission: awakened ? color : undefined,
+    echoX: echo ? (diving ? Math.cos(g.bossDiveAngle) * e.dir : 1) / cfg.scale : 0,
+    echoY: echo && diving ? Math.sin(g.bossDiveAngle) / cfg.scale : 0,
+  });
 }
 
 function drawScreenImpacts(c: Pen, g: Escape, w: number, h: number, camX: number, camY: number, zoom: number, t: number) {
