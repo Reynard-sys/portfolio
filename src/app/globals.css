@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="blackbeard"], [data-theme="blackbeard"] *));
 
 @theme inline {
   --font-display: var(--font-bricolage), system-ui, sans-serif;
@@ -365,6 +366,10 @@ a {
 [data-gear="5"] .bento-tile,
 [data-drums="on"] .logbook-row,
 [data-gear="5"] .logbook-row,
+[data-drums="on"] .op-logbook-cover:not([data-flipping="true"]),
+[data-gear="5"] .op-logbook-cover:not([data-flipping="true"]),
+[data-drums="on"] .op-dispatch-panel,
+[data-gear="5"] .op-dispatch-panel,
 [data-drums="on"] sakuga-button,
 [data-gear="5"] sakuga-button {
   animation: g5-site-drum-bounce 1.24s cubic-bezier(0.34, 1.65, 0.64, 1) infinite;
@@ -430,7 +435,15 @@ a {
 [data-drums="on"] .bento-tile:hover,
 [data-gear="5"] .bento-tile:hover,
 [data-drums="on"] .rubber-pill:hover,
-[data-gear="5"] .rubber-pill:hover {
+[data-gear="5"] .rubber-pill:hover,
+[data-drums="on"] .op-logbook-cover:hover,
+[data-gear="5"] .op-logbook-cover:hover,
+[data-drums="on"] .op-logbook-cover:focus-within,
+[data-gear="5"] .op-logbook-cover:focus-within,
+[data-drums="on"] .op-dispatch-panel:hover,
+[data-gear="5"] .op-dispatch-panel:hover,
+[data-drums="on"] .op-dispatch-panel:focus-within,
+[data-gear="5"] .op-dispatch-panel:focus-within {
   animation-play-state: paused;
 }
 
@@ -807,7 +820,9 @@ a {
 [data-gear-burst="3"] section:not([data-in-view="false"]) .bento-tile,
 [data-gear-burst="3"] section:not([data-in-view="false"]) .poneglyph-slab,
 [data-gear-burst="3"] section:not([data-in-view="false"]) .poster-swing,
-[data-gear-burst="3"] section:not([data-in-view="false"]) .logbook-row {
+[data-gear-burst="3"] section:not([data-in-view="false"]) .logbook-row,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .op-logbook-cover,
+[data-gear-burst="3"] section:not([data-in-view="false"]) .op-dispatch-panel {
   animation: g3-activate-card-balloon 1080ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
@@ -1098,7 +1113,9 @@ a {
 [data-gear-burst="4"] section:not([data-in-view="false"]) .rubber-card,
 [data-gear-burst="4"] section:not([data-in-view="false"]) .bento-tile,
 [data-gear-burst="4"] section:not([data-in-view="false"]) .poneglyph-slab,
-[data-gear-burst="4"] section:not([data-in-view="false"]) .poster-swing {
+[data-gear-burst="4"] section:not([data-in-view="false"]) .poster-swing,
+[data-gear-burst="4"] section:not([data-in-view="false"]) .op-logbook-cover,
+[data-gear-burst="4"] section:not([data-in-view="false"]) .op-dispatch-panel {
   transform-origin: center bottom;
   animation: g4-activate-bound-settle 440ms cubic-bezier(0.23, 1, 0.32, 1) 1040ms both;
 }
@@ -1689,6 +1706,8 @@ section[data-in-view="false"] .rubber-card,
 section[data-in-view="false"] .poneglyph-slab,
 section[data-in-view="false"] .bento-tile,
 section[data-in-view="false"] .logbook-row,
+section[data-in-view="false"] .op-logbook-cover,
+section[data-in-view="false"] .op-dispatch-panel,
 section[data-in-view="false"] .poster-swing,
 section[data-in-view="false"] .rubber-pill,
 section[data-in-view="false"] sakuga-button,
@@ -2251,13 +2270,19 @@ section[data-in-view="false"] .haki-obs-scanline,
   .df-thumb-light {
     transform: translate3d(0px, 0, 0) !important;
   }
-  .op-pinned-poster {
+  .op-pinned-poster,
+  .op-poster-tilt-wrap,
+  .op-logbook-cover,
+  .op-dispatch-panel,
+  .op-poneglyph-frame {
     transform: none !important;
+    animation: none !important;
   }
 }
 
 /* ============================================================================
    DIEGETIC ONE PIECE CONTAINERS — DISTINCT SILHOUETTES PER SECTION
+   Full Light (Gear 5 Dawn) & Dark (Blackbeard Eclipse) + Gear 0–5 & Haki Parity
    ============================================================================ */
 
 /* 1. Tavern / Marine Bounty Corkboard (Timber Slats + Cork Grain) */
@@ -2269,7 +2294,7 @@ section[data-in-view="false"] .haki-obs-scanline,
   background-size: 14px 14px, 22px 22px;
   background-position: 0 0, 7px 7px;
   border: 12px solid #6b4226;
-  border-radius: 6px;
+  border-radius: 8px;
   box-shadow:
     inset 0 8px 22px rgba(45, 24, 10, 0.32),
     inset 0 0 0 3px #472916,
@@ -2277,42 +2302,81 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 
 [data-theme="blackbeard"] .op-bounty-board {
-  background-color: #160f24;
+  background-color: #20140c;
   background-image:
-    radial-gradient(rgba(168, 85, 247, 0.14) 1px, transparent 1px),
-    radial-gradient(rgba(245, 158, 11, 0.08) 1px, transparent 1px);
-  border-color: #2d1b4e;
+    radial-gradient(ellipse at 50% 28%, rgba(217, 155, 76, 0.13) 0%, rgba(8, 4, 2, 0.56) 84%),
+    radial-gradient(rgba(168, 118, 68, 0.34) 1.2px, transparent 1.2px),
+    radial-gradient(rgba(12, 6, 2, 0.55) 1.4px, transparent 1.4px),
+    radial-gradient(rgba(235, 191, 130, 0.16) 1px, transparent 1px);
+  background-size: 100% 100%, 10px 10px, 16px 16px, 24px 24px;
+  background-position: 0 0, 0 0, 5px 6px, 9px 11px;
+  border: 14px solid #3c2212;
   box-shadow:
-    inset 0 10px 28px rgba(0, 0, 0, 0.72),
-    inset 0 0 0 2px #a855f7,
-    0 16px 34px rgba(0, 0, 0, 0.5);
+    inset 0 16px 38px rgba(6, 3, 1, 0.88),
+    inset 0 0 0 3px #1c0e05,
+    0 0 0 2px #6b4125,
+    0 20px 42px rgba(0, 0, 0, 0.78);
+}
+
+/* Resting tilt wrapper isolates corkboard pin angle from Gear / Haki / Companion animations */
+.op-poster-tilt-wrap {
+  transform: rotate(var(--poster-tilt, 0deg));
+  transition: transform 240ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-gear="0"] .op-poster-tilt-wrap:hover,
+  [data-gear="0"] .op-poster-tilt-wrap:focus-within {
+    transform: rotate(0deg);
+  }
+  /* Keep tilt stationary in Gear 2 so containers NEVER move during steam heat-glow */
+  [data-gear="2"] .op-poster-tilt-wrap:hover,
+  [data-gear="2"] .op-poster-tilt-wrap:focus-within {
+    transform: rotate(var(--poster-tilt, 0deg));
+  }
 }
 
 /* Pinned Poster Card on the Corkboard */
 .op-pinned-poster {
   background-color: #fffdf7;
   border: 2.5px solid #1b1136;
-  border-radius: 3px;
+  border-radius: 4px;
   box-shadow: 4px 8px 16px rgba(45, 24, 10, 0.24);
-  transition: transform 240ms var(--ease-out), box-shadow 240ms var(--ease-out);
-}
-
-.op-pinned-poster:hover,
-.op-pinned-poster:focus-within {
-  transform: rotate(0deg) translateY(-4px) !important;
-  box-shadow: 6px 14px 24px rgba(27, 17, 54, 0.28);
-  z-index: 10;
 }
 
 [data-theme="blackbeard"] .op-pinned-poster {
-  background-color: #140d22;
-  border-color: #a855f7;
-  box-shadow: 4px 8px 18px rgba(0, 0, 0, 0.6);
+  background: linear-gradient(172deg, #342a20 0%, #2a2119 56%, #221b14 100%);
+  border-color: #91704c;
+  box-shadow:
+    inset 0 0 26px rgba(10, 6, 3, 0.36),
+    inset 0 1px 0 rgba(250, 232, 198, 0.22),
+    6px 12px 24px rgba(0, 0, 0, 0.84),
+    2px 4px 8px rgba(0, 0, 0, 0.72);
 }
 
-[data-theme="blackbeard"] .op-pinned-poster:hover,
-[data-theme="blackbeard"] .op-pinned-poster:focus-within {
-  box-shadow: 6px 14px 26px rgba(76, 29, 149, 0.65);
+[data-theme="blackbeard"] .op-pinned-poster[data-featured="true"] {
+  border-color: #e5a93c;
+  box-shadow:
+    inset 0 0 28px rgba(12, 7, 3, 0.34),
+    inset 0 1px 0 rgba(253, 224, 71, 0.26),
+    6px 12px 26px rgba(0, 0, 0, 0.86),
+    0 0 0 1px rgba(245, 158, 11, 0.28);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-gear="0"] .op-pinned-poster:hover {
+    box-shadow: 6px 12px 22px rgba(27, 17, 54, 0.28);
+  }
+  [data-theme="blackbeard"] [data-gear="0"] .op-pinned-poster:hover {
+    border-color: #c79f6e;
+    box-shadow:
+      inset 0 0 24px rgba(10, 6, 3, 0.3),
+      inset 0 1px 0 rgba(250, 232, 198, 0.28),
+      8px 16px 28px rgba(0, 0, 0, 0.88);
+  }
+  [data-theme="blackbeard"] [data-gear="0"] .op-pinned-poster[data-featured="true"]:hover {
+    border-color: #fbbf24;
+  }
 }
 
 /* 2. Captain's Open Logbook (Layered Paper-Stack Book Silhouette) */
@@ -2326,11 +2390,14 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 
 [data-theme="blackbeard"] .op-logbook-cover {
-  background: linear-gradient(135deg, #211238 0%, #120920 100%);
-  border-color: #6d28d9;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(168, 110, 56, 0.16) 0%, transparent 60%),
+    linear-gradient(135deg, #432514 0%, #2b170c 52%, #1b0e07 100%);
+  border-color: #704528;
   box-shadow:
-    0 20px 38px -10px rgba(0, 0, 0, 0.75),
-    inset 0 1px 0 rgba(245, 158, 11, 0.28);
+    inset 0 0 0 2px rgba(212, 163, 89, 0.22),
+    inset 0 2px 0 rgba(255, 224, 178, 0.18),
+    0 22px 46px -10px rgba(0, 0, 0, 0.88);
 }
 
 .op-logbook-spread-stack {
@@ -2344,11 +2411,15 @@ section[data-in-view="false"] .haki-obs-scanline,
 
 [data-theme="blackbeard"] .op-logbook-spread-stack {
   box-shadow:
-    -5px 5px 0 -1px #24183a,
-    -5px 5px 0 0 #6d28d9,
-    5px 5px 0 -1px #24183a,
-    5px 5px 0 0 #6d28d9,
-    0 10px 24px rgba(0, 0, 0, 0.65);
+    -6px 5px 0 -1px #574633,
+    -6px 5px 0 0 #291f15,
+    -3px 3px 0 -1px #6e5941,
+    6px 5px 0 -1px #574633,
+    6px 5px 0 0 #291f15,
+    3px 3px 0 -1px #6e5941,
+    0 6px 0 -1px #4c3d2c,
+    0 7px 0 0 #1f1710,
+    0 14px 28px rgba(0, 0, 0, 0.78);
 }
 
 .op-logbook-page {
@@ -2362,18 +2433,70 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 
 [data-theme="blackbeard"] .op-logbook-page {
-  background-color: #120c1f;
+  background-color: #272019;
+  background-image:
+    linear-gradient(
+      to bottom,
+      transparent 27px,
+      rgba(218, 189, 140, 0.11) 28px
+    );
+  background-size: 100% 28px;
+  color: #f6eedc;
+}
+
+[data-theme="blackbeard"] .op-logbook-page-left {
+  background-image:
+    linear-gradient(
+      to right,
+      rgba(12, 8, 4, 0.26) 0%,
+      rgba(255, 232, 192, 0.04) 22%,
+      rgba(255, 236, 200, 0.06) 56%,
+      rgba(12, 8, 4, 0.2) 86%,
+      rgba(6, 3, 1, 0.55) 100%
+    ),
+    linear-gradient(
+      to bottom,
+      transparent 27px,
+      rgba(218, 189, 140, 0.11) 28px
+    );
+  background-size: 100% 100%, 100% 28px;
+}
+
+[data-theme="blackbeard"] .op-logbook-page-right {
+  background-image:
+    linear-gradient(
+      to left,
+      rgba(12, 8, 4, 0.26) 0%,
+      rgba(255, 232, 192, 0.04) 22%,
+      rgba(255, 236, 200, 0.06) 56%,
+      rgba(12, 8, 4, 0.2) 86%,
+      rgba(6, 3, 1, 0.55) 100%
+    ),
+    linear-gradient(
+      to bottom,
+      transparent 27px,
+      rgba(218, 189, 140, 0.11) 28px
+    );
+  background-size: 100% 100%, 100% 28px;
+}
+
+.op-logbook-cover.haki-armament-surface .op-logbook-page {
+  background-color: #0e0918;
   background-image: linear-gradient(
     to bottom,
     transparent 27px,
-    rgba(168, 85, 247, 0.1) 28px
+    rgba(251, 191, 36, 0.1) 28px
   );
+  color: #f8f6ff;
 }
 
-/* 3. Carved Road Poneglyph Monolith (Chamfered Sharp Stone Stele — NOT a rounded box) */
-.op-poneglyph-slab {
-  background: linear-gradient(160deg, #2b234d 0%, #171130 58%, #0f0a21 100%);
-  clip-path: polygon(
+/* 3. Carved Road Poneglyph Monolith (Double-Bevel Chamfered Stone Stele)
+   Outer .op-poneglyph-frame carries Gear/Haki dropshadows & animations while
+   .op-poneglyph-bezel provides a true 3px–4.5px chamfered stone rim that NEVER gets clipped! */
+.op-poneglyph-frame {
+  --poneglyph-rim: #4c1d95;
+  --poneglyph-rim-pad: 3px;
+  --poneglyph-clip: polygon(
     18px 0%,
     calc(100% - 18px) 0%,
     100% 18px,
@@ -2383,44 +2506,190 @@ section[data-in-view="false"] .haki-obs-scanline,
     0% calc(100% - 18px),
     0% 18px
   );
+  filter: drop-shadow(6px 7px 0 var(--color-shadow-cel));
+  transition: transform 340ms var(--ease-boing), filter 220ms var(--ease-out);
+}
+
+.op-poneglyph-frame.gear-reactive-frame,
+.op-poneglyph-frame.haki-armament-surface,
+.op-poneglyph-frame.haki-observation-surface,
+.op-poneglyph-frame.haki-conqueror-surface,
+[data-gear] .op-poneglyph-frame,
+[data-gear] .op-poneglyph-frame:hover,
+[data-gear] .op-poneglyph-frame:active,
+[data-gear] .op-poneglyph-frame[data-g4-hover="on"],
+[data-gear] .op-poneglyph-frame[data-g4-pressed="on"] {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+[data-gear-burst="3"] section:not([data-in-view="false"]) .op-poneglyph-frame.gear-reactive-frame::after {
+  clip-path: var(--poneglyph-clip);
+}
+
+[data-gear="4"] .op-poneglyph-frame[data-g4-pressed="on"] {
+  --poneglyph-rim: #ef4444;
+  filter: drop-shadow(2px 2px 0 #7f1d1d) !important;
+}
+
+.op-poneglyph-bezel {
+  padding: var(--poneglyph-rim-pad);
+  background: var(--poneglyph-rim);
+  clip-path: var(--poneglyph-clip);
+  transition: background-color 220ms var(--ease-out), padding 180ms var(--ease-out);
+}
+
+.op-poneglyph-slab {
+  background: linear-gradient(160deg, #2b234d 0%, #171130 58%, #0f0a21 100%);
+  clip-path: polygon(
+    16px 0%,
+    calc(100% - 16px) 0%,
+    100% 16px,
+    100% calc(100% - 16px),
+    calc(100% - 16px) 100%,
+    16px 100%,
+    0% calc(100% - 16px),
+    0% 16px
+  );
   box-shadow:
     inset 0 2px 0 rgba(250, 204, 21, 0.35),
     inset 0 -6px 14px rgba(0, 0, 0, 0.55);
   color: #f5f2ff;
-  transition: filter 220ms var(--ease-out), transform 220ms var(--ease-out);
 }
 
-.op-poneglyph-slab:hover {
-  transform: translateY(-2px);
-  filter: drop-shadow(0 0 14px rgba(168, 85, 247, 0.4));
+[data-theme="blackbeard"] .op-poneglyph-frame {
+  --poneglyph-rim: #a855f7;
+  filter: drop-shadow(6px 7px 0 #4c1d95) drop-shadow(0 0 12px rgba(168, 85, 247, 0.18));
 }
 
 [data-theme="blackbeard"] .op-poneglyph-slab {
-  background: linear-gradient(160deg, #160c2b 0%, #0b0616 60%, #05020a 100%);
+  background: linear-gradient(160deg, #261844 0%, #180f30 55%, #110923 100%);
   box-shadow:
-    inset 0 2px 0 rgba(245, 158, 11, 0.45),
-    inset 0 -6px 16px rgba(0, 0, 0, 0.85);
+    inset 0 2px 0 rgba(245, 158, 11, 0.52),
+    inset 0 -8px 18px rgba(0, 0, 0, 0.72);
 }
 
-[data-theme="blackbeard"] .op-poneglyph-slab:hover {
-  filter: drop-shadow(0 0 16px rgba(245, 158, 11, 0.35));
+/* Road Poneglyph Gear & Haki Bezel Overrides */
+[data-gear="2"] .op-poneglyph-frame {
+  --poneglyph-rim: #e11d48;
+  filter:
+    drop-shadow(0 0 8px rgba(251, 113, 133, 0.45))
+    drop-shadow(6px 6px 0 rgba(225, 29, 72, 0.65));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-gear="2"] .op-poneglyph-frame:hover {
+    --poneglyph-rim: #f9a8d4;
+    filter:
+      drop-shadow(0 0 14px rgba(249, 168, 212, 0.85))
+      drop-shadow(0 0 30px rgba(244, 114, 182, 0.55)) !important;
+  }
+}
+
+[data-gear="3"] .op-poneglyph-frame {
+  --poneglyph-rim: #d97706;
+  --poneglyph-rim-pad: 4.5px;
+  filter: drop-shadow(11px 13px 0 var(--color-shadow-cel));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-gear="3"] .op-poneglyph-frame:hover {
+    --poneglyph-rim: #f59e0b;
+    filter:
+      drop-shadow(0 0 14px rgba(245, 158, 11, 0.65))
+      drop-shadow(16px 20px 0 var(--color-shadow-cel)) !important;
+  }
+}
+
+[data-gear="4"] .op-poneglyph-frame {
+  --poneglyph-rim: #dc2626;
+  --poneglyph-rim-pad: 4px;
+  filter:
+    drop-shadow(0 0 6px rgba(220, 38, 38, 0.5))
+    drop-shadow(9px 11px 0 #7f1d1d);
+}
+
+[data-gear="4"] .op-poneglyph-frame[data-g4-hover="on"] {
+  --poneglyph-rim: #ef4444;
+  filter:
+    drop-shadow(0 0 10px rgba(239, 68, 68, 0.65))
+    drop-shadow(13px 16px 0 #991b1b) !important;
+}
+
+.op-poneglyph-frame.haki-armament-surface {
+  --poneglyph-rim: #a855f7;
+  filter:
+    drop-shadow(0 0 14px rgba(168, 85, 247, 0.45))
+    drop-shadow(8px 9px 0 #4c1d95);
+}
+
+[data-theme="blackbeard"] .op-poneglyph-frame.haki-armament-surface {
+  --poneglyph-rim: #fbbf24;
+  filter:
+    drop-shadow(0 0 16px rgba(245, 158, 11, 0.52))
+    drop-shadow(8px 9px 0 #f59e0b);
+}
+
+.op-poneglyph-frame.haki-armament-surface .op-poneglyph-slab {
+  background: linear-gradient(
+    138deg,
+    #2a1e42 0%,
+    #07050d 24%,
+    #1b122b 46%,
+    #352452 52%,
+    #050309 66%,
+    #171026 85%,
+    #2e1e48 100%
+  );
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -3px 0 rgba(245, 158, 11, 0.72),
+    inset 0 0 22px rgba(168, 85, 247, 0.28);
+}
+
+.op-poneglyph-frame.haki-observation-surface {
+  --poneglyph-rim: #d91b7a;
+  filter:
+    drop-shadow(0 0 12px rgba(217, 27, 122, 0.48))
+    drop-shadow(7px 8px 0 var(--color-shadow-cel));
+}
+
+[data-haki="conqueror"] .op-poneglyph-frame:is(:focus-visible, :active, [data-egghead-source]) {
+  --poneglyph-rim: #ed1641;
+}
+
+.dominion-field[data-egghead] ~ main .op-poneglyph-frame:not([data-egghead-source])::after {
+  clip-path: var(--poneglyph-clip);
 }
 
 /* 4. Marine HQ Wax-Sealed Warrant */
 .op-marine-warrant {
   background-color: #fffef9;
-  border: 2px solid #2a1b47;
-  border-radius: 6px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
+  border: 2.5px solid #2a1b47;
+  border-radius: 10px;
+  box-shadow: 5px 6px 0 rgba(27, 17, 54, 0.34);
 }
 
 [data-theme="blackbeard"] .op-marine-warrant {
-  background-color: #150e24;
-  border-color: rgba(168, 85, 247, 0.55);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+  background: linear-gradient(175deg, #2b221a 0%, #201913 100%);
+  border-color: #8c6b43;
+  box-shadow:
+    inset 0 0 20px rgba(10, 6, 3, 0.38),
+    inset 0 1px 0 rgba(246, 224, 185, 0.16),
+    4px 8px 18px rgba(0, 0, 0, 0.72);
 }
 
-/* 5. Pirate Treasure Chest (Arched Lid + Tapered Wood Base + Iron Bands) */
+[data-theme="blackbeard"] .op-marine-warrant[data-accredited="true"] {
+  border-color: #e5a93c;
+  box-shadow:
+    inset 0 0 22px rgba(245, 158, 11, 0.1),
+    inset 0 1px 0 rgba(253, 224, 71, 0.24),
+    4px 8px 20px rgba(0, 0, 0, 0.78),
+    0 0 0 1px rgba(245, 158, 11, 0.3);
+}
+
+/* 5. Pirate Treasure Chest (Arched Wood Lid + Forged Brass Bands + Velvet Vault) */
 .op-chest-lid {
   background: repeating-linear-gradient(
     0deg,
@@ -2438,14 +2707,26 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 
 [data-theme="blackbeard"] .op-chest-lid {
-  background: repeating-linear-gradient(
-    0deg,
-    #3d2415 0px,
-    #3d2415 16px,
-    #25150c 16px,
-    #25150c 19px
-  );
-  border-color: #1a0d06;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 206, 138, 0.2) 0%,
+      rgba(255, 188, 102, 0.04) 44%,
+      rgba(0, 0, 0, 0.56) 100%
+    ),
+    repeating-linear-gradient(
+      0deg,
+      #52311a 0px,
+      #52311a 15px,
+      #341d0e 15px,
+      #341d0e 18px
+    );
+  border-color: #1f1006;
+  border-bottom-color: #d49b38;
+  box-shadow:
+    inset 0 8px 18px rgba(255, 214, 153, 0.18),
+    inset 0 -8px 16px rgba(0, 0, 0, 0.65),
+    0 0 0 2px #6b4125;
 }
 
 .op-treasure-chest {
@@ -2459,17 +2740,45 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 
 [data-theme="blackbeard"] .op-treasure-chest {
-  background: radial-gradient(circle at 50% 0%, #241042 0%, #0e061b 75%, #07030f 100%);
-  border-color: #2f1b0f;
-  border-top-color: #f59e0b;
+  background:
+    radial-gradient(
+      ellipse at 50% 0%,
+      rgba(245, 158, 11, 0.22) 0%,
+      rgba(120, 42, 68, 0.24) 24%,
+      rgba(24, 10, 22, 0.94) 62%,
+      #10070e 100%
+    );
+  border: 10px solid #442714;
+  border-top: 7px solid #d49b38;
   box-shadow:
-    inset 0 18px 36px rgba(0, 0, 0, 0.82),
-    0 20px 40px -8px rgba(0, 0, 0, 0.72);
+    0 0 0 2px #1a0c05,
+    0 0 0 4px rgba(212, 155, 56, 0.4),
+    inset 0 24px 44px rgba(0, 0, 0, 0.85),
+    inset 0 0 0 2px #261409,
+    0 24px 48px -8px rgba(0, 0, 0, 0.9);
 }
 
-/* 6. Den Den Mushi Signal Station (Open Split Console — No Outer Heavy Box) */
+/* 6. Den Den Mushi Signal Station Console */
 .op-dispatch-desk {
   background: transparent;
+}
+
+.op-dispatch-panel {
+  background: var(--color-bg-surface);
+  border: 3px solid var(--color-stroke-ink);
+  border-radius: 20px;
+  box-shadow: 7px 8px 0 var(--color-shadow-cel);
+  transition: transform 240ms var(--ease-out), box-shadow 240ms var(--ease-out),
+    border-color 220ms var(--ease-out), background-color 220ms var(--ease-out);
+}
+
+[data-theme="blackbeard"] .op-dispatch-panel {
+  background: linear-gradient(170deg, #1a112d 0%, #120c20 100%);
+  border-color: #a855f7;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    7px 8px 0 #4c1d95,
+    0 18px 38px rgba(0, 0, 0, 0.65);
 }
 
 /* 7. Cross-Guild / Marine Target Scroll Rack & Hanging Parchment Scrolls */
@@ -2483,11 +2792,48 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 
 [data-theme="blackbeard"] .op-scroll-rack-beam {
-  background: linear-gradient(180deg, #3b1d5e 0%, #1b0b30 100%);
-  border-color: #a855f7;
+  background: linear-gradient(180deg, #693f21 0%, #422512 52%, #241207 100%);
+  border-color: #190c04;
   box-shadow:
-    inset 0 2px 4px rgba(245, 158, 11, 0.28),
-    0 6px 18px rgba(0, 0, 0, 0.65);
+    inset 0 2px 4px rgba(255, 219, 163, 0.28),
+    0 0 0 1.5px #8a5a32,
+    0 8px 22px rgba(0, 0, 0, 0.78);
+}
+
+/* Cohesive scroll card (top dowel + parchment + bottom dowel move together under Gears & Haki) */
+.op-target-scroll-card.gear-reactive-frame,
+[data-gear] .op-target-scroll-card,
+[data-gear] .op-target-scroll-card:hover,
+[data-gear] .op-target-scroll-card:active,
+[data-gear] .op-target-scroll-card[data-g4-hover="on"],
+[data-gear] .op-target-scroll-card[data-g4-pressed="on"] {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+[data-gear-burst="3"] section:not([data-in-view="false"]) .op-target-scroll-card.gear-reactive-frame::after {
+  display: none;
+}
+
+[data-gear="3"] .op-target-scroll-card:hover .op-target-scroll {
+  box-shadow:
+    0 0 0 4px rgba(217, 119, 6, 0.42),
+    16px 20px 0 var(--color-shadow-cel) !important;
+}
+
+[data-gear="4"] .op-target-scroll-card[data-g4-hover="on"] .op-target-scroll {
+  border-left-color: #ef4444 !important;
+  border-right-color: #ef4444 !important;
+  box-shadow:
+    inset 0 0 0 3px #ef4444,
+    12px 15px 0 #991b1b !important;
+}
+
+[data-gear="4"] .op-target-scroll-card[data-g4-pressed="on"] .op-target-scroll {
+  box-shadow:
+    inset 0 0 0 4px #ef4444,
+    2px 2px 0 #7f1d1d !important;
 }
 
 .op-target-scroll {
@@ -2498,28 +2844,110 @@ section[data-in-view="false"] .haki-obs-scanline,
     inset 0 12px 18px -10px rgba(74, 44, 24, 0.22),
     inset 0 -12px 18px -10px rgba(74, 44, 24, 0.22),
     0 12px 22px -6px rgba(27, 17, 54, 0.22);
+  transition: border-color 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
 }
 
 [data-theme="blackbeard"] .op-target-scroll {
-  background: linear-gradient(180deg, #1f1435 0%, #130b22 20%, #130b22 80%, #1d1231 100%);
-  border-left-color: #a855f7;
-  border-right-color: #a855f7;
+  background: linear-gradient(
+    180deg,
+    #140d08 0%,
+    #31261b 8%,
+    #292017 20%,
+    #251d15 80%,
+    #30251a 92%,
+    #120b06 100%
+  );
+  border-left-color: #856442;
+  border-right-color: #856442;
   box-shadow:
-    inset 0 12px 18px -10px rgba(0, 0, 0, 0.65),
-    inset 0 -12px 18px -10px rgba(0, 0, 0, 0.65),
-    0 14px 26px -6px rgba(0, 0, 0, 0.65);
+    inset 0 18px 20px -10px rgba(0, 0, 0, 0.88),
+    inset 0 -18px 20px -10px rgba(0, 0, 0, 0.88),
+    inset 12px 0 14px -10px rgba(0, 0, 0, 0.45),
+    inset -12px 0 14px -10px rgba(0, 0, 0, 0.45),
+    0 16px 28px -4px rgba(0, 0, 0, 0.78);
+}
+
+/* Gear frame styling mirrored cleanly onto the Target Scroll parchment + dowels */
+[data-gear="2"] .op-target-scroll-card .op-target-scroll {
+  border-left-color: #e11d48 !important;
+  border-right-color: #e11d48 !important;
+  box-shadow:
+    0 0 0 2px rgba(251, 113, 133, 0.35),
+    6px 6px 0 rgba(225, 29, 72, 0.6) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-gear="2"] .op-target-scroll-card:hover .op-target-scroll {
+    border-left-color: #f9a8d4 !important;
+    border-right-color: #f9a8d4 !important;
+    box-shadow:
+      inset 0 0 24px rgba(249, 168, 212, 0.38),
+      0 0 0 2.5px rgba(249, 168, 212, 0.9),
+      0 0 24px rgba(244, 114, 182, 0.58) !important;
+  }
+}
+
+[data-gear="3"] .op-target-scroll-card .op-target-scroll {
+  border-left-width: 4.5px !important;
+  border-right-width: 4.5px !important;
+  border-left-color: #d97706 !important;
+  border-right-color: #d97706 !important;
+  box-shadow: 10px 12px 0 var(--color-shadow-cel) !important;
+}
+
+[data-gear="4"] .op-target-scroll-card .op-target-scroll {
+  border-left-width: 3.5px !important;
+  border-right-width: 3.5px !important;
+  border-left-color: #dc2626 !important;
+  border-right-color: #dc2626 !important;
+  box-shadow:
+    inset 0 0 0 2px #dc2626,
+    inset 0 0 18px rgba(220, 38, 38, 0.2),
+    8px 10px 0 #7f1d1d !important;
 }
 
 .op-scroll-dowel {
-  background: linear-gradient(180deg, #8b542b 0%, #4e2b12 100%);
+  position: relative;
+  background: linear-gradient(180deg, #9a6235 0%, #683d1d 52%, #3a1f0c 100%);
   border: 2.5px solid #261306;
   border-radius: 999px;
-  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 228, 186, 0.35),
+    0 4px 8px rgba(0, 0, 0, 0.42);
+}
+
+.op-scroll-dowel::before,
+.op-scroll-dowel::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 11px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #fde047 0%, #d49b38 52%, #854d0e 100%);
+  border: 2px solid #261306;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+
+.op-scroll-dowel::before {
+  left: -4px;
+}
+
+.op-scroll-dowel::after {
+  right: -4px;
 }
 
 [data-theme="blackbeard"] .op-scroll-dowel {
-  background: linear-gradient(180deg, #4c1d95 0%, #1e0b3b 100%);
-  border-color: #f59e0b;
+  background: linear-gradient(180deg, #8b5a33 0%, #563319 52%, #291508 100%);
+  border-color: #190c04;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 224, 178, 0.32),
+    0 5px 12px rgba(0, 0, 0, 0.72);
+}
+
+[data-theme="blackbeard"] .op-scroll-dowel::before,
+[data-theme="blackbeard"] .op-scroll-dowel::after {
+  border-color: #190c04;
 }
 
 /* 7. Real-Paper Articulated 3D Page-Flip Surfaces, Lighting, Stacks & Curls */
@@ -2562,8 +2990,8 @@ section[data-in-view="false"] .haki-obs-scanline,
   background: linear-gradient(
     to right,
     transparent 0%,
-    rgba(0, 0, 0, 0.14) 48%,
-    rgba(0, 0, 0, 0.36) 100%
+    rgba(10, 6, 2, 0.24) 48%,
+    rgba(4, 2, 1, 0.62) 100%
   );
 }
 
@@ -2571,8 +2999,8 @@ section[data-in-view="false"] .haki-obs-scanline,
   background: linear-gradient(
     to left,
     transparent 0%,
-    rgba(0, 0, 0, 0.14) 48%,
-    rgba(0, 0, 0, 0.36) 100%
+    rgba(10, 6, 2, 0.24) 48%,
+    rgba(4, 2, 1, 0.62) 100%
   );
 }
 
@@ -2592,9 +3020,9 @@ section[data-in-view="false"] .haki-obs-scanline,
   background: linear-gradient(
     to right,
     transparent 0%,
-    rgba(0, 0, 0, 0.25) 34%,
-    rgba(0, 0, 0, 0.58) 50%,
-    rgba(0, 0, 0, 0.25) 66%,
+    rgba(8, 4, 2, 0.36) 28%,
+    rgba(3, 1, 0, 0.8) 50%,
+    rgba(8, 4, 2, 0.36) 72%,
     transparent 100%
   );
 }
@@ -2615,9 +3043,9 @@ section[data-in-view="false"] .haki-obs-scanline,
   background: linear-gradient(
     to right,
     transparent 0%,
-    rgba(4, 2, 10, 0.42) 38%,
-    rgba(0, 0, 0, 0.68) 50%,
-    rgba(4, 2, 10, 0.42) 62%,
+    rgba(8, 4, 2, 0.5) 38%,
+    rgba(0, 0, 0, 0.82) 50%,
+    rgba(8, 4, 2, 0.5) 62%,
     transparent 100%
   );
 }
@@ -2635,14 +3063,25 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 
 [data-theme="blackbeard"] .op-logbook-spine-seam {
-  background: linear-gradient(
-    to right,
-    transparent 0%,
-    rgba(0, 0, 0, 0.28) 30%,
-    rgba(0, 0, 0, 0.62) 50%,
-    rgba(0, 0, 0, 0.28) 70%,
-    transparent 100%
-  );
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 16px,
+      rgba(212, 163, 89, 0.32) 16px,
+      rgba(212, 163, 89, 0.32) 22px
+    ),
+    linear-gradient(
+      to right,
+      transparent 0%,
+      rgba(8, 4, 2, 0.45) 30%,
+      rgba(0, 0, 0, 0.82) 50%,
+      rgba(8, 4, 2, 0.45) 70%,
+      transparent 100%
+    );
+  background-size: 1px 100%, 100% 100%;
+  background-position: center, center;
+  background-repeat: no-repeat;
 }
 
 /* Multi-sheet layered paper stack striations along outer left/right book margins */
@@ -2672,12 +3111,12 @@ section[data-in-view="false"] .haki-obs-scanline,
 [data-theme="blackbeard"] .op-paper-stack-edge {
   background-image: repeating-linear-gradient(
     to right,
-    #25193d 0px,
-    #25193d 1px,
-    #4c337a 1px,
-    #4c337a 2px
+    #7f694e 0px,
+    #7f694e 1px,
+    #3d3021 1px,
+    #3d3021 2px
   );
-  border-color: rgba(168, 85, 247, 0.55);
+  border-color: rgba(186, 152, 108, 0.55);
 }
 
 /* Per-strip composite-only paper shading & overhead lamp specular sheen */
@@ -2686,7 +3125,7 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 
 [data-theme="blackbeard"] .op-paper-strip-shade {
-  background-color: #04010a;
+  background-color: #090502;
 }
 
 .op-paper-strip-sheen {
@@ -2701,9 +3140,9 @@ section[data-in-view="false"] .haki-obs-scanline,
 [data-theme="blackbeard"] .op-paper-strip-sheen {
   background: linear-gradient(
     180deg,
-    rgba(233, 213, 255, 0.42) 0%,
-    rgba(245, 158, 11, 0.24) 52%,
-    rgba(192, 132, 252, 0.34) 100%
+    rgba(255, 232, 194, 0.34) 0%,
+    rgba(245, 196, 118, 0.2) 52%,
+    rgba(255, 226, 180, 0.28) 100%
   );
 }
 
@@ -2719,13 +3158,13 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 
 [data-theme="blackbeard"] .op-paper-outer-edge-right {
-  box-shadow: inset -2px 0 0 rgba(245, 158, 11, 0.55),
-    inset -3px 0 0 rgba(168, 85, 247, 0.45);
+  box-shadow: inset -2px 0 0 rgba(226, 196, 150, 0.65),
+    inset -3px 0 0 rgba(92, 68, 42, 0.55);
 }
 
 [data-theme="blackbeard"] .op-paper-outer-edge-left {
-  box-shadow: inset 2px 0 0 rgba(245, 158, 11, 0.55),
-    inset 3px 0 0 rgba(168, 85, 247, 0.45);
+  box-shadow: inset 2px 0 0 rgba(226, 196, 150, 0.65),
+    inset 3px 0 0 rgba(92, 68, 42, 0.55);
 }
 
 /* Dynamic cast shadows sweeping across the underlying left & right pages */
@@ -2752,9 +3191,9 @@ section[data-in-view="false"] .haki-obs-scanline,
 [data-theme="blackbeard"] .op-cast-shadow-right {
   background: linear-gradient(
     to right,
-    rgba(0, 0, 0, 0.78) 0%,
-    rgba(6, 2, 14, 0.48) 50%,
-    rgba(6, 2, 14, 0.16) 80%,
+    rgba(0, 0, 0, 0.82) 0%,
+    rgba(8, 4, 2, 0.52) 50%,
+    rgba(8, 4, 2, 0.16) 80%,
     transparent 100%
   );
 }
@@ -2762,9 +3201,9 @@ section[data-in-view="false"] .haki-obs-scanline,
 [data-theme="blackbeard"] .op-cast-shadow-left {
   background: linear-gradient(
     to left,
-    rgba(0, 0, 0, 0.78) 0%,
-    rgba(6, 2, 14, 0.48) 50%,
-    rgba(6, 2, 14, 0.16) 80%,
+    rgba(0, 0, 0, 0.82) 0%,
+    rgba(8, 4, 2, 0.52) 50%,
+    rgba(8, 4, 2, 0.16) 80%,
     transparent 100%
   );
 }
@@ -2799,11 +3238,11 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 
 [data-theme="blackbeard"] .op-companion-vellum {
-  background-color: rgba(26, 17, 46, 0.78);
+  background-color: rgba(44, 35, 26, 0.82);
   background-image: linear-gradient(
     to bottom,
     transparent 27px,
-    rgba(168, 85, 247, 0.14) 28px
+    rgba(218, 189, 140, 0.14) 28px
   );
   background-size: 100% 28px;
 }
@@ -2811,18 +3250,18 @@ section[data-in-view="false"] .haki-obs-scanline,
 [data-theme="blackbeard"] .op-companion-draft-right {
   background: linear-gradient(
     to right,
-    rgba(24, 15, 42, 0.15) 0%,
-    rgba(30, 19, 54, 0.5) 55%,
-    rgba(38, 24, 66, 0.82) 100%
+    rgba(38, 30, 22, 0.18) 0%,
+    rgba(50, 40, 30, 0.56) 55%,
+    rgba(66, 53, 39, 0.85) 100%
   );
 }
 
 [data-theme="blackbeard"] .op-companion-draft-left {
   background: linear-gradient(
     to left,
-    rgba(24, 15, 42, 0.15) 0%,
-    rgba(30, 19, 54, 0.5) 55%,
-    rgba(38, 24, 66, 0.82) 100%
+    rgba(38, 30, 22, 0.18) 0%,
+    rgba(50, 40, 30, 0.56) 55%,
+    rgba(66, 53, 39, 0.85) 100%
   );
 }
 
@@ -2873,24 +3312,24 @@ section[data-in-view="false"] .haki-obs-scanline,
   background: linear-gradient(
     135deg,
     transparent 47%,
-    rgba(0, 0, 0, 0.42) 49%,
-    #2b1b4a 50%,
-    #3d2469 72%,
-    rgba(245, 158, 11, 0.55) 100%
+    rgba(0, 0, 0, 0.52) 49%,
+    #5f4c36 50%,
+    #7f664a 72%,
+    #a88a64 100%
   );
-  box-shadow: -3px -3px 10px rgba(0, 0, 0, 0.45);
+  box-shadow: -3px -3px 10px rgba(0, 0, 0, 0.62);
 }
 
 [data-theme="blackbeard"] .op-page-curl-left {
   background: linear-gradient(
     225deg,
     transparent 47%,
-    rgba(0, 0, 0, 0.42) 49%,
-    #2b1b4a 50%,
-    #3d2469 72%,
-    rgba(245, 158, 11, 0.55) 100%
+    rgba(0, 0, 0, 0.52) 49%,
+    #5f4c36 50%,
+    #7f664a 72%,
+    #a88a64 100%
   );
-  box-shadow: 3px -3px 10px rgba(0, 0, 0, 0.45);
+  box-shadow: 3px -3px 10px rgba(0, 0, 0, 0.62);
 }
 
 /* Gentle opacity crossfade when prefers-reduced-motion: reduce is active */

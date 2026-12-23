@@ -204,8 +204,9 @@ export function PortfolioExperience() {
 
   const releaseWave = (el: Element | null) => {
     if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const card = el.matches("[data-dominion]");
-    const source = card ? el : document.querySelector("[data-dominion-portrait]");
+    const cardEl = el.closest("[data-dominion]");
+    const card = Boolean(cardEl) && cardEl?.getAttribute("data-dominion") !== "poster";
+    const source = card ? cardEl : document.querySelector("[data-dominion-portrait]");
     const rect = source?.getBoundingClientRect();
     const y = rect && rect.top + rect.height * (card ? 0.5 : 0.22);
     const visible = y !== undefined && y > 76 && y < innerHeight;
@@ -557,7 +558,11 @@ export function PortfolioExperience() {
           onActionBurst={conquerorOn ? releaseWave : triggerImpact}
         />
 
-        <GrandLineArcade />
+        <GrandLineArcade
+          armamentOn={armamentOn}
+          observationOn={observationOn}
+          obsBurstKey={obsBurstKey}
+        />
 
         {/* SECTION 03 · CAPTAIN'S OPEN LOGBOOK (About, Experience & Tech Stack) */}
         <LogbookExperienceSection
@@ -565,6 +570,9 @@ export function PortfolioExperience() {
           isDark={isDark}
           gearMode={gearMode}
           soundOn={drumSound}
+          armamentOn={armamentOn}
+          observationOn={observationOn}
+          obsBurstKey={obsBurstKey}
         />
 
         {/* SECTION 04 · CARVED ROAD PONEGLYPHS (Hackathons & Community) */}
@@ -572,6 +580,9 @@ export function PortfolioExperience() {
           sectionId="gl-events"
           isDark={isDark}
           gearMode={gearMode}
+          armamentOn={armamentOn}
+          observationOn={observationOn}
+          obsBurstKey={obsBurstKey}
           onSelectEvent={setSelectedEvent}
           onHoverReadout={setHoverReadout}
           onActionBurst={conquerorOn ? releaseWave : triggerImpact}
@@ -581,8 +592,12 @@ export function PortfolioExperience() {
         <MarineWarrantsCertsSection
           sectionId="gl-certs"
           isDark={isDark}
+          armamentOn={armamentOn}
+          observationOn={observationOn}
+          obsBurstKey={obsBurstKey}
           onSelectCert={setSelectedCert}
           onHoverReadout={setHoverReadout}
+          onActionBurst={conquerorOn ? releaseWave : triggerImpact}
         />
 
         {/* SECTION 06 · FULL-PAGE STICKY DEEP-OCEAN SEA CHART (Island Hopping) */}
@@ -600,6 +615,7 @@ export function PortfolioExperience() {
           isDark={isDark}
           armamentOn={armamentOn}
           observationOn={observationOn}
+          obsBurstKey={obsBurstKey}
           gearMode={gearMode}
           onHoverReadout={setHoverReadout}
         />
@@ -609,6 +625,9 @@ export function PortfolioExperience() {
           sectionId="gl-contact"
           isDark={isDark}
           drumsOn={gearMode === 5}
+          armamentOn={armamentOn}
+          observationOn={observationOn}
+          obsBurstKey={obsBurstKey}
           onImpact={(el, lbl) => triggerImpact(el, isDark ? "eclipse" : "dawn", lbl)}
         />
       </main>

@@ -10,6 +10,10 @@ import {
   type ReactNode,
 } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  ArmamentShineOverlay,
+  ObservationFutureSightOverlay,
+} from "./HakiEffects";
 import type { LogbookSpread } from "./OnePieceContainers";
 import {
   COMPANION_STRIP_COUNT,
@@ -86,7 +90,7 @@ function LogbookPageContent({
       />
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-y-0 hidden w-10 lg:block ${
+        className={`pointer-events-none absolute inset-y-0 hidden w-16 lg:block ${
           side === "left"
             ? "op-page-inner-curve-left right-0"
             : "op-page-inner-curve-right left-0"
@@ -98,9 +102,9 @@ function LogbookPageContent({
       </div>
 
       <div
-        className={`pointer-events-none absolute bottom-3 z-10 font-mono text-xs font-extrabold text-muted/70 ${
-          side === "left" ? "right-6" : "left-6"
-        }`}
+        className={`pointer-events-none absolute bottom-3 z-10 font-mono text-xs font-extrabold ${
+          isDark ? "text-[#B8A488]" : "text-muted/70"
+        } ${side === "left" ? "right-6" : "left-6"}`}
       >
         PAGE {pageNumber}
       </div>
@@ -120,10 +124,16 @@ export function PaperFlipLogbook({
   isDark,
   spreads,
   soundOn = true,
+  armamentOn = false,
+  observationOn = false,
+  obsBurstKey = 0,
 }: {
   isDark: boolean;
   spreads: LogbookSpread[];
   soundOn?: boolean;
+  armamentOn?: boolean;
+  observationOn?: boolean;
+  obsBurstKey?: number;
 }) {
   const [spreadIndex, setSpreadIndex] = useState(0);
   const [activeFlip, setActiveFlip] = useState<ActiveFlipSession | null>(null);
@@ -1247,13 +1257,29 @@ export function PaperFlipLogbook({
   };
 
   // Visual thickness cues on left/right stacked paper margins shift subtly with spread index
-  const leftStackDepth = 3 + displayIndex * 2;
-  const rightStackDepth = 3 + Math.max(0, spreads.length - 1 - displayIndex) * 2;
+  const leftStackDepth = 5 + displayIndex * 2;
+  const rightStackDepth = 5 + Math.max(0, spreads.length - 1 - displayIndex) * 2;
 
   return (
-    <div className="op-logbook-cover relative rounded-2xl p-2.5 sm:p-4">
+    <div
+      data-dominion=""
+      data-flipping={activeFlip ? "true" : undefined}
+      className={`op-logbook-cover gear-reactive-frame relative rounded-2xl p-2.5 sm:p-4 ${
+        armamentOn
+          ? "haki-armament-surface"
+          : observationOn
+            ? "haki-observation-surface"
+            : ""
+      }`}
+    >
+      <ArmamentShineOverlay active={armamentOn} variant="hero" />
+      <ObservationFutureSightOverlay
+        active={observationOn && !armamentOn}
+        burstKey={obsBurstKey}
+      />
+
       {/* Top Spread Bookmark Tabs & Controls */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+      <div className="relative z-10 mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
         <div
           role="tablist"
           aria-label="Logbook spreads"
@@ -1268,14 +1294,18 @@ export function PaperFlipLogbook({
                 role="tab"
                 aria-selected={active}
                 onClick={() => goToSpread(idx, "tab")}
-                className={`cursor-pointer rounded-t-lg border-2 px-3 py-1.5 font-mono text-xs font-extrabold transition-[background-color,color,border-color,transform] duration-150 ${
+                className={`rubber-pill cursor-pointer rounded-t-lg border-2 px-3 py-1.5 font-mono text-xs font-extrabold transition-[background-color,color,border-color,transform] duration-150 ${
                   active
-                    ? isDark
+                    ? armamentOn
                       ? "border-[#F59E0B] bg-[#F59E0B] text-[#08050E]"
-                      : "border-[#1B1136] bg-[#FCF9F0] text-[#1B1136]"
-                    : isDark
-                      ? "border-purple-500/40 bg-[#120C1F]/80 text-purple-200 hover:border-[#F59E0B]"
-                      : "border-[#3B1F0E] bg-[#7C4D2B] text-[#FFF8E7] hover:bg-[#935D36]"
+                      : isDark
+                        ? "border-[#D49B38] bg-[#292119] text-[#FAF2E1]"
+                        : "border-[#1B1136] bg-[#FCF9F0] text-[#1B1136]"
+                    : armamentOn
+                      ? "border-[#A855F7]/50 bg-black/60 text-[#E9DFFC] hover:border-[#FBBF24]"
+                      : isDark
+                        ? "border-[#6E4528] bg-[#3B2111] text-[#EBD7B7] hover:border-[#D49B38] hover:bg-[#4B2B17]"
+                        : "border-[#3B1F0E] bg-[#7C4D2B] text-[#FFF8E7] hover:bg-[#935D36]"
                 }`}
               >
                 {sp.tabLabel}
@@ -1287,7 +1317,13 @@ export function PaperFlipLogbook({
         <div className="flex items-center gap-2">
           <span
             aria-live="polite"
-            className="tabular-nums font-mono text-xs font-bold text-[#FFF8E7]/85"
+            className={`tabular-nums font-mono text-xs font-bold ${
+              armamentOn
+                ? "text-[#FDE047]"
+                : isDark
+                  ? "text-[#EBD8B7]/90"
+                  : "text-[#FFF8E7]/85"
+            }`}
           >
             Pages {displayLeftNum}–{displayRightNum} /{" "}
             {String(totalPages).padStart(2, "0")}
@@ -1297,7 +1333,13 @@ export function PaperFlipLogbook({
             disabled={displayIndex === 0}
             onClick={() => goToSpread(displayIndex - 1, "button")}
             aria-label="Previous logbook spread"
-            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 border-[#1B1136] bg-[#FCF9F0] px-2.5 py-1 font-mono text-xs font-extrabold text-[#1B1136] transition-[background-color,opacity,transform] duration-150 hover:bg-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+            className={`rubber-pill inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 px-2.5 py-1 font-mono text-xs font-extrabold transition-[background-color,border-color,opacity,transform] duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
+              armamentOn
+                ? "border-[#FBBF24]/60 bg-black/70 text-[#FDE047]"
+                : isDark
+                  ? "border-[#8C6239] bg-[#291B11] text-[#FAF2E1] hover:border-[#F59E0B] hover:bg-[#3A2617]"
+                  : "border-[#1B1136] bg-[#FCF9F0] text-[#1B1136] hover:bg-white"
+            }`}
           >
             <ChevronLeft className="h-3.5 w-3.5" /> Prev
           </button>
@@ -1306,19 +1348,24 @@ export function PaperFlipLogbook({
             disabled={displayIndex >= spreads.length - 1}
             onClick={() => goToSpread(displayIndex + 1, "button")}
             aria-label="Next logbook spread"
-            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 border-[#1B1136] bg-[#FACC15] px-2.5 py-1 font-mono text-xs font-extrabold text-[#1B1136] transition-[filter,opacity,transform] duration-150 hover:brightness-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+            className={`rubber-pill inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 px-2.5 py-1 font-mono text-xs font-extrabold transition-[filter,opacity,transform] duration-150 hover:brightness-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
+              isDark || armamentOn
+                ? "border-[#1E1007] bg-[#F59E0B] text-[#1A0E06]"
+                : "border-[#1B1136] bg-[#FACC15] text-[#1B1136]"
+            }`}
           >
             Flip <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Sewn Spine Ribbon Bookmark (sits underneath arching 3D paper pages) */}
+      {/* Sewn Spine Cloth Ribbon Bookmark with Notched Tail (sits underneath arching 3D paper pages) */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute -top-2 right-4 z-10 h-9 w-4 rounded-b-md border-2 border-t-0 shadow-md lg:right-auto lg:left-1/2 lg:h-10 lg:w-5 lg:-translate-x-1/2 ${
+        style={{ clipPath: "polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)" }}
+        className={`pointer-events-none absolute -top-2 right-4 z-10 h-11 w-4 border-x-2 border-t-0 shadow-md lg:right-auto lg:left-1/2 lg:h-12 lg:w-5 lg:-translate-x-1/2 ${
           isDark
-            ? "border-[#1B1136] bg-[#F59E0B]"
+            ? "border-[#1E0A0A] bg-gradient-to-b from-[#DC2626] via-[#B91C1C] to-[#7F1D1D]"
             : "border-[#1B1136] bg-[#D91B7A]"
         }`}
       />
@@ -1355,13 +1402,21 @@ export function PaperFlipLogbook({
               ? { minHeight: `${lockedMinHeight}px` }
               : undefined
           }
-          className={`op-logbook-spread-stack relative grid grid-cols-1 rounded-md border-2 border-border-ink/60 lg:grid-cols-2 ${
-            reducedFadeTick > 0 ? "op-logbook-reduced-fade" : ""
-          }`}
+          className={`op-logbook-spread-stack relative grid grid-cols-1 rounded-md border-2 lg:grid-cols-2 ${
+            isDark && !armamentOn
+              ? "border-[#6B543C]/80"
+              : "border-border-ink/60"
+          } ${reducedFadeTick > 0 ? "op-logbook-reduced-fade" : ""}`}
           key={reducedFadeTick > 0 ? `reduced-${reducedFadeTick}` : "logbook-stage"}
         >
           {/* Left Page Slot */}
-          <div className="relative overflow-hidden rounded-t-md lg:rounded-l-md lg:rounded-tr-none lg:border-r-[3px] lg:border-border-ink/40">
+          <div
+            className={`relative overflow-hidden rounded-t-md lg:rounded-l-md lg:rounded-tr-none lg:border-r-[3px] ${
+              isDark && !armamentOn
+                ? "lg:border-[#120A05]/80"
+                : "lg:border-border-ink/40"
+            }`}
+          >
             <LogbookPageContent
               content={staticLeftSpread.leftPage}
               pageNumber={staticLeftPageNum}
@@ -1389,7 +1444,11 @@ export function PaperFlipLogbook({
                         aria-hidden="true"
                         className="op-page-curl-left absolute bottom-0 left-0 h-9 w-9"
                       />
-                      <span className="relative z-10 inline-flex items-center gap-1 pl-6 font-mono text-xs font-extrabold text-accent group-hover:underline">
+                      <span
+                        className={`relative z-10 inline-flex items-center gap-1 pl-6 font-mono text-xs font-extrabold group-hover:underline ${
+                          isDark ? "text-[#F5B942]" : "text-accent"
+                        }`}
+                      >
                         <ChevronLeft className="h-3.5 w-3.5" /> Turn Back
                       </span>
                     </button>
@@ -1415,7 +1474,13 @@ export function PaperFlipLogbook({
           </div>
 
           {/* Right Page Slot */}
-          <div className="relative overflow-hidden rounded-b-md border-t-[3px] border-border-ink/40 lg:rounded-r-md lg:rounded-bl-none lg:border-t-0">
+          <div
+            className={`relative overflow-hidden rounded-b-md border-t-[3px] lg:rounded-r-md lg:rounded-bl-none lg:border-t-0 ${
+              isDark && !armamentOn
+                ? "border-[#120A05]/80"
+                : "border-border-ink/40"
+            }`}
+          >
             <LogbookPageContent
               content={staticRightSpread.rightPage}
               pageNumber={staticRightPageNum}
@@ -1443,7 +1508,11 @@ export function PaperFlipLogbook({
                         aria-hidden="true"
                         className="op-page-curl-right absolute right-0 bottom-0 h-9 w-9"
                       />
-                      <span className="relative z-10 inline-flex items-center gap-1 font-mono text-xs font-extrabold text-accent group-hover:underline">
+                      <span
+                        className={`relative z-10 inline-flex items-center gap-1 font-mono text-xs font-extrabold group-hover:underline ${
+                          isDark ? "text-[#F5B942]" : "text-accent"
+                        }`}
+                      >
                         Turn Page <ChevronRight className="h-3.5 w-3.5" />
                       </span>
                     </button>
