@@ -176,7 +176,7 @@ export function drawDeck(
     return;
   }
 
-  const stone = art.flagstone;
+  const stone = art.masonry;
   const deep = h >= 100;
   const a = exposedSide(l, ledges, false),
     b = exposedSide(l, ledges, true);

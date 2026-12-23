@@ -1,6 +1,6 @@
 # The Great Escape · Impel Down roster
 
-Numbers show the timed route. In [Expedition](./escape-expedition.md), the quay leads first to Blugori Alpha. The route then branches toward the Salt Vault and Furnace Hall. Breaking all six moorings frees the launch and opens the route to the warden. Each linked name opens the official Japanese character directory or an arc-era source.
+Numbers show the timed route. In [Expedition](./escape-expedition.md), the quay leads first to Blugori Alpha. The route then branches toward the Salt Vault and Furnace Hall. Breaking all six moorings frees the Sunny and opens the route to the warden. Each linked name opens the official Japanese character directory or an arc-era source.
 
 | Order | Encounter in the game | Source and role |
 | --- | --- | --- |
@@ -15,3 +15,9 @@ Numbers show the timed route. In [Expedition](./escape-expedition.md), the quay 
 The game keeps the [Impel Down arc](https://one-piece.com/story/impel_down/index.html) leadership. The current profiles for [Hannyabal](https://one-piece.com/character/Hannyabal/index.html) and [Magellan](https://one-piece.com/character/Magellan/index.html) reflect the later change in command.
 
 The jailer, riot shielder, beast and flying sentry are game-specific enemies. Other documented prison guards include the [Basilisk](https://one-piece.com/character/Basilisk/index.html) and the [Sphinx](https://one-piece.com/character/Sphinx/index.html), both on Level 2.
+
+## Art and gameplay
+
+The hero uses new action drawings in `public/arcade/escape/gear-five`, based on the Gear 5 design from `feat/gear5-luffy`. Sprite timing follows simulation time and movement distance. The dock and chart share the portfolio’s Thousand Sunny illustration. Both are deliberate additions to the game's version of the escape.
+
+The keeper sheet has four poses per row. The first seven rows follow the timed route. Two more show Magellan with the purple Hydra and red Venom Demon. The last four are patrols. The encounters keep their existing attacks, including the Manticore’s aerial passes, even though its design is a human-faced lion without wings. The six rescued crewmates and the layout of the prison are specific to this game.

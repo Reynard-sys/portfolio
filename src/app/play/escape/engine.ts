@@ -467,6 +467,15 @@ const SHADE_COOLDOWN = 1.5;
 const PARRY_WINDOWS = [0.17, 0.11, 0.07] as const;
 const CHARGE_DURATION = 0.42;
 
+// Record poses on the simulation clock. Drawing twice, pausing, or waiting
+// through hitstop must never advance an attack, footfall or somersault.
+function heroMotion() {
+  return {
+    distance: 0, stop: 0, jump: -1, wall: -1, land: -1, slam: -1,
+    hurt: -1, cast: -1, castAim: 0, castDir: 1, dash: -1, bounce: -1, strike: -1,
+  };
+}
+
 export function retractSpikeState(
   s: RetractSpike,
   t: number,
@@ -562,6 +571,7 @@ export class Escape {
   sparks: (Point & { life: number; color: string; word: string })[] = [];
   spells: SpellEffect[] = [];
 
+  motion = heroMotion();
   player = { x: 75, y: 800 };
   safePos: Point = { x: 75, y: 800 };
   private safeTimer = 0;
@@ -897,6 +907,14 @@ export class Escape {
     return this.shadeCooldown <= 0;
   }
 
+  get chargeProgress() {
+    return this.chargeTime / CHARGE_DURATION;
+  }
+
+  get isChargedStrike() {
+    return this.showingStrike && this.chargedSwing;
+  }
+
   get showingStrike() {
     return this.swing > 0 && !this.swingCancelled;
   }
@@ -1140,6 +1158,8 @@ export class Escape {
       this.spellLock =
       this.checkpointBanner =
         0;
+    this.motion = heroMotion();
+    this.motion.stop = this.local;
     this.squashX = 1;
     this.squashY = 1;
     this.lastHitSweetspot = false;
@@ -1536,6 +1556,7 @@ export class Escape {
       this.recoil = away * (dmg >= 2 ? 430 : 350);
       if (Math.sign(this.vx) === -away) this.vx *= 0.12;
       this.vy = dmg >= 2 ? -330 : -270;
+      this.motion.hurt = this.local;
       this.hurtLock = dmg >= 2 ? 0.21 : 0.16;
       this.knockbackDir = away;
       this.bumpCooldown = 0.24;
@@ -1830,9 +1851,9 @@ export class Escape {
       if (!this.boss) {
         const n = this.campaign.cleared.size;
         this.updrafts = currents(this.campaign.cleared);
-        this.narrate(n === 6 ? "The launch is free! Ride the current marked Surface above the dry dock." :
+        this.narrate(n === 6 ? "The Sunny is free! Ride the current marked Surface above the dry dock." :
           n === 1 ? "The first chain breaks. Steam returns to the dock and the shaft outside." :
-          n % 2 === 0 ? "The launch rises. A new current climbs the dry dock." :
+          n % 2 === 0 ? "The Sunny rises. A new current climbs the dry dock." :
           "Another chain falls. The crew can see daylight through the grates.");
       }
       this.campaign.revision++;
@@ -1905,10 +1926,13 @@ export class Escape {
       this.cue("cast", this.fruit);
       this.cutJump = false;
       this.jumpHold = 0;
+      this.motion.cast = this.local;
+      this.motion.castDir = this.face;
       this.glow = 0.36;
       this.wallSlide = 0;
 
       const spellAim = useAim > 0 && this.ground ? 0 : useAim;
+      this.motion.castAim = spellAim;
       const scale = this.relicBonuses.tier2RadiusScale;
       this.invincible = Math.max(this.invincible, spellAim === 1 ? 0.48 : 0.3);
       this.ground = undefined;
@@ -2016,6 +2040,9 @@ export class Escape {
     this.cutJump = false;
     this.jumpHold = 0;
     this.cooldown = this.cooldownMax;
+    this.motion.cast = this.local;
+    this.motion.castDir = this.face;
+    this.motion.castAim = this.fruit === "Flame" || this.fruit === "Rubber" ? -1 : 0;
     this.glow = 0.28;
     this.wallSlide = 0;
     this.ground = undefined;
@@ -2064,6 +2091,7 @@ export class Escape {
   }
 
   private resolveDiveSlam() {
+    this.motion.slam = this.local;
     this.diveActive = false;
     const p = this.player;
     this.shake = 0.22;
@@ -2150,6 +2178,7 @@ export class Escape {
   private bounce(targetX?: number) {
     if (this.bounced) return;
     this.bounced = true;
+    this.motion.bounce = this.local;
     this.ground = undefined;
     this.wallSlide = 0;
     this.jumpHold = 0;
@@ -2842,6 +2871,7 @@ export class Escape {
       this.dashUp = this.relicBonuses.upDash && this.queuedDashUp;
       this.cutJump = false;
       this.jumpVel = JUMP_SPEED;
+      this.motion.dash = this.local;
       this.dash = this.campaign ? (burstFrames - 0.5) / 60 : DASH_DURATION;
       this.dashDelay = this.campaign ? (this.relicBonuses.upDash ? 0.4 : 0.6) :
         DASH_COOLDOWN + this.relicBonuses.dashCooldownDelta;
@@ -2952,6 +2982,7 @@ export class Escape {
         this.recoilLock = 0;
         this.setSquash(0.84, 1.18);
         this.kickDust(p.x + halfW * activeWall, p.y - 10, kickDir);
+        this.motion.jump = this.local;
         this.cue("wallJump");
       } else if (this.buffer > 0 && !landingSoon &&
           (this.grace > 0 || this.air < (this.saved.includes(2) ? 2 : 1) + this.relicBonuses.extraAirJumps)) {
@@ -2969,6 +3000,7 @@ export class Escape {
         this.diveActive = false;
         this.cutJump = true;
         this.setSquash(0.85, 1.16);
+        this.motion.jump = this.local;
         this.cue("leap");
       } else if (this.cutJump && input.jumpHeld === false) {
         // Ease out the cut as the boost expires. A late release should not
@@ -3000,6 +3032,7 @@ export class Escape {
         this.queuedCharge = this.comboConnected = false;
         this.swingCancelled = false;
         if (this.campaign) this.gritIcd = 0;
+        this.motion.strike = this.local;
         this.swingDuration = this.spec.cadence;
         this.swing = this.swingDuration;
         this.strike = this.face;
@@ -3179,6 +3212,7 @@ export class Escape {
     // Restore air abilities on a safe grip, without interrupting the ascent.
     if (!this.ground && this.dash <= 0 && touchingWall !== 0 && this.vy > -120 && !this.diveActive && this.wallLock <= 0) {
       if (this.campaign) this.dashDelay = 0;
+      if (this.wallSlide !== touchingWall) this.motion.wall = this.local;
       this.wallSlide = touchingWall;
       this.lastWallDir = touchingWall;
       this.wallCoyote = 0.11;
@@ -3227,6 +3261,7 @@ export class Escape {
         if (lastY <= r.y + 8 && p.y >= r.y) {
           p.y = r.y;
           if (!wasGrounded && this.vy > 325) {
+            this.motion.land = this.local;
             if (this.campaign) this.cue("land", undefined, this.activeBossConfig.id);
             this.kickDust(p.x, p.y, 0);
             this.setSquash(1.18, 0.84);
@@ -3253,6 +3288,16 @@ export class Escape {
           break;
         }
       }
+    }
+    // Only self-powered travel advances the stride. Exclude moving
+    // platforms, blocked input, recoil and teleports from the step length.
+    const stair = this.motion.distance > 0 && this.grace > 0 && this.vy >= 0 && this.vy < 130 && !this.dash;
+    const travel = Math.min(Math.abs(p.x - prevX), Math.abs(this.vx) * dt);
+    if ((this.ground || stair) && input.dir && travel > 0 && !this.recoilLock && !this.hurtLock) {
+      this.motion.distance += travel;
+    } else {
+      if (this.motion.distance && this.ground) this.motion.stop = this.local;
+      this.motion.distance = 0;
     }
     if (this.campaign) {
       if (!wasGrounded && this.ground) {

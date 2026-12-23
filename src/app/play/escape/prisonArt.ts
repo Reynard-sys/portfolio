@@ -1,62 +1,64 @@
+import { loadHero } from "./gearFive";
 import type { Pen } from "./cel";
 import { BOSS_CONFIGS } from "./bosses";
 
 export function loadPrisonArt() {
   const load = (name: string) => {
     const image = new Image();
-    image.src = `/arcade/${name}.webp`;
+    image.src = `/arcade/escape/${name}.webp`;
     return image;
   };
+  const sunny = new Image();
+  sunny.src = "/images/thousand-sunny.png";
   return {
-    art: load("prison"),
-    flagstone: load("flagstone"),
-    provisions: load("provisions"),
-    fittings: load("dock-fittings"),
-    machinery: load("prison-machinery"),
-    sailors: load("sailors"),
-    masonry: load("masonry"),
-    rigging: load("rigging"),
-    ironwork: load("ironwork"),
-    chambers: BOSS_CONFIGS.map((_, i) => load(i === 6 ? "tribunal" : `arena-${i}`)),
+    sunny,
+    hero: loadHero(),
+    keepers: load("keepers"),
+    dock: load("dock"),
+    pumps: load("pumps"),
+    crown: load("crown"),
+    props: load("props"),
+    hardware: load("hardware"),
+    sailors: load("crew"),
+    masonry: load("stone"),
+    chambers: BOSS_CONFIGS.map(({ id }) => load(id)),
   };
 }
 
 export type PrisonArt = ReturnType<typeof loadPrisonArt>;
 
-// Source rectangles in the original 1536 x 1024 atlases. Expressing them
-// independently of export resolution keeps adjacent sprites out of the crop.
+// Tight cells in native sheet pixels. Detail crops reuse the same ink as
+// their parent object so the moving portions stay registered.
 const frames = {
-  bell: ["provisions", 60, 10, 406, 495],
-  lantern: ["provisions", 625, 3, 278, 502],
-  meat: ["provisions", 1020, 143, 501, 273],
-  weeds: ["provisions", 6, 601, 506, 391],
-  pennant: ["provisions", 543, 506, 451, 517],
-  crystal: ["provisions", 1087, 506, 369, 511],
-  compass: ["fittings", 54, 6, 412, 515],
-  cage: ["fittings", 570, 1, 399, 531],
-  plinth: ["fittings", 1042, 126, 473, 386],
-  gem: ["fittings", 108, 541, 305, 462],
-  arrow: ["fittings", 512, 657, 511, 232],
-  corbel: ["fittings", 1026, 590, 506, 403],
-  cap: ["fittings", 1455, 597, 68, 109],
-  salt: ["machinery", 5, 14, 497, 529],
-  cauldron: ["machinery", 562, 4, 418, 550],
-  column: ["machinery", 1161, 5, 291, 546],
-  sluice: ["machinery", 13, 678, 479, 254],
-  grate: ["machinery", 516, 716, 508, 168],
-  spring: ["machinery", 1040, 660, 494, 289],
-  coil: ["machinery", 1072, 787, 434, 98],
-  piston: ["machinery", 1054, 660, 472, 129],
-  chain: ["machinery", 579, 19, 52, 146],
+  bell: ["props", 53, 23, 223, 284],
+  lantern: ["props", 386, 17, 174, 288],
+  meat: ["props", 628, 107, 295, 146],
+  weeds: ["props", 954, 55, 296, 234],
+  pennant: ["props", 48, 335, 254, 299],
+  crystal: ["props", 366, 326, 212, 289],
+  compass: ["props", 665, 326, 246, 291],
+  cage: ["props", 990, 326, 223, 295],
+  plinth: ["props", 38, 666, 253, 215],
+  gem: ["props", 378, 633, 188, 250],
+  arrow: ["props", 638, 702, 293, 129],
+  corbel: ["props", 962, 662, 267, 227],
+  cap: ["props", 1180, 663, 48, 79],
+  salt: ["props", 26, 907, 283, 314],
+  cauldron: ["props", 361, 909, 223, 308],
+  column: ["props", 690, 906, 170, 316],
+  chain: ["props", 376, 910, 35, 95],
+  spring: ["props", 949, 972, 282, 233],
+  coil: ["props", 995, 1056, 198, 99],
+  piston: ["props", 950, 973, 280, 84],
+  sluice: ["hardware", 839, 972, 393, 149],
+  grate: ["hardware", 839, 972, 393, 149],
 } as const;
 
 export function sprite(c: Pen, art: PrisonArt, name: keyof typeof frames, x: number, y: number, w: number, h: number) {
   const [sheet, sx, sy, sw, sh] = frames[name];
   const img = art[sheet];
   if (!img.naturalWidth) return false;
-  const dx = img.naturalWidth / 1536,
-    dy = img.naturalHeight / 1024;
-  c.drawImage(img, sx * dx, sy * dy, sw * dx, sh * dy, x, y, w, h);
+  c.drawImage(img, sx, sy, sw, sh, x, y, w, h);
   return true;
 }
 
@@ -67,10 +69,10 @@ export function sailor(c: Pen, art: PrisonArt, i: number, x: number, y: number, 
     h = image.naturalHeight;
   c.drawImage(
     image,
-    (i + 0.035) * w,
-    h * 0.19,
-    w * 0.93,
-    h * 0.68,
+    (i + 0.018) * w,
+    h * 0.20,
+    w * 0.96,
+    h * 0.65,
     x - height * 0.38,
     y - height,
     height * 0.76,

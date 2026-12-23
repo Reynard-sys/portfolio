@@ -44,7 +44,6 @@ import { PrisonChart } from "./PrisonChart";
 import { bells, districts, objective, readCampaign, saveKey, type CampaignSave } from "./campaign";
 import { draw } from "./paint";
 import { loadPrisonArt } from "./prisonArt";
-import { drawCover } from "./runner";
 import s from "./escape.module.css";
 
 const format = (n: number) =>
@@ -98,44 +97,7 @@ const controlGroups = [
 
 type InputMode = "keyboard" | "gamepad";
 
-const fruitCards: Record<Fruit, { basic: string; haki: string }> = {
-  Rubber: {
-    basic: "Long reach & high pogo",
-    haki: "Red Hawk & Elephant Dive",
-  },
-  Flame: {
-    basic: "Wide scorching sweeps",
-    haki: "Hiken blast & Flame Rocket",
-  },
-  Ice: {
-    basic: "Chilling blade & ice shelves",
-    haki: "Freezing nova & Ice Age",
-  },
-  Lightning: {
-    basic: "Rapid Static & blink-dash",
-    haki: "El Thor bolt & Thunder Dive",
-  },
-};
-
 type CueFn = Escape["cue"];
-
-function Cover({ fruit }: { fruit: Fruit }) {
-  const art = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const el = art.current;
-    const c = el?.getContext("2d");
-    if (!el || !c) return;
-    const observer = new ResizeObserver(() => {
-      const size = Math.min(2048, Math.round(el.clientWidth * Math.max(1.5, devicePixelRatio)));
-      el.width = el.height = size;
-      c.setTransform(size / 640, 0, 0, size / 640, 0, 0);
-      drawCover(c, fruit, fruitStats[fruit].color, fruitStats[fruit].accent);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [fruit]);
-  return <canvas className={s.cover} ref={art} width={640} height={640} aria-hidden="true" />;
-}
 
 function FruitGlyph({ fruit, size = 16 }: { fruit: Fruit; size?: number }) {
   return (
@@ -184,10 +146,12 @@ function MaskPip({ intact, low }: { intact: boolean; low: boolean }) {
     >
       <path
         className={s.maskShell}
-        d="M9 1.5C5.2 1.5 2.4 4.2 2.4 8.6c0 4.4 2.1 8.8 6.6 11.9 4.5-3.1 6.6-7.5 6.6-11.9 0-4.4-2.8-7.1-6.6-7.1Z"
+        d="M5 15a6.9 6.9 0 1 1 8 0v4H5Z"
       />
       {intact ? (
         <>
+          <path fill="#ffcf54" stroke="#221424" d="M1 8h16l-2-2-2-3H5L3 6Z" />
+          <path stroke="#c32c32" strokeWidth="1.8" d="M3 6h12" />
           <ellipse className={s.maskEye} cx="6.2" cy="10.2" rx="1.65" ry="2.35" />
           <ellipse className={s.maskEye} cx="11.8" cy="10.2" rx="1.65" ry="2.35" />
         </>
@@ -612,7 +576,7 @@ export default function GreatEscape() {
           pick((current) => {
             const idx = order.indexOf(current);
             if (idx < 0) return order[0];
-            if (padEvent.menuDy !== 0) return order[(idx + 2) % order.length];
+            if (padEvent.menuDy !== 0) return order[(idx + padEvent.menuDy + order.length) % order.length];
             return order[(idx + padEvent.menuDx + order.length) % order.length];
           });
         }
@@ -726,15 +690,17 @@ export default function GreatEscape() {
     const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
     const paint = (stepDt = 0) => {
       const prompt = inputModeRef.current === "gamepad" ? "gamepad" : coarsePointer ? "touch" : "keyboard";
-      if (w && h) draw(ctx, game, w, h, assets, reduce, stepDt, prompt);
+      if (mode !== "intro" && w && h) draw(ctx, game, w, h, assets, reduce, stepDt, prompt);
     };
     function resize() {
-      const dpr = Math.min(1.5, devicePixelRatio || 1);
       w = el.clientWidth;
       h = el.clientHeight;
+      // Resolve small ink details at native display density, with a
+      // bounded backing store on large monitors and high-DPI phones.
+      const dpr = Math.min(devicePixelRatio || 1, 3, Math.max(1, Math.sqrt(4_800_000 / (w * h))));
       el.width = Math.max(1, Math.round(w * dpr));
       el.height = Math.max(1, Math.round(h * dpr));
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(el.width / (w || 1), 0, 0, el.height / (h || 1), 0, 0);
       paint(0);
     }
     const layers = Object.values(assets).flat();
@@ -886,59 +852,20 @@ export default function GreatEscape() {
             )}
           </div>
           <div className={s.start}>
-            <b>Impel Down · The flooded prison</b>
-            <div className={s.masthead}>
-              <h1>
-                The Great <span>Escape</span>
-              </h1>
-              <Cover fruit={fruit} />
-            </div>
-            <p>
-              Six keepers chained your ship to the prison. Follow the lamps west to rescue Patch,
-              break the moorings and sail past the warden.
-            </p>
-            <div className={s.bossLadder}>
-              <b>Expedition</b> Untimed · Autosaves on this device · {inputMode === "gamepad" ? "Start" : "M"} for the prison map
-            </div>
+            <h1 className={s.masthead}>The Great Escape</h1>
+            <b className={s.arc}>Impel Down</b>
+            <p className={s.pitch}>Rescue your crew, break the six moorings and get past Warden Magellan.</p>
             <fieldset className={s.fruitGrid}>
-              <legend>
-                Choose a Devil Fruit{inputMode === "gamepad" ? " · Left Stick / D-Pad" : ""}
-              </legend>
-              {(Object.keys(fruits) as Fruit[]).map((f) => {
-                const spec = fruitStats[f];
-                const card = fruitCards[f];
-                return (
-                  <button
-                    key={f}
-                    type="button"
-                    className={s.fruitCard}
-                    aria-pressed={fruit === f}
-                    style={
-                      {
-                        "--fruit-color": spec.color,
-                        "--fruit-accent": spec.accent,
-                      } as CSSProperties
-                    }
-                    onClick={() => pick(f)}
-                  >
-                    <span className={s.fruitCardHead}>
-                      <span className={s.fruitCardIcon}>
-                        <FruitGlyph fruit={f} size={15} />
-                      </span>
-                      <strong>{f}</strong>
-                      <em>{spec.name}</em>
-                    </span>
-                    <span className={s.fruitCardLine}>
-                      <b>Strike</b> {card.basic}
-                    </span>
-                    <span className={s.fruitCardLine}>
-                      <b>Haki</b> {card.haki}
-                    </span>
-                  </button>
-                );
-              })}
+              <legend>Choose a Devil Fruit{inputMode === "gamepad" ? " · D-Pad" : ""}</legend>
+              {(Object.keys(fruits) as Fruit[]).map((f, i) => (
+                <button key={f} type="button" aria-pressed={fruit === f}
+                  className={s.fruitCard} onClick={() => pick(f)} title={fruits[f]}>
+                  <span aria-hidden="true" style={{ backgroundPosition: (i * 100 / 3) + "% center" }} />
+                  {f}
+                </button>
+              ))}
             </fieldset>
-            <p className={s.help}>{fruits[fruit]}</p>
+            <p className={s.help} aria-live="polite">{fruits[fruit]}</p>
             <div className={s.ctaRow}>
               {save && <button className={s.go} onClick={() => play("continue")}>
                 Continue <ArrowRight />
@@ -950,37 +877,22 @@ export default function GreatEscape() {
               <button className={s.secondary} onClick={() => play("timed")}>
                 {inputMode === "gamepad" && "X · "}Timed run · 6:30
               </button>
+              {!save && <small>Expedition autosaves on this device</small>}
               {save && <small>{save.fruit} · {save.cleared.length}/6 chains broken</small>}
               {best > 0 && <small>Fastest timed run · {format(best)}</small>}
               {storageError && <small>Storage unavailable · Saved in this tab only</small>}
             </div>
           </div>
-          <small className={s.touchHelp}>
-            Dive to bounce off guards and saws. Tap Parry just before a hit, then Slash to riposte.
-            Pause to trace the prison passages. With upgrades, hold Rise + Dash to climb or
-            hold and release Slash to break armor.
-          </small>
           <small className={s.keyHelp}>
-            {inputMode === "gamepad" ? (
-              <>
-                Left Stick Move &amp; Aim · A Jump / Double-Jump / Wall-Jump · RT Shade Dash · X (+
-                ↑/↓) 4-Dir Attack &amp; Pogo · RB (+ ↑/↓) Devil Fruit / Haki Skill (3 Haki) · Hold B
-                Focus Heal · LB/Y Parry · Start Pause
-              </>
-            ) : (
-              <>
-                A/D Move · Space Jump / Double-Jump / Wall-Jump · Shift/L Shade Dash · J/X + W/S
-                4-Dir Attack &amp; Pogo (Buzzsaws, Crystals, Guards) · K/C + W/S Devil Fruit / Haki
-                Art (3 Haki) · F Focus Heal · E/U/Z Parry · Esc Pause
-              </>
-            )}
-            {" "}· Upgrades unlock ↑ + Dash and charged attacks.
+            {inputMode === "gamepad"
+              ? "LS Move · A Jump · RT Dash · X Attack · RB Fruit · B Heal · LB Parry · Start Chart"
+              : "A/D Move · Space Jump · Shift Dash · J Attack · K Fruit · F Heal · E Parry · M Chart"}
           </small>
+          <small className={s.touchHelp}>Tap Jump twice to leap higher. Use Dive to bounce off guards.</small>
         </section>
       ) : (
         <>
           <header className={s.hud}>
-            {/* Top-Left Hollow Knight Minimalist HUD */}
             <div className={s.hkLeft}>
               <div className={s.hkOrbCol}>
                 <SoulOrb game={game} inputMode={inputMode} />
@@ -995,7 +907,7 @@ export default function GreatEscape() {
               </div>
 
               <div>
-                <div className={s.maskRow} aria-label={`${game.hp} of 9 masks`}>
+                <div className={s.maskRow} aria-label={`${game.hp} of 9 health points`}>
                   {Array.from({ length: 9 }, (_, i) => (
                     <MaskPip key={i} intact={i < game.hp} low={game.hp <= 2} />
                   ))}
@@ -1092,7 +1004,7 @@ export default function GreatEscape() {
                   game.local < 4 && <p className={s.hint}>{game.campaign ?
                     game.campaign.rest >= camps.length && !game.campaign.cleared.has(game.level) ? districts[game.level][2] :
                       game.campaign.cleared.size ? objective(game.campaign.cleared.size) :
-                        game.saved.includes(0) ? "Patch is aboard. Break the six chains to free the launch." : "Free the launch by breaking six chains. Find Patch on the quay." : hint}</p>)}
+                        game.saved.includes(0) ? "Patch is aboard. Break the six chains to free the Sunny." : "Break six chains to free the Thousand Sunny. Find Patch on the quay." : hint}</p>)}
 
               {/* Boss Health Bar */}
               {game.arenaState === "locked" && bossMax > 0 && (
@@ -1108,6 +1020,8 @@ export default function GreatEscape() {
                     } as CSSProperties
                   }
                 >
+                  <span className={s.bossPortrait} aria-hidden="true"
+                    style={{ backgroundPositionY: (game.level * 100 / 12) + "%" }} />
                   <div className={s.bossMeta}>
                     <div className={s.bossTitleGroup}>
                       <span className={s.phaseBadge}>P{phase}</span>
@@ -1333,11 +1247,11 @@ export default function GreatEscape() {
                 {mode === "won" && (
                   <p>
                     {game.campaign ? (game.saved.length === 6 ?
-                      "All six aboard. Bells raises the patched sail and the launch slips past the sea wall." :
-                      `The launch clears the sea wall. You got ${game.saved.length} of your six crewmates out.`) :
+                      "All six aboard. Bells raises the patched sail and the Sunny slips past the sea wall." :
+                      `The Sunny clears the sea wall. You got ${game.saved.length} of your six crewmates out.`) :
                      game.saved.length === 6
-                      ? "No one left behind. Your crew stole the Warden’s flagship!"
-                      : "You commandeered a patrol boat with " +
+                      ? "No one left behind. Your crew escaped aboard the Sunny!"
+                      : "You sailed out on the Sunny with " +
                         game.saved.length +
                         " rescued prisoners."}
                     <br />

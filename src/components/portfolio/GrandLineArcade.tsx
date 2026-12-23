@@ -19,7 +19,7 @@ const games = [
     title: "The Great Escape",
     genre: "Action platformer",
     detail: "Explore the flooded prison, free your crew and sail out.",
-    art: "/arcade/prison.webp",
+    art: "/arcade/escape/breakout.webp",
     scoreKey: "arcade:escape:best",
     record: (seconds: number) =>
       `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} timed escape`,

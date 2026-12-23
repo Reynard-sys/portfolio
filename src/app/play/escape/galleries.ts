@@ -1,5 +1,5 @@
 import { arrow, sprite, pool, type PrisonArt } from "./prisonArt";
-import { vessel, shrines } from "./world";
+import { vessel, shrines, dock } from "./world";
 import type { Bounce } from "./terrain";
 import { cel, dot, joint, paper, type Pen } from "./cel";
 import type { Escape } from "./engine";
@@ -37,10 +37,10 @@ function arch(c: Pen, x: number, y: number, w: number, h: number, tint: string) 
 }
 
 function lamp(c: Pen, x: number, y: number, t: number, dir: number, assets: PrisonArt) {
-  const art = assets.rigging;
+  const art = assets.hardware;
   joint(c, x, y);
   glow(c, 0, -114, 128 + Math.cos(t * 3 + x) * 5, "#ff9d32");
-  if (art?.naturalWidth) c.drawImage(art, 288, 477, 192, 543, -28, -158, 56, 162);
+  if (art?.naturalWidth) c.drawImage(art, 987, 15, 118, 383, -28, -158, 56, 162);
   else dot(c, 0, -114, 10, paper);
   if (dir) {
     c.translate(0, -55);
@@ -61,7 +61,7 @@ function wheel(c: Pen, x: number, y: number, r: number, t: number, art?: HTMLIma
   c.beginPath();
   c.arc(0, 0, 105, 0, Math.PI * 2);
   c.clip();
-  if (art?.naturalWidth) c.drawImage(art, 902, 497, 450, 456, -106, -106, 212, 212);
+  if (art?.naturalWidth) c.drawImage(art, 70, 457, 285, 285, -106, -106, 212, 212);
   c.restore();
 }
 
@@ -91,8 +91,8 @@ function landmark(c: Pen, id: number, t: number, assets: PrisonArt) {
     case 0:
       for (const x of [-150, 150]) sprite(c, assets, "column", x - 70, -300, 140, 537);
       sprite(c, assets, "sluice", -222, -332, 444, 71);
-      wheel(c, 0, -14, 152, t, assets.rigging);
-      wheel(c, 198, 56, 74, -t * 2, assets.rigging);
+      wheel(c, 0, -14, 152, t, assets.hardware);
+      wheel(c, 198, 56, 74, -t * 2, assets.hardware);
       break;
     case 1:
       for (const [x, h] of [
@@ -171,10 +171,15 @@ export function drawGalleries(
   h: number,
   assets: PrisonArt,
 ) {
-  const art = assets.ironwork;
+  const art = assets.hardware;
   const near = (a: number, b: number, pad: number) => a > x - pad && a < x + w + pad && b > y - pad && b < y + h + pad;
+  // Let the painted dock show through between districts. Fade the
+  // foreground arches back in as the player leaves the ship.
+  const distance = Math.abs(g.player.x - dock.x);
+  const opacity = Math.max(0, Math.min(1, (distance - 330) / 320));
+  if (!opacity) return;
   c.save();
-  c.globalAlpha = 0.8 * (1 - g.shutterProgress);
+  c.globalAlpha = 0.45 * opacity * (1 - g.shutterProgress);
   for (const [start, base, span, rise, n, tint] of vaults) {
     for (let i = 0; i < n; i++) {
       const center = start + (i + 0.5) * span;
@@ -182,7 +187,7 @@ export function drawGalleries(
       if (art?.naturalWidth) {
         c.save();
         c.globalAlpha *= 0.68;
-        c.drawImage(art, 40, 0, 562, 626, center - span * 0.535, base - rise, span * 1.07, rise);
+        c.drawImage(art, 450, 428, 355, 389, center - span * 0.535, base - rise, span * 1.07, rise);
         c.restore();
       } else arch(c, center, base, span, rise, tint);
     }
@@ -256,8 +261,8 @@ function shaft(c: Pen, x: number, top: number, bottom: number, on: boolean, asse
   joint(c, x, top);
   const h = bottom - top;
   const spans = Math.ceil(h / 164);
-  pool(c, 0, h * 0.48, 207, h * 0.85, "#020916ff");
-  pool(c, 0, h * 0.74, 144, h * 0.5, "#020717ff");
+  c.fillStyle = on ? "#27496c59" : "#13284985";
+  c.fillRect(-101, 0, 202, h);
   for (const side of [-1, 1]) {
     joint(c, side * 101, 0, Math.PI / 2);
     c.scale(1, side);
@@ -265,7 +270,7 @@ function shaft(c: Pen, x: number, top: number, bottom: number, on: boolean, asse
     for (let i = 0; i < spans; i++) sprite(c, assets, "sluice", (i * h) / spans - 3, -27, h / spans + 6, 54);
     c.restore();
   }
-  pool(c, 0, h, 170, 248, on ? "#173f5866" : "#031124ee");
+  if (on) pool(c, 0, h, 170, 248, "#65ddff55");
   c.restore();
 }
 
@@ -284,7 +289,7 @@ export function deckLights(g: Escape) {
   if (g.campaign && g.arenaState !== "locked") {
     for (const [x, y] of lamps) lights.push({ x, y: y - 83, radius: 175 });
     const ship = vessel(g.campaign.cleared.size);
-    for (const offset of [-111, 149]) lights.push({ x: ship.x + offset, y: ship.y - 123, radius: 224 });
+    for (const offset of [-49, 61]) lights.push({ x: ship.x + offset, y: ship.y - 123, radius: 224 });
   }
   for (const relic of g.campaign ? shrines : [g.blueprint.relic]) {
     if (g.relicLedger[relic.floor] === "available") lights.push({ x: relic.x, y: relic.y, radius: 119 });
@@ -325,10 +330,10 @@ export function drawFittings(
   assets: PrisonArt,
 ) {
   const near = (cx: number, cy: number) => cx > x - 140 && cx < x + w + 140 && cy > y - 20 && cy < y + h + 200;
-  const art = assets.rigging;
+  const art = assets.hardware;
   for (const [cx, cy] of cargo) {
     if (near(cx, cy) && art?.naturalWidth) {
-      c.drawImage(art, 870, 70, 612, 398, cx - 73, cy - 90, 146, 95);
+      c.drawImage(art, 458, 114, 358, 262, cx - 73, cy - 90, 146, 95);
     }
   }
   for (const [cx, cy] of [
@@ -394,31 +399,9 @@ export function drawFittings(
 
 // A strip of daylight through the sea wall is visible from the top of
 // the chimney. The silhouettes recede behind the final arena on entry.
-export function drawHorizon(c: Pen, t: number, blend: number) {
+export function drawGulls(c: Pen, t: number, blend: number) {
   joint(c, 2190, 0);
   c.globalAlpha = 1 - blend;
-  const sky = c.createLinearGradient(0, -70, 0, 460);
-  sky.addColorStop(0, "#273459");
-  sky.addColorStop(0.4, "#7579a1");
-  sky.addColorStop(0.73, "#efaf82");
-  sky.addColorStop(0.74, "#3c6882");
-  sky.addColorStop(1, "#102d4c");
-  c.fillStyle = sky;
-  c.fillRect(-500, -1400, 2550, 1870);
-  glow(c, 745, 212, 155, "#ffcd84");
-  dot(c, 745, 212, 43, "#fff0b6");
-  cel(
-    c,
-    "#564d69",
-    "M-500 322V221L202 146L264 203L345 178L398 230L510 220L613 269L778 289L913 240L953 259L1105 171L1300 187L2050 42V322Z",
-    0,
-  );
-  cel(c, "#203450", "M-500 338V214L331 249L470 311H589L639 334H781L922 293L966 198L2050 228V338Z", 0);
-  for (let i = 0; i < 65; i++) {
-    const x = (i * 373 + t * 7 * (1 + (i % 4))) % 1800;
-    c.fillStyle = Math.abs(x - 745) < 68 ? "#ffcd88" : "#c6e0de64";
-    c.fillRect(x, 340 + ((i * 71) % 120), 14 + (i % 47), 1.8);
-  }
   for (let i = 0; i < 6; i++) {
     joint(c, 610 + i * 35, 120 + Math.sin(i * 3.6) * 32);
     c.scale(0.65 + i * 0.08, 0.8 + Math.sin(i + t * 3) * 0.24);

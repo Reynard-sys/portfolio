@@ -22,7 +22,7 @@ The following are public observations and Expedition design choices. No private 
 
 Team Cherry described starting with a central crossroads, loosening the prescribed route and keeping shortcuts that rewarded skilled traversal. [PC Gamer’s map interview](https://www.pcgamer.com/how-to-design-a-great-metroidvania-map/) The team also discussed how a familiar place can change over a journey and how much information to reveal on a map. [Game Informer’s making-of interview](https://gameinformer.com/2018/10/15/the-making-of-hollow-knight)
 
-The launch hangs from six moorings. Its crew is scattered through the prison. Each broken chain changes the route home. The ending reflects who made it aboard.
+The Thousand Sunny hangs from six moorings. Its crew is scattered through the prison. Each broken chain changes the route home. The ending reflects who made it aboard.
 
 ```text
                           Sea Wall
@@ -34,16 +34,16 @@ The launch hangs from six moorings. Its crew is scattered through the prison. Ea
   Anchorworks  ←──────── Dry Dock ─────────→ Furnace Hall
 ```
 
-The gold compass gives the next objective and a direction. **M**, **Esc**, **Start** or the pause button opens a schematic chart. Its dotted line follows passages and active shafts. A white dot marks the player and a mint ring marks the last rest. Twin chevrons mark working steam currents. The chart reveals district names, crew and caches as you explore.
+The gold compass gives the next objective and a direction. **M**, **Esc**, **Start** or the pause button opens a schematic chart. Its dotted line follows passages and active shafts. A straw hat marks the player and a mint ring marks the last rest. Twin chevrons mark working steam currents. The chart reveals district names, crew and caches as you explore.
 
-The six links on the Prison Chart follow the keeper order below. Each broken link corresponds to a chain removed from the launch. The crew count is independent of mooring progress.
+The six links on the Prison Chart follow the keeper order below. Each broken link corresponds to a chain removed from the Sunny. The crew count is independent of mooring progress.
 
 The seven diamonds under health track relics. Gray outlines mark unseen districts, amber centers mark available relics and solid gold marks equipped relics. The timed route also shows a lock for a sealed relic. The numbered orb holds Haki. Healing and Arts cost three Haki each.
 
 - **Follow the quay west.** Walk up the stone steps to Patch, then jump the ledges past the turning gears to reach Blugori Alpha. The first victory restores steam in the western shaft and beside the ship.
 - **Choose a route.** Stand in the western current to reach the Salt Vault, or return to the dock and use the steam to crest the east wall into Furnace Hall. The compass switches to a local keeper when you take a detour.
 - **Look above and below.** Cross the aqueduct or enter the cistern beneath it to find Saber. In the mess, the high service bridge avoids the saw pit. Hold vertical aim while standing still to look along a shaft.
-- **Ride the steam.** Let the current lift you, then steer sideways at the landing. Hold **Down + Jump** to descend a brass grate, or **Dive + Jump** on touch. Release at the desired gallery. At two victories the launch rises to the Pump House. At four it reaches Crown Walk.
+- **Ride the steam.** Let the current lift you, then steer sideways at the landing. Hold **Down + Jump** to descend a brass grate, or **Dive + Jump** on touch. Release at the desired gallery. At two victories the Sunny rises to the Pump House. At four it reaches Crown Walk.
 - **Sail out.** The sixth release powers the final jet west of Crown Walk. Ride it to daylight at the Sea Wall. You can still drop back into the prison before the duel. Rescued crew appear aboard. Unclaimed relics stay where you left them.
 
 Three bell perches use combat abilities as exploration tools. They teach Wick, a small prison canary, one call each. A new call equips immediately. Switch calls on the chart between fights.

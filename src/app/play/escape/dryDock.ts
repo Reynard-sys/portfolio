@@ -1,26 +1,7 @@
-import { sprite, sailor, pool, type PrisonArt } from "./prisonArt";
+import { sailor, type PrisonArt } from "./prisonArt";
 import { cel, dot, ink, joint, type Pen } from "./cel";
 import type { Escape } from "./engine";
-import { arenas, dock, vessel } from "./world";
-
-// The same derrick carries the grates at all three waterlines.
-function drawRigging(c: Pen, g: Escape, assets: PrisonArt) {
-  if (Math.abs(g.player.x - dock.x) > 1400 || g.player.y < 900) return;
-  joint(c, dock.x, 1950);
-  c.globalAlpha = .42;
-  for (let y = -205; y < 2010; y += 288) sprite(c, assets, "column", -45, y, 90, 296);
-  for (const y of [-100, 405, 898, 1380, 1840]) {
-    joint(c,0,y);
-    for (const x of [-304, -101, 102]) sprite(c, assets, "sluice", x, -20, 206, 36);
-    cel(c,"","M-286 0L-15 286M286 0L15 286M-260 0V482M260 0V482",5,ink);
-    cel(c,"","M-286 0L-15 286M286 0L15 286M-260 0V482M260 0V482",1,"#c8ac80");
-    for (const x of [-260,260]) {
-      if (assets.rigging.naturalWidth) c.drawImage(assets.rigging,902,497,450,456,x-20,-23,40,40);
-    }
-    c.restore();
-  }
-  c.restore();
-}
+import { arenas, vessel } from "./world";
 
 // A pair of forged links, edge-on through face-on. Tile in the direction
 // of tension, ending in a pin on the hull and at the axle of the windlass.
@@ -74,46 +55,35 @@ function drawChain(c: Pen, x: number, y: number, dx: number, dy: number) {
 }
 
 export function drawDock(c: Pen, g: Escape, t: number, assets: PrisonArt) {
-  const art = assets.rigging;
+  const art = assets.hardware;
   if (g.arenaState === "locked") return;
-  drawRigging(c, g, assets);
   const campaign = g.campaign!;
   const ship = vessel(campaign.cleared.size);
   const y = ship.y - 117 + Math.sin(t * 1.5) * (campaign.cleared.size < 6 ? 1 : 4);
   const nearShip = Math.abs(g.player.x - ship.x) < 1800 && Math.abs(g.player.y - ship.y) < 1450;
-  if (nearShip && art?.naturalWidth) {
+  if (nearShip && assets.sunny.naturalWidth) {
     joint(c, ship.x, y);
     const light = c.createRadialGradient(0, -70, 16, 0, -70, 265);
     light.addColorStop(0, "#80e6f75c");
     light.addColorStop(1, "#4ab0de00");
     c.fillStyle = light;
     c.fillRect(-270, -340, 540, 540);
-    c.drawImage(art, 48, 0, 704, 467, -167, -184, 334, 228);
-    // The crew shares the same rail contour. Clip their coats behind the
-    // gunwale, leaving the rope, metal trim and hanging rings in front.
-    c.save();
-    c.beginPath();
-    c.moveTo(-110,-112);
-    c.lineTo(105,-112);
-    c.lineTo(105,-32);
-    c.quadraticCurveTo(32,-9,-105,-35);
-    c.clip();
+    // Register the actual Sunny on the keel. These coordinates match the
+    // 343 × 454 three-quarter view used by the portfolio sea chart.
+    c.drawImage(assets.sunny, -90, -194, 180, 238);
+    // Two rows in the cutaway between the lion figurehead and aft cabin.
+    const deck = [[-2, -50], [18, -47], [38, -44], [58, -40], [25, -22], [44, -21]];
     for (const i of g.saved) {
-      const x = -82+i*31;
-      const rail = -22-x*x*.001;
-      sailor(c, assets, i, x, rail+5, 40 + (i%3)*2 + Math.sin(t*1.8+i)*1.3);
-      pool(c,x,rail+1,24,10,"#0b101ce8");
-      pool(c,x+Math.sign(x)*9,rail-20,16,26,"#ffac4938");
+      const [x, rail] = deck[i];
+      sailor(c, assets, i, x, rail, 25 + (i % 3) + Math.sin(t * 1.8 + i));
     }
-    c.restore();
-    for (const x of [-111,149]) pool(c,x,-48,58,72,"#ffad482d");
     c.restore();
   }
   for (const [i, a] of arenas.entries()) {
     if (i === 6) break;
     const west = a.enterFrom === "right";
-    const x1 = ship.x + (west ? -108 : 80);
-    const y1 = y + [12, -4, 12, -4, -21, -21][i];
+    const x1 = ship.x + [-42, -56, 51, 60, -71, 69][i];
+    const y1 = y + [13, 0, 6, -9, -14, -24][i];
     const x2 = west ? a.x + a.w : a.x;
     const y2 = a.floorY - 91;
     const released = campaign.cleared.has(i);
@@ -131,7 +101,7 @@ export function drawDock(c: Pen, g: Escape, t: number, assets: PrisonArt) {
       dot(c, x1 - 1, y1 - 1, 2.5, released ? "#99ffe1" : "#efe1bd");
     }
     if (art?.naturalWidth && Math.abs(g.player.x - x2) < 1200 && Math.abs(g.player.y - y2) < 1250) {
-      c.drawImage(art, 768, 480, 734, 540, x2 - 117, y2 - 84, 234, 178);
+      c.drawImage(art, 13, 457, 400, 334, x2 - 117, y2 - 84, 234, 178);
       dot(c, x2, y2, 12, ink);
       dot(c, x2, y2, 9, released ? "#6ef1d2" : "#ffbe59");
       joint(c, x2, y2);

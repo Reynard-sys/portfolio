@@ -18,11 +18,11 @@ export function phaseColor(g: Escape) {
   return colors[id][g.bossLastPhase - 2] ?? accent;
 }
 
-// Tint the monochrome plate once per phase. Keep the brightest whites for
+// Tint the color plate once per phase. Keep the brightest whites for
 // attack silhouettes, even where a diving enemy crosses the window.
 let plate: { art: HTMLImageElement; color: string; canvas: HTMLCanvasElement; halo: HTMLCanvasElement } | undefined;
 
-function tintedPlate(art: HTMLImageElement, color: string, monochrome: boolean) {
+function tintedPlate(art: HTMLImageElement, color: string) {
   if (plate?.art === art && plate.color === color) return plate;
   const canvas = document.createElement("canvas");
   canvas.width = art.naturalWidth;
@@ -31,7 +31,7 @@ function tintedPlate(art: HTMLImageElement, color: string, monochrome: boolean) 
   if (!c) return;
   c.drawImage(art, 0, 0);
   c.globalCompositeOperation = "multiply";
-  c.globalAlpha = monochrome ? 1 : .13;
+  c.globalAlpha = .10;
   c.fillStyle = color;
   c.fillRect(0, 0, canvas.width, canvas.height);
   c.globalAlpha = 1;
@@ -39,7 +39,7 @@ function tintedPlate(art: HTMLImageElement, color: string, monochrome: boolean) 
   const wash = c.createLinearGradient(0, 0, 0, canvas.height);
   wash.addColorStop(0, "#06091b66");
   wash.addColorStop(0.38, "#07112b1f");
-  wash.addColorStop(0.79, "#090d23a6");
+  wash.addColorStop(0.79, "#090d2366");
   wash.addColorStop(1, "#05071a");
   c.fillStyle = wash;
   c.fillRect(0, 0, canvas.width, canvas.height);
@@ -65,7 +65,7 @@ export function drawTribunal(
   blend: number,
   t: number,
 ) {
-  const tinted = tintedPlate(art, phaseColor(g), g.level === 6);
+  const tinted = tintedPlate(art, phaseColor(g));
   const bg = tinted?.canvas ?? art;
   const scale = Math.max(w / bg.width, h * .68 / bg.height);
   c.save();

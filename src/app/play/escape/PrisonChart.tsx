@@ -1,4 +1,4 @@
-import type { Escape } from "./engine";
+import { BOSS_CONFIGS, type Escape } from "./engine";
 import { bells, districts } from "./campaign";
 import { guide } from "./guidance";
 import type { Point } from "./levels";
@@ -122,6 +122,8 @@ export function PrisonChart({ game: g, onChange }: { game: Escape; onChange: () 
             </radialGradient>
           </defs>
           <rect x="-26" y="-14" width="712" height="454" fill="url(#survey)" />
+          <image href="/arcade/escape/dock.webp" x="-26" y="-14" width="712" height="454"
+            preserveAspectRatio="xMidYMid slice" opacity=".2" />
           <rect x="-26" y="-14" width="712" height="454" fill="url(#soundings)" />
           <g transform="translate(72 56)" stroke="#688a99" fill="none">
             <circle r="24" />
@@ -201,7 +203,14 @@ export function PrisonChart({ game: g, onChange }: { game: Escape; onChange: () 
               const tint = free ? "#75e2c4" : goal ? "#ffdb89" : known(i) ? "#d9e9eb" : "#688598";
               return (
                 <g key={i}>
-                  <text x={x} y={y - 30} fill={tint}>
+                  {known(i) && <g transform={`translate(${i === 6 ? x + 70 : x < 330 ? x + 70 : x - 70} ${y})`}>
+                    <circle r="25" fill="#141b30" stroke={tint} strokeWidth="2" />
+                    <svg x="-22" y="-22" width="44" height="44" viewBox={`0 ${i * 288} 288 288`} overflow="hidden">
+                      <title>{BOSS_CONFIGS[i].name}</title>
+                      <image href="/arcade/escape/keepers.webp" width="1152" height="3744" />
+                    </svg>
+                  </g>}
+                  <text x={x} y={y - 30} fill={tint} stroke="#0b1529" strokeWidth="4" paintOrder="stroke">
                     {known(i) || i === 6 ? districts[i][0] : "?"}
                   </text>
                   {free ? (
@@ -246,14 +255,19 @@ export function PrisonChart({ game: g, onChange }: { game: Escape; onChange: () 
               c.visited.has(i) && !c.calls.has(i) && <circle key={i} transform={at(b)} r="5" fill="#ffc45a" />,
           )}
           <g transform={at(ship)}>
-            <path d="M-19 -18H15L8 -11H-12ZM-4 -39V-21H-16ZM0 -39L13 -21H0Z" fill="#f9d79a" />
+            <image href="/images/thousand-sunny.png" x="-18" y="-51" width="36" height="48" />
           </g>
           <circle transform={at(rest)} r="12" fill="none" stroke="#6bf6cd" strokeWidth="3" />
           {c.lost && <circle transform={at(c.lost)} r="10" stroke="#66ceff" strokeWidth="3" fill="none" />}
-          <circle transform={at(g.player)} r="8" fill="white" stroke="#07182a" strokeWidth="3" />
+          <g transform={at(g.player)}>
+            <circle r="10" fill="#ffde65" stroke="#0d1225" strokeWidth="3" />
+            <path d="M-11 2Q-10 -7 0 -7T11 2" fill="#ffde65" stroke="#16121e" strokeWidth="2" />
+            <path d="M-10 0H10" stroke="#d33926" strokeWidth="4" />
+            <ellipse cy="4" rx="15" ry="3" fill="#ffde65" stroke="#171226" strokeWidth="2" />
+          </g>
         </svg>
         <div className={s.legend}>
-          <span>● You</span>
+          <span style={{ color: "#ffde65" }}>● You</span>
           <span style={{ color: "#ffd477" }}>┄ Route</span>
           <span style={{ color: "#67ffe2" }}>○ Rest</span>
           <span style={{ color: "#d29cff" }}>◆ Relic</span>

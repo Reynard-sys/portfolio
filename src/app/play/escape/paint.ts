@@ -1,3 +1,5 @@
+import { drawGearFive } from "./gearFive";
+import { drawKeeperCel } from "./keeperCels";
 import { makeOffscreenCanvas, ramp, type Stops, arrow, sprite, pool, sailor, type PrisonArt } from "./prisonArt";
 import {
   ArenaTrap,
@@ -38,7 +40,7 @@ import {
   type AABB,
   type Capsule,
 } from "./hitboxes";
-import { deckLights, propShadows, drawGalleries, drawShafts, drawFittings, drawHorizon, drawBilge, drawLamps } from "./galleries";
+import { deckLights, propShadows, drawGalleries, drawShafts, drawFittings, drawGulls, drawBilge, drawLamps } from "./galleries";
 import { drawDock, drawUndertow } from "./dryDock";
 import { cells, inDock, shrines } from "./world";
 import { bells } from "./campaign";
@@ -265,7 +267,7 @@ type BgCacheEntry = {
   w: number;
   h: number;
   level: number;
-  hasArt: boolean;
+  image: HTMLImageElement | null;
   canvas: HTMLCanvasElement;
 };
 let bgLayerCache: BgCacheEntry | null = null;
@@ -277,7 +279,7 @@ function getBgLayer(
   theme: FloorTheme,
   art: HTMLImageElement | null,
 ): HTMLCanvasElement | null {
-  const hasArt = Boolean(art && art.naturalWidth > 0);
+  const image = art?.naturalWidth ? art : null;
   const bw = Math.ceil(w * 1.24);
   const bh = Math.ceil(h * 1.28);
   if (
@@ -285,7 +287,7 @@ function getBgLayer(
     bgLayerCache.w === bw &&
     bgLayerCache.h === bh &&
     bgLayerCache.level === level &&
-    bgLayerCache.hasArt === hasArt
+    bgLayerCache.image === image
   ) {
     return bgLayerCache.canvas;
   }
@@ -296,7 +298,7 @@ function getBgLayer(
 
   g.fillStyle = "#060916";
   g.fillRect(0, 0, bw, bh);
-  if (hasArt && art) {
+  if (image && art) {
     const k = Math.max(bw / art.width, bh / art.height);
     const dw = art.width * k;
     const dh = art.height * k;
@@ -306,22 +308,11 @@ function getBgLayer(
   wash.addColorStop(0, theme.washTop);
   wash.addColorStop(1, theme.washBot);
   g.fillStyle = wash;
+  g.globalAlpha = .37;
   g.fillRect(0, 0, bw, bh);
+  g.globalAlpha = 1;
 
-  // Raking light through the grates, baked into the parallax layer.
-  g.save();
-  g.transform(1, 0, -.38, 1, bw * .56, 0);
-  for (const [offset, width, strength] of [[-.28, .08, .06], [-.12, .026, .1], [.04, .19, .16], [.18, .05, .11], [.34, .13, .065]]) {
-    const x = offset * bw, radius = width * bw;
-    const shaft = g.createLinearGradient(x - radius, 0, x + radius, 0);
-    shaft.addColorStop(0, "transparent");
-    shaft.addColorStop(.55, hexToRgba(theme.accent, strength));
-    shaft.addColorStop(1, "transparent");
-    g.fillStyle = shaft;
-    g.fillRect(x - radius, 0, 2 * radius, bh);
-  }
-  g.restore();
-  bgLayerCache = { w: bw, h: bh, level, hasArt, canvas: el };
+  bgLayerCache = { w: bw, h: bh, level, image, canvas: el };
   return el;
 }
 
@@ -1087,7 +1078,7 @@ function machineTrack(c: Pen, assets: PrisonArt, reach: number) {
 }
 
 function drawSaw(c: Pen, s: Saw, g: Escape, reduce: boolean, assets: PrisonArt) {
-  const art = assets.ironwork;
+  const art = assets.hardware;
   const bx = s.baseX ?? s.x;
   const by = s.baseY ?? s.y;
 
@@ -1129,7 +1120,7 @@ function drawSaw(c: Pen, s: Saw, g: Escape, reduce: boolean, assets: PrisonArt) 
   c.rotate(angle);
 
   if (art?.naturalWidth) {
-    c.drawImage(art,25,637,596,601,-r-1,-r-1,2*r+2,2*r+2);
+    c.drawImage(art,51,873,340,338,-r-1,-r-1,2*r+2,2*r+2);
     c.restore();
     return;
   }
@@ -1337,7 +1328,7 @@ function drawCheckpoint(c: Pen, cp: Checkpoint, t: number, reduce: boolean, art?
   }
 
   if (art?.naturalWidth) {
-    c.drawImage(art,288,477,192,543,x-15,y-79,30,81);
+    c.drawImage(art,987,15,118,383,x-15,y-79,30,81);
     if (activated) {
       glowAt(c,x,lampY-4,24,[[0,WHITE],[.26,"#79fff7"],[1,"#45ffe300"]]);
     }
@@ -1426,7 +1417,7 @@ function drawTotem(c: Pen, tm: Totem, t: number, reduce: boolean, art?: HTMLImag
   if (art?.naturalWidth) {
     c.save();
     if (!active) c.globalAlpha *= .48;
-    c.drawImage(art,709,624,458,619,x-20,y-54,40,55);
+    c.drawImage(art,490,846,274,382,x-20,y-54,40,55);
     c.restore();
     if (flash) glowAt(c,x,y-28,26,[[0,WHITE],[1,"#6fffff00"]]);
   } else {
@@ -1479,7 +1470,7 @@ function drawBossPillar(c: Pen, pl: Pillar, g: Escape, t: number, reduce: boolea
 let actor: Pen | null = null;
 let edge: Pen | null = null;
 type PoseLighting = {
-  kind: "player" | "patrol" | "boss";
+  kind: "patrol" | "boss";
   echoX?: number;
   echoY?: number;
   flash?: boolean;
@@ -1492,16 +1483,10 @@ function litPose(c: Pen, g: Escape, x: number, y: number, facing: number,
   const { a, b } = c.getTransform();
   const density = limit(Math.ceil(Math.hypot(a, b)), 2, 4);
   const patrol = fx.kind === "patrol";
-  const boss = fx.kind === "boss";
-  // Include the entire charged strike, even when aimed vertically.
-  const reach = fx.kind === "player" && g.showingStrike ? Math.ceil((g.spec.reach + 16) * Math.max(1, g.squashX, g.squashY) + 10) : 0;
-  const left = patrol ? 64 : boss ? 136 : Math.max(96, reach);
-  // A spinning blade reaches past the normal right edge. The hydra
-  // can rise above the usual overhead clearance on a vertical release.
-  const right = patrol ? 64 : boss ? 152 : Math.max(96, reach);
-  const overhead = boss && g.activeBossConfig.id === "magellan" ? 208 : 168;
-  const top = patrol ? 80 : boss ? overhead : Math.max(112, reach + 28);
-  const bottom = patrol ? 56 : boss ? 96 : Math.max(64, reach - 28);
+  const left = patrol ? 64 : 136;
+  const right = patrol ? 64 : 152;
+  const top = patrol ? 80 : g.activeBossConfig.id === "magellan" ? 208 : 168;
+  const bottom = patrol ? 56 : 96;
   const w = (left + right) * density, h = (top + bottom) * density;
   actor ??= makeOffscreenCanvas(w, h)?.getContext("2d") ?? null;
   edge ??= makeOffscreenCanvas(w, h)?.getContext("2d") ?? null;
@@ -1552,6 +1537,7 @@ function litPose(c: Pen, g: Escape, x: number, y: number, facing: number,
   shade.addColorStop(.39, "#143c4900");
   shade.addColorStop(.84, "#061c3435");
   shade.addColorStop(1, fx.emission ? fx.emission + "64" : "#0c28394a");
+  body.globalAlpha = .3;
   body.fillStyle = shade;
   body.fillRect(0, 0, w, h);
   if (warmth > 0) {
@@ -1559,7 +1545,7 @@ function litPose(c: Pen, g: Escape, x: number, y: number, facing: number,
       (left - side * 15) * density, (top - 22) * density);
     bounce.addColorStop(0, "#ffa448a0");
     bounce.addColorStop(1, "#ff902000");
-    body.globalAlpha = warmth;
+    body.globalAlpha = warmth * .32;
     body.fillStyle = bounce;
     body.fillRect(0, 0, w, h);
   }
@@ -1622,17 +1608,16 @@ function drawPlayer(
   t: number,
   reduce: boolean,
   camState: CamState,
+  assets: PrisonArt,
 ) {
   const p = g.player;
-  const dir = g.parryTimer > 0 ? g.face : g.dash > 0 ? g.dashDir :
-    g.showingStrike && (g.cutting || g.swing > g.swingDuration * 0.18) ? g.strike : g.wallSlide !== 0 ? -g.wallSlide : g.face;
+  // Composite the ink once, straight from the native cel to the display.
+  // The enemy rim-light buffer would soften the face at small sizes.
   joint(c, p.x, p.y);
-  c.scale(dir, 1);
-  litPose(c, g, p.x, p.y, dir, target => drawRunner(target, g, reduce, camState.landSquash, g.shadeActive), {
-    kind: "player",
-    echoX: !reduce && g.dash > 0 ? g.dashDir * dir : 0,
-    echoY: !reduce && g.dash > 0 && g.vy < 0 ? -1 : 0,
-  });
+  if (!drawGearFive(c, g, assets.hero, reduce)) {
+    c.scale(g.face, 1);
+    drawRunner(c, g, reduce, camState.landSquash, g.shadeActive);
+  }
   c.restore();
 
   // Wall-slide friction sparks
@@ -1646,7 +1631,7 @@ function drawPlayer(
   }
 }
 
-function drawEnemy(c: Pen, e: Enemy, g: Escape, t: number, reduce: boolean) {
+function drawEnemy(c: Pen, e: Enemy, g: Escape, t: number, reduce: boolean, assets: PrisonArt) {
   const hurt = e.hit > 0;
   const isBoss = e.kind === "boss";
   const cfg = isBoss
@@ -1684,8 +1669,10 @@ function drawEnemy(c: Pen, e: Enemy, g: Escape, t: number, reduce: boolean) {
   }
   c.scale(e.dir * k, k);
   if (!cfg && e.lunge > 0 && !reduce && !e.frozen) rushArt(c, e, t);
-  if (cfg) drawBossBody(c, g, e, cfg, reduce);
-  else litPose(c, g, e.x, e.y, e.dir, target => drawJailer(target, e, g, undefined, reduce), {
+  if (cfg) drawBossBody(c, g, e, cfg, reduce, assets);
+  else litPose(c, g, e.x, e.y, e.dir, target => {
+    if (!drawKeeperCel(target, assets.keepers, g, e, reduce)) drawJailer(target, e, g, undefined, reduce);
+  }, {
     kind: "patrol", flash: !reduce && e.hit > .055,
   });
   c.restore();
@@ -2514,7 +2501,7 @@ function drawArenaTraps(c: Pen, traps: ArenaTrap[], t: number, reduce: boolean) 
   }
 }
 
-function drawBossMirages(c: Pen, mirages: BossMirage[], t: number, reduce: boolean) {
+function drawBossMirages(c: Pen, mirages: BossMirage[], t: number, reduce: boolean, keepers: HTMLImageElement) {
   for (const mr of mirages) {
     c.save();
     const isWarn = (mr.warn ?? 0) > 0;
@@ -2532,7 +2519,11 @@ function drawBossMirages(c: Pen, mirages: BossMirage[], t: number, reduce: boole
     }
     c.translate(mr.x, mr.y);
     c.scale(mr.dir, 1);
-    if (mr.kind === "wolf") {
+    if (keepers.naturalWidth) {
+      const row = mr.kind === "wolf" ? 1 : 3;
+      pool(c, 0, -24, 53, 35, mr.color + "99");
+      c.drawImage(keepers, 864, row * 288, 288, 288, -39, -78, 78, 78);
+    } else if (mr.kind === "wolf") {
       // Spectral frost-wolf leaping silhouette (pogoable!)
       cel(c, mr.color, "M-34 -16 Q-20 -34 6 -28 L26 -36 L22 -24 L36 -18 L20 -10 L8 0 L-8 -6 L-28 0 L-22 -12Z", 1.8, WHITE);
       circle(c, 18, -22, 3, WHITE);
@@ -3105,7 +3096,7 @@ export const draw = (
   stepDt?: number,
   input: RescueInput = "keyboard",
 ) => {
-  const {art,masonry,rigging,ironwork,chambers} = assets;
+  const { masonry, hardware, chambers } = assets;
   const tribunal = chambers[g.level];
   const c = ctx;
   const biome = g.campaign && inDock(g.player) ? 0 : g.level;
@@ -3138,7 +3129,14 @@ export const draw = (
   // -------------------------------------------------------------------------
   const blend = tribunal?.naturalWidth ? limit(camState.arenaBlend * 1.03, 0, 1) : 0;
   if (blend < 1) {
-    const bgLayer = getBgLayer(w, h, biome, theme, art);
+    const dock = g.campaign && inDock(g.player);
+    // The approach to the Sea Wall is outdoors. The warden's chamber
+    // fades in over the same ocean view when the arena locks.
+    const surface = g.campaign && g.player.y < 940;
+    const scenery = surface || (dock && g.place === "Crown Walk") ? assets.crown
+      : dock ? (g.place === "Pump House" ? assets.pumps : assets.dock)
+      : tribunal;
+    const bgLayer = getBgLayer(w, h, biome, theme, scenery);
     if (bgLayer) {
       const tx = g.width > viewW ? limit(camX / Math.max(1, g.width - viewW), 0, 1) : 0.5;
       const ty = g.worldHeight > viewH ? limit(camY / Math.max(1, g.worldHeight - viewH), 0, 1) : 0.5;
@@ -3169,29 +3167,16 @@ export const draw = (
       wash(c, 0, 0, w, h, [[0, theme.washTop], [1, theme.washBot]]);
     }
 
-    c.save();
-    c.globalAlpha = g.boss ? 0.58 : 0.15;
-    drawGothicArches(c, w, h, camX, camY, theme, g.boss);
-    c.restore();
-
-    // -------------------------------------------------------------------------
-    // LAYER 1: 2D PARALLAX CHAINS, HANGING CAGES & FLICKERING TORCH SCONCES
-    // -------------------------------------------------------------------------
-    c.save();
-    c.globalAlpha = 0.48;
-    drawParallaxPrisonLayer(c, w, h, camX, camY, t, biome, theme, reduce);
-    // Hang the near chains behind every interaction, even at the edges
-    // of the viewport when a relic or a prisoner scrolls into view.
-    c.globalAlpha = .52;
-    const spacing = 420;
-    const offset = camX * 1.24;
-    for (let i = Math.floor(offset / spacing); i * spacing < offset + w + 16; i++) {
-      const end = h * .24 + Math.sin(camY * .004 + i * 1.9) * 26;
-      for (let y = end; y > 0; y -= 62) {
-        sprite(c, assets, "chain", i * spacing - offset - 12, y - 65, 24, 67);
-      }
+    // The painted backgrounds already include the distant arches, chains
+    // and lamps. Keep the procedural scenery for slow or failed loads.
+    if (!scenery.naturalWidth) {
+      c.save();
+      c.globalAlpha = .4;
+      drawGothicArches(c, w, h, camX, camY, theme, g.boss);
+      c.globalAlpha = .12;
+      drawParallaxPrisonLayer(c, w, h, camX, camY, t, biome, theme, reduce);
+      c.restore();
     }
-    c.restore();
   }
   if (tribunal && blend > 0.001) drawTribunal(c, g, tribunal, w, h, blend, t);
 
@@ -3210,9 +3195,8 @@ export const draw = (
   c.translate(-camX, -camY);
 
   // LAYER 2: FLOOR-SPECIFIC ATMOSPHERE
-  // The six paintings already carry their keeper's insignia. Retain
-  // the hanging pieces as a fallback while a chamber is loading.
-  if (g.level === 6 || !tribunal?.naturalWidth) {
+  // Keep the hanging pieces as a fallback while a chamber loads.
+  if (!tribunal?.naturalWidth) {
     if (camState.arenaBlend > .001) drawArenaScenery(c, g, t, camState.arenaBlend);
   }
   if (blend > 0.001) drawRail(c, g, blend, t);
@@ -3220,7 +3204,7 @@ export const draw = (
 
   if (g.campaign) {
     drawGalleries(c, g, t, camX, camY, viewW, viewH, assets);
-    if (camY < 470) drawHorizon(c, t, blend);
+    if (camY < 470) drawGulls(c, t, blend);
     drawShafts(c, g, camX, camY, viewW, viewH, assets);
     drawDock(c, g, t, assets);
     drawFittings(c, g, camX, camY, viewW, viewH, t, assets);
@@ -3339,7 +3323,7 @@ export const draw = (
     if (g.campaign && cp === g.checkpoints[0]) continue;
     if (!inView(cp.x - 68, cp.y - 110, cp.x + 68, cp.y + 12, 40)) continue;
     contact(c,cp.x,cp.y,23);
-    drawCheckpoint(c, cp, t, reduce, rigging);
+    drawCheckpoint(c, cp, t, reduce, hardware);
   }
 
   // Hanging pogo-able prison lanterns (ceiling-anchored locally!)
@@ -3359,7 +3343,7 @@ export const draw = (
   for (const tm of g.totems) {
     if (!inView(tm.x - 54, tm.y - 88, tm.x + 54, tm.y + 10, 30)) continue;
     contact(c,tm.x,tm.y,25);
-    drawTotem(c, tm, t, reduce, ironwork);
+    drawTotem(c, tm, t, reduce, hardware);
   }
 
   for (const relic of g.campaign ? shrines : [g.blueprint.relic]) {
@@ -3405,9 +3389,9 @@ export const draw = (
         for (let j = -2; j <= 2; j++) box(c, gx + j * 11 - 2, gy - 108, 4, 108, INK);
         box(c, gx - 33, gy - 56, 66, 6, GOLD);
       }
-      if (ironwork?.naturalWidth) {
-        if (g.key) c.drawImage(ironwork,40,0,562,626,gx-57,gy-128,114,129);
-        else c.drawImage(ironwork,646,0,582,621,gx-56,gy-128,112,129);
+      if (hardware?.naturalWidth) {
+        if (g.key) c.drawImage(hardware,450,428,355,389,gx-57,gy-128,114,129);
+        else c.drawImage(hardware,868,428,358,389,gx-56,gy-128,112,129);
       }
       if (g.relicWarning && g.key) {
         const x = limit(gx, camX + 114, camX + viewW - 114);
@@ -3489,7 +3473,7 @@ export const draw = (
     const padX = e.kind === "boss" ? g.activeArena?.w ?? 230 : 110;
     const topPad = e.kind === "boss" ? 220 : 95;
     if (!inView(e.x - padX, e.y - topPad, e.x + padX, e.y + 45, 20)) continue;
-    drawEnemy(c, e, g, t, reduce);
+    drawEnemy(c, e, g, t, reduce, assets);
   }
 
   // Hide distant floors below the fighting deck in portrait view.
@@ -3562,7 +3546,7 @@ export const draw = (
   }
   if (g.riposteTimer > 0) glowAt(c, px, py, 62, [[0, "#ffdc6688"], [1, "#ffb83000"]], sat(g.riposteTimer * 8));
   if (g.campaign) drawWick(c, g, t);
-  drawPlayer(c, g, t, reduce, camState);
+  drawPlayer(c, g, t, reduce, camState, assets);
   drawGuard(c, g, reduce);
 
   if (g.dash <= 0 && !g.diveActive) {
@@ -3586,7 +3570,7 @@ export const draw = (
   // Creative Boss Set-Piece Blasts, Silksong Venom-Silk Snares, Arena Traps & Mirages
   drawSnareLines(c, g.snareLines, t, reduce);
   drawArenaTraps(c, g.traps, t, reduce);
-  drawBossMirages(c, g.mirages, t, reduce);
+  drawBossMirages(c, g.mirages, t, reduce, assets.keepers);
   drawBossBlasts(c, g, reduce, inView);
 
   // Manticore Sirocco Gale directional wind streaks across the arena!
@@ -3671,7 +3655,7 @@ export const draw = (
   if (g.relicBanner) drawRelicBanner(c, g, w, h, reduce);
 };
 
-function drawBossBody(c: Pen, g: Escape, e: Enemy, cfg: Escape["activeBossConfig"], reduce: boolean) {
+function drawBossBody(c: Pen, g: Escape, e: Enemy, cfg: Escape["activeBossConfig"], reduce: boolean, assets: PrisonArt) {
   const stage = g.bossLastPhase;
   const t = reduce ? 0 : g.local + e.frozen;
   const color = phaseColor(g);
@@ -3709,12 +3693,14 @@ function drawBossBody(c: Pen, g: Escape, e: Enemy, cfg: Escape["activeBossConfig
   }
 
   function poseBody(target: Pen) {
+    if (drawKeeperCel(target, assets.keepers, g, e, reduce)) return;
     if (cfg.id === "rhino" && e.rolling) drawRoll(target, t, reduce, e.hit > 0 && !reduce);
     else drawJailer(target, e, g, cfg, reduce);
   }
   litPose(c, g, e.x, e.y, e.dir, poseBody, {
     kind: "boss",
     impact: !!impact,
+    flash: !reduce && e.hit > .055,
     emission: awakened ? color : undefined,
     echoX: echo ? (diving ? Math.cos(g.bossDiveAngle) * e.dir : 1) / cfg.scale : 0,
     echoY: echo && diving ? Math.sin(g.bossDiveAngle) / cfg.scale : 0,
