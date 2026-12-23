@@ -12,8 +12,6 @@ import { Gear5SfxAudio } from "./sfxAudio";
 import { Gear5PhysicsActor, type InputSnapshot } from "./physics";
 import {
   drawLuffyActor,
-  drawLuffyDawnCymbalSprite,
-  drawLuffyStretchPunchSprite,
   loadCompanionAtlas,
   type LoadedCompanionAtlas,
 } from "./companionAtlas";
@@ -331,7 +329,7 @@ export function Gear5CompanionHost({
 
       // Smooth Hornet-style camera auto-follow only while moving
       const moving =
-        Math.abs(actor.vx) > 25 || Math.abs(actor.vy) > 25 || Boolean(actor.clawline);
+        Math.abs(actor.vx) > 25 || Math.abs(actor.vy) > 25 || actor.pose === "clawline";
       if (moving) {
         const viewY = actor.y - window.scrollY;
         const marginTop = 145;
@@ -347,9 +345,6 @@ export function Gear5CompanionHost({
       const scrollY = window.scrollY;
       const screenX = actor.x - scrollX;
       const screenY = actor.y - scrollY;
-      if (hitboxRef.current) {
-        hitboxRef.current.style.transform = `translate3d(${(screenX - 42).toFixed(1)}px, ${(screenY - 96).toFixed(1)}px, 0)`;
-      }
 
       ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
       const shake = vfx.getShakeOffset();
@@ -370,113 +365,25 @@ export function Gear5CompanionHost({
         vfx.drawCursorReticle(ctx, pointerViewRef.current.x, pointerViewRef.current.y, nowSec);
       }
 
-      const armamentOn = activeHakiRef.current === "armament";
-      const conquerorGlow =
-        activeHakiRef.current === "conqueror" || actor.pose === "conquerorBlast";
-      const sharedActorOpts = {
+      // Keep lightning, impact stars and lettering behind the silhouette.
+      vfx.drawWorldVfx(ctx, scrollX, scrollY);
+      const drawing = drawLuffyActor(ctx, atlasRef.current, actor, {
         x: screenX,
         y: screenY,
-        squashX: actor.squashX,
-        squashY: actor.squashY,
-        grounded: actor.grounded,
         isDark: isDarkRef.current,
-        conquerorGlow,
-        armamentGlow: armamentOn,
-      };
-
-      // Render Luffy seamlessly — using TRUE SPRITE-SPLICED limbs for Star Gun, Clawline & Dawn Cymbal
-      // so arms & hands come directly from Luffy's own sprite sleeves with ZERO duplicate overlay limbs!
-      if (actor.starGun && actor.starGun.elapsed >= 0.07) {
-        const sg = actor.starGun;
-        const tx = sg.tx - scrollX;
-        const ty = sg.ty - scrollY;
-        let reach = 0;
-        let fistScale = 1.05;
-        if (sg.elapsed < 0.14) {
-          const p = (sg.elapsed - 0.07) / 0.07;
-          reach = p;
-          fistScale = 1.15 + p * 0.7;
-        } else if (sg.elapsed < 0.34) {
-          const pulse = 1 + Math.sin((sg.elapsed - 0.14) * 38) * 0.09;
-          reach = 1;
-          fistScale = 1.95 * pulse;
-        } else {
-          const p = Math.max(0, 1 - (sg.elapsed - 0.34) / 0.12);
-          reach = p;
-          fistScale = 1.0 + p * 0.55;
-        }
-        drawLuffyStretchPunchSprite(ctx, atlasRef.current, {
-          ...sharedActorOpts,
-          face: actor.face,
-          targetX: tx,
-          targetY: ty,
-          reach,
-          fistScale,
-          handKind: sg.armament ? "armament" : "fist",
-          coil: sg.elapsed < 0.36,
-        });
-      } else if (actor.clawline) {
-        const cl = actor.clawline;
-        const reach = cl.phase === "extend" ? Math.min(1, cl.elapsed / 0.065) : 1;
-        drawLuffyStretchPunchSprite(ctx, atlasRef.current, {
-          ...sharedActorOpts,
-          face: actor.face,
-          targetX: cl.tx - scrollX,
-          targetY: cl.ty - scrollY,
-          reach,
-          fistScale: cl.phase === "extend" ? 1.05 : 1.15,
-          handKind: cl.phase === "extend" ? "grab-open" : "grab-closed",
-          coil: false,
-        });
-      } else if (
-        actor.cymbal &&
-        actor.cymbal.platform.el.isConnected &&
-        actor.cymbal.elapsed < 0.44
-      ) {
-        const cy = actor.cymbal;
-        const r = cy.platform.el.getBoundingClientRect();
-        const midY = r.top + r.height * 0.5;
-        let gap = 0;
-        let spread = 1;
-        let handScale = 1.8;
-        if (cy.elapsed < 0.08) {
-          const p = cy.elapsed / 0.08;
-          spread = 0.45 + p * 0.55;
-          gap = 110 * (1 - p * 0.45);
-          handScale = 1.3 + p * 0.6;
-        } else if (cy.elapsed < 0.13) {
-          const p = (cy.elapsed - 0.08) / 0.05;
-          gap = 60 * (1 - p);
-          handScale = 1.9 + p * 0.45;
-        } else {
-          gap = 0;
-          handScale = 2.35;
-        }
-        drawLuffyDawnCymbalSprite(ctx, atlasRef.current, {
-          ...sharedActorOpts,
-          leftTargetX: r.left - gap,
-          rightTargetX: r.right + gap,
-          targetMidY: midY,
-          spread,
-          handScale,
-        });
-      } else {
-        drawLuffyActor(ctx, atlasRef.current, {
-          ...sharedActorOpts,
-          face: actor.face,
-          pose: actor.pose,
-          poseTimer: actor.poseTimer,
-          animTime: actor.animTime,
-          wallSide: actor.wallSide,
-        });
+        conquerorGlow: activeHakiRef.current === "conqueror" || actor.pose === "conquerorBlast",
+        armamentGlow: activeHakiRef.current === "armament",
+      });
+      if (hitboxRef.current && drawing) {
+        const left = screenX + shake.x + drawing.face * drawing.advance - 42;
+        const top = screenY + shake.y + drawing.rise - 96;
+        hitboxRef.current.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`;
       }
 
       // Turbo Roadrunner figure-8 motion arcs & speed lines when wheel-running!
       if (actor.pose === "wheelRun") {
         vfx.drawWheelRunSmear(ctx, screenX, screenY, actor.face, nowSec);
       }
-
-      vfx.drawWorldVfx(ctx, scrollX, scrollY);
 
       ctx.restore();
     };

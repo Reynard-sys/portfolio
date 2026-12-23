@@ -1,3 +1,4 @@
+import { ACTION_TIMING } from "./actionTiming";
 import type { RubberDomController } from "./rubberDom";
 
 interface DustParticle {
@@ -58,7 +59,7 @@ interface VacuumCharge {
   y: number;
   elapsed: number;
   duration: number;
-  detonated: boolean;
+  readTime: () => number | null;
   onDetonate: () => void;
 }
 
@@ -200,13 +201,13 @@ export class Gear5VfxLayer {
    * 1) 110ms collapsing dark-ink vacuum charge into Luffy's eyes
    * 2) Full-screen 3-frame B&W sakuga cut + 20-bolt lightning storm + secondary re-strike + triple dome!
    */
-  addConquerorBlast(cx: number, cy: number, onDetonate: () => void) {
+  addConquerorBlast(cx: number, cy: number, readTime: () => number | null, onDetonate: () => void) {
     this.charges.push({
       x: cx,
       y: cy,
       elapsed: 0,
-      duration: 0.11,
-      detonated: false,
+      duration: ACTION_TIMING.conquerorBlast.contact,
+      readTime,
       onDetonate: () => {
         const reach = Math.hypot(window.innerWidth, window.innerHeight);
         this.conquerorTint = 0.65;
@@ -260,11 +261,12 @@ export class Gear5VfxLayer {
 
     for (let i = this.charges.length - 1; i >= 0; i--) {
       const c = this.charges[i];
-      c.elapsed += dt;
-      if (!c.detonated && c.elapsed >= c.duration) {
-        c.detonated = true;
-        c.onDetonate();
+      const elapsed = c.readTime();
+      if (elapsed === null || elapsed >= c.duration) {
         this.charges.splice(i, 1);
+        if (elapsed !== null) c.onDetonate();
+      } else {
+        c.elapsed = elapsed;
       }
     }
 

@@ -1,3 +1,4 @@
+import { ACTION_TIMING } from "./actionTiming";
 import type { CompanionActionName, DomPlatform, LuffyPose } from "./types";
 import type { RubberDomController } from "./rubberDom";
 import type { Gear5VfxLayer } from "./vfx";
@@ -27,38 +28,15 @@ export interface InputSnapshot {
   wheelRunHeld: boolean;
 }
 
-export interface ActiveClawline {
-  tx: number;
-  ty: number;
-  platform: DomPlatform | null;
-  elapsed: number;
-  phase: "extend" | "grab" | "reel";
-  reeledSound: boolean;
-}
+type Aim = { tx: number; ty: number; platform: DomPlatform | null };
 
-export interface ActiveStarGun {
-  tx: number;
-  ty: number;
-  platform: DomPlatform | null;
-  elapsed: number;
-  duration: number;
-  hitFired: boolean;
-  armament: boolean;
-}
-
-export interface ActiveCymbal {
-  platform: DomPlatform;
-  elapsed: number;
-  duration: number;
-  clapped: boolean;
-}
-
-export interface ActiveGroundPeel {
-  platform: DomPlatform | null;
-  elapsed: number;
-  duration: number;
-  flipped: boolean;
-}
+export type ActiveAction = { elapsed: number; face: 1 | -1 } & (
+  | ({ kind: "starGun"; armament: boolean } & Aim)
+  | ({ kind: "clawline" } & Aim)
+  | { kind: "conquerorBlast" }
+  | { kind: "cymbal"; platform: DomPlatform }
+  | { kind: "groundPeel"; platform: DomPlatform | null }
+);
 
 export class Gear5PhysicsActor {
   x = 240;
@@ -77,21 +55,31 @@ export class Gear5PhysicsActor {
   jumpsLeft = 2;
   wallJumpLock = 0;
 
-  pose: LuffyPose = "fall";
-  poseTimer = 0;
-  animTime = 0;
+  private movement: LuffyPose = "fall";
+  private movementTime = 0;
+  stride = 0;
+  action: ActiveAction | null = null;
+
+  get pose() {
+    return this.action?.kind ?? this.movement;
+  }
+
+  get poseTimer() {
+    return this.action?.elapsed ?? this.movementTime;
+  }
+
+  private move(pose: LuffyPose, dt: number) {
+    const restartingIdle = this.action && pose === "idle";
+    this.movementTime = pose === this.movement && !restartingIdle ? this.movementTime + dt : 0;
+    this.movement = pose;
+  }
+
   landSquashTimer = 0;
   squashX = 1;
   squashY = 1;
   contactFreezeFrames = 0;
   skidCooldown = 0;
 
-  actionPose: LuffyPose | null = null;
-  actionTimer = 0;
-  clawline: ActiveClawline | null = null;
-  starGun: ActiveStarGun | null = null;
-  cymbal: ActiveCymbal | null = null;
-  groundPeel: ActiveGroundPeel | null = null;
   mantle: { startX: number; startY: number; endX: number; endY: number; elapsed: number } | null = null;
 
   private accumulator = 0;
@@ -103,12 +91,14 @@ export class Gear5PhysicsActor {
     this.vy = 0;
     this.grounded = false;
     this.wallSide = 0;
-    this.actionPose = null;
-    this.actionTimer = 0;
-    this.clawline = null;
-    this.starGun = null;
-    this.cymbal = null;
-    this.groundPeel = null;
+    this.standPlatform = null;
+    this.wallPlatform = null;
+    this.action = null;
+    this.movement = "fall";
+    this.movementTime = 0;
+    this.stride = 0;
+    this.contactFreezeFrames = 0;
+    this.landSquashTimer = 0;
     this.mantle = null;
     this.squashX = 0.84;
     this.squashY = 1.22;
@@ -175,7 +165,7 @@ export class Gear5PhysicsActor {
     if (action === "starGun") {
       const hovered = this.findPlatformAtPoint(platforms, cursorDoc.x, cursorDoc.y);
       const target =
-        (hovered && hovered !== this.standPlatform ? hovered : null) ??
+        hovered ??
         this.findNearestVisiblePlatform(
           platforms,
           this.standPlatform,
@@ -196,18 +186,9 @@ export class Gear5PhysicsActor {
         : this.y - 48;
 
       this.face = tx >= this.x ? 1 : -1;
-      this.actionPose = "starGun";
-      this.actionTimer = 0.46;
-      this.squashX = 0.78;
-      this.squashY = 1.24;
-      this.starGun = {
-        tx,
-        ty,
-        platform: target,
-        elapsed: 0,
-        duration: 0.46,
-        hitFired: false,
-        armament,
+      this.action = {
+        kind: action, face: this.face, elapsed: 0, tx, ty,
+        platform: target, armament,
       };
       return;
     }
@@ -220,19 +201,13 @@ export class Gear5PhysicsActor {
       const grabbedPlatform = this.findPlatformAtPoint(platforms, tx, ty);
 
       this.face = tx >= this.x ? 1 : -1;
-      this.clawline = {
-        tx,
-        ty,
+      this.action = {
+        kind: action, face: this.face, elapsed: 0, tx, ty,
         platform: grabbedPlatform,
-        elapsed: 0,
-        phase: "extend",
-        reeledSound: false,
       };
       this.grounded = false;
       this.wallSide = 0;
       this.mantle = null;
-      this.actionPose = "clawline";
-      this.actionTimer = 0.46;
       audio.playClawline("grab");
       vfx.addDust(this.x, this.y - 24, 5);
       return;
@@ -240,17 +215,13 @@ export class Gear5PhysicsActor {
 
     // B: FULL BLAST OF CONQUEROR'S HAKI — Emperor detonation destroying text, images & borders across the ENTIRE viewport!
     if (action === "conquerorBlast") {
-      this.actionPose = "conquerorBlast";
-      this.actionTimer = 0.72;
-      this.squashX = 0.8;
-      this.squashY = 1.26;
+      const blast: ActiveAction = { kind: action, face: this.face, elapsed: 0 };
+      this.action = blast;
       audio.playConquerorBlast();
 
       const cx = this.x;
       const cy = this.y - 46;
-      vfx.addConquerorBlast(cx, cy, () => {
-        this.squashX = 1.42;
-        this.squashY = 0.68;
+      vfx.addConquerorBlast(cx, cy, () => this.action === blast ? blast.elapsed : null, () => {
         const topBound = window.scrollY - 60;
         const botBound = window.scrollY + window.innerHeight + 60;
 
@@ -325,38 +296,20 @@ export class Gear5PhysicsActor {
       const target =
         this.standPlatform ??
         this.findNearestVisiblePlatform(platforms, null, this.x, this.y + 40);
-      this.actionPose = "groundPeel";
-      this.actionTimer = 0.52;
-      this.squashX = 1.28;
-      this.squashY = 0.74;
-      this.groundPeel = {
-        platform: target,
-        elapsed: 0,
-        duration: 0.52,
-        flipped: false,
-      };
+      this.action = { kind: action, face: this.face, elapsed: 0, platform: target };
       return;
     }
 
-    // C: DAWN CYMBAL — Disruptive colossal cel hands sweep in from sides -> SMASH clap card paper-thin -> release!
+    // C: Dawn Cymbal
     if (action === "cymbal") {
       const hovered = this.findPlatformAtPoint(platforms, cursorDoc.x, cursorDoc.y);
       const target =
-        this.standPlatform ??
         hovered ??
+        this.standPlatform ??
         this.findNearestVisiblePlatform(platforms, null, this.x, this.y);
       if (!target) return;
 
-      this.actionPose = "cymbal";
-      this.actionTimer = 0.58;
-      this.squashX = 1.18;
-      this.squashY = 0.86;
-      this.cymbal = {
-        platform: target,
-        elapsed: 0,
-        duration: 0.58,
-        clapped: false,
-      };
+      this.action = { kind: action, face: this.face, elapsed: 0, platform: target };
     }
   }
 
@@ -395,32 +348,29 @@ export class Gear5PhysicsActor {
     breaker: RubberDomBreaker,
     audio: Gear5SfxAudio
   ) {
-    this.animTime += dt;
     this.squashX += (1 - this.squashX) * Math.min(1, dt * 13);
     this.squashY += (1 - this.squashY) * Math.min(1, dt * 13);
 
     if (this.landSquashTimer > 0) this.landSquashTimer = Math.max(0, this.landSquashTimer - dt);
     if (this.skidCooldown > 0) this.skidCooldown = Math.max(0, this.skidCooldown - dt);
-    if (this.actionTimer > 0) this.actionTimer = Math.max(0, this.actionTimer - dt);
     if (this.jumpBuffer > 0) this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     if (this.wallJumpLock > 0) this.wallJumpLock = Math.max(0, this.wallJumpLock - dt);
 
-    // Advance frame-by-frame White Star Gun beat!
-    if (this.starGun) {
-      this.starGun.elapsed += dt;
-      if (!this.starGun.hitFired && this.starGun.elapsed >= 0.12) {
-        this.starGun.hitFired = true;
-        const { tx, ty, platform: target } = this.starGun;
-        this.squashX = 1.34;
-        this.squashY = 0.74;
+    const action = this.action;
+    const previous = action?.elapsed ?? 0;
+    if (action) action.elapsed += dt;
+    const contact = action ? ACTION_TIMING[action.kind].contact : 0;
+    if (action && previous < contact && action.elapsed >= contact) {
+      if (action.kind === "starGun") {
+        const { tx, ty, platform: target } = action;
         audio.playStarGun();
 
         if (target && target.el.isConnected) {
           rubber.bonk(target.el, target.kind, {
             sx: 0.66,
             sy: 1.32,
-            tx: this.face * 32,
-            rot: this.face * 8.5,
+            tx: action.face * 32,
+            rot: action.face * 8.5,
             dizzyMs: 2400,
             eyesMs: 1650,
             jawMs: 1350,
@@ -431,10 +381,10 @@ export class Gear5PhysicsActor {
           breaker.breakTextInElement(target.el, tx, ty, {
             radius: 220,
             maxLetters: 16,
-            forceX: this.face * 260,
+            forceX: action.face * 260,
             forceY: -360,
           });
-          breaker.fractureImagesInElement(target.el, tx, ty, this.face * 340);
+          breaker.fractureImagesInElement(target.el, tx, ty, action.face * 340);
           breaker.chipCardBorder(target.el, tx, ty, 8);
           vfx.addSfx("WHITE STAR GUN!!", tx, target.top - 22, "#FBBF24", 28);
         } else {
@@ -444,28 +394,16 @@ export class Gear5PhysicsActor {
         vfx.addRing(tx, ty, 175, "#FF2E93", 7);
         vfx.addRing(tx, ty, 115, "#FDE047", 5);
         vfx.addSparks(tx, ty, 14, "#FDE047");
-        vfx.addConquerorLightning(this.x, this.y - 48, tx, ty, 6, 11);
+        vfx.addConquerorLightning(this.x, this.y - 48, tx, ty, 3, 6);
         vfx.triggerImpactFrame(tx, ty, 2, "STAR!!");
         vfx.triggerShake(11, 0.22);
         this.contactFreezeFrames = 3;
       }
-      if (this.starGun.elapsed >= this.starGun.duration) {
-        this.starGun = null;
-        if (this.actionPose === "starGun") this.actionPose = null;
-      }
-    }
-
-    // Advance frame-by-frame Dawn Cymbal giant-hand sweep -> CLAP beat!
-    if (this.cymbal) {
-      this.cymbal.elapsed += dt;
-      if (!this.cymbal.clapped && this.cymbal.elapsed >= 0.13) {
-        this.cymbal.clapped = true;
-        const target = this.cymbal.platform;
+      if (action.kind === "cymbal") {
+        const target = action.platform;
         if (target.el.isConnected) {
           const cx = (target.left + target.right) / 2;
           const cy = (target.top + target.bottom) / 2;
-          this.squashX = 1.32;
-          this.squashY = 0.76;
           audio.playCymbal();
 
           rubber.bonk(target.el, target.kind, {
@@ -486,7 +424,7 @@ export class Gear5PhysicsActor {
           breaker.chipCardBorder(target.el, target.left, cy, 5);
           breaker.chipCardBorder(target.el, target.right, cy, 5);
 
-          vfx.addRing(cx, cy, 175, "#FBBF24", 8);
+          vfx.addRing(cx, cy, 60 + target.width * 0.48, "#FBBF24", 8);
           vfx.addSparks(cx, cy, 14, "#FDE047");
           vfx.addSfx("DAWN CYMBAL!!", cx, target.top - 22, "#FBBF24", 28);
           vfx.triggerImpactFrame(cx, cy, 1, "PAN!!");
@@ -494,20 +432,8 @@ export class Gear5PhysicsActor {
           this.contactFreezeFrames = 2;
         }
       }
-      if (this.cymbal.elapsed >= this.cymbal.duration) {
-        this.cymbal = null;
-        if (this.actionPose === "cymbal") this.actionPose = null;
-      }
-    }
-
-    // Advance frame-by-frame Ground Peel grip -> WHIP FLIP beat!
-    if (this.groundPeel) {
-      this.groundPeel.elapsed += dt;
-      if (!this.groundPeel.flipped && this.groundPeel.elapsed >= 0.12) {
-        this.groundPeel.flipped = true;
-        const target = this.groundPeel.platform;
-        this.squashX = 0.78;
-        this.squashY = 1.32;
+      if (action.kind === "groundPeel") {
+        const target = action.platform;
         audio.playGroundPeel();
 
         if (target && target.el.isConnected) {
@@ -516,7 +442,7 @@ export class Gear5PhysicsActor {
             sy: 1.3,
             sx: 0.84,
             ty: -30,
-            rot: this.face * 6.5,
+            rot: action.face * 6.5,
             peelMs: 1050,
           });
           rubber.rippleNeighbors(target.el, platforms, cx, target.top, 650, 1.15);
@@ -536,15 +462,9 @@ export class Gear5PhysicsActor {
           vfx.addSfx("GROUND PEEL!!", this.x, this.y - 68, "#A855F7", 22);
         }
       }
-      if (this.groundPeel.elapsed >= this.groundPeel.duration) {
-        this.groundPeel = null;
-        if (this.actionPose === "groundPeel") this.actionPose = null;
-      }
     }
-
-    // Guaranteed clear once all action timers finish (prevents getting stuck in any pose!)
-    if (this.actionTimer <= 0 && !this.clawline && !this.starGun && !this.cymbal && !this.groundPeel) {
-      this.actionPose = null;
+    if (action && action.kind !== "clawline" && action.elapsed >= ACTION_TIMING[action.kind].duration) {
+      this.action = null;
     }
 
     if (this.mantle) {
@@ -559,7 +479,7 @@ export class Gear5PhysicsActor {
         this.x = this.mantle.startX + (this.mantle.endX - this.mantle.startX) * inP;
         this.y = this.mantle.endY;
       }
-      this.pose = "mantle";
+      this.move("mantle", dt);
       if (p >= 1) {
         this.mantle = null;
         this.vx = 0;
@@ -570,60 +490,54 @@ export class Gear5PhysicsActor {
       return;
     }
 
-    // 3-Phase Cursor Clawline: extend open hand -> clench & tug -> zip straight to cursor (NO destruction!)
-    if (this.clawline) {
-      this.clawline.elapsed += dt;
-      const dx = this.clawline.tx - this.x;
-      const dy = this.clawline.ty - (this.y - 34);
+    if (action?.kind === "clawline") {
+      const timing = ACTION_TIMING.clawline;
+      const dx = action.tx - this.x;
+      const dy = action.ty - (this.y - 34);
       const dist = Math.hypot(dx, dy);
 
-      if (this.clawline.elapsed < 0.065) {
-        this.clawline.phase = "extend";
+      if (action.elapsed < timing.contact) {
         this.vx *= 0.8;
         this.vy *= 0.8;
-      } else if (this.clawline.elapsed < 0.13) {
-        if (this.clawline.phase === "extend") {
-          vfx.addRing(this.clawline.tx, this.clawline.ty, 58, "#FFFFFF", 4.5, 0.24);
-          vfx.addSparks(this.clawline.tx, this.clawline.ty, 6, "#FDE047");
+      } else if (action.elapsed < timing.reel) {
+        if (previous < timing.contact) {
+          vfx.addRing(action.tx, action.ty, 58, "#FFFFFF", 4.5, 0.24);
+          vfx.addSparks(action.tx, action.ty, 6, "#FDE047");
         }
-        this.clawline.phase = "grab";
+
         this.vx *= 0.8;
         this.vy *= 0.8;
-        if (this.clawline.platform) {
-          rubber.tug(this.clawline.platform.el, this.clawline.platform.kind, -dx, -dy);
+        if (action.platform) {
+          rubber.tug(action.platform.el, action.platform.kind, -dx, -dy);
         }
       } else {
-        this.clawline.phase = "reel";
-        if (!this.clawline.reeledSound) {
-          this.clawline.reeledSound = true;
+        if (previous < timing.reel) {
           audio.playClawline("reel");
         }
-        const zipSpeed = Math.max(1050, Math.min(1950, dist * 8.2));
+        // Cover even long diagonals before release, without a last-frame teleport.
+        const remaining = Math.max(dt, timing.duration - previous);
+        const zipSpeed = Math.max(1050, Math.min(1950, dist * 8.2), dist / remaining);
         if (dist > 1) {
           this.vx = (dx / dist) * zipSpeed;
           this.vy = (dy / dist) * zipSpeed;
         }
         this.x += this.vx * dt;
         this.y += this.vy * dt;
-        this.squashX = 1.32;
-        this.squashY = 0.76;
 
         if (Math.random() < 0.35) {
           vfx.addDust(this.x, this.y - 36, 1);
         }
 
-        if (dist < 32 || this.clawline.elapsed > 0.46) {
-          const hitPlat = this.clawline.platform;
-          this.x = this.clawline.tx;
+        if (dist < 32 || action.elapsed >= timing.duration) {
+          const hitPlat = action.platform;
+          this.x = action.tx;
           this.y =
-            hitPlat && Math.abs(this.clawline.ty - hitPlat.top) < 42
+            hitPlat && Math.abs(action.ty - hitPlat.top) < 42
               ? hitPlat.top
-              : this.clawline.ty + 34;
+              : action.ty + 34;
           this.vx *= 0.25;
           this.vy = -250;
           this.jumpsLeft = 2;
-          this.squashX = 1.38;
-          this.squashY = 0.68;
           if (hitPlat) {
             rubber.bonk(hitPlat.el, hitPlat.kind, {
               sy: 0.8,
@@ -634,11 +548,10 @@ export class Gear5PhysicsActor {
           }
           vfx.addDust(this.x, this.y, 8);
           vfx.addRing(this.x, this.y - 20, 78, "#FBBF24", 4.5);
-          this.clawline = null;
-          this.actionPose = null;
+          this.action = null;
+          this.move("jump", dt);
         }
       }
-      this.pose = "clawline";
       return;
     }
 
@@ -825,7 +738,7 @@ export class Gear5PhysicsActor {
               const isHard = impactSpeed > 620;
               this.squashX = isHard ? 1.58 : 1.38;
               this.squashY = isHard ? 0.52 : 0.65;
-              this.landSquashTimer = 0.12;
+              this.landSquashTimer = 0.16;
               rubber.bonk(p.el, p.kind, {
                 sy: isHard ? 0.74 : 0.86,
                 sx: isHard ? 1.24 : 1.12,
@@ -855,7 +768,7 @@ export class Gear5PhysicsActor {
       if (!this.grounded && this.vy > 340) {
         this.squashX = 1.5;
         this.squashY = 0.56;
-        this.landSquashTimer = 0.12;
+        this.landSquashTimer = 0.16;
         vfx.addDust(this.x, docFloor, 9);
       }
       this.y = docFloor;
@@ -963,9 +876,7 @@ export class Gear5PhysicsActor {
     }
 
     const speed = Math.abs(this.vx);
-    const nextPose: LuffyPose = this.actionPose
-      ? this.actionPose
-      : this.wallSide !== 0 && !this.grounded
+    const nextPose: LuffyPose = this.wallSide !== 0 && !this.grounded
       ? this.vy < -25
         ? "wallClimb"
         : this.vy > 30
@@ -989,11 +900,15 @@ export class Gear5PhysicsActor {
       ? "walk"
       : "idle";
 
-    if (nextPose !== this.pose) {
-      this.pose = nextPose;
-      this.poseTimer = 0;
+    // Keep the same foot in phase across the walk/run threshold.
+    if (nextPose === "walk" || nextPose === "run" || nextPose === "wheelRun") {
+      const cycle = nextPose === "walk" ? 118 : nextPose === "run" ? 156 : 212;
+      this.stride = (this.stride + Math.abs(this.x - prevX) / cycle) % 1;
+    } else if (nextPose === "wallClimb") {
+      this.stride = (this.stride + Math.abs(this.y - prevY) / 94) % 1;
     } else {
-      this.poseTimer += dt;
+      this.stride = 0;
     }
+    this.move(nextPose, dt);
   }
 }
