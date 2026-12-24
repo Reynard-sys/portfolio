@@ -299,36 +299,16 @@ export function CaptainLogbookContainer({
   );
 }
 
-const PONEGLYPH_RUNES = [
-  "⟐", "◈", "⏣", "⏢", "◬", "⬡", "⟁", "⟠", "⌖", "⟡",
-  "⟊", "⟑", "⧫", "◩", "◪", "⍾", "⎔", "⎊", "⟇", "⟀",
-  "◰", "◳", "⟓", "⟔", "⟕", "⟖", "⟘", "⟙",
-];
-
-function buildRuneRows(seed: number, tick: number): string[][] {
-  const rows: string[][] = [];
-  for (let r = 0; r < 5; r++) {
-    const row: string[] = [];
-    for (let c = 0; c < 14; c++) {
-      const idx =
-        Math.abs((seed * 17 + r * 31 + c * 13 + tick * 7 + ((r + tick) % 5) * 3)) %
-        PONEGLYPH_RUNES.length;
-      row.push(PONEGLYPH_RUNES[idx]);
-    }
-    rows.push(row);
-  }
-  return rows;
-}
-
 /**
- * 4. Carved Road Poneglyph Stone Monolith.
- * Uses a double-bevel chamfered bezel so Gear 2–5, Armament, Observation,
- * and Conqueror's Haki rims & glows hug the exact octagonal stone silhouette.
+ * 4. Road Poneglyph: a great cut cube of slate-blue stone standing in the grass.
+ * The bezel is clipped to the cube's outline (front plus one receding side), so
+ * Gear 2–5 and Haki rims and glows hug the whole block.
  */
 export function PoneglyphSlab({
   isDark,
   decipherDelayMs = 1250,
   glyphSeed = 1,
+  sideFace = "right",
   armamentOn = false,
   observationOn = false,
   obsBurstKey = 0,
@@ -338,6 +318,8 @@ export function PoneglyphSlab({
   isDark: boolean;
   decipherDelayMs?: number;
   glyphSeed?: number;
+  /** Which receding side of the cube is visible */
+  sideFace?: "left" | "right";
   armamentOn?: boolean;
   observationOn?: boolean;
   obsBurstKey?: number;
@@ -348,7 +330,6 @@ export function PoneglyphSlab({
   const [phase, setPhase] = useState<"waiting" | "deciphering" | "revealed">(
     "waiting"
   );
-  const [glyphTick, setGlyphTick] = useState(0);
 
   const startDecipher = useCallback(() => {
     if (
@@ -387,32 +368,25 @@ export function PoneglyphSlab({
     return () => observer.disconnect();
   }, [phase, startDecipher]);
 
-  // Randomly flicker/mutate the Poneglyph runes while deciphering
+  // The carvings glow while the slab is read, then the translation appears
   useEffect(() => {
     if (phase !== "deciphering") return;
-    const intervalId = window.setInterval(() => {
-      setGlyphTick((t) => t + 1);
-    }, 95);
     const timerId = window.setTimeout(() => {
       setPhase("revealed");
     }, decipherDelayMs);
 
-    return () => {
-      window.clearInterval(intervalId);
-      window.clearTimeout(timerId);
-    };
+    return () => window.clearTimeout(timerId);
   }, [phase, decipherDelayMs]);
-
-  const runeRows = buildRuneRows(glyphSeed, glyphTick);
 
   return (
     <div
       data-relief-tilt={observationOn ? undefined : ""}
-      className="g3-stack-item h-full"
+      className="g3-stack-item relative h-full"
     >
       <article
         ref={slabRef}
         data-dominion=""
+        data-side={sideFace}
         className={`op-poneglyph-frame rubber-card gear-reactive-frame relative h-full ${
           armamentOn
             ? "haki-armament-surface"
@@ -421,65 +395,37 @@ export function PoneglyphSlab({
               : ""
         } ${className}`}
       >
-        <div className="op-poneglyph-bezel h-full">
-          <div className="op-poneglyph-slab relative flex h-full flex-col overflow-hidden p-5 sm:p-7">
+        <div className="op-poneglyph-bezel relative h-full">
+          <div aria-hidden="true" className="op-poneglyph-side" />
+          <div
+            data-phase={phase}
+            style={{ "--glyph-shift": glyphSeed } as CSSProperties}
+            className="op-poneglyph-slab relative flex h-full flex-col overflow-hidden"
+          >
+            {(["body", "last"] as const).map((row) => (
+              <div key={row} aria-hidden="true" data-row={row} className="op-poneglyph-script">
+                <div className="op-poneglyph-carving absolute inset-0" />
+                <div className="op-poneglyph-glow absolute inset-0" />
+              </div>
+            ))}
             <ArmamentShineOverlay active={armamentOn} variant="card" />
             <ObservationFutureSightOverlay
               active={observationOn && !armamentOn}
               burstKey={obsBurstKey}
             />
 
+            {/* Always laid out, so deciphering never shifts the page */}
             <div
-              className={`relative z-10 flex h-full min-h-[220px] flex-col border-2 p-5 sm:p-6 ${
-                armamentOn
-                  ? "border-[#FBBF24]/55 bg-black/45"
-                  : isDark
-                    ? "border-[#F59E0B]/45 bg-[#120A24]/60"
-                    : "border-[#C4B5FD]/40 bg-[#1B1136]/45"
-              }`}
+              className={`op-poneglyph-plate relative z-10 flex min-h-[220px] flex-1 flex-col p-4 sm:p-5 ${
+                armamentOn ? "border-2 border-[#FBBF24]/55 bg-black/45" : ""
+              } ${phase === "revealed" ? "op-poneglyph-revealed" : "invisible"}`}
             >
-              {/* Ancient Poneglyph Rune Veil (pure flickering runes, zero chips/tags) */}
-              {phase !== "revealed" ? (
-                <div
-                  aria-hidden="true"
-                  className="flex flex-1 flex-col items-center justify-center py-6 text-center"
-                >
-                  <div className="select-none space-y-2.5 font-mono text-xl tracking-[0.3em] sm:text-2xl">
-                    {runeRows.map((row, rIdx) => (
-                      <div key={rIdx} className="flex justify-center gap-2.5">
-                        {row.map((glyph, cIdx) => {
-                          const bright = (rIdx + cIdx + glyphTick) % 3 === 0;
-                          return (
-                            <span
-                              key={cIdx}
-                              style={{
-                                animationDelay: `${((rIdx * 7 + cIdx * 13) % 9) * 55}ms`,
-                              }}
-                              className={`op-poneglyph-glyph inline-block ${
-                                bright
-                                  ? "text-[#F59E0B]"
-                                  : isDark
-                                    ? "text-[#C084FC]"
-                                    : "text-[#DDD6FE]"
-                              }`}
-                            >
-                              {glyph}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="op-poneglyph-revealed flex h-full flex-col">
-                  {children}
-                </div>
-              )}
+              {children}
             </div>
           </div>
         </div>
       </article>
+      <div aria-hidden="true" className="op-poneglyph-grass" />
     </div>
   );
 }
@@ -661,10 +607,36 @@ export function NavigatorChartDesk({
   );
 }
 
+/** Forged steel strap with spear-point ends, riveted across the chest's rims. */
+function SteelStrap({
+  ends,
+  className = "",
+}: {
+  ends: "left" | "right" | "both";
+  className?: string;
+}) {
+  const left = ends === "right" ? "M0 5H90" : "M0 14 16 5l5 4 7-4H90";
+  const right = ends === "left" ? "H180V23H90" : "H152l7 4 5-4 16 9-16 9-5-4-7 4H90";
+  const close = ends === "right" ? "H0Z" : "H28l-7-4-5 4Z";
+  const rivets = ends === "left" ? [40, 104, 168] : ends === "right" ? [12, 76, 140] : [40, 140];
+  return (
+    <svg viewBox="0 0 180 28" aria-hidden="true" className={`op-chest-steel-svg absolute ${className}`}>
+      <path d={left + right + close} fill="var(--steel)" stroke="var(--steel-edge)" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d={ends === "right" ? "M2 7.5H150" : "M30 7.5H150"} stroke="#fff" strokeOpacity=".7" strokeWidth="1.5" />
+      {rivets.map((x) => (
+        <g key={x}>
+          <circle cx={x} cy="14" r="3.6" fill="var(--steel-edge)" />
+          <circle cx={x - 0.7} cy="13.2" r="2.3" fill="var(--steel-lit)" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 /**
  * 8. Pirate Treasure Chest Container.
- * Open gold-banded wooden chest with a central keyhole clasp and velvet interior
- * where Verified Credentials sit like treasured loot.
+ * An open oak chest with steel fittings, seen from the front: raised lid,
+ * hinges, a plank-lined well holding the credentials, then the front panel.
  */
 export function TreasureChestContainer({
   isDark,
@@ -678,79 +650,65 @@ export function TreasureChestContainer({
   children: ReactNode;
 }) {
   return (
-    <div className="relative">
-      {/* Arched Open Pirate Chest Lid Silhouette */}
-      <div className="op-chest-lid relative mx-auto flex h-20 w-[94%] flex-col items-center justify-center overflow-hidden px-6 text-center sm:h-24">
-        {/* Twin Forged-Brass Iron Bands on the Lid with Metal Rivets */}
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 left-[14%] flex w-5 flex-col items-center justify-between border-x-2 bg-gradient-to-b from-[#FDE047] via-[#D49B38] to-[#854D0E] py-2 ${
-            isDark ? "border-[#1A0D05]" : "border-[#381d0b]"
-          }`}
-        >
-          <span className="h-1.5 w-1.5 rounded-full bg-[#2A1508]/80" />
-          <span className="h-1.5 w-1.5 rounded-full bg-[#2A1508]/80" />
-        </span>
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 right-[14%] flex w-5 flex-col items-center justify-between border-x-2 bg-gradient-to-b from-[#FDE047] via-[#D49B38] to-[#854D0E] py-2 ${
-            isDark ? "border-[#1A0D05]" : "border-[#381d0b]"
-          }`}
-        >
-          <span className="h-1.5 w-1.5 rounded-full bg-[#2A1508]/80" />
-          <span className="h-1.5 w-1.5 rounded-full bg-[#2A1508]/80" />
-        </span>
-
-        <div
-          className={`relative z-10 rounded-md px-4 py-1 backdrop-blur-[2px] ${
-            isDark
-              ? "border border-[#D49B38]/60 bg-[#1B0F08]/90 shadow-[0_3px_10px_rgba(0,0,0,0.65)]"
-              : "bg-black/35"
-          }`}
-        >
-          <div className="font-display text-xs font-extrabold uppercase tracking-widest text-[#FEF3C7] sm:text-sm">
+    <div className="op-chest relative" data-night={isDark || undefined}>
+      <div className="op-chest-lid relative">
+        <div aria-hidden="true" className="op-chest-lid-shell absolute inset-0">
+          <div className="op-chest-lid-lining absolute" />
+        </div>
+        <div aria-hidden="true" className="op-chest-beam absolute inset-x-0 top-0">
+          <span className="op-chest-cap left-0" />
+          <span className="op-chest-cap right-0" />
+          <SteelStrap ends="right" className="bottom-1 left-[23px] w-[92px] sm:left-[29px] sm:w-[170px]" />
+          <SteelStrap ends="left" className="right-[23px] bottom-1 w-[92px] sm:right-[29px] sm:w-[170px]" />
+          <SteelStrap ends="both" className="bottom-1 left-1/2 hidden w-[230px] -translate-x-1/2 md:block" />
+          <span className="op-chest-hasp absolute top-0 left-1/2 -translate-x-1/2" />
+        </div>
+        <div className="op-chest-label absolute inset-x-0 bottom-0 flex flex-col items-center justify-center text-center">
+          <div className="font-display text-sm font-extrabold uppercase tracking-wider text-[#FFF3D6] sm:text-lg">
             {chestLabel}
           </div>
           {chestSublabel ? (
-            <div className="font-mono text-[11px] font-semibold text-[#FDE68A]/90">
+            <div className="mt-1 font-mono text-xs font-semibold text-[#FFE2A8] sm:text-sm">
               {chestSublabel}
             </div>
           ) : null}
         </div>
       </div>
 
-      {/* Central Forged-Brass Keyhole Lockplate overlapping Lid & Chest */}
-      <div
-        aria-hidden="true"
-        className={`relative z-20 mx-auto -my-5 grid h-12 w-14 place-items-center rounded-b-xl border-[3px] bg-gradient-to-b from-[#FDE047] via-[#E5A93C] to-[#A16207] shadow-[0_6px_14px_rgba(0,0,0,0.62)] ${
-          isDark ? "border-[#1A0D05]" : "border-[#381d0b]"
-        }`}
-      >
-        <span className="absolute top-1 left-1 h-1 w-1 rounded-full bg-[#2A1508]/75" />
-        <span className="absolute top-1 right-1 h-1 w-1 rounded-full bg-[#2A1508]/75" />
-        <div className="flex flex-col items-center">
-          <span className="h-3 w-3 rounded-full bg-[#1B0E06]" />
-          <span className="-mt-0.5 h-3 w-1.5 rounded-b-sm bg-[#1B0E06]" />
+      <div className="op-chest-well relative">
+        <div aria-hidden="true" className="op-chest-well-frame absolute inset-0">
+          <div className="op-chest-well-lining absolute" />
         </div>
+        <span aria-hidden="true" className="op-chest-hinge left-[27%]" />
+        <span aria-hidden="true" className="op-chest-hinge right-[27%]" />
+        <div className="relative z-10">{children}</div>
+        <svg viewBox="0 0 60 44" aria-hidden="true" className="op-chest-coin absolute">
+          <ellipse cx="30" cy="25" rx="27" ry="17" fill="#a8740c" />
+          <ellipse cx="30" cy="21" rx="27" ry="17" fill="#ffd83d" />
+          <ellipse cx="30" cy="21" rx="21" ry="12.5" fill="#f5bf1f" stroke="#c98f10" strokeWidth="1.5" />
+          <path d="M23 14.5h9q6 0 6 4t-6 4h-7m-3 0h9m-6-8v13" fill="none" stroke="#fff3b0" strokeWidth="2.6" />
+        </svg>
       </div>
 
-      {/* Main Velvet-Lined Chest Body */}
-      <div className="op-treasure-chest relative p-5 pt-10 sm:p-7 sm:pt-12">
-        {/* Twin Vertical Forged-Brass Iron Straps continuing down the Chest Base */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-[12%] hidden w-4 bg-gradient-to-b from-[#F59E0B]/30 via-[#B45309]/18 to-[#F59E0B]/28 sm:block"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-[12%] hidden w-4 bg-gradient-to-b from-[#F59E0B]/30 via-[#B45309]/18 to-[#F59E0B]/28 sm:block"
-        />
-
-        {/* Bottom Brass Corner Reinforcement Studs */}
-        <CornerRivet position="bl" isDark={isDark} className="hidden sm:block" />
-        <CornerRivet position="br" isDark={isDark} className="hidden sm:block" />
-
-        <div className="relative z-10">{children}</div>
+      <div aria-hidden="true" className="op-chest-front relative">
+        <span className="op-chest-foot left-[2%]" />
+        <span className="op-chest-foot right-[2%]" />
+        <div className="op-chest-panel absolute inset-0">
+          <svg viewBox="0 0 260 60" className="op-chest-brace left-0">
+            <path d="M0 26C70 58 150 56 260 58L0 60Z" />
+          </svg>
+          <svg viewBox="0 0 260 60" className="op-chest-brace right-0 -scale-x-100">
+            <path d="M0 26C70 58 150 56 260 58L0 60Z" />
+          </svg>
+          <span className="op-chest-corner left-0" />
+          <span className="op-chest-corner right-0" />
+        </div>
+        <div className="op-chest-beam op-chest-rim absolute inset-x-0 top-0">
+          <SteelStrap ends="right" className="bottom-0.5 left-0 w-[92px] sm:w-[170px]" />
+          <SteelStrap ends="left" className="right-0 bottom-0.5 w-[92px] sm:w-[170px]" />
+          <SteelStrap ends="both" className="bottom-0.5 left-1/2 hidden w-[230px] -translate-x-1/2 md:block" />
+        </div>
+        <span className="op-chest-lock absolute left-1/2 -translate-x-1/2" />
       </div>
     </div>
   );

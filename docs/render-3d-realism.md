@@ -11,7 +11,7 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 | Edges | Black ink shell around every mesh | Edges defined by light and rounded bevels |
 | Sea and sky | Flat harbour disk, a different sky in each stage | One sky and ocean system shared by all four stages |
 | Cards | Unlit flat slabs | Printed paper in lacquer or brass frames |
-| Page props | CSS dots and stripes | Cork, oak, parchment and basalt relief |
+| Page props | CSS dots and stripes | Cork, oak and parchment relief, poneglyph cubes in a jungle glade, an open oak chest, a navigator's desk |
 
 ## Art direction
 
@@ -34,7 +34,11 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 | `src/components/portfolio/HeroSeaStage.tsx` | Loads and unloads the hero scene |
 | `src/components/portfolio/useReliefTilt.ts` | Pointer lean on posters, slabs and warrants |
 | `src/app/globals.css`, "RELIEF" section | Physical materials for page props |
-| `scripts/generate-relief-textures.mjs` | Rebuilds `public/textures` (needs ffmpeg) |
+| `src/components/portfolio/NavigatorDesk.tsx` | Charts and drafting tools behind the logbook |
+| `src/components/portfolio/SceneBackdrops.tsx` | Section scenery: rendered town behind the board and ship deck behind the chest (day and night), painted jungle behind the poneglyphs |
+| `scripts/generate-relief-textures.mjs` | Rebuilds the relief tiles, script and charts in `public/textures` (needs ffmpeg) |
+| `scripts/generate-glade.mjs` | Rebuilds the painted jungle, `glade*.webp` (uses the `sharp` that ships with Next.js) |
+| `scripts/render-scenes/` | Models the town and deck in three.js and renders them to `public/textures/scene-*.webp` in headless Chrome. Run `node scripts/render-scenes/render.mjs [job,job] [--draft]`; the page only loads the finished images |
 
 ## Rules
 
@@ -52,9 +56,10 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 
 ### Page props
 1. Relief tiles are neutral grey. Tint them with a colour underneath and `background-blend-mode: hard-light`.
-2. Text always wins. If a texture competes with body copy, weaken the texture.
-3. Add `data-relief-tilt` to a plain wrapper, never to an element that already uses the CSS `rotate` property.
-4. Do not tilt while a Gear or Haki is active. They animate the same elements, and the X-ray lens needs flat 2D coordinates.
+2. Poneglyph script and charts are original artwork drawn by the script. `poneglyph.webp` is bare stone; `poneglyph-glyphs.webp` is a 16 x 16 mask that both the carving and its glow use. Size script areas in whole `--cell` steps so no character is cut.
+3. Text always wins. If a texture competes with body copy, weaken the texture.
+4. Add `data-relief-tilt` to a plain wrapper, never to an element that already uses the CSS `rotate` property.
+5. Do not tilt while a Gear or Haki is active. They animate the same elements, and the X-ray lens needs flat 2D coordinates.
 
 ## Performance
 
