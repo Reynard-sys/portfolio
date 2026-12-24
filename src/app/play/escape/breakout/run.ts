@@ -411,6 +411,8 @@ export class Run {
   private divedAt = NEVER;
   private diveFrom = 0;
   burstAt = NEVER;
+  /** When a parry last met steel or a shot. */
+  parriedAt = NEVER;
   /** Keepers already introduced this session, so a retry gets to the fight. */
   private met = new Set<Kind>();
 
@@ -1077,6 +1079,7 @@ export class Run {
 
   /** A parry that meets steel: both sides ring, and only one is ready for it. */
   clash(e: Foe) {
+    this.parriedAt = this.time;
     this.parry = 0;
     this.parryCD = this.cool = 0;
     this.invuln = Math.max(this.invuln, 0.42);
@@ -1088,7 +1091,8 @@ export class Run {
     e.flash = 0.13;
     e.hitAt = this.time;
     e.hitDir = Math.sign(e.x - this.x) || 1;
-    this.sparks.push({ x: (this.x + e.x) / 2, y: this.y - 38, angle: 0, color: "#bffcff", life: SPARK * 1.6, size: 2 });
+    // Struck out in front, where the steel met the arm, so his face stays readable
+    this.sparks.push({ x: this.x + (Math.sign(e.x - this.x) || this.face) * 62, y: this.y - 40, angle: 0, color: "#bffcff", life: SPARK * 1.6, size: 1.25 });
     this.spawnBurst((this.x + e.x) / 2, this.y - 40, 18, "#c9fdff", { speed: 380, up: 60, kind: "spark" });
     this.cue("parryPerfect");
     if (e.boss) {
@@ -1103,6 +1107,7 @@ export class Run {
     } else stagger(e, this, 1.15);
   }
   deflect(x: number, y: number) {
+    this.parriedAt = this.time;
     this.cool = this.parryCD = 0;
     this.gain(1.5);
     this.freeze = Math.max(this.freeze, 5);

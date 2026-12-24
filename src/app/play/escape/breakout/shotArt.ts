@@ -560,7 +560,7 @@ const rock: Art = (c, b, o) => {
 export function stretchArm(c: Pen, x: number, y: number, x2: number, y2: number, w: number, w2: number, sway: number) {
   if (x2 - x < 4) return;
   const mx = (x + x2) / 2, my = (y + y2) / 2 + Math.sin(sway * 30) * Math.min(5, (x2 - x) * 0.02), wide = (w + w2) * 0.4;
-  for (const [k, tint] of [[1.8, ink], [0, "#ffb374"]] as const) {
+  for (const [k, tint] of [[1.8, ink], [0, "#f5b97d"]] as const) {
     c.beginPath();
     c.moveTo(x, y - w - k);
     c.quadraticCurveTo(mx, my - wide - k, x2, y2 - w2 - k);
@@ -574,8 +574,61 @@ export function stretchArm(c: Pen, x: number, y: number, x2: number, y2: number,
   c.quadraticCurveTo(mx, my + w * 0.35, x2, y2 + w2 * 0.3);
   c.lineTo(x2, y2 + w2);
   c.quadraticCurveTo(mx, my + wide, x, y + w);
-  c.fillStyle = "#e0854a";
+  c.fillStyle = "#dc9560";
   c.fill();
+}
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** The Gear 5 arm: thin at his fist, swelling like blown rubber, black from the wrist where the Armament creeps up it. */
+function giantArm(c: Pen, x: number, y: number, x2: number, y2: number, w2: number, time: number, wobble: number) {
+  const long = x2 - x, N = 22;
+  if (long < 8) return;
+  const spine: V[] = [], half: number[] = [];
+  for (let n = 0; n <= N; n++) {
+    const t = n / N, loose = Math.sin(t * Math.PI);
+    // It hangs under its own weight and carries a wave from the last pump
+    const sway = loose * Math.min(20, long * 0.06) + Math.sin(t * 7 - time * 26) * loose * wobble * Math.min(1, long / 170);
+    spine.push([x + long * t, lerp(y, y2, t * t * (3 - 2 * t)) + sway]);
+    half.push(lerp(5.5, w2, t ** 1.7) * (1 + 0.16 * Math.sin(t * t * Math.PI) - 0.16 * Math.exp(-(((t - 0.9) / 0.09) ** 2))));
+  }
+  // A strip of the arm between two heights, -1 its upper edge and 1 its lower
+  const strip = (from: number, to: number, a: (t: number) => number, b: (t: number) => number) => path((p) => {
+    const i0 = Math.round(from * N), i1 = Math.round(to * N), at = (n: number, k: (t: number) => number) => p.lineTo(spine[n][0], spine[n][1] + half[n] * k(n / N));
+    for (let n = i0; n <= i1; n++) at(n, a);
+    for (let n = i1; n >= i0; n--) at(n, b);
+    p.closePath();
+  });
+  const top = () => -1, bottom = () => 1, skin = strip(0, 1, top, bottom), line = Math.max(1.8, Math.min(3.4, w2 * 0.075));
+  paint(c, skin, "#f5b97d", line);
+  c.save();
+  c.clip(skin);
+  c.fillStyle = "#dc9560";
+  c.fill(strip(0, 1, (t) => 0.3 + 0.16 * Math.sin(t * 9 + 1), bottom));
+  c.fillStyle = "#b87048";
+  c.fill(strip(0.1, 1, (t) => 0.74 + 0.08 * Math.sin(t * 13), bottom));
+  c.fillStyle = "#ffd9ae";
+  c.fill(strip(0.08, 0.66, (t) => -0.72 + 0.1 * Math.sin(t * 8), (t) => -0.72 + 0.3 * Math.sin(unit((t - 0.08) / 0.58) * Math.PI)));
+  // Fingers of Armament run back along the arm, no two the same length
+  const [wx, wy] = spine[N], reach = Math.min(long * 0.5, w2 * 2.1);
+  const creep = path((p) => {
+    const teeth = [0.72, 0.3, 1, 0.42, 0.8, 0.26, 0.6];
+    p.moveTo(wx + 9, wy - w2 * 2.4);
+    teeth.forEach((k, n) => {
+      const h = lerp(-1.5, 1.5, n / 6), gap = 0.5 * w2;
+      const root = wx - reach * 0.34, tip = wx - reach * (0.4 + k * 0.6);
+      p.lineTo(root, wy + (h - 0.22) * w2);
+      p.quadraticCurveTo(lerp(root, tip, 0.6), wy + h * w2 - gap * 0.36, tip, wy + h * w2 * 0.86);
+      p.quadraticCurveTo(lerp(root, tip, 0.5), wy + h * w2 + gap * 0.3, root, wy + (h + 0.22) * w2);
+    });
+    p.lineTo(wx + 9, wy + w2 * 2.4);
+    p.closePath();
+  });
+  paint(c, creep, "#141217", line * 0.5, "", "#5b2a2c");
+  c.clip(creep);
+  c.fillStyle = "#8d8a99";
+  c.fill(strip(0.4, 1, (t) => 0.8 + 0.04 * Math.sin(t * 20), () => 0.92));
+  c.fillStyle = "#ffffff";
+  c.fill(path((p) => smooth(p, [[wx - w2 * 0.5, wy - w2 * 0.42], [wx - w2 * 0.8, wy - w2 * 0.56], [wx - w2 * 1.15, wy - w2 * 0.4], [wx - w2 * 0.8, wy - w2 * 0.36]])));
+  c.restore();
 }
 /** Gear 5: the arm really is that long, and it comes home. */
 const fist: Art = (c, b, o, f, g, reduce) => {
@@ -588,9 +641,11 @@ const fist: Art = (c, b, o, f, g, reduce) => {
   const hand = (g.x + s * 32 - b.x) * s, reach = b.r * (1 - home) + (hand + 30) * home;
   const k = pop * (1 - home * 0.62);
   c.scale(s, 1);
-  stretchArm(c, hand, g.y - 45 - b.y, reach - size * 0.62 * k, 0, 6, size * 0.2 * k, b.age);
+  // The drawn fist ends at its wrist, so the arm runs on underneath it
+  const sx = k * (1 + (1 - pop) * 0.4);
+  giantArm(c, hand, g.y - 45 - b.y, reach - size * 0.76 * sx, size * 0.045 * k, size * 0.2 * k, b.age, reduce ? 0 : 7 * Math.exp(-Math.max(0, t) * 5));
   c.translate(reach, 0);
-  c.scale(k * (1 + (1 - pop) * 0.4), k);
+  c.scale(sx, k);
   if (!home && t >= 0) stamp(c, cel(`fist-wind-${b.h}-${i}`, [-size * 1.9, -size * 0.95, size * 0.45, size * 0.95], (p) => {
     const ph = (i / 4) * TAU, lobes: [number, number, number][] = [];
     for (const t of [-1, 1])

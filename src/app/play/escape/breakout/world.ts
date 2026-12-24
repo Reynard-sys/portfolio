@@ -761,6 +761,9 @@ function buildWorld(): WorldData {
   plat(2300, 1760, 250, "ledge", { style: "archBridge" });
   retract(2345, 1734, 80, 2.8, 0); // a full leap clears it, a short one has to wait
   sign(2080, 1652, "↓ Strike down to bounce");
+  // The gorge gate behind the landing: a sentry and the bat that wakes him
+  foe("watch", "guard", 1720, 1720);
+  foe("watch", "bat", 1790, 1650);
   haz(2715, 1740, "orb", 44);
   plat(2900, 1800, 170, "rest");
   plat(3200, 1820, 160, "ledge", {
@@ -852,6 +855,12 @@ function buildWorld(): WorldData {
   fill(6160, 1520, 240, 200, "crimson");
   pit(6400, 1676, 240, "spikes");
   fill(6640, 1520, 160, 200, "crimson");
+  // A leap alone dies against the arch. Dash under it.
+  fill(6440, 920, 160, 400, "crimson");
+  // Across the drop, a shelf for whoever trusts the new dash. A miss only lands you where you were going.
+  plat(7020, 1400, 140, "ledge", { style: "outcrop", biome: "crimson" });
+  item("stat", "haki3", 7095, 1400, "Haki Fragment");
+  foe("gap", "bat", 7010, 1270);
   sign(6300, 1452, "Jump, then dash →");
   sign(6720, 1452, "↓ Level 2");
   carve(6800, 1520, 360, 1400, "beast");
@@ -905,6 +914,11 @@ function buildWorld(): WorldData {
   plat(4220, 2820, 160, "ledge", { style: "outcrop" });
   sign(4300, 2738, "↖ Holding Pens", true);
   sign(4220, 2972, "↓ Shattered Aviary");
+  // The beastmaster's block: he calls from the stone, the wolf runs beneath it
+  fill(5160, 2960, 160, 80, "beast");
+  foe("beast", "guard", 5240, 2960);
+  foe("beast", "wolf", 5400, 3040);
+  foe("beast", "bat", 5330, 2760);
   // The Beast-Well and its timber gondola
   carve(4080, 3040, 400, 720, "beast");
   plat(4120, 3440, 180, "ledge", {
@@ -930,6 +944,7 @@ function buildWorld(): WorldData {
   carve(3960, 2240, 200, 560, "beast");
   foe("pens", "shield", 3420, 2760);
   foe("pens", "wolf", 3200, 2760);
+  foe("pens", "bat", 3330, 2600);
   item("ally", "Mr. 3", 3000, 2760);
   item("switch", "Short12", 3720, 2760, "Level 1 Shortcut Lever");
   // The shortcut lift: a spring straight up through the Level 1 hatch
@@ -955,6 +970,8 @@ function buildWorld(): WorldData {
   // Two wings that rise and fall in turn: leave when the near one climbs.
   wingmould(3330, 3660, 3330, 3740, 3.2, 0);
   wingmould(3090, 3700, 3090, 3780, 3.2, 0.5);
+  foe("aviary", "guard", 3780, 3760);
+  foe("aviary", "bat", 3700, 3600);
   fill(2360, 3920, 680, 160, "beast");
   item("chest", "Climb", 2680, 3920, "Wall Climb");
   // Optional high Hidden Meat reached by Wingmould pogo-chain + Wall-Kick!
@@ -965,6 +982,8 @@ function buildWorld(): WorldData {
   plat(2350, 4255, 140, "ledge", { style: "outcrop" });
   plat(2150, 4115, 160, "ledge", { style: "outcrop" });
   plat(1960, 3995, 160, "ledge", { style: "outcrop" });
+  foe("aviary", "wolf", 2700, 4400);
+  foe("aviary", "bat", 2560, 4240);
   // Home under the ridge: the same beat, three times over thorns
   plat(2900, 4260, 200, "rest");
   pit(3130, 4356, 680, "spikes");
@@ -1014,6 +1033,7 @@ function buildWorld(): WorldData {
   pit(1520, 5676, 3720, "spikes");
   // Beat 1: Crumbling viaduct + Low-Ceiling Horizontal Dash Tunnel!
   plat(4920, 5360, 220, "crumble");
+  foe("bridge", "bat", 5000, 5190);
   fill(4540, 4920, 300, 280, "beast"); // Low carved rock arch (y=5200 ceiling -> 160px tight horizontal dash tunnel!)
   plat(4480, 5360, 360, "ledge", { style: "archBridge" });
   retract(4610, 5334, 98, 2.2, 0);
@@ -1054,6 +1074,7 @@ function buildWorld(): WorldData {
     flow: "west",
   });
   foe("baked", "guard", 1900, 6960);
+  foe("baked", "bat", 1840, 6800);
   item("ally", "Bon Clay", 1600, 6960);
   carve(1160, 6560, 200, 400, "starvation");
   doorway(1240, 6400, 6960, "starvation", { breakBy: "wall", id: "wallarm1" });
@@ -1095,6 +1116,8 @@ function buildWorld(): WorldData {
   carve(2440, 6160, 320, 240, "starvation");
   doorway(1000, 5840, 6160, "starvation", { openWhen: ["West"], look: "portcullis", label: "West Duct Gate" });
   plat(1120, 6140, 520, "rail"); // Turbo Express Rail straight back to Dustbowl Hub!
+  foe("dust", "shield", 2060, 6160);
+  foe("dust", "bat", 1960, 6010);
 
   lintel(2200, 6360, 6960, "starvation", 320, 80);
 
@@ -1116,6 +1139,11 @@ function buildWorld(): WorldData {
   sign(2980, 6892, "↓ Center Pit · Minotaurus");
   carve(2800, 6960, 360, 840, "starvation");
   gate(2800, 6960, 360, 64, "starvation", { openWhen: ["West", "East"], look: "hatch", label: "Blast Door (West + East)" });
+  // The loft over the blast door. One wing climbs to it: stay on its back all the way up.
+  carve(2800, 6160, 400, 120, "starvation");
+  carve(2900, 6280, 160, 80, "starvation");
+  wingmould(2980, 6830, 2980, 6400, 6.4);
+  item("stat", "arm3", 3140, 6280, "Armament Infusion");
 
   // 17. Lockdown Cell-Block
   addZone({
@@ -1202,6 +1230,8 @@ function buildWorld(): WorldData {
   carve(3200, 6160, 320, 240, "starvation");
   doorway(4720, 5840, 6160, "starvation", { openWhen: ["East"], look: "portcullis", label: "East Duct Gate" });
   plat(4120, 6140, 520, "rail", { west: true });
+  foe("dust", "axe", 3820, 6160);
+  foe("dust", "bat", 3900, 6010);
 
   // 19. Minotaurus Pit
   addZone({
@@ -1260,6 +1290,10 @@ function buildWorld(): WorldData {
   });
   cell(4, 2600, 9840);
   sign(2980, 9772, "↓ Boiling Cauldron · Magellan");
+  // Three jets that fire in turn and march at you. Follow the last one out.
+  for (const x of [3240, 3330, 3420]) haz(x, 9840, "vent", 135);
+  foe("magma", "axe", 3570, 9840);
+  foe("magma", "bat", 3530, 9680);
   carve(2800, 9840, 360, 1000, "blazing");
   gate(2800, 9840, 360, 64, "blazing", { openWhen: ["Double"], look: "seal", label: "Cauldron Chute (Double Jump)" });
 
@@ -1291,6 +1325,7 @@ function buildWorld(): WorldData {
   gate(1240, 10160, 240, 48, "blazing", { openWhen: ["Short45"], look: "hatch", label: "Thermal Shortcut (Level 5)" });
   haz(1360, 12600, "updraft", 2970, 160); // it leaks up through the hatch and lifts the block above
   foe("sear", "shield", 1200, 10160);
+  foe("sear", "bat", 1290, 10010);
   item("ally", "Inazuma", 1150, 10160);
   doorway(960, 9520, 10160, "blazing", { breakBy: "wall", id: "wallhaki4", hides: { x: 840, y: 9520, w: 120, h: 640 } });
   item("stat", "haki4", 900, 10160, "Haki Fragment", ["wallhaki4"]);
@@ -1380,6 +1415,8 @@ function buildWorld(): WorldData {
   item("chest", "Light", 3900, 10760, "Light");
   carve(3160, 10560, 600, 200, "mirror");
   sign(3560, 10692, "← Boiling Cauldron");
+  foe("lab", "axe", 3440, 10760);
+  foe("lab", "bat", 3500, 10620);
 
   // 24. The Boiling Cauldron (Magellan Phase 1 Boss Chamber)
   addZone({
@@ -1433,7 +1470,11 @@ function buildWorld(): WorldData {
     flow: "west",
   });
   foe("frozen", "white", 3440, 12920);
-  foe("frozen", "wolf", 2720, 12920);
+  foe("frozen", "wolf", 3540, 12920);
+  // They are guarding something: the far wall is only packed ice
+  doorway(3760, 12360, 12920, "freezing", { breakBy: "wall", id: "wallhaki6", hides: { x: 3880, y: 12360, w: 160, h: 560 } });
+  carve(3880, 12360, 160, 560, "freezing");
+  item("stat", "haki6", 3960, 12920, "Haki Fragment", ["wallhaki6"]);
   sign(2860, 12852, "← Glacier Outpost");
 
   // 26. Glacier Outpost
@@ -1452,6 +1493,9 @@ function buildWorld(): WorldData {
   });
   plat(2140, 12720, 320, "ledge", { style: "archBridge" });
   cell(5, 2320, 12960);
+  // The roost on the bridge never comes down to the bench
+  foe("glacier", "bat", 2170, 12500);
+  foe("glacier", "bat", 2480, 12500);
 
   // 27. Blizzard Pass (Mount Fay Horizontal Flip-Platform Cascade + Glacial Updraft Climb — ZERO zig-zag spam!)
   addZone({
@@ -1508,6 +1552,8 @@ function buildWorld(): WorldData {
     flow: "west",
   });
   item("chest", "Ice", 880, 12600, "Ice");
+  foe("frost", "white", 900, 12600);
+  foe("frost", "bat", 960, 12430);
   item("switch", "Short45", 1500, 12600, "Level 4 Shortcut Lever");
   doorway(680, 12040, 12600, "freezing", { breakBy: "wall", id: "wallhaki5", hides: { x: 560, y: 12040, w: 120, h: 560 } });
   item("stat", "haki5", 622, 12600, "Haki Fragment", ["wallhaki5"]);
@@ -1558,6 +1604,8 @@ function buildWorld(): WorldData {
   fill(1720, 16560, 600, 320, "eternal");
   fill(2320, 16680, 180, 200, "eternal");
   fill(2500, 16780, 180, 100, "eternal");
+  foe("abyss", "white", 2600, 16760);
+  foe("abyss", "bat", 2520, 16560);
 
   // 31. Eternal Hub (Clean Updraft well to Forgotten Wing — NO staggeredShaft!)
   addZone({
@@ -1578,6 +1626,8 @@ function buildWorld(): WorldData {
   carve(3080, 16880, 360, 480, "eternal");
   wingmould(3260, 17280);
   wingmould(3260, 17040);
+  foe("eternal", "bat", 3230, 16640);
+  foe("eternal", "bat", 3400, 16700);
 
   // 32. Forgotten Wing
   addZone({
@@ -1666,6 +1716,9 @@ function buildWorld(): WorldData {
   item("story", "Flame", 6120, 17200, "Vivre Card");
   cell("6B", 6520, 17200);
   sign(7560, 17132, "↑ Soar up the chimney");
+  foe("ace", "axe", 6960, 17200);
+  foe("ace", "white", 7120, 17200);
+  foe("ace", "bat", 7060, 17030);
   // Golden Silk-Soar Launch Beacon straight UP into Act II Lockdown Switchback (NO passive wind!)
   haz(7560, 17200, "soar", 900, { w: 160, top: 16260 });
   gate(7200, 16400, 720, 64, "alert", { openWhen: ["Flame", "Soar"], look: "seal", label: "Red Alert Chimney Seal" });
@@ -1802,7 +1855,11 @@ function buildWorld(): WorldData {
     flow: "east",
   });
   cell(7, 7640, 9240);
-  sign(7880, 9172, "Cargo Lift →");
+  // The sentry box: he holds the block and will not step off it
+  fill(7800, 9160, 160, 80, "alert");
+  foe("landing", "shield", 7880, 9160);
+  foe("landing", "bat", 7900, 8960);
+  sign(7996, 9172, "Cargo Lift →");
 
   addZone({
     id: "lift",
@@ -1907,6 +1964,11 @@ function buildWorld(): WorldData {
   });
   cell(8, 7480, 5000);
   sign(7880, 4932, "↑ The Great Riot");
+  // The riot spills down to the foot of the tiers
+  foe("station", "guard", 8300, 5000);
+  foe("station", "axe", 8470, 5000);
+  foe("station", "wolf", 8780, 5000);
+  foe("station", "bat", 8640, 4780);
 
   addZone({
     id: "riot",
@@ -1980,6 +2042,8 @@ function buildWorld(): WorldData {
   haz(7540, 2760, "soar", 580, { w: 140, top: 2180 });
   plat(7680, 2180, 420, "rail", { biome: "alert" });
   foe("riot", "wolf", 8500, 2200);
+  foe("riot", "white", 8680, 2200);
+  foe("riot", "bat", 8600, 2040);
   sign(8880, 2132, "Abyssal Threshold →");
 
   // ============================================================================
@@ -2285,6 +2349,8 @@ function buildWorld(): WorldData {
     [9340, 1860, 76, 340, "eternal"],
     [8060, 1320, 72, 360, "alert"],
     [9020, 1320, 72, 360, "alert"],
+    [1800, 16240, 84, 320, "eternal"],
+    [2380, 16340, 84, 340, "eternal"],
     [7920, 920, 68, 360, "alert"],
     [8860, 920, 68, 360, "alert"],
   ] as const) {

@@ -22,7 +22,7 @@ const WON = "#bffcff";
 type Seen = { x: number; y: number; pose: Pose };
 type Mem = {
   time: number; face: number; dash: number; dive: boolean; hurt: number; parry: number; focus: number; charge: number;
-  hp: number; vx: number; vy: number; double: boolean; ground: boolean; wall: boolean; wins: number; idle: boolean; crest: Crest;
+  hp: number; vx: number; vy: number; double: boolean; ground: boolean; wall: boolean; idle: boolean; crest: Crest;
   turnAt: number; dashAt: number; diveAt: number; slamAt: number; hurtAt: number; parryAt: number; wonAt: number; readyAt: number;
   wonClock: number; ran: number; restedAt: number; ateAt: number; stopAt: number; stopDir: number; flipAt: number; jumpAt: number; wallAt: number; idleAt: number;
   dashX: number; dashY: number; path: Seen[];
@@ -31,7 +31,7 @@ const memory = new WeakMap<Run, Mem>();
 const sliding = (g: Run) => !g.onGround && g.wallDir === g.face && g.has("Climb") && g.vy > 0 && g.vy <= 112;
 const fresh = (g: Run): Mem => ({
   time: g.time, face: g.face, dash: 0, dive: false, hurt: g.hurt, parry: 0, focus: 0, charge: 0, hp: g.hp, vx: g.vx, vy: g.vy,
-  double: g.double, ground: g.onGround, wall: false, wins: 0, idle: false, crest: g.crest,
+  double: g.double, ground: g.onGround, wall: false, idle: false, crest: g.crest,
   turnAt: NEVER, dashAt: NEVER, diveAt: NEVER, slamAt: NEVER, hurtAt: NEVER, parryAt: NEVER, wonAt: NEVER, readyAt: NEVER,
   wonClock: NEVER, ran: 0, restedAt: NEVER, ateAt: NEVER, stopAt: NEVER, stopDir: 1, flipAt: NEVER, jumpAt: NEVER, wallAt: NEVER, idleAt: g.time, dashX: g.x, dashY: g.y, path: [],
 });
@@ -40,7 +40,7 @@ function recall(g: Run) {
   let m = memory.get(g);
   if (!m || g.time < m.time || g.time - m.time > 0.6) memory.set(g, (m = fresh(g)));
   if (g.time === m.time) return m;
-  const now = g.time, wins = g.sparks.filter((s) => s.color === WON).length;
+  const now = g.time;
   if (g.face !== m.face && g.onGround && Math.abs(m.vx) > 150) m.turnAt = now;
   if (g.dash > 0 && m.dash <= 0) {
     m.dashAt = now;
@@ -51,8 +51,8 @@ function recall(g: Run) {
   if (!g.dive && m.dive && g.onGround) m.slamAt = now;
   if (g.hurt > m.hurt) m.hurtAt = now;
   if (g.parry > m.parry) m.parryAt = now;
-  if (wins > m.wins) {
-    m.wonAt = now;
+  if (g.parriedAt > m.wonAt) {
+    m.wonAt = g.parriedAt;
     m.wonClock = g.clock;
   }
   if (g.charge >= 0.54 && m.charge < 0.54) m.readyAt = now;
@@ -69,7 +69,7 @@ function recall(g: Run) {
   if (!g.onGround && m.ground && g.vy < 0) m.jumpAt = now;
   if (sliding(g) && !m.wall) m.wallAt = now;
   Object.assign(m, { time: now, face: g.face, dash: g.dash, dive: g.dive, hurt: g.hurt, parry: g.parry, focus: g.focus, charge: g.charge,
-    hp: g.hp, vx: g.vx, vy: g.vy, double: g.double, ground: g.onGround, wall: sliding(g), wins, crest: g.crest });
+    hp: g.hp, vx: g.vx, vy: g.vy, double: g.double, ground: g.onGround, wall: sliding(g), crest: g.crest });
   return m;
 }
 
@@ -304,7 +304,7 @@ function drawBalloon(c: Pen, a: PrisonArt, swell: number) {
       stamp(g, drawnFist("bare", 14));
       g.restore();
     }
-    paint(g, belly, "#ffb374", 2);
+    paint(g, belly, "#f5b97d", 2);
     g.save();
     g.clip(belly);
     g.fillStyle = "#e88f52";
@@ -528,7 +528,7 @@ function dawnWhip(c: Pen, g: Run, a: PrisonArt, age: number) {
       poly(q, [...one, ...two.reverse()]);
     });
     cloud(p, Array.from({ length: 17 }, (_, k) => [...at(0.06 + k * 0.055, -14 + rnd(k) * 12), (18 - k * 0.7) * w * (0.75 + rnd(k + 3) * 0.5)] as const), 1.8);
-    paint(p, band(10, 0), "#ffb374", 1.8);
+    paint(p, band(10, 0), "#f5b97d", 1.8);
     p.fillStyle = "#fff3dc";
     p.fill(band(3.6, -3));
   }));

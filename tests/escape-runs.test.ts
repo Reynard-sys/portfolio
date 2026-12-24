@@ -227,3 +227,65 @@ test("every soar beam delivers you to its own ledge and never far past it", () =
   }
   assert.deepEqual(beams.filter((b) => !reached.has(b)).map((b) => [b.x, b.y]), []);
 });
+
+const rockAt = (x: number, y: number) => world.grid.solid[Math.floor(y / 40) * 260 + Math.floor(x / 40)] === 1;
+
+test("every prisoner's keeper stands on rock for its whole round, clear of benches and springs", () => {
+  assert.ok(world.enemies.length >= 50);
+  for (const e of new Run().enemies) {
+    const name = `${e.kind} at ${e.x}, ${e.y}`;
+    assert.ok(!rockAt(e.x, e.y - 30), `${name} stands in a wall`);
+    if (e.kind !== "bat") for (let x = e.lo; x <= e.hi; x += 10) assert.ok(rockAt(x, e.y + 5) && !rockAt(x, e.y - 20), `${name} runs out of floor at ${x}`);
+    for (const { item } of world.cells) assert.ok(Math.hypot(item.x - e.x, item.y - e.y) >= 200, `${name} crowds ${item.id}`);
+    for (const h of world.hazards) if (h.type === "spring") assert.ok(Math.hypot(h.x - e.x, h.y - e.y) >= 200, `${name} crowds a spring`);
+  }
+});
+
+test("the sealed fights cannot be walked, climbed, clawed or soared out of, and each opens when it is won", () => {
+  for (const a of world.arenas.filter((a) => !["lift", "gates"].includes(a.id))) {
+    for (let seed = 1; seed <= 6; seed++) {
+      let r = seed * 7919;
+      const roll = () => (r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+      const g = new Run();
+      g.mark("Dash", "Climb", "Double", "Stretch", "Burst", "Soar", "Flame");
+      g.teleport(a.triggerX, a.y + a.h);
+      g.step({ dir: 0, jump: false, hit: false, cast: false });
+      assert.equal(g.activeArena?.id, a.id);
+      let dir = 1;
+      let up = 0;
+      for (let i = 0; i < 900; i++) {
+        g.hp = 6;
+        g.invuln = 9;
+        if (roll() < 0.02) dir = -dir;
+        if (roll() < 0.01) up = 40;
+        const soar = up-- > 0;
+        g.step({ dir: soar && g.onGround ? 0 : dir, aim: soar ? -1 : 0, clawHeld: soar, claw: !soar && roll() < 0.03, jump: !soar && roll() < 0.12, jumpHeld: true, hit: false, cast: false, dash: roll() < 0.03 });
+        assert.ok(g.x > a.x - 80 && g.x < a.x + a.w + 80 && g.y > a.y - 70 && g.y < a.y + a.h + 60, `${a.id} leaks at ${Math.round(g.x)}, ${Math.round(g.y)}`);
+      }
+      for (let i = 0; i < 4000 && g.activeArena; i++) {
+        g.hp = 6;
+        for (const e of g.enemies) if (e.arenaId) e.hp = 0;
+        g.enemies = g.enemies.filter((e) => !e.arenaId);
+        g.step({ dir: 0, jump: false, hit: false, cast: false });
+      }
+      assert.ok(g.has("clear:" + a.id) && !g.activeArena, `${a.id} never opens`);
+    }
+  }
+});
+
+test("the Crossing asks for the dash it just gave you, and forgives a late one", () => {
+  for (const [dash, crosses] of [[-1, false], [4, true], [8, true], [12, true]] as const)
+    for (let x = 6330; x <= 6410; x += 8) {
+      const g = new Run();
+      g.mark("Key", "Dash", "clear:alpha");
+      g.enemies = [];
+      g.teleport(6260, 1520);
+      let leapt = -1;
+      for (let i = 0; i < 140 && !(g.x > 6650 && g.onGround); i++) {
+        const jump = leapt < 0 && g.x >= x;
+        if (jump) leapt = i;
+        g.step({ dir: 1, jump, jumpHeld: true, hit: false, cast: false, dash: leapt >= 0 && i === leapt + dash });
+      }
+      assert.equal(g.hp === 6 && g.x > 6640, crosses, `leap at ${x}, dash ${dash} ticks later`);
+    }
+});
