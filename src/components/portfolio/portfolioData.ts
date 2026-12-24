@@ -1,3 +1,5 @@
+import type { SeaIsland } from "./seaChartIslands";
+
 export type HakiKind = "observation" | "conqueror" | "armament";
 /**
  * 0 = Base (Calm Default, pleasant ~860ms smooth scroll)
@@ -897,6 +899,7 @@ export interface SeaChartDatedEvent {
   dateLabel: string;
   timeLabel: string;
   title: string;
+  island: SeaIsland; // Which model to draw: any key of SEA_ISLANDS in seaChartIslands.ts
   islandName: string;
   source: CalendarSource;
   location: string;
@@ -925,6 +928,7 @@ export const SEA_CHART_DATED_EVENTS: SeaChartDatedEvent[] = [
     dateLabel: "Dec 1 · Day 1",
     timeLabel: "6:30 PM – 9:00 PM",
     title: "Manila Frontend & Motion Builders Meetup",
+    island: "water7",
     islandName: "Water 7 Dock",
     source: "luma",
     location: "BGC Tech Loft, Taguig",
@@ -958,6 +962,7 @@ export const SEA_CHART_DATED_EVENTS: SeaChartDatedEvent[] = [
     dateLabel: "Dec 3 · Day 3",
     timeLabel: "8:00 PM – 9:30 PM",
     title: "Next.js App Router & Sakuga VFX Live Lab",
+    island: "egghead",
     islandName: "Egghead Lab",
     source: "google",
     location: "Google Meet · Live Stream",
@@ -991,6 +996,7 @@ export const SEA_CHART_DATED_EVENTS: SeaChartDatedEvent[] = [
     dateLabel: "Dec 6 · Day 6",
     timeLabel: "9:00 AM – 7:00 PM",
     title: "Grand Line Creative AI Mini-Hackathon",
+    island: "wano",
     islandName: "Wano Forge",
     source: "luma",
     location: "Makati Innovation Hub",
@@ -1024,6 +1030,7 @@ export const SEA_CHART_DATED_EVENTS: SeaChartDatedEvent[] = [
     dateLabel: "Dec 10 · Day 10",
     timeLabel: "7:00 PM – 8:00 PM",
     title: "Architecture Critique & Systems Design Sync",
+    island: "zou",
     islandName: "Zou Canopy",
     source: "google",
     location: "Google Calendar · Crew Call",
@@ -1057,6 +1064,7 @@ export const SEA_CHART_DATED_EVENTS: SeaChartDatedEvent[] = [
     dateLabel: "Dec 15 · Day 15",
     timeLabel: "6:00 PM – 10:00 PM",
     title: "Year-End Indie Builders Demo Night",
+    island: "elbaf",
     islandName: "Elbaf Harbor",
     source: "luma",
     location: "Ortigas Studio + Stream",

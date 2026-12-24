@@ -1,6 +1,7 @@
 // The places behind the portfolio's sections, modelled in metres.
 import * as THREE from "three";
 import { Kit, box, foliage, leafGeometry, shiftCamera, skyDome, surface } from "./kit.js";
+import { ISLES } from "./islands.js";
 
 const W = 1920;
 const H = 2300;
@@ -498,4 +499,5 @@ const barrels = () =>
 export const JOBS = {
   town: () => town(false), "town-night": () => town(true), "town-ground": townGround, "town-planter": planter, "town-sign": sign,
   deck: () => deck(false), "deck-night": () => deck(true), "deck-ground": deckGround, "deck-barrels": barrels,
+  ...ISLES,
 };

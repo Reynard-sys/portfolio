@@ -242,6 +242,8 @@ export class AbyssalShadowsController {
     stageH: number;
     worldOffsetLeft: number;
     worldContentW: number;
+    /** Height of the chart. Patrols were laid out on a 2400px corridor. */
+    worldContentH: number;
     reducedMotion: boolean;
     engine: OceanWaterEngine | null;
   }): OceanAbyssalShadow[] {
@@ -253,14 +255,17 @@ export class AbyssalShadowsController {
       stageH,
       worldOffsetLeft,
       worldContentW,
+      worldContentH,
       reducedMotion,
       engine,
     } = params;
 
+    const stretch = worldContentH / 2400;
     if (!this.initializedWorld && worldContentW > 0) {
       this.initializedWorld = true;
       for (const a of this.actors) {
         a.x = a.homeXFrac * worldContentW;
+        a.y = a.homeY * stretch;
       }
     }
 
@@ -274,7 +279,7 @@ export class AbyssalShadowsController {
         const homeX = a.homeXFrac * worldContentW;
         const rx = Math.min(a.patrolRx, worldContentW * 0.34);
         const targetX = homeX + Math.cos(time * a.patrolFreqX + a.patrolPhase) * rx;
-        const targetY = a.homeY + Math.sin(time * a.patrolFreqY + a.patrolPhase) * a.patrolRy;
+        const targetY = a.homeY * stretch + Math.sin(time * a.patrolFreqY + a.patrolPhase) * a.patrolRy;
 
         const desiredAngle = Math.atan2(targetY - a.y, targetX - a.x);
         let da = desiredAngle - a.angle;

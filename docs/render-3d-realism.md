@@ -40,9 +40,10 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 | `src/app/globals.css`, "RELIEF" section | Physical materials for page props |
 | `src/components/portfolio/NavigatorDesk.tsx` | Charts and drafting tools behind the logbook |
 | `src/components/portfolio/SceneBackdrops.tsx` | Section scenery: rendered town behind the board and ship deck behind the chest (day and night), painted jungle behind the poneglyphs |
+| `src/components/portfolio/seaChartIslands.ts` | Every island the sea chart can draw. Set an event's `island` to one of these keys |
 | `scripts/generate-relief-textures.mjs` | Rebuilds the relief tiles, script and charts in `public/textures` (needs ffmpeg) |
 | `scripts/generate-glade.mjs` | Rebuilds the painted jungle, `glade*.webp` (uses the `sharp` that ships with Next.js) |
-| `scripts/render-scenes/` | Models the town and deck in three.js and renders them to `public/textures/scene-*.webp` in headless Chrome. Run `node scripts/render-scenes/render.mjs [job,job] [--draft]`; the page only loads the finished images |
+| `scripts/render-scenes/` | Models the town, the deck and the 40 sea chart islands (`isles-*.js`, built with `isle-kit.js` and listed in `islands.js`) in three.js and renders them to `public/textures/scene-*.webp` in headless Chrome. Run `node scripts/render-scenes/render.mjs [job,job] [--draft]`; the page only loads the finished images |
 
 ## Rules
 
