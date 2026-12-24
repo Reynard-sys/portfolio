@@ -121,7 +121,7 @@ export const roster = {
   bull: [4, 150, 152, 108],
   rhino: [2, 100, 144, 102],
   sphinx: [3, 24, 198, 128],
-  hanny: [5, 150, 132, 126],
+  hanny: [5, 172, 132, 126],
   venom: [6, 150, 166, 96],
   demon: [6, 185, 192, 118],
 } as const satisfies Record<string, readonly [number, number, number, number]>;

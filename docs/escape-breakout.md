@@ -52,6 +52,7 @@ The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/fe
 - A blow out of a dash or sprint drives forward and hits harder.
 - The fruit dive is a stomp from a hop and a crater from a long fall. It has a short recovery, so it can't be repeated on the spot.
 - Conqueror’s Haki Burst needs three seconds between uses, and never clears poison off the floor.
+- Each Armament Infusion adds 21% of your starting strength. Keepers gain 17% health for each one past what the normal route gives, so exploring helps without ending a fight early.
 - Minotaurus gets up once after you beat him. Hannyabal gets up twice.
 - Magellan’s Hydra is beaten by backing away or dashing out. Hell’s Judgment commits to a spot, so leave the ring once it stops following you.
 

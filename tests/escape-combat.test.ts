@@ -213,3 +213,22 @@ test("a stagger ends whatever the keeper was doing, venom included", () => {
   assert.equal(e.heads.length, 0);
   assert.equal(moveOf(e), undefined);
 });
+
+test("finding every upgrade helps against the last keeper but does not end the fight early", () => {
+  const all = ["Dash", "Climb", "Stretch", "Dive", "Double", ...world.items.filter((i) => i.type === "stat").map((i) => i.id), "armBypass"];
+  const wins = Array.from({ length: 6 }, () => {
+    const g = new Run();
+    g.mark(...all);
+    const a = world.arenaById.gates;
+    g.teleport(a.x + a.w / 2 - 60, a.y + a.h);
+    g.startArena(a);
+    g.enemies = [];
+    const e = g.enter("demon", g.x + 120, g.y, a.id);
+    g.hp = g.maxHP;
+    g.invuln = 0;
+    for (let i = 0; i < 60 * 60 && g.panel === "play" && e.hp > 0; i++)
+      step(g, { hit: i % 6 < 2, dir: Math.abs(e.x - g.x) > 100 ? Math.sign(e.x - g.x) : 0 });
+    return e.hp <= 0;
+  }).filter(Boolean).length;
+  assert.ok(wins <= 2, `mashing won ${wins} of 6`);
+});

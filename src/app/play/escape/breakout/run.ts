@@ -466,7 +466,7 @@ export class Run {
     return this.has("Ivankov") ? 0.42 : 0.64;
   }
   get power() {
-    return (2 + this.count("arm") * 0.55) * (this.poisoned ? 0.55 : 1);
+    return (2 + this.count("arm") * 0.42) * (this.poisoned ? 0.55 : 1);
   }
   get poisoned() {
     return (this.zone.floor === 5 || this.zone.floor === 6) && !this.has("Ivankov");
@@ -696,6 +696,9 @@ export class Run {
     e.awake = true;
     e.face = Math.sign(this.x - x) || -1;
     if (e.boss) {
+      // A keeper braces for the arm it is about to meet. Exploring still pays, but never ends the fight early.
+      const extra = this.count("arm") - (kind === "alpha" ? 0 : 1);
+      if (extra > 0) e.hp = e.max = Math.round(e.max * (1 + extra * 0.17));
       const known = this.met.has(kind);
       this.met.add(kind);
       setAct(e, "intro", known ? 0.9 : 1.9);
