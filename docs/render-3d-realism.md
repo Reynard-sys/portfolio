@@ -6,7 +6,7 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 
 | Area | Before | Now |
 |---|---|---|
-| Hero | No 3D | Thousand Sunny under sail on a live sea |
+| Hero | No 3D | Going Merry under sail on a live sea |
 | Lighting | Four-band toon shading, no cast shadows | Physically based materials, shadows, reflections |
 | Edges | Black ink shell around every mesh | Edges defined by light and rounded bevels |
 | Sea and sky | Flat harbour disk, a different sky in each stage | One sky and ocean system shared by all four stages |
@@ -30,7 +30,7 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 | `src/lib/render3d/surfaces.ts` | Material presets: wood, brass, cloth, rock, printed paper and more |
 | `src/lib/render3d/atmosphere.ts` | Sky dome, ocean and their colour moods |
 | `src/lib/render3d/shapes.ts` | Cliffs and clouds |
-| `src/lib/render3d/sunnyShip.ts` | The Thousand Sunny |
+| `src/lib/render3d/goingMerry.ts` | The Going Merry |
 | `src/components/portfolio/HeroSeaStage.tsx` | Loads and unloads the hero scene |
 | `src/components/portfolio/useReliefTilt.ts` | Pointer lean on posters, slabs and warrants |
 | `src/app/globals.css`, "RELIEF" section | Physical materials for page props |

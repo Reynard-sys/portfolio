@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * Hero backdrop: the Thousand Sunny under sail on a live Grand Line sea.
+ * Hero backdrop: the Going Merry under sail on a live Grand Line sea.
  * three.js loads on demand once the intro has cleared, and the WebGL context is
  * released when the hero is well off-screen so the page never holds too many.
  */

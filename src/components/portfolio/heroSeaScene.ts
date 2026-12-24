@@ -6,24 +6,12 @@ import {
   sampleOceanWave,
 } from "@/lib/render3d/atmosphere";
 import { createCinematicPipeline } from "@/lib/render3d/pipeline";
-import { createSunnyShip } from "@/lib/render3d/sunnyShip";
+import { createGoingMerry } from "@/lib/render3d/goingMerry";
 import { ResourceTracker, supportsWebGL } from "./nakama-mockups/goingMerry3DKit";
 
 const SHIP_DISTANCE = 30;
-const EYE_HEIGHT = 3.1;
-const HEADING = -0.74;
-
-/** Where the ship sits inside the hero, in CSS pixels per world unit. */
-function frameFor(width: number, height: number) {
-  if (width >= 1024) {
-    return {
-      ppu: Math.min(52, height / 16.4, width / 27),
-      shipX: 0.35,
-      waterline: 78,
-    };
-  }
-  return { ppu: Math.min(30, width / 13), shipX: 0.47, waterline: 64 };
-}
+const EYE_HEIGHT = 4.5;
+const HEADING = -0.67;
 
 export function mountHeroSea(
   host: HTMLElement,
@@ -61,7 +49,7 @@ export function mountHeroSea(
   ocean.uniforms.uFogDensity.value = 0.009;
   scene.add(ocean.mesh);
 
-  const ship = createSunnyShip(tracker);
+  const ship = createGoingMerry(tracker);
   ship.group.rotation.y = HEADING;
   const float = new THREE.Group();
   float.add(ship.group);
@@ -81,7 +69,7 @@ export function mountHeroSea(
     sky: sky.mesh,
     keyLight: key,
     shadowRadius: 8.5,
-    bloom: 0.2,
+    bloom: 0.16,
     vignette: 0.16,
   });
 
@@ -100,10 +88,19 @@ export function mountHeroSea(
   let pointer = 0;
   let sway = 0;
 
+  // Fit the ship to the space under the introduction, including when its text
+  // reflows. The yard sits just below the card; the masthead tucks behind it.
+  const panel = host.parentElement?.querySelector<HTMLElement>(".manga-panel-skew");
   const layout = () => {
     const w = Math.max(1, host.clientWidth);
     const h = Math.max(1, host.clientHeight);
-    const { ppu, shipX, waterline } = frameFor(w, h);
+    const desktop = w >= 1024;
+    const clearance = desktop && panel
+      ? host.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom
+      : 330;
+    const waterline = desktop ? 74 : 64;
+    const ppu = Math.min(52, (clearance - waterline) / 8.7, w / 11.5);
+    const shipX = desktop ? 0.5 - (0.183 * Math.min(1360, w)) / w : 0.5;
     camera.aspect = w / h;
     camera.fov = THREE.MathUtils.radToDeg(
       2 * Math.atan(h / (2 * ppu) / SHIP_DISTANCE)
@@ -140,7 +137,7 @@ export function mountHeroSea(
     float.position.y = wave.y * 0.7 - 0.05;
     float.rotation.z = wave.roll * 0.55;
     float.rotation.x = wave.pitch * 0.55 + 0.02;
-    ship.update(elapsed, dark);
+    ship.setNight(dark);
 
     sway += (pointer - sway) * (1 - Math.exp(-2.5 * dt));
     camera.position.x = sway * 1.3;
@@ -177,6 +174,7 @@ export function mountHeroSea(
     wake();
   });
   resize.observe(host);
+  if (panel) resize.observe(panel);
   const io = new IntersectionObserver(([entry]) => {
     visible = Boolean(entry?.isIntersecting);
     wake();
