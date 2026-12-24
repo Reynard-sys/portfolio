@@ -8,6 +8,7 @@ Open `/play/escape` and choose **Begin descent**. The first goal is to reach Ace
 | --- | --- | --- |
 | Move or aim | WASD or arrows | Stick or D-pad |
 | Jump · hold for height | Space | A |
+| Walk across a spring without launching | Hold S or ↓ | Hold ↓ |
 | Interact with a switch, prisoner, chest or Den Den Mushi | R or Enter | Up |
 | Strike · hold to charge Rubber | J or X | X |
 | Pogo (Foes / Saws / Wingmoulds) | Down + J | Down + X |
@@ -26,7 +27,16 @@ Hold Jump for height. After finding **Wall Climb**, press toward a wall to cling
 
 Strike enemies to build Haki. A heal or cast costs three Haki. Walk past a Den Den Mushi on its platform to set your return point. Rest there to refill health and Haki or change crests. Your active Den Den Mushi pulses in mint on both the mini-map and full chart. Before the first one, a defeat sends you back to the dock.
 
-Blue sanctuary ledges act as breathers and push back chasing threats briefly. During the Crumbling Bridge, Lockdown Switchback, and **Escape the Abyss** sequences, the four segments beneath the objective track your progress (turning molten-abyssal orange-gold while outrunning the rising Void-Magma!).
+Blue sanctuary ledges give you a brief rest during a chase and a place to retry a missed jump. A defeat still sends you to your last Den Den Mushi. Watch the lit rim on a crumbling or flipping platform. It shrinks toward the center as the floor gives way.
+
+## Movement and routes
+
+The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/february-2021/articles/kingdom-come) describes designing spaces around the protagonist’s size and reach. The [Xbox hands-on account](https://news.xbox.com/en-us/2025/08/20/hollow-knight-silksong-hands-on-demo-preview/) highlights how readily the player can react in motion. The measurements below come from this campaign’s own 60 Hz controller.
+
+- A held jump rises 180.5 px in 24 ticks and lands back at its starting height in 44 ticks. At a run it covers about 271 px. Releasing after one tick gives a 50 px hop.
+- You have seven ticks to jump after walking off an edge. A jump pressed up to eight ticks early can fire on landing. Releasing it before landing gives a short hop.
+- A dash and jump together carry speed forward. Brake or reverse to drop the extra speed. Once Double Jump is unlocked you can interrupt an air dash with it.
+- The upper dock route teaches three jumps above a safe floor. In Crimson Watch, jump near the edge to clear the thorns, then ride the ferry or strike down on the orb. On the Sphinx bridge, release movement briefly after the second wing to catch the lower crumbling ledge.
 
 ## Handcrafted Biome Contraptions
 
@@ -84,4 +94,4 @@ The active campaign lives in [breakout](../src/app/play/escape/breakout/).
 
 The browser stores campaign milestones under `arcade:escape:breakout:3` and custom map pins under `arcade:escape:pins:3`. Continue restores progress at the last Den Den Mushi; enemies and partial waves reset. Completing a run clears the campaign save and records the best time under `arcade:escape:campaign-best`.
 
-Run `npx tsx --test tests/escape-breakout.test.ts` for campaign verification checks.
+Run `npx tsx --test tests/escape-breakout.test.ts tests/escape-movement.test.ts` for campaign and movement checks. The route tests start at the entrance to each section and advance through player inputs. They cover the dock, moving ferry, Sphinx chase, East Override, Switchback sectors two and four through six, final launch to Safe Cell #7 and timed Riot crossing. Use `npm run build` to verify the production bundle.

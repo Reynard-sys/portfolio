@@ -281,7 +281,7 @@
 }
 .zone {
   background: radial-gradient(ellipse at 68% 34%, #020818bd 10%, transparent 72%);
-  right: 111px;
+  right: 161px;
   text-align: right;
   max-width: 47%;
 }
@@ -313,8 +313,12 @@
   padding: 9px 44px;
 }
 .toast {
-  top: 21%;
+  bottom: 5%;
+  max-width: min(68vw, 820px);
   color: #ffe19b;
+}
+.toast[data-boss="true"] {
+  bottom: calc(6% + 48px);
 }
 .prompt {
   bottom: 14%;
@@ -510,6 +514,9 @@
     touch-action: none;
     background: #071528a6;
   }
+  .zone {
+    right: 92px;
+  }
   .touch button:active {
     background: #ac6928d1;
   }
@@ -614,7 +621,7 @@
     padding: 8px 12px 24px;
   }
   .zone {
-    right: 90px;
+    right: 137px;
   }
   .zone b,
   .health small {
@@ -640,7 +647,7 @@
     height: 8px;
   }
   .toast {
-    top: 24%;
+    bottom: 4%;
     font-size: 13px;
     padding: 5px 22px;
   }
@@ -700,7 +707,9 @@
     max-width: 84%;
   }
   .toast {
-    top: 19%;
+    top: 18%;
+    bottom: auto;
+    max-width: 96vw;
   }
   .root canvas {
     height: min(100%, 100vw);
@@ -1016,7 +1025,7 @@
   color: #ffe296;
 }
 @media (pointer: coarse), (max-width: 760px) {
-  .miniMap,
+  .root .miniMap,
   .tools button[title*="mini-map"] {
     display: none;
   }
@@ -1807,7 +1816,7 @@
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-height: 525px) and (orientation: landscape) {
   .mapHeader {
     padding: 8px 10px;
     flex-wrap: wrap;
@@ -1818,6 +1827,7 @@
   }
   .floorRail {
     flex-direction: row;
+    touch-action: pan-x;
     overflow-x: auto;
     overflow-y: hidden;
     padding: 6px 8px;
@@ -1841,6 +1851,18 @@
     border-left: none;
     border-top: 1px solid #355a7570;
     padding: 10px;
+    touch-action: pan-y;
+  }
+  .layerBar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-x;
+    scrollbar-width: thin;
+  }
+  .layerPill {
+    flex: none;
+    white-space: nowrap;
   }
   .mapControls {
     right: 8px;
@@ -1999,5 +2021,167 @@
   .floorBanner {
     top: 16%;
     padding: 6px 20px;
+  }
+}
+
+/* Keep the centre and the landing lane clear on touch displays. */
+@media (pointer: coarse) and (orientation: landscape), (max-width: 760px) and (orientation: landscape) {
+  .tools {
+    right: max(12px, env(safe-area-inset-right));
+    gap: 6px;
+  }
+  .zone {
+    right: max(92px, calc(env(safe-area-inset-right) + 80px));
+    max-width: 45%;
+  }
+  .health {
+    padding-left: max(12px, env(safe-area-inset-left));
+  }
+  .toast,
+  .prompt,
+  .boss {
+    bottom: 2%;
+    max-width: 42vw;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+}
+
+@media (pointer: coarse), (max-width: 900px), (max-height: 610px) {
+  .abilityChips {
+    flex-direction: column;
+    align-items: flex-start;
+    margin-top: 4px;
+    gap: 3px;
+  }
+  .abilityChips kbd {
+    display: none;
+  }
+  .clawChip, .soarChip {
+    padding: 3px 5px;
+    font-size: 9px;
+  }
+  .tips {
+    white-space: normal;
+    max-width: 60vw;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  .floorBanner ~ .toast {
+    top: auto;
+    bottom: 21%;
+  }
+  .toast[data-boss="true"] {
+    bottom: auto;
+    top: 18%;
+  }
+  .health .abilityChips {
+    flex-direction: row;
+  }
+  .abilityChips span {
+    display: none;
+  }
+  .zone {
+    max-width: 80%;
+  }
+  .floorBanner {
+    width: 96%;
+    top: 18%;
+  }
+}
+@media (max-width: 540px) {
+  .mapHeaderActions {
+    width: 100%;
+    gap: 4px;
+    justify-content: space-between;
+  }
+  .root .mapHeaderActions button:not(.icon) {
+    padding-inline: 6px;
+  }
+  .mapControls button > span {
+    display: none;
+  }
+}
+@media (max-height: 525px) and (orientation: landscape) {
+  .mapShell {
+    grid-template-columns: clamp(124px, 19vw, 175px) minmax(0, 1fr) 178px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .floorRail {
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+    align-items: stretch;
+    touch-action: pan-y;
+    padding: 5px;
+  }
+  .root .floorBtn {
+    gap: 5px;
+    padding: 4px;
+    min-height: 36px;
+  }
+  .floorMeta b {
+    overflow-wrap: anywhere;
+    white-space: normal;
+    font-size: 11px;
+  }
+  .floorBadges:empty,
+  .abyssBadge,
+  .mapTitleGroup b,
+  .mapControls button > span {
+    display: none;
+  }
+  .telemetryStrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mapHeader {
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 5px 10px;
+  }
+  .mapRunMeta {
+    gap: 3px;
+    font-size: 11px;
+  }
+  .mapControls {
+    max-width: calc(100% - 12px);
+    gap: 2px;
+    right: 6px;
+    bottom: 6px;
+  }
+}
+
+/* On short phones the interaction cue sits between the thumbs, one row
+   above the directional controls and clear of the Clawline button. */
+@media (orientation: portrait) and (max-height: 740px) {
+  .root {
+    --cue-bottom: calc(max(43px, env(safe-area-inset-bottom)) + 24px + clamp(39px, 12vw, 67px) * 2.15);
+  }
+  .prompt,
+  .boss,
+  .toast,
+  .floorBanner ~ .toast {
+    top: auto;
+    bottom: var(--cue-bottom);
+    max-width: 64vw;
+    font-size: 12px;
+    padding: 3px 6px;
+  }
+  .toast[data-boss="true"] {
+    top: auto;
+    bottom: calc(var(--cue-bottom) + 45px);
+  }
+  .floorBanner {
+    top: 25%;
+  }
+  .mapTitleGroup b {
+    display: none;
+  }
+  .mapRunMeta {
+    gap: 3px;
+    font-size: 11px;
+  }
+  .mapShell {
+    grid-template-rows: 48px minmax(0, 1fr) minmax(100px, 28%);
   }
 }

@@ -1,5 +1,6 @@
 import {
   allies,
+  CRUMBLE_SECONDS,
   crests,
   depthAtY,
   flipState,
@@ -9,6 +10,7 @@ import {
   kit,
   retractState,
   roster,
+  springs,
   world,
   zoneAt,
   WORLD_H,
@@ -147,8 +149,7 @@ export type ClawTarget = {
 };
 
 // ============================================================================
-// HOLLOW KNIGHT / SILKSONG PLATFORMING CONSTANTS (derived via jump_tuner.py!)
-// TILE = 40px, TICK = 60Hz, half-step integrator -> exact 174px (4.35 tile) apex
+// At 60 Hz the held jump rises 180.5 px in 24 ticks, including the apex assist.
 // ============================================================================
 const dt = 1 / 60;
 const HALF_W = 16;
@@ -158,13 +159,13 @@ const NEVER = -1e9;
 export const PHYSICS = {
   RUN_SPEED: 360,
   RAIL_SPEED: 660,
-  GROUND_ACCEL: 3800,
-  GROUND_TURN: 5600,
-  GROUND_DECEL: 4600,
-  AIR_ACCEL: 2700,
-  AIR_TURN: 3600,
-  AIR_DRAG: 1350,
-  JUMP_VY: -994.2857,
+  GROUND_ACCEL: 5000,
+  GROUND_TURN: 8800,
+  GROUND_DECEL: 6100,
+  AIR_ACCEL: 3350,
+  AIR_TURN: 6100,
+  AIR_DRAG: 2280,
+  JUMP_VY: -1000,
   DOUBLE_JUMP_VY: -945,
   WALL_KICK_VY: -915,
   WALL_KICK_VX: 435,
@@ -173,7 +174,7 @@ export const PHYSICS = {
   RISE_GRAV: 2840.8163,
   FALL_GRAV: 4687.3469,
   APEX_THRESHOLD: 210,
-  APEX_GRAV_MULT: 0.48,
+  APEX_GRAV_MULT: 0.6,
   APEX_AIR_BOOST: 1.1,
   MAX_FALL: 920,
   JUMP_CUT: 0.46,
@@ -182,8 +183,10 @@ export const PHYSICS = {
   WALL_COYOTE_TICKS: 8,
   DASH_BUFFER_TICKS: 6,
   CLAW_BUFFER_TICKS: 6,
+  STRIKE_BUFFER_TICKS: 5,
   CORNER_NUDGE: 16,
   LEDGE_STEP: 8,
+  LEDGE_CATCH: 14,
   CLAW_RANGE: 390,
   CLAW_BAND_Y: 72,
   CLAW_CAST_SPEED: 4200,
@@ -201,17 +204,17 @@ function approach(cur: number, target: number, maxDelta: number): number {
 }
 
 export const story: Record<string, string> = {
-  dock: "Ace’s Vivre Card burns faint. Enter Impel Down and descend to Level 6.",
-  hub: "Anchorworks Hub · Climb for Buggy or drop down the shaft into Crimson Watch.",
-  kennels: "Level 2 · Wild Beast Hell. Follow the zig-zag canyon deeper!",
-  bridge: "The Sphinx is awake! Run west and pogo across the Void Orbs before the bridge collapses!",
+  dock: "Ace’s Vivre Card is fading. Reach Level 6 before the transfer.",
+  hub: "Hold Down to pass a spring. Release to ride it back up.",
+  kennels: "Strike down on the wings to bounce and refresh your dash.",
+  bridge: "The Sphinx is awake! Blue ledges buy you time.",
   dust: "Level 3 · Starvation Hell. Flip both tower overrides to blast open the center pit.",
   magma: "Level 4 · Blazing Hell. Find Double Jump east before plunging into the Cauldron.",
   frozen: "Magellan’s poison is spreading! Push west through Freezing Hell for shelter.",
   sanctuary: "Level 5.5 · Newkama Land — “Still breathing? Get over here, straw boy!”",
   abyss: "Level 6 · Eternal Hell (−950m). Ace’s cell lies at the bottom of the vault.",
-  ace: "Broken chains and a smoldering Vivre Card. Test your horizontal Clawline (Q), then climb UP!",
-  shaft: "RED ALERT!! Purple venom rising — chain Clawline (Q), Void Orbs & Wall Kicks upward!",
+  ace: "Broken chains and a smoldering Vivre Card. Take the ember.",
+  shaft: "Venom rising! Vault between anchors and spring to the next tier.",
   lift: "Defend the rising Cargo Lift as it climbs back toward Level 3!",
   riot: "The Great Riot! Climb the prison tiers and smash the barricades!",
   threshold: "Abyssal Threshold · Rest at Safe Cell #8B — crossing the seal unleashes the Abyss!",
@@ -253,7 +256,11 @@ export class Run {
   private lastDashPressTick = NEVER;
   private lastClawPressTick = NEVER;
   private prevJumpHeld = false;
-  private stepDustClock = 0;
+  private lastStrikePressTick = NEVER;
+  private strikeAim = 0;
+  private fallStartY = 0;
+  stride = 0;
+  landedAt = NEVER;
 
   enemies: Foe[] = [];
   bolts: Bolt[] = [];
@@ -282,10 +289,14 @@ export class Run {
   chaseProgress = 0;
 
   // Camera deadzone focus & Squared-Trauma Juice (0..1)
+  previousX = this.x;
+  previousY = this.y;
+  cameraCut = true;
   camX = 0;
   camY = 40;
   camFocusX = 240;
   camFocusY = 560;
+  camFloorY = 560;
   leadX = 0;
   leadY = 0;
   lookHold = 0;
@@ -358,7 +369,6 @@ export class Run {
       this.deaths = s.deaths;
       this.seen = new Set(s.seen);
     }
-    this.resetWorldEntities();
     this.respawn();
   }
 
@@ -431,8 +441,8 @@ export class Run {
     }
     if (this.abyssActive) {
       return this.y <= 1040 && Math.abs(this.x - world.metrics.abyssSoarX) < 220
-        ? "GOLDEN APERTURE! Hold W + Q (or Up + Space) for SILK SOAR to Daylight!"
-        : "ESCAPE THE ABYSS!! Chain Clawline (Q), Wingmoulds, Saw-Pogos & Silk Soar upward!";
+        ? "Hold Up + Jump at the golden beacon"
+        : "Beat the rising lava to the golden chimney";
     }
     if (this.zone.id === "dust") {
       return this.has("West") && this.has("East")
@@ -446,7 +456,7 @@ export class Run {
     if (this.zone.id === "sanctuary" && this.has("Burst"))
       return "Secret Tunnel open · Plunge east into Level 6 Eternal Hell!";
     if (this.zone.id === "ace" && this.has("Flame"))
-      return "RED ALERT! Climb & Clawline (Q) UP the Lockdown Shaft!";
+      return "Climb the shaft above the cell";
     return this.zone.goal;
   }
 
@@ -639,7 +649,13 @@ export class Run {
     this.lastWallTick = NEVER;
     this.lastDashPressTick = NEVER;
     this.lastClawPressTick = NEVER;
+    this.lastStrikePressTick = NEVER;
     this.prevJumpHeld = false;
+    this.fallStartY = y;
+    this.stride = 0;
+    this.landedAt = NEVER;
+    this.springCD = this.respite = this.trauma = this.lookHold = 0;
+    this.floorBannerTimer = this.notice = 0;
     this.dash = this.dashCD = this.dashCarry = this.kick = this.recoil = this.swing = this.cool = 0;
     this.clawCD = this.clawVault = this.soar = this.soarCharge = this.freeze = 0;
     this.platVx = 0;
@@ -657,21 +673,38 @@ export class Run {
     this.zone = zoneAt(this.x, this.y);
     this.lastFloor = this.zone.floor;
     this.seen.add(this.zone.id);
-    this.camFocusX = x;
-    this.camFocusY = y;
+    this.resetView();
+    this.trail = [{ x, y }];
+    if (story[this.zone.id] && this.seconds < 1) this.say(story[this.zone.id], 2.5);
+  }
+
+  private resetView() {
+    this.previousX = this.camFocusX = this.x;
+    this.previousY = this.camFocusY = this.camFloorY = this.y;
     this.camX = clamp(this.x - 480, 0, WORLD_W - 960);
     this.camY = clamp(this.y - 340, -140, WORLD_H - 540);
     this.leadX = 0;
     this.leadY = 0;
-    this.lookY = 0;
-    this.trail = [{ x, y }];
-    if (story[this.zone.id] && this.seconds < 1) this.say(story[this.zone.id], 4.2);
+    this.lookHold = this.lookY = 0;
+    this.cameraCut = true;
   }
 
   /** Recover onto the last breather / solid ledge after hitting spikes/lava/pit/rising hazard. */
   recover() {
     this.x = this.ledge.x;
     this.y = this.ledge.y;
+    this.on = this.platforms.find((p) => p.kind === "rest" && p.y === this.y && this.x >= p.x && this.x <= p.x + p.w);
+    this.onGround = true;
+    this.lastGroundTick = this.tickCount;
+    this.fallStartY = this.y;
+    this.zone = zoneAt(this.x, this.y);
+    this.lastFloor = this.zone.floor;
+    this.resetView();
+    this.pending = {};
+    this.held = this.prevJumpHeld = false;
+    this.lastStrikePressTick = NEVER;
+    this.dashCD = this.swing = this.cool = this.charge = this.tilt = 0;
+    this.springCD = 0.18;
     this.vx = this.vy = this.dash = this.dashCarry = this.kick = this.recoil = 0;
     this.clawCD = this.clawVault = this.soar = this.soarCharge = 0;
     this.platVx = 0;
@@ -703,7 +736,7 @@ export class Run {
   }
 
   get prompt(): string {
-    if (this.onSoarBeacon && !this.soar) return "SILK SOAR · Press Up + Space to rocket to Daylight!";
+    if (this.onSoarBeacon && !this.soar && this.onGround) return "SILK SOAR · Up + Jump to launch";
     if (this.bypass && this.x < world.metrics.bypassX) return "Bon Clay’s hatch · Skip Wave 3";
     const it = this.interactable;
     if (it) {
@@ -755,10 +788,10 @@ export class Run {
     if (it.id.startsWith("haki")) this.haki = this.maxHaki;
     this.effect(it, "#ffe39c", 86, 3);
     if (it.id === "Stretch") {
-      this.say("CLAWLINE unlocked! Press Q / LT to fire a horizontal harpoon at rings, Wingmoulds & foes!", 4.8);
+      this.say("Clawline unlocked · Face west and fire again at each gold lock.", 4.8);
       this.cue("relicPickup");
     } else if (it.id === "Soar") {
-      this.say("SILK SOAR unlocked! Hold W + Q (Up + Claw) on solid ground to rocket skyward — Jump cancels!", 5.0);
+      this.say("Silk Soar unlocked · Hold Up + Clawline on the ground. Jump to cancel.", 5.0);
       this.cue("relicPickup");
     } else if (it.id === "Lift") {
       this.say("Cargo Lift rising! Defend the deck!", 3.2);
@@ -887,6 +920,10 @@ export class Run {
   }
 
   bounce(mult = 1) {
+    this.dash = this.dashCarry = this.soar = 0;
+    this.claw = undefined;
+    this.dive = false;
+    this.lastWallTick = NEVER;
     this.vy = -Math.max(820, this.fruit.bounce * 1.12) * mult;
     this.cut = false;
     this.onGround = false;
@@ -1333,10 +1370,13 @@ export class Run {
       pluck: 0,
     };
     this.face = dir;
-    this.dash = 0;
+    this.lastGroundTick = this.lastWallTick = NEVER;
+    this.dashCarry = this.dash = 0;
     this.dive = false;
     this.soar = 0;
     this.cut = false;
+    this.onGround = false;
+    this.on = undefined;
     this.airClaw = false;
     this.clawCD = 0.24;
     this.vx = 0;
@@ -1434,7 +1474,7 @@ export class Run {
     if (cl.kind === "ring") {
       this.vy = -660;
       this.vx = cl.dir * 340;
-      this.cut = true;
+      this.cut = false;
       this.clawVault = 0.14;
       this.airDash = this.double = this.airClaw = true;
       this.dashCD = 0;
@@ -1446,7 +1486,7 @@ export class Run {
       this.vy = cl.kind === "wingmould" ? -780 : -760;
       this.vx = cl.dir * 300;
       if (cl.kind === "wingmould") this.gain(1.0);
-      this.cut = true;
+      this.cut = false;
       this.clawVault = 0.14;
       this.airDash = this.double = this.airClaw = true;
       this.dashCD = 0;
@@ -1461,7 +1501,7 @@ export class Run {
       const holdForward = (a.dir ?? 0) === cl.dir;
       this.vy = -790;
       this.vx = holdForward ? cl.dir * 270 : -cl.dir * 165;
-      this.cut = true;
+      this.cut = false;
       this.clawVault = 0.16;
       this.invuln = Math.max(this.invuln, 0.24);
       this.airDash = this.double = this.airClaw = true;
@@ -1505,6 +1545,25 @@ export class Run {
       }
     }
     return true;
+  }
+
+  private setLedge(deck: Platform | Solid, preferredX: number) {
+    // Give a recovering player somewhere to stand without auto-launching.
+    let x = clamp(preferredX, deck.x + 36, deck.x + deck.w - 36);
+    const spring = springs.find((h) => h.y === deck.y && Math.abs(h.x - x) < 72);
+    if (spring) {
+      const left = spring.x - 72;
+      const right = spring.x + 72;
+      const useRight = left < deck.x + HALF_W || (x > spring.x && right <= deck.x + deck.w - HALF_W);
+      x = clamp(useRight ? right : left, deck.x + HALF_W, deck.x + deck.w - HALF_W);
+    }
+    this.ledge = { x, y: deck.y };
+  }
+
+  private restAt(deck: Platform) {
+    this.setLedge(deck, deck.x + deck.w / 2);
+    this.respite = 2.2;
+    if (!this.notice) this.say("Sanctuary Breather", 0.9);
   }
 
   move(a: Controls) {
@@ -1605,7 +1664,7 @@ export class Run {
       this.spawnBurst(this.x, this.y, 18, "#ffe896", { speed: 260, up: 220, kind: "silk", gravity: 60 });
       this.cue("spring");
       this.cue("leap");
-      this.say("SILK SOAR!! BREAKING THROUGH TO DAYLIGHT!", 2.4);
+      if (this.zone.id === "bulkhead") this.say("Silk Soar · Break through to daylight!", 2.4);
     }
 
     // 4. Buffered Horizontal-Only Clawline trigger (Q / LT — NEVER W + Space!)
@@ -1622,7 +1681,34 @@ export class Run {
       return;
     }
 
-    // 5. Buffered Jump Resolver (strict priority: Ground/Coyote → Wall/Wall-Coyote → Double Jump)
+    // Resolve a dash before a jump so a jump can interrupt the dash on any
+    // tick, including when both buttons arrive in the same simulation step.
+    if (
+      !this.soar &&
+      this.has("Dash") &&
+      this.dashCD <= 0 &&
+      this.airDash &&
+      this.tickCount - this.lastDashPressTick <= PHYSICS.DASH_BUFFER_TICKS
+    ) {
+      this.lastDashPressTick = NEVER;
+      this.dash = 9;
+      this.dashDir = dir !== 0 ? Math.sign(dir) : this.face;
+      this.face = this.dashDir;
+      this.dashCD = this.has("Jinbe") ? 0.34 : 0.48;
+      this.airDash = false;
+      this.dive = false;
+      this.cut = false;
+      this.squash(1.32, 0.76);
+      this.spawnBurst(this.x - this.dashDir * 12, this.y - 32, 8, this.fruit.color, {
+        speed: 190,
+        up: 10,
+        kind: "silk",
+        gravity: 60,
+      });
+      this.cue("dash");
+    }
+
+    // 6. Buffered Jump Resolver (strict priority: Ground/Coyote → Wall/Wall-Coyote → Double Jump)
     if (!this.soar && this.tickCount - this.lastJumpPressTick <= PHYSICS.BUFFER_TICKS) {
       const canGround = this.onGround || this.tickCount - this.lastGroundTick <= PHYSICS.COYOTE_TICKS;
       const canWall =
@@ -1634,7 +1720,11 @@ export class Run {
       const canDouble = !canGround && !canWall && this.double && this.has("Double");
 
       if (canGround || canWall || canDouble) {
-        // Silksong early vault cancel if pressing jump during enemy Clawline vault
+        if (this.dash && !canGround) {
+          this.dash = 0;
+          this.vx = this.dashDir * PHYSICS.RUN_SPEED;
+        }
+        // Cancel the vault only once the jump is accepted.
         if (this.clawVault > 0 && canDouble) {
           this.clawVault = 0;
         }
@@ -1661,7 +1751,7 @@ export class Run {
             this.vx = this.dashDir * 520;
           } else if (this.on?.kind === "rail" && Math.abs(this.vx) > 260) {
             // Express Rail high-velocity horizontal momentum launch across wide chasms!
-            this.dashCarry = 0.22;
+            this.dashCarry = 0.3;
             this.vx = Math.sign(this.vx) * 620;
           } else if (this.platVx !== 0) {
             // Moving Horizontal Ferry inherited jump momentum (capped so it feels physical, never flinging!)
@@ -1698,32 +1788,6 @@ export class Run {
       this.cut = false;
     }
 
-    // 6. Buffered Swift-Step Dash
-    if (
-      !this.soar &&
-      this.has("Dash") &&
-      this.dashCD <= 0 &&
-      this.airDash &&
-      this.tickCount - this.lastDashPressTick <= PHYSICS.DASH_BUFFER_TICKS
-    ) {
-      this.lastDashPressTick = NEVER;
-      this.dash = 9;
-      this.dashDir = dir !== 0 ? Math.sign(dir) : this.face;
-      this.face = this.dashDir;
-      this.dashCD = this.has("Jinbe") ? 0.34 : 0.48;
-      this.airDash = false;
-      this.dive = false;
-      this.cut = false;
-      this.squash(1.32, 0.76);
-      this.spawnBurst(this.x - this.dashDir * 12, this.y - 32, 8, this.fruit.color, {
-        speed: 190,
-        up: 10,
-        kind: "silk",
-        gravity: 60,
-      });
-      this.cue("dash");
-    }
-
     // 7. Horizontal Velocity with Snappy Silksong Ground/Air Acceleration Curves
     if (this.dash > 0) {
       this.vx = (this.crest === "Light" ? 1850 : this.crest === "Rubber" ? 1300 : 1240) * this.dashDir;
@@ -1735,6 +1799,8 @@ export class Run {
         this.vx = this.dashDir * 430;
       }
     } else if (!this.soar) {
+      // Forward preserves launch speed. Braking or reversing takes effect immediately.
+      if (dir !== Math.sign(this.vx)) this.dashCarry = 0;
       if (this.kick <= 0 && this.recoil <= 0 && this.dashCarry <= 0) {
         const atApex = !this.onGround && jumpHeld && Math.abs(this.vy) < PHYSICS.APEX_THRESHOLD;
         const baseMax = this.on?.kind === "rail" ? PHYSICS.RAIL_SPEED : PHYSICS.RUN_SPEED;
@@ -1797,7 +1863,7 @@ export class Run {
 
     const colliders = this.nearbySolids();
 
-    // --- 9. Horizontal Sweep against ALL Solid Walls & Solid Platforms (with 8px Ledge-Lip Forgiveness!) ---
+    // Sweep the whole body, including the side of a narrow platform.
     this.wallDir = 0;
     let nextX = clamp(this.x + this.vx * dt, HALF_W, WORLD_W - HALF_W);
     for (const s of colliders) {
@@ -1805,12 +1871,15 @@ export class Run {
         const hitRight = this.vx > 0 && this.x + HALF_W <= s.x + 10 && nextX + HALF_W > s.x;
         const hitLeft = this.vx < 0 && this.x - HALF_W >= s.x + s.w - 10 && nextX - HALF_W < s.x + s.w;
         if (hitRight || hitLeft) {
-          // Ledge-lip forgiveness: if feet are within 8px of top of ledge while descending/flat, smoothly step up!
+          // A directed near-miss can catch a lip by less than half a tile.
+          // Never lift the player through a ceiling or interrupt a dive.
+          const catchLip = !this.onGround && !this.dive && this.vy >= 0 && dir === Math.sign(this.vx);
           const lipDelta = this.y - s.y;
-          if (lipDelta > 0 && lipDelta <= PHYSICS.LEDGE_STEP && this.vy >= -80 && this.isBoxFree(nextX, s.y, colliders)) {
+          if (lipDelta > 0 && lipDelta <= (catchLip ? PHYSICS.LEDGE_CATCH : PHYSICS.LEDGE_STEP) && this.vy >= -80 && this.isBoxFree(nextX, s.y, colliders)) {
             this.y = s.y;
             continue;
           }
+          this.dash = this.dashCarry = 0;
           if (hitRight) {
             nextX = s.x - HALF_W;
             this.vx = 0;
@@ -1904,6 +1973,8 @@ export class Run {
     }
 
     this.y = nextY;
+    if (this.onGround) this.camFloorY = this.y;
+    if (wasOnGround || prevVy <= 0) this.fallStartY = oldY;
 
     // Second half-step of gravity integration while airborne
     if (!this.onGround && !this.soar && this.dash <= 0 && !this.inUpdraft && !this.dive && grav > 0) {
@@ -1919,18 +1990,17 @@ export class Run {
       this.double = this.airDash = this.airClaw = true;
       this.lastWallTick = NEVER;
       this.lastGroundTick = this.tickCount;
-      if (this.on?.kind === "crumble" && this.on.timer === undefined) this.on.timer = 0.72;
+      if (this.on?.kind === "crumble" && this.on.timer === undefined) this.on.timer = CRUMBLE_SECONDS;
       if (this.on?.kind === "rest" && this.on !== prevPlat) {
-        this.ledge = { x: this.on.x + this.on.w / 2, y: this.on.y };
-        this.respite = 2.2;
-        if (!this.notice) this.say("Sanctuary Breather", 0.9);
+        this.restAt(this.on);
       } else if (landedSolid && landedSolid.w >= 120 && !landedSolid.openWhen && !landedSolid.breakBy) {
-        this.ledge = { x: clamp(this.x, landedSolid.x + 36, landedSolid.x + landedSolid.w - 36), y: landedSolid.y };
+        this.setLedge(landedSolid, this.x);
       }
 
       if (this.dive) {
         this.slam(landedSolid);
       } else if (!wasOnGround) {
+        this.landedAt = this.time;
         this.cue("land");
         const impact = clamp(prevVy / 920, 0.25, 1);
         this.squash(1 + 0.26 * impact, 1 - 0.22 * impact);
@@ -1940,15 +2010,15 @@ export class Run {
           kind: "dust",
           gravity: 340,
         });
-        // Subtle trauma ONLY on deep plunge landings (> 860 px/s) — normal jumps produce ZERO shake!
-        if (prevVy > 860) {
+        // A held jump also hits terminal velocity. Measure the drop itself.
+        if (prevVy > 860 && this.y - this.fallStartY > 300) {
           this.addTrauma(0.24);
           this.effect(this, "#e8d2a8", 68, 0);
         }
-      } else if (Math.abs(this.vx) > 190) {
-        this.stepDustClock += dt;
-        if (this.stepDustClock >= 0.16) {
-          this.stepDustClock = 0;
+      } else if (Math.abs(this.vx) > 20 && !this.dash) {
+        const oldStep = Math.floor(this.stride / 90);
+        this.stride = (this.stride + Math.abs(this.vx) * dt) % 180;
+        if (Math.floor(this.stride / 90) !== oldStep && Math.abs(this.vx) > 190) {
           this.spawnBurst(this.x - this.face * 10, this.y, 1, "#cfc3ae", {
             speed: 45,
             up: 25,
@@ -2113,15 +2183,27 @@ export class Run {
     this.bolts = this.bolts.filter((b) => b.life > 0);
   }
 
-  stepHazardsAndChases() {
+  stepHazardsAndChases(holdDown = false) {
     this.respite = Math.max(0, this.respite - dt);
 
     for (const h of world.hazards) {
       if (h.type === "ring" || h.type === "orb" || h.type === "updraft" || h.type === "soar" || h.type === "wingmould")
         continue;
       if (h.type === "spring") {
+        if (holdDown) continue;
         const hw = (h.w ?? 68) * 0.68;
         if (this.springCD <= 0 && Math.abs(this.x - h.x) <= hw && Math.abs(this.y - h.y) <= 32 && this.vy >= -140 && !this.soar) {
+          // A spring can catch the feet just before the deck does. Honor
+          // the sanctuary even when the player chains the launch directly.
+          if (!this.onGround) {
+            const rest = this.platforms.find((p) =>
+              p.kind === "rest" && p.y === h.y && h.x >= p.x && h.x <= p.x + p.w,
+            );
+            if (rest) this.restAt(rest);
+          }
+          this.dash = this.dashCarry = this.clawVault = 0;
+          this.claw = undefined;
+          this.lastGroundTick = this.lastWallTick = NEVER;
           this.vy = h.vy ?? -1460;
           if (h.vx) {
             this.vx = h.vx;
@@ -2142,6 +2224,12 @@ export class Run {
           this.cue("spring");
         }
         continue;
+      }
+      // Contact with the surface just parried cannot also deal damage.
+      if (this.swing && this.vy < 0 && this.pogoStruck.size) {
+        const prefix = h.type === "saw" ? "saw" : h.type === "retract" ? "ret"
+          : h.type === "spikes" || h.type === "ice-pit" ? "spk" : null;
+        if (prefix && this.pogoStruck.has(`${prefix}:${h.x}:${h.y}`)) continue;
       }
       if (h.type === "saw") {
         const pos = hazardPos(h, this.time);
@@ -2215,7 +2303,7 @@ export class Run {
         this.damage(1, false, true);
         return;
       }
-    } else if (this.zone.floor !== 2) {
+    } else if (this.zone.floor !== 2 || this.x <= m.sphinxEndX) {
       this.sphinxActive = false;
     }
 
@@ -2305,6 +2393,8 @@ export class Run {
 
   step(a: Controls) {
     if (this.panel !== "play") return;
+    this.previousX = this.x;
+    this.previousY = this.y;
     if (this.ending > 0) {
       this.ending -= dt;
       if (this.ending <= 0) {
@@ -2317,6 +2407,7 @@ export class Run {
     if (this.freeze > 0) {
       this.freeze--;
       this.trauma = Math.max(0, this.trauma - 2.4 * dt);
+      if ((a.hit && !this.held && !this.pending.hit) || a.cast) this.pending.aim = a.aim ?? 0;
       for (const key of ["jump", "cast", "parry", "dash", "use", "hit", "claw"] as const)
         if (a[key]) this.pending[key] = true;
       return;
@@ -2438,8 +2529,22 @@ export class Run {
       this.cue("parryAttempt");
     }
     if (a.cast) this.cast(a.aim ?? 0);
-    if (!this.cool && a.hit && (!this.held || this.crest !== "Rubber")) this.strikeNow(a.aim ?? 0);
-    if (this.held && !a.hit && this.charge >= 0.54) this.strikeNow(a.aim ?? 0, true);
+    // Keep the direction of a quick down-strike through the previous
+    // attack's recovery. A held Rubber strike still charges exactly once.
+    if (a.hit && !this.held) {
+      this.lastStrikePressTick = this.tickCount;
+      this.strikeAim = a.aim ?? 0;
+    }
+    if (this.held && !a.hit && this.charge >= 0.54) {
+      this.strikeNow(a.aim ?? 0, true);
+    } else if (!this.cool) {
+      if (this.tickCount - this.lastStrikePressTick <= PHYSICS.STRIKE_BUFFER_TICKS) {
+        this.strikeNow(this.strikeAim);
+        this.lastStrikePressTick = NEVER;
+      } else if (a.hit && this.crest !== "Rubber") {
+        this.strikeNow(a.aim ?? 0);
+      }
+    }
     this.charge = this.crest === "Rubber" && a.hit ? this.charge + dt : 0;
     this.held = a.hit;
 
@@ -2482,7 +2587,7 @@ export class Run {
           : `ACT I DESCENT · ${d}m ▼`;
         this.floorBannerTimer = 3.2;
       }
-      if (firstVisit && story[nextZone.id]) this.say(story[nextZone.id], 4.2);
+      if (firstVisit && story[nextZone.id]) this.say(story[nextZone.id], 2.8);
     }
 
     // Record sparse breadcrumb trail for the 1:1 world map
@@ -2526,7 +2631,7 @@ export class Run {
     for (const e of this.enemies) this.stepEnemy(e);
     this.enemies = this.enemies.filter((e) => e.hp > 0);
     this.stepShots();
-    this.stepHazardsAndChases();
+    this.stepHazardsAndChases((a.aim ?? 0) > 0);
 
     if (this.activeArena && !this.enemies.some((e) => e.arenaId === this.activeArena!.id)) {
       this.clearArenaWave();

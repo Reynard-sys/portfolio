@@ -1,6 +1,9 @@
 import { dot, type Pen } from "../cel";
 import { pool } from "../prisonArt";
-import { flipState, hazardPos, retractState, type Biome, type Hazard, type Landmark, type Platform, type Solid } from "./world";
+import {
+  CRUMBLE_SECONDS, flipState, flipWarningLeft, hazardPos, retractState,
+  type Biome, type Hazard, type Landmark, type Platform, type Solid,
+} from "./world";
 
 export type BiomeTheme = {
   deep: string; // Deepest foreground solid silhouette (always darker than bg!)
@@ -1005,12 +1008,13 @@ export function drawBedrockSolid(
  * Every platform shares the biome's dark silhouette + crisp walkable top lip,
  * with distinct architectural geometry underneath — NEVER plain rectangular slabs!
  */
-export function drawSculptedPlatform(c: Pen, p: Platform, fallbackBiome: Biome, t: number, phase3: boolean) {
+export function drawSculptedPlatform(c: Pen, p: Platform, fallbackBiome: Biome, time: number, phase3: boolean, reduce = false) {
+  const t = reduce ? 0 : time;
   if ((p.kind === "crumble" && p.timer !== undefined && p.timer <= 0) || (phase3 && p.kind === "edge")) return;
   const { x, w, y } = p;
   const th = BIOME_THEME[p.biome ?? fallbackBiome];
   const style = p.style ?? "archBridge";
-  const flip = flipState(p, t);
+  const flip = flipState(p, time);
 
   // Rhythmic Flip-Platform ("gone"): crisp faint pivoted edge-on hinge silhouette + dashed outline
   if (p.kind === "flip" && flip === "gone") {
@@ -1367,6 +1371,15 @@ export function drawSculptedPlatform(c: Pen, p: Platform, fallbackBiome: Biome, 
 
   drawPlatformBody();
 
+  // The lit edge burns down from both ends. Players can read the remaining
+  // time even with shaking disabled, or when standing over the middle.
+  if (warn || (p.kind === "crumble" && p.timer !== undefined)) {
+    const left = warn ? flipWarningLeft(p, time) : (p.timer ?? 0) / CRUMBLE_SECONDS;
+    const span = (w - 12) * left;
+    box(c, x + 4, y + 3, w - 8, 6, INK);
+    box(c, x + (w - span) / 2, y + 4, span, 4, left > 0.35 ? "#ffe38d" : "#ff784d");
+  }
+
   // Horizontal Moving Ferry: gleaming brass roller bogies riding the guide rail underneath the deck!
   if (p.motionX) {
     const spin = (p.x - p.motionX.base) * 0.09;
@@ -1434,12 +1447,14 @@ export function drawSculptedPlatform(c: Pen, p: Platform, fallbackBiome: Biome, 
 }
 
 /** Draw hand-inked creative world hazards (thorny brambles, molten magma, glacial spears, Clawline rings, Void Pogo orbs, updrafts, Silk-Soar beacon, falling boulders, patrolling sawblades, retracting floor spikes, hovering Wingmoulds & pneumatic spring bumpers). */
-export function drawHazard(c: Pen, hz: Hazard, t: number, reduce: boolean, phase: number, pulse = 0) {
+export function drawHazard(c: Pen, hz: Hazard, time: number, reduce: boolean, phase: number, pulse = 0) {
+  // Reduced motion suppresses ornament, never moving hitboxes or warnings.
+  const t = reduce ? 0 : time;
   if (hz.type === "saw") {
     // White Palace / Cogwork Core Patrolling Sawblade on recessed steel track
     const x2 = hz.x2 ?? hz.x;
     const y2 = hz.y2 ?? hz.y;
-    const pos = hazardPos(hz, t);
+    const pos = hazardPos(hz, time);
     const r = hz.r ?? 28;
     const hasTrack = x2 !== hz.x || y2 !== hz.y;
 
@@ -1555,10 +1570,10 @@ export function drawHazard(c: Pen, hz: Hazard, t: number, reduce: boolean, phase
   }
 
   if (hz.type === "retract") {
-    // White Palace Retracting Floor Spikes synchronized to `retractState(hz, t)`
+    // White Palace Retracting Floor Spikes synchronized to `retractState(hz, time)`
     const hw = hz.w ?? 80;
     const baseY = hz.y + hz.h;
-    const state = retractState(hz, t);
+    const state = retractState(hz, time);
     const step = 16;
     const count = Math.max(2, Math.floor((hw - 4) / step));
     const span = count * step;
@@ -1641,7 +1656,7 @@ export function drawHazard(c: Pen, hz: Hazard, t: number, reduce: boolean, phase
 
   if (hz.type === "wingmould") {
     // Invincible Armored Hovering Wingmould Bell-Shell (White Palace bounce/Clawline icon!)
-    const pos = hazardPos(hz, t);
+    const pos = hazardPos(hz, time);
     const bob = reduce ? 0 : Math.sin(t * 3.5 + hz.x * 0.02) * 4;
     const wx = pos.x;
     const wy = pos.y + bob;

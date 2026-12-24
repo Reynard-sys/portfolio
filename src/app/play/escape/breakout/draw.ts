@@ -11,7 +11,7 @@ import {
   drawLandmark,
   drawSculptedPlatform,
 } from "./architecture";
-import { allies, depthAtY, roster, SEA_Y, world, WORLD_H, WORLD_W } from "./world";
+import { allies, depthAtY, roster, SEA_Y, springs, world, WORLD_H, WORLD_W } from "./world";
 import { Run, clamp } from "./run";
 
 export function loadArt() {
@@ -656,8 +656,8 @@ function drawParticles(c: Pen, g: Run) {
 
 function drawClawline(c: Pen, g: Run, t: number, reduce: boolean) {
   // 1. Rotating diamond Clawline Target Reticle + faint horizontal sightline thread
-  if (g.clawTarget && !g.claw) {
-    const tg = g.clawTarget;
+  const tg = g.airClaw && g.clawCD <= 0 ? g.clawTarget : null;
+  if (tg) {
     const col =
       tg.kind === "ring"
         ? "#ffe28a"
@@ -1043,13 +1043,17 @@ function hero(c: Pen, g: Run, a: Art, t: number, reduce: boolean) {
 
   // Visual-only Motion Lean + Squash & Stretch keeping feet strictly anchored at (0, 0)!
   const dir = g.swing ? g.strike : g.claw ? g.claw.dir : g.face;
-  c.rotate(g.tilt);
-  c.scale(g.scaleX, g.scaleY);
+  if (!reduce) {
+    c.rotate(g.tilt);
+    c.scale(g.scaleX, g.scaleY);
+  }
   c.scale(dir, 1);
 
   let sheet: keyof typeof heroCels = "ready",
     i = Math.floor(t * 9) % 12,
-    h = 77;
+    h = 77,
+    lift = 0,
+    shift = 0;
   if (g.hurt) {
     sheet = "guard";
     i = 6;
@@ -1073,22 +1077,37 @@ function hero(c: Pen, g: Run, a: Art, t: number, reduce: boolean) {
     h = g.dive ? 83 : 50;
   } else if (g.swing) {
     sheet = g.aim ? "vertical" : g.onGround && g.vx && !g.strong ? "rush" : "reach";
-    i = (g.aim > 0 || (!g.aim && g.strong) ? 4 : 0) + (g.aim && g.strong ? 2 : 0);
+    const follow = !reduce && g.swing < 0.12 ? 1 : 0;
+    if (sheet === "rush") i = Math.floor(g.stride / 180 * 8);
+    else if (sheet === "vertical") i = (g.aim > 0 ? 4 : 0) + (g.strong ? 2 : 0) + follow;
+    else i = (g.strong ? 4 : 0) + (g.onGround ? 0 : 2) + follow;
     h = 67;
+  } else if (!g.onGround && g.wallDir === g.face && g.has("Climb") && g.vy > 0 && g.vy <= 112) {
+    sheet = "dash";
+    i = 5;
+    h = 62;
+    shift = -15;
   } else if (!g.onGround) {
     sheet = "jump";
-    i = g.vy < -420 ? 2 : g.vy < 0 ? 4 : g.vy < 180 ? 6 : 8;
+    i = g.vy < -560 ? 2 : g.vy < -290 ? 3 : g.vy < -75 ? 4 : g.vy < 60 ? 5 : g.vy < 200 ? 6 : g.vy < 455 ? 7 : 8;
+    h = [84, 72, 66, 60, 72, 69, 74][i - 2];
+    if (i === 5) lift = 6;
+  } else if (!reduce && g.time - g.landedAt < (Math.abs(g.vx) > 20 ? 0.04 : 0.1)) {
+    sheet = "jump";
+    i = g.time - g.landedAt < 0.035 ? 9 : g.time - g.landedAt < 0.07 ? 10 : 11;
+    h = [66, 56, 65][i - 9];
   } else if (Math.abs(g.vx) > 20) {
     sheet = "run";
-    i = Math.floor(t * 19) % 12;
-    h = 69;
+    i = Math.floor(g.stride / 15);
+    h = [58, 68, 62, 63, 66, 68][i % 6];
+    lift = [10, 0, 0, 0, 0, 2][i % 6];
   } else if (g.charge > 0.5 || g.focus) {
     sheet = "power";
     i = Math.floor(t * 10) % 4;
   }
   const image = a.hero[Object.keys(heroCels).indexOf(sheet)];
   if (image.naturalWidth)
-    paintCel(c, image, 1, { sheet, index: i, height: h, lift: 0, shift: 0, angle: 0, dir }, g.reach);
+    paintCel(c, image, 1, { sheet, index: i, height: h, lift, shift, angle: 0, dir }, g.reach);
 
   if (g.swing) {
     c.translate(0, -32);
@@ -1109,77 +1128,65 @@ function hero(c: Pen, g: Run, a: Art, t: number, reduce: boolean) {
   c.restore();
 }
 
-export function followCamera(g: Run, w: number, h: number, reduce: boolean, elapsed: number) {
+// Track the same interpolated feet that are drawn. The floor anchors normal
+// jumps, while launches and long falls need room to see the next landing.
+export function followCamera(
+  g: Run, w: number, h: number, reduce: boolean, elapsed: number, x = g.x, y = g.y,
+) {
   const dt = clamp(elapsed, 0, 0.1);
-  // Pattern 3: Deadzone around camFocusX / camFocusY so micro-movements & short hops don't yank camera
-  const dzX = 44;
-  const dzY = 30;
-  const dx = g.x - g.camFocusX;
-  const dy = g.y - g.camFocusY;
-  if (Math.abs(dx) > dzX) g.camFocusX += (Math.abs(dx) - dzX) * Math.sign(dx);
-  if (Math.abs(dy) > dzY) g.camFocusY += (Math.abs(dy) - dzY) * Math.sign(dy);
+  const ease = (rate: number) => 1 - Math.exp(-rate * dt);
+  const chase = g.abyssActive || g.venomActive;
+  const launch = g.soar > 0 || g.vy < -1030 || g.inUpdraft;
+  const side = Math.min(30, w * 0.045);
+  g.camFocusX = clamp(g.camFocusX, x - side, x + side);
+  const look = Math.min(w, 960) * (g.claw ? 0.19 : 0.15);
+  // Let quick corrections happen inside the frame before changing the lead.
+  const lead = g.claw ? g.claw.dir : clamp(g.vx / 330, -1, 1);
+  g.leadX += ((reduce ? 0 : lead * look) - g.leadX) * ease(g.claw ? 10 : 5.8);
 
-  // Directional velocity look-ahead (+ Clawline aim lead!)
-  const targetLeadX = reduce
-    ? 0
-    : g.claw
-      ? g.claw.dir * Math.min(w, 960) * 0.14
-      : Math.abs(g.vx) < 20
-        ? 0
-        : Math.sign(g.vx) * Math.min(w, 960) * 0.11;
+  // Crossing the top of the dead zone on a jump must not trigger a
+  // downward look-ahead just before landing on the same floor.
+  const falling = y > g.camFloorY + 24 && g.vy > 0;
+  if (g.onGround || launch) g.camFocusY = y;
+  else g.camFocusY = clamp(g.camFocusY, y - 12, y + (chase ? 96 : 144));
 
-  // Vertical look-ahead + upward bias during abyssActive, venomActive, or soar > 0
-  const risingChase = g.abyssActive || g.venomActive;
-  const targetLeadY = reduce
-    ? 0
-    : g.soar > 0
-      ? -138
-      : g.claw
-        ? -54
-        : g.vy > 420
-          ? clamp((g.vy - 360) * 0.28, 0, 155)
-          : g.vy < -420
-            ? risingChase
-              ? -112
-              : -92
-            : risingChase
-              ? -58 + g.lookY * 0.5
-              : g.lookY;
+  const down = falling ? clamp((g.vy - 220) * 0.29, 0, 182) : 0;
+  const vertical = launch ? -100 : falling ? down : chase ? -52 : 0;
+  g.leadY += (g.lookY + (reduce ? 0 : vertical) - g.leadY) * ease(launch || falling ? 10 : 7);
+  const desiredX = g.camFocusX - w / 2 + g.leadX;
+  let desiredY = g.camFocusY - h * 0.63 + g.leadY;
 
-  const leadRate = reduce ? 1 : 1 - Math.exp(-(g.soar > 0 ? 11 : 6.5) * dt);
-  g.leadX += (targetLeadX - g.leadX) * leadRate;
-  g.leadY += (targetLeadY - g.leadY) * leadRate;
-
-  const desiredX = clamp(g.camFocusX - w / 2 + g.leadX, 0, Math.max(0, WORLD_W - w));
-  let desiredY = g.camFocusY - h * 0.62 + g.leadY;
-
-  // Keep rising Abyss / Venom crest readable inside the lower edge of the viewport when nearby!
-  if (risingChase && g.soar <= 0) {
-    const threatY = g.abyssActive ? g.abyssY : g.venomY;
-    if (threatY - g.y < h * 0.42) {
-      const minForThreat = threatY - h + 74;
-      const maxForHero = g.y - h * 0.44;
-      desiredY = Math.max(desiredY, Math.min(minForThreat, maxForHero));
+  if (chase && !launch) {
+    const threat = g.abyssActive ? g.abyssY : g.venomY;
+    if (threat - y < h * 0.42) {
+      desiredY = Math.max(desiredY, Math.min(threat - h + 74, y - h * 0.44));
     }
   }
-  desiredY = clamp(desiredY, -100, Math.max(0, WORLD_H - h));
 
-  const followRate = g.soar > 0 ? 14 : g.claw ? 12.5 : 9.5;
-  const blend = reduce ? 1 : 1 - Math.exp(-followRate * dt);
-  g.camX += (desiredX - g.camX) * blend;
-  g.camY += (desiredY - g.camY) * blend;
+  const blendX = g.cameraCut ? 1 : ease(g.claw || g.dash ? 15 : 10);
+  const blendY = g.cameraCut ? 1 : ease(launch || falling ? 14 : 10);
+  g.cameraCut = false;
+  const nextX = g.camX + (desiredX - g.camX) * blendX;
+  const nextY = g.camY + (desiredY - g.camY) * blendY;
+  // Keep a safety margin even during a spring reversal, resize or long frame.
+  g.camX = clamp(clamp(nextX, x - w * 0.78, x - w * 0.22), 0, Math.max(0, WORLD_W - w));
+  g.camY = clamp(clamp(nextY, y - h * 0.79, y - h * 0.31), -100, Math.max(0, WORLD_H - h));
 }
 
-export function draw(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number) {
+export function draw(
+  c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number, alpha = 1,
+) {
   const t = reduce ? 0 : g.time;
-  followCamera(g, w, h, reduce, elapsed);
+  const x = g.previousX + (g.x - g.previousX) * alpha;
+  const y = g.previousY + (g.y - g.previousY) * alpha;
+  followCamera(g, w, h, reduce, elapsed, x, y);
   landscape(c, g, a, w, h, t);
 
   c.save();
   const shake = reduce ? 0 : g.trauma * g.trauma * 4.5;
   c.translate(
-    -Math.round(g.camX) + Math.sin(t * 27) * shake,
-    -Math.round(g.camY) + Math.cos(t * 33) * shake,
+    -g.camX + Math.sin(t * 27) * shake,
+    -g.camY + Math.cos(t * 33) * shake,
   );
 
   const vx1 = g.camX - 240;
@@ -1203,6 +1210,7 @@ export function draw(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boole
 
   // 2. Hand-Inked Hazards (Thorny Brambles, Molten Magma, Glacial Spears, Brass Vents, Prism Lasers, Clawline Rings, Void Orbs, Updrafts, Silk-Soar, Boulders, Sawblades, Retracting Spikes, Wingmoulds & Springs)
   for (const hz of world.hazards) {
+    if (hz.type === "spring") continue;
     const minX = Math.min(hz.x, hz.x2 ?? hz.x);
     const maxX = Math.max(hz.x + (hz.w ?? 60), (hz.x2 ?? hz.x) + 60);
     const minY = Math.min(hz.y, hz.y2 ?? hz.y);
@@ -1232,10 +1240,8 @@ export function draw(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boole
         ? (g.orbPulses.get(`orb:${hz.x}:${hz.y}`) ?? 0)
         : hz.type === "wingmould"
           ? (g.wingPulses.get(`wm:${hz.x}:${hz.y}`) ?? 0)
-          : hz.type === "spring"
-            ? (g.springPulses.get(`sp:${hz.x}:${hz.y}`) ?? 0)
-            : 0;
-    drawHazard(c, hz, t, reduce, phase, pulse);
+          : 0;
+    drawHazard(c, hz, g.time, reduce, phase, pulse);
     if (hz.type === "icicle" && phase < 0.48) caption(c, "!", hz.x, hz.y - 18, "#ff8367", 22);
     else if (hz.type === "boulder" && phase < 0.42) caption(c, "!", hz.x, hz.y + 38, "#ff8d4a", 20);
     else if ((hz.type === "vent" || hz.type === "laser") && phase > 0.36 && phase <= 0.61)
@@ -1270,7 +1276,7 @@ export function draw(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boole
     const pLeft = p.motionX ? Math.min(p.x, p.motionX.base - p.motionX.range - 24) : p.x;
     const pRight = p.motionX ? Math.max(p.x + p.w, p.motionX.base + p.motionX.range + p.w + 24) : p.x + p.w;
     if (pRight < vx1 || pLeft > vx2 || p.y + 80 < vy1 || p.y - 280 > vy2) continue;
-    drawSculptedPlatform(c, p, g.zone.biome, t, g.phase3);
+    drawSculptedPlatform(c, p, g.zone.biome, g.time, g.phase3, reduce);
     if (p.motion) caption(c, "↕", p.x + p.w / 2, p.y - 10, gold, 17);
     else if (p.motionX) caption(c, "↔", p.x + p.w / 2, p.y - 10, gold, 15);
   }
@@ -1281,6 +1287,12 @@ export function draw(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boole
     if (lm.x + lm.w + 160 < vx1 || lm.x - 160 > vx2 || lm.y + lm.h + 160 < vy1 || lm.y - (lm.chainH ?? 0) - 160 > vy2)
       continue;
     drawLandmark(c, lm, t, reduce);
+  }
+
+  // A sanctuary arch must never hide its spring or the launch chevrons.
+  for (const hz of springs) {
+    if (hz.x < vx1 || hz.x > vx2 || hz.y < vy1 || hz.y > vy2) continue;
+    drawHazard(c, hz, g.time, reduce, 0, g.springPulses.get(`sp:${hz.x}:${hz.y}`));
   }
 
   // 5. Hand-Carved Iron Waymarkers (grounded floor post on floors, sleek plaque over open shafts!)
@@ -1390,7 +1402,10 @@ export function draw(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boole
   }
   drawGhosts(c, g, a);
   drawClawline(c, g, t, reduce);
+  c.save();
+  c.translate(x - g.x, y - g.y);
   hero(c, g, a, t, reduce);
+  c.restore();
 
   // Rising Purple Venom Mist inside Lockdown Shaft!
   if (g.venomActive) {
@@ -1444,7 +1459,7 @@ export function draw(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boole
   }
 
   // Screen-space Vertical Free-Fall / Rocket-Ascent / Clawline Wind Speed Streaks!
-  if (!reduce && (g.vy > 520 || g.vy < -520 || g.claw || g.soar > 0)) {
+  if (!reduce && ((g.vy > 800 && g.leadY > 65) || g.vy < -1050 || g.claw || g.soar > 0)) {
     if (g.claw) {
       const mag = 0.72;
       const col = `rgba(255,222,148,${(0.32 * mag).toFixed(2)})`;

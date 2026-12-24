@@ -323,25 +323,25 @@ test("Safe Cell persistence, save/load v3, and Gates of Justice endings", () => 
 });
 
 test("Silksong platforming feel: half-step apex, tap-hop, buffered short-hop, coyote N/N+1, wall-coyote & corner correction", () => {
-  // 1. Full jump apex (~174px = 4.35 tiles, within 5% of jump_tuner.py target) vs 1-tick tap hop
+  // 1. Measure from the first airborne tick, including the apex assist.
   const g = new Run();
   g.teleport(320, 560);
   tick(g, 3);
   const startY = g.y;
   g.step(ctrl({ jump: true, jumpHeld: true }));
   let minFullY = g.y;
-  let apexTick = 0;
+  let apexTick = 1;
   for (let i = 1; i <= 60; i++) {
     g.step(ctrl({ jumpHeld: true }));
     if (g.y < minFullY) {
       minFullY = g.y;
-      apexTick = i;
+      apexTick = i + 1;
     }
     if (g.onGround) break;
   }
   const fullApex = startY - minFullY;
-  assert.ok(fullApex >= 165 && fullApex <= 198, `Expected ~174px Silksong jump apex (with apex hang), got ${fullApex.toFixed(1)}px`);
-  assert.ok(apexTick >= 18 && apexTick <= 26, `Expected ~0.35s (21 ticks) to apex, got ${apexTick} ticks`);
+  assert.ok(Math.abs(fullApex - 180) <= 3, `Full jump rose ${fullApex.toFixed(1)} px`);
+  assert.ok(Math.abs(apexTick - 24) <= 1, `Apex at tick ${apexTick}`);
 
   // 2. Tap hop (release after 1 tick) must be a crisp short hop (< 45% of full jump)
   g.teleport(320, 560);
@@ -356,36 +356,36 @@ test("Silksong platforming feel: half-step apex, tap-hop, buffered short-hop, co
   const tapApex = startY - minTapY;
   assert.ok(tapApex > 30 && tapApex < fullApex * 0.45, `Tap hop ratio off: tap=${tapApex.toFixed(1)} vs full=${fullApex.toFixed(1)}`);
 
-  // 3. Buffered short-hop: press jump 3 ticks before landing and release BEFORE landing -> must short-hop!
-  g.teleport(320, 520);
-  g.onGround = false;
-  g.vy = 520;
-  g.step(ctrl({ jump: true, jumpHeld: true }));
-  let minBufY = 560;
-  for (let i = 0; i < 45; i++) {
-    g.step(ctrl({ jumpHeld: false }));
-    if (g.y < minBufY) minBufY = g.y;
+  // 3. Use a real descent so that a fresh teleport's coyote time cannot
+  // masquerade as a buffered jump. Release before touching the ground.
+  tick(g, 1, { jump: true, jumpHeld: true });
+  for (let i = 0; i < 60 && !(g.vy > 0 && g.y > 510); i++) tick(g, 1, { jumpHeld: true });
+  tick(g, 1, { jump: true, jumpHeld: true });
+  assert.ok(g.vy > 0 && !g.onGround);
+  for (let i = 0; i < 5 && !g.onGround; i++) tick(g);
+  assert.equal(g.onGround, true);
+  tick(g);
+  assert.ok(g.vy < 0, "Landing should consume the buffered jump");
+  let minBufY = g.y;
+  for (let i = 0; i < 30 && !g.onGround; i++) {
+    tick(g);
+    minBufY = Math.min(minBufY, g.y);
   }
-  const bufApex = 560 - minBufY;
-  assert.ok(bufApex > 30 && bufApex < fullApex * 0.5, `Buffered short-hop fired full jump: bufApex=${bufApex.toFixed(1)}`);
+  const bufApex = startY - minBufY;
+  assert.ok(bufApex > 30 && bufApex <= tapApex, `Buffered short hop rose ${bufApex.toFixed(1)} px`);
 
-  // 4. Coyote time: N = 7 ticks after leaving ledge succeeds; N + 1 = 8 ticks fails!
-  // Anchorworks drop edge: floor ends at x = 2240, y = 720
-  const runCoyote = (waitTicks: number) => {
+  // 4. Walk off the actual west edge of Anchorworks, then press on tick N.
+  const runCoyote = (n: number) => {
     const c = new Run();
-    c.teleport(2240, 720);
-    // Step right off the edge into open air (x < 2240 is open shaft x:1840..2240)
-    c.x = 2210;
-    c.onGround = false;
-    c.vy = 40;
-    for (let i = 0; i < waitTicks; i++) c.step(ctrl());
-    const yBefore = c.y;
-    c.step(ctrl({ jump: true, jumpHeld: true }));
-    c.step(ctrl({ jumpHeld: true }));
-    return c.vy < -500 && c.y < yBefore;
+    c.teleport(2270, 720);
+    for (let i = 0; i < 16 && c.onGround; i++) tick(c, 1, { dir: -1 });
+    assert.equal(c.onGround, false);
+    tick(c, n - 1, { dir: -1 });
+    tick(c, 1, { dir: -1, jump: true, jumpHeld: true });
+    return c.vy < -500;
   };
-  assert.equal(runCoyote(6), true, "Jump inside coyote window MUST succeed");
-  assert.equal(runCoyote(8), false, "Jump past coyote window MUST NOT fire ground jump");
+  assert.equal(runCoyote(7), true);
+  assert.equal(runCoyote(8), false);
 
   // 5. Wall-coyote window: touch wall, release stick for 5 ticks, then press Jump -> wall-kick STILL fires!
   const wc = new Run();

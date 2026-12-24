@@ -234,14 +234,19 @@ export function hazardPos(h: Hazard, time: number): Point {
   };
 }
 
-/** Musical rhythm beat for Crystal Peak / Mount Fay Flip-Platforms. */
-export function flipState(p: Platform, time: number): "solid" | "warn" | "gone" {
-  if (p.kind !== "flip") return "solid";
+export const CRUMBLE_SECONDS = 0.72;
+
+/** Fraction of the amber warning left. The rim and collider share this clock. */
+export function flipWarningLeft(p: Platform, time: number) {
   const period = p.flipPeriod ?? 3.6;
   const u = (((time + (p.flipOffset ?? 0)) / period) % 1 + 1) % 1;
-  if (u < 0.52) return "solid";
-  if (u < 0.68) return "warn";
-  return "gone";
+  return (0.68 - u) / (0.68 - 0.52);
+}
+
+export function flipState(p: Platform, time: number): "solid" | "warn" | "gone" {
+  if (p.kind !== "flip") return "solid";
+  const left = flipWarningLeft(p, time);
+  return left > 1 ? "solid" : left > 0 ? "warn" : "gone";
 }
 
 /** Musical rhythm beat for White Palace Retracting Spike Floors. */
@@ -625,7 +630,9 @@ function buildWorld(): WorldData {
   });
   fill(1160, 0, 360, 120, "crimson");
   plat(700, 440, 180, "ledge", { style: "archBridge" });
-  plat(1080, 440, 170, "ledge", { style: "cantilever" });
+  // The high line over the guard rehearses the gaps before the thorn gorge.
+  plat(1040, 400, 210, "ledge", { style: "cantilever" });
+  plat(1420, 425, 245, "rail", { biome: "dock" });
   item("crate", "crate1", 460, 560, "Strike");
   item("crate", "crate2", 550, 560, "Strike");
   foe("dock", "guard", 980, 560);
@@ -652,9 +659,11 @@ function buildWorld(): WorldData {
   carve(1840, 720, 400, 1000, "crimson");
   plat(1860, 1020, 180, "ledge", { style: "cantilever", biome: "crimson" });
   spring(1990, 1020, -1640, 180); // Clear drop on east, launches cleanly up & lands on Anchorworks Hub (y=720)!
-  plat(2020, 1400, 200, "ledge", { style: "archBridge", biome: "crimson" });
+  // Once below the shaft a missed ferry should restart here, within sight
+  // of the first thorns, without replaying the descent from Anchorworks.
+  plat(2020, 1400, 200, "rest", { biome: "crimson" });
   spring(2160, 1400, -1620, -160); // Clear east of 2040 -> arcs cleanly onto mid-balcony (1020)!
-  sign(2040, 652, "↓ Drop · Crimson Watch");
+  sign(2040, 652, "↓ Hold Down past springs");
   carve(2640, 80, 280, 480, "crimson");
   spring(2790, 720, -1240, 220); // Effortless spring vault straight up to Cell Block 1-A (y=560)!
   sign(2760, 548, "Cell Block 1-A ↗", true);
@@ -698,30 +707,30 @@ function buildWorld(): WorldData {
     y: 1240,
     w: 2800,
     h: 920,
-    goal: "Cross the horizontal thorn gorge via ferries, springs & retracting bridges",
+    goal: "Ride the ferry east or bounce off the violet orb",
     flow: "east",
   });
   fill(1520, 1720, 720, 440, "crimson");
   pit(2240, 2116, 1320, "spikes");
   // Beat 1: Retracting thorn runway + optional Void Orb high-pogo route!
-  plat(2280, 1780, 250, "ledge", { style: "archBridge" });
-  retract(2360, 1754, 110, 2.8, 0);
+  plat(2270, 1780, 300, "ledge", { style: "archBridge" });
+  retract(2330, 1754, 80, 2.8, 0);
+  sign(2080, 1652, "↓ + Strike · Bounce");
   haz(2580, 1690, "orb", 44);
   // Beat 2: Smooth Horizontal Moving Ferry gliding across the central chasm!
-  plat(2620, 1840, 170, "ledge", {
+  plat(2670, 1840, 200, "ledge", {
     style: "truss",
-    motionX: { base: 2640, range: 115, period: 3.6 },
+    motionX: { base: 2670, range: 54, period: 3.6 },
   });
-  foe("watch", "bat", 2720, 1640);
   // Beat 3: Serene Sanctuary Breather Altar + optional Spring Haki balcony!
-  plat(2920, 1870, 270, "rest");
+  plat(2950, 1870, 165, "rest");
   spring(3055, 1870, -1340, 180); // Clear west of 3160 -> arcs cleanly onto Haki balcony (1655)!
   plat(3160, 1655, 180, "ledge", { style: "outcrop" });
   item("stat", "haki1", 3250, 1655, "Haki Fragment");
   // Beat 4: Express Rail Turbo-Launch over crumbling arch straight to East Terrace!
   plat(3260, 1910, 230, "rail");
-  haz(3460, 1785, "ring", 44);
-  plat(3540, 1920, 170, "crumble");
+  haz(3560, 1810, "orb", 44);
+  plat(3540, 1920, 210, "crumble");
   // Level 1 ↔ Level 2 Shortcut Hatch (`Short12`)
   fill(3560, 2120, 40, 40, "crimson");
   carve(3600, 2120, 240, 160, "crimson");
@@ -797,7 +806,7 @@ function buildWorld(): WorldData {
   fill(6160, 1520, 240, 200, "crimson");
   pit(6400, 1676, 240, "spikes");
   fill(6640, 1520, 160, 200, "crimson");
-  sign(6300, 1452, "Jump + Shift (Dash) →");
+  sign(6300, 1452, "Jump, then dash →");
   sign(6720, 1452, "↓ PLUNGE · LEVEL 2");
   carve(6800, 1520, 360, 1400, "beast");
 
@@ -825,7 +834,7 @@ function buildWorld(): WorldData {
   wingmould(6280, 2860); // Optional mid-chasm Wingmould pogo introduction (safe!)
   fill(5640, 2920, 520, 200, "beast");
   foe("kennels", "wolf", 6620, 2920);
-  sign(6520, 2852, "← Dash or Pogo Wingmould");
+  sign(6520, 2852, "← Dash or ↓ + Strike");
 
   // 09. Beastmaster Hub
   addZone({
@@ -927,7 +936,7 @@ function buildWorld(): WorldData {
     y: 3960,
     w: 1200,
     h: 680,
-    goal: "Rest at Safe Cell #2B, then drop into the High-Intensity Sphinx Chase!",
+    goal: "Rest here, then drop east and run west",
     flow: "down",
   });
   carve(4360, 3960, 200, 440, "beast");
@@ -948,7 +957,7 @@ function buildWorld(): WorldData {
     y: 4920,
     w: 4680,
     h: 800,
-    goal: "HIGH-INTENSITY CHASE! Dash tunnels, Saw-Pogo, Wingmould chains & Express Rail sprint!",
+    goal: "Run west · Dash under the arch, then bounce off the wings",
     flow: "west",
   });
   fill(5240, 5400, 440, 320, "beast");
@@ -956,17 +965,18 @@ function buildWorld(): WorldData {
   // Beat 1: Crumbling viaduct + Low-Ceiling Horizontal Dash Tunnel!
   plat(4920, 5360, 220, "crumble");
   fill(4540, 4920, 300, 280, "beast"); // Low carved rock arch (y=5200 ceiling -> 160px tight horizontal dash tunnel!)
-  plat(4540, 5360, 280, "ledge", { style: "archBridge" });
-  retract(4620, 5334, 120, 2.2, 0);
-  // Beat 2: Patrolling Horizontal Sawblade + 2 Wingmould Pogo-Chain over wide thorn abyss!
+  plat(4480, 5360, 360, "ledge", { style: "archBridge" });
+  retract(4610, 5334, 98, 2.2, 0);
+  // Beat 2: Clear the saw, then pogo onto the first sanctuary.
   plat(4220, 5360, 200, "crumble");
   saw(4080, 5260, 4340, 5260, 2.4, 28);
   wingmould(3980, 5240);
   plat(3680, 5380, 240, "rest"); // Chase Breather #1!
-  // Beat 3: Double Wingmould + Void Orb Aerial Chain + Patrolling Bat!
-  wingmould(3440, 5260);
-  haz(3200, 5220, "orb", 44);
-  foe("bridge", "bat", 3060, 5130);
+  // Beat 3: Wingmould into a Void Orb.
+  // A clean pogo chain skips the lower deck. It breaks after one landing.
+  wingmould(3460, 5260);
+  haz(3210, 5220, "orb", 44);
+  plat(3280, 5440, 150, "crumble");
   plat(2760, 5380, 250, "rest"); // Chase Breather #2!
   // Beat 4: Spring Launch over Patrolling Saw -> Express Rail Turbo-Sprint straight into Level 3 Plunge!
   plat(2420, 5340, 200, "crumble");
@@ -1020,14 +1030,14 @@ function buildWorld(): WorldData {
   saw(780, 6920, 540, 6920, 2.8, 28);
   retract(360, 6934, 140, 2.6, 0.3);
   spring(160, 6960, -1660, 180); // Clear west of 240 -> launches cleanly onto Mid-Gallery (y=6560)!
-  // Mid-Gallery Horizontal Ferry Crossing (240 → 720, y=6560): ride moving ferry & weave vertical saw!
+  // Choose the ferry above the low saw or pogo it. Keep the deck clear of both spring balconies.
   plat(240, 6560, 170, "ledge", { style: "truss", biome: "starvation" });
-  plat(440, 6560, 160, "ledge", {
+  plat(616, 6800, 170, "ledge", {
     style: "truss",
-    motionX: { base: 540, range: 105, period: 3.8 },
+    motionX: { base: 616, range: 108, period: 3.8 },
     biome: "starvation",
   });
-  saw(600, 6360, 600, 6660, 2.6, 26);
+  saw(682, 6400, 682, 6630, 2.6, 26);
   // Spring perched cleanly WEST of the Upper Override Balcony (x:660..1000) so there is ZERO head-bonk!
   plat(460, 6540, 160, "ledge", { style: "truss", biome: "starvation" });
   spring(540, 6540, -1620, 220); // Open sky at x=540 -> rockets straight onto West Override Sanctuary (660..1000, y=6160)!
@@ -1104,7 +1114,7 @@ function buildWorld(): WorldData {
     y: 5840,
     w: 1640,
     h: 1120,
-    goal: "Claim HORIZONTAL CLAWLINE (Q) on the eastern terrace & chain rings to East Override!",
+    goal: "Find Clawline on the east terrace, then follow the rings west",
     flow: "up",
   });
   // Lower Horizontal Cogwork Run (4840 → 6400, y=6960): retracting spikes + sawblade pogo + moving ferry!
@@ -1124,7 +1134,7 @@ function buildWorld(): WorldData {
   spring(6010, 6460, -1480, 200); // Open sky west of 6080 -> rockets cleanly onto Clawline Chest Sanctuary (6080..6440, y=6160)!
   plat(6080, 6160, 360, "rest", { biome: "starvation" });
   item("chest", "Stretch", 6280, 6160, "Clawline");
-  sign(6080, 6088, "← Press Q (Horizontal Clawline) across Rings!");
+  sign(6050, 6048, "← Clawline again at each lock");
   // SAFE HORIZONTAL CLAWLINE TEACHING GALLERY (6060 → 4840, y=6100): 3 gleaming rings straight to East Override!
   haz(5860, 6110, "ring", 44);
   haz(5580, 6110, "ring", 44);
@@ -1371,19 +1381,19 @@ function buildWorld(): WorldData {
     y: 12680,
     w: 1400,
     h: 1400,
-    goal: "Time the rhythmic Flip-Platforms & Clawline west to the Hidden Trapdoor (or ride the Updraft to Frostbyte)",
+    goal: "Drop west to the trapdoor or take the springs up to Frostbyte",
     flow: "down",
   });
   carve(1840, 12440, 240, 520, "freezing");
   pit(1000, 14036, 960, "ice-pit");
   // Rhythmic Mount Fay horizontal descent: Flip-Platform cascade + Clawline Rings + Wingmould!
   plat(1640, 13080, 230, "rest");
-  haz(1755, 13080, "icicle", 165);
+  haz(1595, 13185, "icicle", 165);
   plat(1360, 13240, 200, "flip", { style: "crystal", flipPeriod: 3.6, flipOffset: 0 });
   foe("snow", "wolf", 1450, 13240);
   haz(1160, 13200, "ring", 44);
   plat(1020, 13480, 230, "rest");
-  haz(1135, 13480, "icicle", 165);
+  haz(990, 13570, "icicle", 165);
   plat(760, 13680, 195, "flip", { style: "crystal", flipPeriod: 3.6, flipOffset: 1.2 });
   fill(560, 13880, 120, 200, "freezing");
   sign(660, 13812, "↓ Hidden Trapdoor · 5.5");
@@ -1527,7 +1537,7 @@ function buildWorld(): WorldData {
     y: 16320,
     w: 1640,
     h: 800,
-    goal: "Chain Clawline & Wingmoulds across the Abyssal Chasm to rescue Jinbe & claim SILK SOAR!",
+    goal: "Spring up for Jinbe or chain the rings east for Silk Soar",
     flow: "east",
   });
   fill(3680, 17000, 400, 120, "eternal");
@@ -1541,8 +1551,8 @@ function buildWorld(): WorldData {
   // High mezzanine where Jinbe awaits (unobstructed spring launch from west of 3960!)
   spring(3840, 17000, -1420, 220);
   plat(3960, 16740, 280, "ledge", { style: "archBridge" });
-  foe("vault", "axe", 3920, 17000);
-  foe("vault", "shield", 4820, 17000);
+  // Leave a clean takeoff and landing before the guard at the reward.
+  foe("vault", "shield", 5100, 17000);
   item("ally", "Jinbe", 4100, 16740);
   item("chest", "Soar", 5020, 17000, "Silk Soar");
   gate(5268, 16320, 52, 680, "eternal", { openWhen: ["Soar"], label: "Silk Soar Gate" });
@@ -1558,7 +1568,7 @@ function buildWorld(): WorldData {
     y: 16440,
     w: 2600,
     h: 760,
-    goal: "Test SILK SOAR (hold W + Q on ground), claim Ace’s Vivre Card, then rocket UP the Lockdown Switchback!",
+    goal: "Take Ace’s Vivre Card and use Silk Soar to escape",
     flow: "up",
   });
   // Safe horizontal Clawline + grounded Silk Soar practice balcony!
@@ -1589,7 +1599,7 @@ function buildWorld(): WorldData {
     y: 9280,
     w: 1600,
     h: 7160,
-    goal: "OUTCLIMB THE VENOM! Chain diagonal Clawline (Q), Wingmoulds, Springs & Silk Soar upward!",
+    goal: "Stay above the venom · Chain vaults to the blue ledges",
     flow: "up",
   });
   // --- SECTOR 1 (y: 16260 → 15220 · EASTWARD Diagonal Express Rail + Clawline + Saw-Pogo + Spring!) ---
@@ -1604,10 +1614,11 @@ function buildWorld(): WorldData {
   // --- SECTOR 2 (y: 15240 → 13880 · WESTWARD Diagonal Saw-Track & Wingmould Ascent → Silk Soar!) ---
   plat(8300, 15240, 240, "ledge", { style: "truss", biome: "alert" });
   saw(8020, 15100, 8220, 15100, 2.4, 26);
-  wingmould(7940, 14980);
-  haz(7720, 14840, "ring", 44);
-  plat(7500, 14740, 200, "crumble", { biome: "alert" });
-  haz(7360, 14600, "orb", 44);
+  // Leave room after each horizontal vault to rise past the next solid lip.
+  wingmould(8090, 14980);
+  haz(7830, 14780, "ring", 44);
+  plat(7520, 14740, 140, "crumble", { biome: "alert" });
+  haz(7600, 14570, "orb", 44);
   plat(7220, 14500, 280, "rest", { biome: "alert" }); // Sector 2 Sanctuary!
   haz(7360, 14500, "soar", 680, 140); // Silk Soar straight up to Sector 3 (13880)!
   spring(7280, 14500, -1960, 160);
@@ -1628,9 +1639,10 @@ function buildWorld(): WorldData {
 
   // --- SECTOR 4 (y: 12840 → 11840 · WESTWARD Diagonal Laser Dash & Blackbeard's Clash Fork!) ---
   plat(8300, 12840, 240, "ledge", { style: "truss", biome: "alert" });
-  plat(7980, 12720, 220, "ledge", { style: "truss", biome: "alert" });
+  // A dash can clear the laser and still land on the far end of the shelf.
+  plat(7860, 12720, 340, "ledge", { style: "truss", biome: "alert" });
   haz(8090, 12720, "laser", 160);
-  haz(7780, 12580, "ring", 44);
+  haz(7880, 12460, "ring", 44);
   plat(7520, 12480, 210, "crumble", { biome: "alert" });
   haz(7625, 12480, "laser", 160);
   plat(7200, 13080, 260, "rest", { biome: "alert" }); // Optional detour shelf into Blackbeard's Clash!
@@ -1640,16 +1652,17 @@ function buildWorld(): WorldData {
 
   // --- SECTOR 5 (y: 11840 → 10780 · EASTWARD Diagonal Express Rail + Wingmould + Saw-Pogo!) ---
   plat(7440, 11840, 260, "rail", { biome: "alert" });
-  wingmould(7840, 11680);
+  wingmould(7840, 11640);
   saw(7980, 11540, 8180, 11540, 2.2, 26);
-  haz(8200, 11440, "ring", 44);
+  // The first gold lock should pull over the blade, with a pogo line below.
+  haz(8200, 11390, "ring", 44);
   plat(8420, 11340, 320, "rest", { biome: "alert" }); // Sector 5 Sanctuary!
   spring(8640, 11340, -1840, -180); // Rockets cleanly up to Sector 6 (10780)!
 
   // --- SECTOR 6 (y: 10780 → 9280 · WESTWARD Diagonal Clawline/Orb Sprint → Final Silk-Soar Breach!) ---
   plat(8280, 10780, 240, "ledge", { style: "truss", biome: "alert" });
-  haz(8020, 10640, "ring", 44);
-  haz(7780, 10500, "orb", 44);
+  haz(8020, 10580, "ring", 44);
+  haz(7780, 10400, "orb", 44);
   foe("shaft", "bat", 7600, 10360);
   plat(7220, 10240, 300, "rest", { biome: "alert" }); // Sector 6 Launch Altar!
   // Final Silk-Soar / Wingmould / Spring breach straight up into Security Landing (y: 9240)!
@@ -1802,7 +1815,7 @@ function buildWorld(): WorldData {
     y: 4440,
     w: 1320,
     h: 560,
-    goal: "Rest at Safe Cell #8 and charge UP into The Great Riot!",
+    goal: "Rest at Safe Cell #8, then jump on the spring",
     flow: "up",
   });
   cell(8, 7480, 5000);
@@ -1818,7 +1831,7 @@ function buildWorld(): WorldData {
     y: 1760,
     w: 1880,
     h: 3240,
-    goal: "Smash Riot Barricades with Dive/Fire and chain Springs, Ferries, Clawline & Silk Soar!",
+    goal: "Climb the tiers · Break barricades with Dive or Fire Fist",
     flow: "up",
   });
   // Tier 1 (y: 4440 · Spring Launch + Barricade b1!)
@@ -1828,25 +1841,32 @@ function buildWorld(): WorldData {
   gate(8400, 4280, 52, 160, "alert", { breakBy: "barrier", id: "b1", label: "Barricade · Dive/Fire" });
 
   // Tier 2 (y: 3880 · Moving Riot Ferry + Wingmould Vault!)
-  fill(7200, 3880, 1440, 80, "alert");
+  // Ride under the high blade or pogo it to skip the ferry.
+  fill(7200, 3880, 480, 80, "alert");
+  fill(8160, 3880, 480, 80, "alert");
+  plat(7820, 3900, 200, "ledge", {
+    style: "truss",
+    motionX: { base: 7820, range: 110, period: 3.4 },
+  });
   spring(8800, 4440, -1960, -140); // Rockets cleanly above 3880 & lands on Tier 2 deck (or Wingmould at 4040)!
   wingmould(8780, 4040);
-  foe("riot", "shield", 7960, 3880);
-  saw(7680, 3820, 8160, 3820, 2.8, 26);
-  foe("riot", "bat", 7680, 3700);
+  saw(7800, 3760, 8040, 3760, 2.8, 26);
 
   // Tier 3 (y: 3320 · Spring + Horizontal Clawline Ring Slingshot + Barricade b3!)
   fill(7640, 3320, 1440, 80, "alert");
   spring(7420, 3880, -1920, 200);
-  haz(7520, 3260, "ring", 44);
+  haz(8040, 3250, "ring", 44);
   foe("riot", "axe", 8440, 3320);
   gate(8280, 3160, 52, 160, "alert", { breakBy: "barrier", id: "b3", label: "Barricade · Dive/Fire" });
 
   // Tier 4 (y: 2760 · Rhythmic Flip-Bridge + Spring Breach!)
-  fill(7200, 2760, 1440, 80, "alert");
+  // A permanent landing gives the player a full cycle to watch the hinges.
+  fill(7200, 2760, 400, 80, "alert");
+  fill(8240, 2760, 400, 80, "alert");
   spring(8920, 3320, -1900, -240); // Rockets cleanly above 2760 onto Flip-Bridge / Tier 4 deck!
-  plat(8680, 2760, 180, "flip", { style: "truss", flipPeriod: 3.4, flipOffset: 0.4, biome: "alert" });
-  foe("riot", "guard", 8040, 2760);
+  plat(7990, 2760, 180, "flip", { style: "truss", flipPeriod: 3.4, flipOffset: 0.5 });
+  plat(7690, 2760, 180, "flip", { style: "truss", flipPeriod: 3.4, flipOffset: 0 });
+  wingmould(7920, 2640);
 
   // Tier 5 (y: 2200 · Express Rail Charge + Barricade b5 → Abyssal Threshold!)
   fill(7640, 2200, 1440, 80, "alert");
@@ -1875,7 +1895,7 @@ function buildWorld(): WorldData {
     y: 1680,
     w: 1080,
     h: 560,
-    goal: "Rest at Safe Cell #8B — crossing the seal triggers the RISING-LAVA ESCAPE THE ABYSS!",
+    goal: "Rest at Safe Cell #8B · Cross the seal and the lava rises",
     flow: "up",
   });
   carve(9000, 1800, 160, 400, "eternal");
@@ -1889,7 +1909,7 @@ function buildWorld(): WorldData {
   haz(9860, 1940, "ring", 44);
   plat(9920, 1985, 190, "crumble", { biome: "eternal" });
   spring(10040, 1985, -1480, -200); // Rockets cleanly east of 9980 onto Ch.1 Sanctuary (9720..9980, y=1720)!
-  haz(9760, 1680, "boulder", 520);
+  haz(9650, 1680, "boulder", 400);
   wingmould(9560, 1800);
   plat(9720, 1720, 260, "rest", { biome: "eternal" }); // Chapter 1 Sanctuary Breather!
 
@@ -1904,7 +1924,7 @@ function buildWorld(): WorldData {
     y: 680,
     w: 2880,
     h: 1000,
-    goal: "ESCAPE THE ABYSS!! Chain Clawline (Q), Wingmoulds, Saw-Pogos & Silk Soar to 0m Daylight!",
+    goal: "Vault from the wings and follow the updraft to the surface",
     flow: "up",
   });
   // Dramatic 240px Spiked Silk-Soar Daylight Chimney bursting straight out to Surface Doors (y=560)!
@@ -1973,7 +1993,7 @@ function buildWorld(): WorldData {
     y: 0,
     w: 1000,
     h: 560,
-    goal: "Rest at Safe Cell #9 and push east to the Gates of Justice!",
+    goal: "Rest at Safe Cell #9, then head east to the gates",
     openSky: true,
     flow: "east",
   });
@@ -2211,7 +2231,7 @@ function buildWorld(): WorldData {
   }
   for (const [hx, floorY, b] of [
     [260, 560, "dock"],
-    [1120, 560, "dock"],
+    [955, 560, "dock"],
     [7440, 560, "gates"],
     [7820, 560, "gates"],
     [8440, 560, "gates"],
@@ -2350,6 +2370,7 @@ function buildWorld(): WorldData {
 }
 
 export const world: WorldData = buildWorld();
+export const springs = world.hazards.filter((h) => h.type === "spring");
 
 export function zoneAt(x: number, y: number): Zone {
   for (const z of world.zones) {

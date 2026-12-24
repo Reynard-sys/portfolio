@@ -60,6 +60,7 @@ const binding: Record<string, string> = {
 const keys = [
   ["Move and aim", "WASD / Arrows", "Stick"],
   ["Jump · hold for height", "Space", "A"],
+  ["Pass a spring", "Hold ↓", "Hold ↓"],
   ["Interact / Rest", "R", "↑"],
   ["Strike · hold to charge Rubber", "J", "X"],
   ["Pogo (Foes / Saws / Wingmoulds)", "↓ + J", "↓ + X"],
@@ -117,8 +118,11 @@ function CrestIcon({ name }: { name: Crest }) {
     </span>
   );
 }
-function Hud({ g, gamepad }: { g: Run; gamepad: boolean }) {
+function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boolean }) {
   const bosses = g.enemies.filter((e) => e.boss);
+  const lock = g.clawTarget;
+  const prompt = g.prompt;
+  const ready = g.clawCD <= 0 && g.airClaw && !g.claw;
   const depth = g.depthMeters;
   const depthPct = Math.max(0, Math.min(100, (-depth / 950) * 100));
   const ascending = g.zone.floor >= 8;
@@ -157,14 +161,12 @@ function Hud({ g, gamepad }: { g: Run; gamepad: boolean }) {
               {g.hasClawline && (
                 <div
                   className={s.clawChip}
-                  data-locked={Boolean(g.clawTarget)}
-                  data-ready={g.clawCD <= 0 && g.airClaw}
+                  data-locked={Boolean(lock) && ready}
+                  data-ready={ready}
                 >
                   <Anchor size={12} />
                   <span>
-                    {g.clawTarget
-                      ? `Clawline Lock · ${g.clawTarget.kind}`
-                      : "Clawline Ready"}
+                    {!ready ? "Clawline" : lock ? `Lock · ${lock.kind}` : "Clawline ready"}
                   </span>
                   <kbd>{gamepad ? "LT" : "Q"}</kbd>
                 </div>
@@ -253,25 +255,27 @@ function Hud({ g, gamepad }: { g: Run; gamepad: boolean }) {
           <strong>{g.floorBanner}</strong>
         </div>
       )}
-      {g.notice > 0 && (
-        <div className={s.toast} role="status">
+      {g.notice > 0 && !prompt && (
+        <div className={s.toast} data-boss={bosses.length > 0} role="status">
           {g.message}
         </div>
       )}
-      {g.prompt && (
+      {prompt && (
         <div className={s.prompt}>
-          {!g.prompt.startsWith("Requires") &&
-            !g.prompt.startsWith("Jump") &&
-            !g.prompt.startsWith("Locked") &&
-            !g.prompt.startsWith("SILK SOAR") && <kbd>{gamepad ? "↑" : "R"}</kbd>}{" "}
-          {g.prompt}
+          {!prompt.startsWith("Requires") &&
+            !prompt.startsWith("Jump") &&
+            !prompt.startsWith("Locked") &&
+            !prompt.startsWith("SILK SOAR") && (
+              <kbd>{gamepad ? "↑" : compact ? <Hand size={14} aria-label="Interact" /> : "R"}</kbd>
+            )}{" "}
+          {prompt}
         </div>
       )}
-      {g.room.id === "dock" && !g.notice && (
+      {g.room.id === "dock" && !g.notice && !prompt && (
         <div className={s.tips}>
           {gamepad
-            ? "Stick   Move      A   Jump      X   Strike      LB   Parry"
-            : "A D   Move       Space   Jump       J   Strike       E   Parry       R   Use"}
+            ? "Stick   Move      A   Hold to jump higher      X   Strike      LB   Parry"
+            : "A D   Move      Space   Hold to jump higher      J   Strike      E   Parry      R   Use"}
         </div>
       )}
     </>
@@ -290,6 +294,7 @@ export default function Campaign() {
   const silent = useRef(false);
   const [gamepad, setGamepad] = useState(false);
   const [showMiniMap, setShowMiniMap] = useState(true);
+  const [compact, setCompact] = useState(false);
   const [, refresh] = useState(0);
   const down = useRef(new Set<string>()),
     taps = useRef(new Set<string>());
@@ -367,6 +372,10 @@ export default function Campaign() {
     const art = loadArt(),
       tracker = new GamepadTracker();
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const small = window.matchMedia("(pointer: coarse), (max-width: 760px)");
+    const updateLayout = () => setCompact(small.matches);
+    updateLayout();
+    small.addEventListener("change", updateLayout);
     const keys = down.current,
       pressed = taps.current;
     function back() {
@@ -390,23 +399,27 @@ export default function Campaign() {
       if (select) target?.click();
     }
     function key(ev: KeyboardEvent) {
-      if (ev.metaKey || ev.altKey || ev.ctrlKey) return;
       const code = ev.code;
       if (ev.type === "keyup") {
         keys.delete(binding[code]);
         return;
       }
+      if (ev.metaKey || ev.altKey || ev.ctrlKey) return;
       if (code === "Escape" || code === "KeyM") {
         if (!ev.repeat) back();
         ev.preventDefault();
         return;
       }
       if (code === "Tab" && current.current === "play") {
-        if (!ev.repeat) setShowMiniMap((v) => !v);
+        if (!ev.repeat && !small.matches) setShowMiniMap((v) => !v);
         ev.preventDefault();
         return;
       }
       if (current.current !== "play") {
+        if (ev.repeat && (code === "Enter" || code === "Space")) {
+          ev.preventDefault();
+          return;
+        }
         if (code.startsWith("Arrow")) {
           ev.preventDefault();
           menu(code === "ArrowLeft" || code === "ArrowUp" ? -1 : 1);
@@ -457,7 +470,7 @@ export default function Campaign() {
         acc = 0;
         return;
       }
-      if (poll.menuDy === -1 && !poll.justPressed.jump && !poll.justPressed.skill) pressed.add("use");
+      if (poll.menuDy === -1 && !poll.justPressed.jump && !poll.justPressed.skill && !poll.justPressed.claw) pressed.add("use");
       acc += elapsed;
       while (acc >= 1 / 60) {
         acc -= 1 / 60;
@@ -495,7 +508,7 @@ export default function Campaign() {
         surface.height = Math.round(height * ratio);
       }
       c.setTransform(surface.width / w, 0, 0, surface.height / h, 0, 0);
-      draw(c, g, art, w, h, reduce.matches, elapsed);
+      draw(c, g, art, w, h, reduce.matches, elapsed, acc * 60);
       if (frame >= stamp + 4) {
         stamp = frame;
         refresh(frame);
@@ -507,6 +520,7 @@ export default function Campaign() {
       window.removeEventListener("keydown", key);
       window.removeEventListener("keyup", key);
       window.removeEventListener("blur", blur);
+      small.removeEventListener("change", updateLayout);
       void audio.current?.close();
       audio.current = null;
       alert.current?.pause();
@@ -575,8 +589,8 @@ export default function Campaign() {
       )}
       {screen === "play" && g && (
         <>
-          <Hud g={g} gamepad={gamepad} />
-          {showMiniMap && <MiniMap g={g} onOpenMap={() => show("chart")} />}
+          <Hud g={g} gamepad={gamepad} compact={compact} />
+          {showMiniMap && !compact && <MiniMap g={g} onOpenMap={() => show("chart")} />}
           <div className={s.tools}>
             <button
               className={s.icon}
@@ -594,27 +608,32 @@ export default function Campaign() {
             {audioButton}
           </div>
           <div className={s.touch}>
-            {touch.map(([id, Icon]) => (
-              <button
-                key={id}
-                aria-label={id}
-                data-key={id}
-                data-locked={id === "claw" ? Boolean(g.clawTarget) : undefined}
-                data-soar={id === "claw" && (g.soarCharge > 0 || g.soar > 0) ? "true" : undefined}
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  down.current.add(id);
-                  taps.current.add(id);
-                  setGamepad(false);
-                }}
-                onLostPointerCapture={() => down.current.delete(id)}
-              >
-                <Icon />
-                {id === "jump" && <small>Jump</small>}
-                {id === "claw" && <small>Claw</small>}
-              </button>
-            ))}
+            {touch.map(([id, Icon]) => {
+              if ((id === "dash" && !g.has("Dash")) || (id === "claw" && !g.hasClawline)) return null;
+              return (
+                <button
+                  key={id}
+                  aria-label={id}
+                  data-key={id}
+                  data-locked={id === "claw" ? g.airClaw && g.clawCD <= 0 && Boolean(g.clawTarget) : undefined}
+                  data-soar={id === "claw" && (g.soarCharge > 0 || g.soar > 0) ? "true" : undefined}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    down.current.add(id);
+                    taps.current.add(id);
+                    setGamepad(false);
+                  }}
+                  onPointerUp={() => down.current.delete(id)}
+                  onPointerCancel={() => down.current.delete(id)}
+                  onLostPointerCapture={() => down.current.delete(id)}
+                >
+                  <Icon />
+                  {id === "jump" && <small>Jump</small>}
+                  {id === "claw" && <small>Claw</small>}
+                </button>
+              );
+            })}
           </div>
         </>
       )}
@@ -742,6 +761,7 @@ export default function Campaign() {
                 <p>Your allies and upgrades are safe.</p>
                 <button
                   className={s.primary}
+                  autoFocus
                   onClick={() => {
                     g.respawn();
                     resume();
