@@ -61,11 +61,24 @@ const WANO_NIGHT: SkyLook = {
   deep: 0x070514, scatter: 0x35204f, stars: 1, moon: 1, eclipse: 0,
 };
 
-export type SkySet = "voyage" | "wano";
+// Open water under the Knock-Up Stream: clear trade-wind noon, or a full eclipse
+const STREAM_DAY: SkyLook = {
+  zenith: 0x1259b8, mid: 0x4a9fe2, horizon: 0xa6d6ea, sun: 0xfff0cc, glow: 0.4, disc: 5, discSize: 0.9992,
+  sunDir: [0.27, 0.16, -1], cloudLit: 0xffffff, cloudShade: 0x86aedb, cover: 0.36,
+  deep: 0x034a72, scatter: 0x18a3b4, stars: 0, moon: 0, eclipse: 0,
+};
+const STREAM_NIGHT: SkyLook = {
+  zenith: 0x08061c, mid: 0x231450, horizon: 0x6b3f86, sun: 0xffb866, glow: 0.7, disc: 5, discSize: 0.9958,
+  sunDir: [0.27, 0.16, -1], cloudLit: 0x8a62b8, cloudShade: 0x140a2c, cover: 0.42,
+  deep: 0x060a26, scatter: 0x2a3f9a, stars: 1, moon: 0, eclipse: 1,
+};
+
+export type SkySet = "voyage" | "wano" | "stream";
 
 const SETS: Record<SkySet, [SkyLook, SkyLook, SkyLook, SkyLook]> = {
   voyage: [STORM, STORM_DARK, DAWN, DAWN_DARK],
   wano: [WANO_DAWN, WANO_NIGHT, WANO_DAWN, WANO_NIGHT],
+  stream: [STREAM_DAY, STREAM_NIGHT, STREAM_DAY, STREAM_NIGHT],
 };
 
 type ColorKey = "zenith" | "mid" | "horizon" | "sun" | "cloudLit" | "cloudShade" | "deep" | "scatter";
@@ -85,12 +98,14 @@ export interface AtmosphereState {
 
 export function createAtmosphereState(
   tracker: RenderTracker,
-  set: SkySet = "voyage"
+  set: SkySet = "voyage",
+  /** Moves the sun, for framings the palette's own direction does not suit. */
+  sun?: [number, number, number]
 ): AtmosphereState {
   const looks = SETS[set].map((look) => ({
     colors: COLOR_KEYS.map((k) => new THREE.Color(look[k])),
     scalars: SCALAR_KEYS.map((k) => look[k]),
-    dir: new THREE.Vector3(...look.sunDir).normalize(),
+    dir: new THREE.Vector3(...(sun ?? look.sunDir)).normalize(),
   }));
   const uniforms: Record<string, THREE.IUniform> = {
     uSunDir: { value: new THREE.Vector3(0, 0.3, -1).normalize() },
@@ -512,6 +527,7 @@ export function createOcean(
     wakeRadius?: number;
     vortex?: number;
     set?: SkySet;
+    sun?: [number, number, number];
     segments?: number;
   } = {}
 ): OceanRig {
@@ -522,7 +538,7 @@ export function createOcean(
   geo.rotateX(-Math.PI / 2);
 
   // Owns its palette, driven by uDawn/uDark, so stages only set those two.
-  const state = createAtmosphereState(tracker, opts.set);
+  const state = createAtmosphereState(tracker, opts.set, opts.sun);
   const uniforms: OceanUniforms = {
     uTime: { value: 0 },
     uAmp: { value: 0.75 },
