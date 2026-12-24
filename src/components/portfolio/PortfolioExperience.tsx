@@ -13,6 +13,8 @@ import {
 } from "@/components/portfolio/HakiEffects";
 import { useDominion, type DominionWave } from "./useDominion";
 import { GrandLineArcade } from "./GrandLineArcade";
+import { KnockUpCommentsSection } from "./KnockUpCommentsSection";
+import { GoingMerryNakamaSection } from "./GoingMerryNakamaSection";
 import { HeroPortraitFrame } from "@/components/portfolio/HeroPortraitFrame";
 import {
   ElasticHeroWords,
@@ -71,7 +73,9 @@ const CHAPTERS = [
   { id: "gl-certs", label: "Treasure Vault", short: "05 · Certs" },
   { id: "gl-seachart", label: "Voyage Sea Chart", short: "06 · Sea Chart" },
   { id: "gl-bounties", label: "Bounty Goals", short: "07 · Bounties" },
-  { id: "gl-contact", label: "Dispatch Desk", short: "08 · Contact" },
+  { id: "gl-comments", label: "Comments for Me", short: "08 · Comments" },
+  { id: "gl-contact", label: "Dispatch Desk", short: "09 · Contact" },
+  { id: "gl-nakama", label: "Sail With Nakama", short: "10 · Nakama" },
 ];
 
 export function PortfolioExperience() {
@@ -346,14 +350,16 @@ export function PortfolioExperience() {
             </span>
           </a>
 
-          <nav aria-label="Portfolio sections" className="hidden items-center gap-5 lg:flex">
+          <nav aria-label="Portfolio sections" className="hidden items-center gap-3.5 xl:gap-4 lg:flex">
             {[
               { id: "gl-projects", label: "Projects" },
               { id: "gl-experience", label: "Experience" },
               { id: "gl-events", label: "Events" },
               { id: "gl-certs", label: "Certs" },
               { id: "gl-seachart", label: "Sea Chart" },
+              { id: "gl-comments", label: "Comments" },
               { id: "gl-contact", label: "Contact" },
+              { id: "gl-nakama", label: "Nakama" },
             ].map((item) => (
               <a
                 key={item.id}
@@ -362,7 +368,7 @@ export function PortfolioExperience() {
                   e.preventDefault();
                   scrollToSection(item.id, gearMode);
                 }}
-                className="font-display text-xs font-extrabold uppercase tracking-wider text-ink transition hover:text-accent"
+                className="whitespace-nowrap font-display text-xs font-extrabold uppercase tracking-wider text-ink transition hover:text-accent"
               >
                 {item.label}
               </a>
@@ -426,7 +432,9 @@ export function PortfolioExperience() {
                 { id: "gl-events", label: "Events" },
                 { id: "gl-certs", label: "Certs" },
                 { id: "gl-seachart", label: "Sea Chart" },
+                { id: "gl-comments", label: "Comments" },
                 { id: "gl-contact", label: "Contact" },
+                { id: "gl-nakama", label: "Nakama" },
               ].map((item) => (
                 <a
                   key={item.id}
@@ -559,9 +567,11 @@ export function PortfolioExperience() {
         />
 
         <GrandLineArcade
+          isDark={isDark}
           armamentOn={armamentOn}
           observationOn={observationOn}
           obsBurstKey={obsBurstKey}
+          onHoverReadout={setHoverReadout}
         />
 
         {/* SECTION 03 · CAPTAIN'S OPEN LOGBOOK (About, Experience & Tech Stack) */}
@@ -620,7 +630,17 @@ export function PortfolioExperience() {
           onHoverReadout={setHoverReadout}
         />
 
-        {/* SECTION 08 · DEN DEN MUSHI DISPATCH DESK (Contact) */}
+        {/* SECTION 08 · KNOCK-UP STREAM HELIX (Comments for Me & Crew Voices) */}
+        <KnockUpCommentsSection
+          sectionId="gl-comments"
+          isDark={isDark}
+          armamentOn={armamentOn}
+          observationOn={observationOn}
+          obsBurstKey={obsBurstKey}
+          onHoverReadout={setHoverReadout}
+        />
+
+        {/* SECTION 09 · DEN DEN MUSHI DISPATCH DESK (Contact) */}
         <DispatchDeskContactSection
           sectionId="gl-contact"
           isDark={isDark}
@@ -629,6 +649,15 @@ export function PortfolioExperience() {
           observationOn={observationOn}
           obsBurstKey={obsBurstKey}
           onImpact={(el, lbl) => triggerImpact(el, isDark ? "eclipse" : "dawn", lbl)}
+        />
+
+        {/* SECTION 10 · GOING MERRY AMPHITHEATER (Friends Portfolio Showcase) */}
+        <GoingMerryNakamaSection
+          sectionId="gl-nakama"
+          isDark={isDark}
+          armamentOn={armamentOn}
+          observationOn={observationOn}
+          onHoverReadout={setHoverReadout}
         />
       </main>
 
