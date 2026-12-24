@@ -13,7 +13,7 @@ Open `/play/escape` and choose **Begin descent**. The first goal is to reach Ace
 | Strike · hold to charge Rubber | J or X | X |
 | Pogo (Foes / Saws / Wingmoulds) | Down + J | Down + X |
 | Parry | E | LB |
-| Heal while stationary | Hold F | Hold B |
+| Heal, on foot or in the air | Hold F | Hold B |
 | Use crest skill | K or C | RB |
 | Dash · keep holding to sprint | Shift or L | RT |
 | Clawline (Horizontal) | Q or V | LT |
@@ -25,7 +25,7 @@ Open `/play/escape` and choose **Begin descent**. The first goal is to reach Ace
 
 Hold Jump for height. After finding **Wall Climb**, press toward a wall to cling and jump away. Unlock the **Horizontal Clawline** in **Level 3 · East Cogwork Gauntlet**, then press **Q** / **V** / **LT** to fire a fast horizontal harpoon that zips into golden rings, Wingmoulds, Void Pogo Orbs, enemies (executing an aerial vault), and walls. Unlock **Silk Soar** in **Level 6 · The Deepest Cells**, then **hold W + Q** (**↑ + LT**) anywhere on solid ground to charge and rocket skyward (press Jump, Dash, Clawline, or Down to cancel mid-air; **Up + Space** also launches inside Golden Soar Beacons). Pogo (**Down + J**) resets your air dash, double jump, and Clawline when rebounding off enemies, Void Orbs, patrolling sawblades, or Wingmoulds. On touchscreens the hand button interacts with nearby objects and the dedicated **Claw** button supports both Clawline taps and holding **↑ + Claw** for Silk Soar, lighting up gold when locked onto a horizontal target or charging.
 
-Strike enemies to build Haki. A heal or cast costs three Haki. Walk past a Den Den Mushi on its platform to set your return point. Rest there to refill health and Haki or change crests. Your active Den Den Mushi pulses in mint on both the mini-map and full chart. Before the first one, a defeat sends you back to the dock.
+Strike enemies to build Haki. A cast costs three Haki. A heal costs five and returns two hearts, and you can start one in the air. Walk past a Den Den Mushi on its platform to set your return point. Rest there to refill health and Haki or change crests. Your active Den Den Mushi pulses in mint on both the mini-map and full chart. Before the first one, a defeat sends you back to the dock.
 
 Blue sanctuary ledges give you a rest during a chase and a place to retry a missed jump. A defeat still sends you to your last Den Den Mushi. Watch the lit rim on a crumbling or flipping platform. It shrinks toward the center as the floor gives way.
 
@@ -36,11 +36,26 @@ The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/fe
 - A held jump rises 180.5 px in 24 ticks and lands back at its starting height in 44 ticks. At a run it covers about 271 px. Releasing after one tick gives a 50 px hop.
 - You have seven ticks to jump after walking off an edge. A jump pressed up to eight ticks early can fire on landing. Releasing it before landing gives a short hop.
 - A dash and jump together carry speed forward. Brake or reverse to drop the extra speed. Once Double Jump is unlocked you can interrupt an air dash with it.
-- Hold Dash past the end of a dash to sprint at 500 px/s, up from 360. A jump keeps that speed until you land, even if you let go of Dash in the air. Reversing, stopping or taking a hit ends the sprint.
+- Hold Dash past the end of a dash to sprint at 540 px/s, up from 360. A jump keeps that speed until you land, even if you let go of Dash in the air. Reversing, stopping or taking a hit ends the sprint.
 - Falling within 26 px below a ledge while pressing toward it pulls you up onto it. An air dash that clips a beam by 12 px or less slides under it.
 - Strikes that land push you back a little and push small foes back further. Damage always throws you away from the blow, then leaves you untouchable for 1.3 seconds.
 - The camera holds still through an ordinary jump. It rests against walls, floors and ceilings, and opens downward when a pit or a long fall is ahead.
 - The upper dock route teaches three jumps above a safe floor. In Crimson Watch, jump near the edge to clear the thorns, then ride the ferry or strike down on the orb. On the Sphinx bridge, every gap is a line of wings about 240 px apart: strike down on each and keep running.
+
+## Combat
+
+- Every attack has a wind-up, a live part and a recovery. The wind-up shows the attack before it can hurt you, and the recovery is your turn.
+- Striking a keeper fills its posture. When that breaks, the keeper staggers and is open. Each stagger makes the next one cost 35% more, and a keeper you keep striking answers sooner.
+- At most two common foes attack at once. Two keepers share one turn.
+- A parry turns aside any blow you can meet with a fist and opens the attacker up. A missed parry locks your strikes for 0.4 seconds.
+- Only the first part of a dash passes through a blow. As light, all of it does.
+- A blow out of a dash or sprint drives forward and hits harder.
+- The fruit dive is a stomp from a hop and a crater from a long fall. It has a short recovery, so it can't be repeated on the spot.
+- Conqueror’s Haki Burst needs three seconds between uses, and never clears poison off the floor.
+- Minotaurus gets up once after you beat him. Hannyabal gets up twice.
+- Magellan’s Hydra is beaten by backing away or dashing out. Hell’s Judgment commits to a spot, so leave the ring once it stops following you.
+
+`tests/escape-combat.test.ts` holds these rules in place, including that mashing loses to every keeper it covers and that no crest does more than 1.7 times the damage of another.
 
 ## Handcrafted Biome Contraptions
 
@@ -98,6 +113,10 @@ The active campaign lives in [breakout](../src/app/play/escape/breakout/).
 - [world.ts](../src/app/play/escape/breakout/world.ts) builds the continuous 10,400×18,400 Impel Down geometry, greedy-meshed bedrock, platforms (`flip`, `motion`, `motionX`, `rail`, `lift`, `rest`, `crumble`), traversal hazards (`saw`, `retract`, `wingmould`, `spring`, `ring`, `orb`, `updraft`, `soar`, `boulder`), landmarks, arenas, and items.
 - [run.ts](../src/app/play/escape/breakout/run.ts) advances at 60 fixed steps per second with horizontal-only Clawline physics, grounded **Silk Soar** charging (`soarCharge`, `clawHeld`), whole-tick coyote/buffer timers, moving ferry jump momentum, and rising Venom/Abyss chases.
 - [draw.ts](../src/app/play/escape/breakout/draw.ts) renders the sculpted cavern scenery, dynamic lighting, particles, contraptions, Clawline harpoon, Silk Soar charge effects, and character animations.
+- [foes.ts](../src/app/play/escape/breakout/foes.ts) runs every foe’s attacks, posture, turns and movement. [keepers.ts](../src/app/play/escape/breakout/keepers.ts) holds the bosses’ attacks and rules, and [shots.ts](../src/app/play/escape/breakout/shots.ts) moves projectiles and pools.
+- [crest.ts](../src/app/play/escape/breakout/crest.ts) holds what each Devil Fruit crest changes about strikes and casts.
+- [foeArt.ts](../src/app/play/escape/breakout/foeArt.ts) poses foes from their current attack. [puppet.ts](../src/app/play/escape/breakout/puppet.ts) bends their drawings as WebGL meshes on the joints in [rigs.ts](../src/app/play/escape/breakout/rigs.ts), and falls back to flat drawings without WebGL.
+- [heroArt.ts](../src/app/play/escape/breakout/heroArt.ts) and [shotArt.ts](../src/app/play/escape/breakout/shotArt.ts) draw the hero’s techniques and every projectile. [voices.ts](../src/app/play/escape/breakout/voices.ts) makes the combat sounds.
 - [rock.ts](../src/app/play/escape/breakout/rock.ts) paints the carved walls, floors and ceilings in 480 px chunks and reuses them, plus the pillars, brackets and chains that hold every ledge up. Collision stays on the 40 px grid.
 - [barriers.ts](../src/app/play/escape/breakout/barriers.ts) draws doors, portcullises, ability seals, trapdoors, cracked walls and their rubble.
 - [life.ts](../src/app/play/escape/breakout/life.ts) adds what lives there: growth that bends and can be cut, beetles, moths, drips, prisoners in their cells and dark shapes in the foreground. It only reads the run and respects reduced motion.
@@ -108,4 +127,4 @@ The active campaign lives in [breakout](../src/app/play/escape/breakout/).
 
 The browser stores campaign milestones under `arcade:escape:breakout:3` and custom map pins under `arcade:escape:pins:3`. Continue restores progress at the last Den Den Mushi; enemies and partial waves reset. Completing a run clears the campaign save and records the best time under `arcade:escape:campaign-best`.
 
-Run `npx tsx --test tests/escape-breakout.test.ts tests/escape-movement.test.ts tests/escape-runs.test.ts` for campaign and movement checks. The route tests start at the entrance to each section and advance through player inputs. They cover the dock, moving ferry, Sphinx chase, East Override, every Switchback sector, the whole Throat in one climb with the lava live, final launch to Safe Cell #7 and timed Riot crossing. They also cover the sprint, the ledge pull-up, knockback and the camera’s room framing. Use `npm run build` to verify the production bundle.
+Run `npx tsx --test tests/escape-breakout.test.ts tests/escape-movement.test.ts tests/escape-runs.test.ts tests/escape-combat.test.ts` for campaign and movement checks. The route tests start at the entrance to each section and advance through player inputs. They cover the dock, moving ferry, Sphinx chase, East Override, every Switchback sector, the whole Throat in one climb with the lava live, final launch to Safe Cell #7 and timed Riot crossing. They also cover the sprint, the ledge pull-up, knockback and the camera’s room framing. Use `npm run build` to verify the production bundle.

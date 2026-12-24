@@ -2277,3 +2277,12 @@
     grid-template-rows: 48px minmax(0, 1fr) minmax(100px, 28%);
   }
 }
+
+/* On a tall phone the keeper's name belongs to the picture, not the buttons */
+@media (max-aspect-ratio: 1/1) {
+  .card {
+    left: 5vw;
+    top: calc(50% - 47vw);
+    bottom: auto;
+  }
+}

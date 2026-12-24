@@ -135,6 +135,19 @@ export function lick(p: Path2D, x: number, y: number, a: number, len: number, w:
   }
   poly(p, [...one, ...two.reverse()]);
 }
+/** The same tongue with a tip that rolls up, for smoke, darkness and lazy fire. `curl` is in radians. */
+export function wisp(p: Path2D, x: number, y: number, a: number, len: number, w: number, curl = 1, belly = 0.3) {
+  const one: V[] = [], two: V[] = [], n = 24;
+  for (let i = 0; i <= n; i++) {
+    const s = i / n, q = a + curl * s * s * s + Math.sin(s * 5) * 0.16 * Math.sign(curl);
+    const half = w * (s < belly ? Math.sqrt(s / belly) : Math.pow((1 - s) / (1 - belly), 0.8));
+    one.push([x - Math.sin(q) * half, y + Math.cos(q) * half]);
+    two.push([x + Math.sin(q) * half, y - Math.cos(q) * half]);
+    x += (Math.cos(q) * len) / n;
+    y += (Math.sin(q) * len) / n;
+  }
+  poly(p, [...one, ...two.reverse()]);
+}
 /** A blade of an arc, thin at both tips. `lead` above 1 puts the weight near its front end. */
 export function crescent(p: Path2D, rx: number, ry: number, a0: number, a1: number, thick: number, lead = 1) {
   const out: V[] = [], back: V[] = [];
@@ -197,17 +210,22 @@ export type Tongue = readonly [x: number, y: number, a: number, len: number, w: 
 export const fires = {
   red: ["#4a0c14", "#f2481c", "#ffa62e", "#fff3b0"],
   bug: ["#1f3d10", "#58b82a", "#c8f04a", "#fbffd0"],
-  dark: ["#d08bff", "#12081f", "#2b1246", "#5a2a8c"],
-  mint: ["#0c4a44", "#3ed6b0", "#a6ffe2", "#f4fffb"],
   gold: ["#6a3a08", "#ffbe3c", "#ffe99a", "#fffdf0"],
 } as const;
 /** Tongues of one fire in flat tones, each inside the last. */
 export function fire(g: Pen, tongues: Tongue[], pal: readonly string[], line = 2, rim = "") {
+  // Only the thick tongues are hot enough to have a core
+  const hot = Math.max(...tongues.map((t) => t[4])) * 0.6;
   for (const [k, w, tint] of [[1, 1, pal[1]], [0.72, 0.68, pal[2]], [0.46, 0.38, pal[3]]] as const) {
-    const p = path((q) => tongues.forEach(([x, y, a, len, wide, bend]) =>
+    const p = path((q) => tongues.forEach(([x, y, a, len, wide, bend]) => (k > 0.5 || wide >= hot) &&
       lick(q, x + Math.cos(a) * wide * (1 - w) * 0.5, y + Math.sin(a) * wide * (1 - w) * 0.5, a, len * k, wide * w, bend * k * k)));
     paint(g, p, tint, k === 1 ? line : 0, k === 1 ? rim : "", pal[0]);
   }
+}
+/** Living darkness: near black, a violet heart and a pale violet edge. */
+export function murk(g: Pen, tongues: Tongue[], line = 2, rim = "") {
+  for (const [w, tint] of [[1, "#12081f"], [0.42, "#3d1a69"]] as const)
+    paint(g, path((q) => tongues.forEach(([x, y, a, len, wide, curl]) => wisp(q, x, y, a, len * (0.35 + w * 0.65), wide * w, curl * (0.4 + w * 0.6)))), tint, w === 1 ? line : 0, w === 1 ? rim : "", "#c07cff");
 }
 /** One facet lit, one in shade. */
 export function crystal(g: Pen, x: number, y: number, a: number, len: number, w: number, line = 1.8, rim = "") {
@@ -371,11 +389,11 @@ const chloro: Art = (c, b, o, f) => {
     const ph = (i / 8) * TAU;
     const skin: V[] = [];
     for (let k = 0; k < 10; k++) {
-      const a = (k / 10) * TAU, d = r * (1.06 + Math.sin(ph + a * 2) * 0.07 + (Math.cos(a) < -0.7 ? 0.2 : 0));
+      const a = (k / 10) * TAU, d = r * (1.06 + Math.sin(ph + a * 2) * 0.07 + (Math.cos(a) < -0.9 ? 0.12 : 0));
       skin.push([Math.cos(a) * d, Math.sin(a) * d]);
     }
     // The pinched neck it was blown from still trails behind it
-    const body = path((p) => { smooth(p, skin); lick(p, -r * 0.7, 0, Math.PI, r * 1.5, r * 0.38, Math.sin(ph) * r * 0.5); });
+    const body = path((p) => { smooth(p, skin); lick(p, -r * 0.9, 0, Math.PI, r * 1.1, r * 0.24, Math.sin(ph) * r * 0.5); });
     paint(g, body, tone(b.color, -0.25) + "e8", 2, rim, "#0a2450");
     g.save();
     g.clip(body);
@@ -408,16 +426,13 @@ const gas: Art = (c, b, o, f, _g, reduce) => {
     g.fillStyle = b.color;
     g.fill(path((p) => lobes.forEach(([x, y, q]) => puff(p, x - q * 0.12, y - q * 0.2, q * 0.8))));
     g.fillStyle = tone(b.color, 0.42);
-    g.fill(path((p) => lobes.forEach(([x, y, q], k) => { if (k % 3 === 0) puff(p, x - q * 0.25, y - q * 0.4, q * 0.42); })));
-    // Curls of ink, the way a fog is drawn on paper
+    g.fill(path((p) => lobes.forEach(([x, y, q], k) => { if (k % 2 === 0 && q > 3) shade(p, x - q * 0.1, y - q * 0.2, -q * 0.72); })));
+    // Rolls of ink, the way a fog is drawn on paper
     g.fillStyle = tone(b.color, -0.6);
-    for (const [x, y, q, turn] of [[-0.3, 0.04, 0.2, 0], [0.32, -0.1, 0.17, 2], [0.02, 0.24, 0.13, 4]]) {
-      g.save();
-      g.translate(x * r, y * r);
-      g.rotate(turn + Math.sin(ph) * 0.3);
-      g.fill(path((p) => { crescent(p, q * r, q * r, 0, 4.4 * (1 - k0), 3.4 * (1 - k0), 1.5); crescent(p, q * r * 0.45, q * r * 0.45, 3.6, 6.4, 2.2 * (1 - k0)); }));
-      g.restore();
-    }
+    g.fill(path((p) => {
+      for (const [x, y, a, l, curl] of [[-0.62, 0.2, -0.5, 0.75, 6.4], [0.1, 0.42, -0.2, 0.7, -6.2], [0.05, -0.12, -0.35, 0.62, 6.2], [-0.25, -0.4, 0.3, 0.4, 5.6]])
+        wisp(p, x * r, y * r + Math.sin(ph + x * 9) * r * 0.03, a, l * r * (1 - k0), 2.3 * (1 - k0) * (r / 74), curl, 0.5);
+    }));
   }, r > 80 ? 1.5 : 2));
 };
 
@@ -565,23 +580,26 @@ export function stretchArm(c: Pen, x: number, y: number, x2: number, y2: number,
 /** Gear 5: the arm really is that long, and it comes home. */
 const fist: Art = (c, b, o, f, g, reduce) => {
   const s = o.side, size = b.h * 2.1, i = f % 4;
-  const pop = b.age < 0.1 ? 0.35 + (b.age / 0.1) * 0.85 : 1 + 0.2 * Math.exp(-(b.age - 0.1) * 16) * Math.cos((b.age - 0.1) * 42);
+  // Three pumps of air to fill it, then it is let go
+  const t = b.age - b.delay, fill = b.delay ? unit(b.age / b.delay) : 1;
+  const pump = fill < 1 ? 0.16 + (Math.min(2, Math.floor(fill * 3)) + (1 - (1 - ((fill * 3) % 1)) ** 3)) * 0.3 : 1;
+  const pop = t < 0 ? pump : 1 + 0.2 * Math.exp(-t * 14) * Math.cos(t * 42);
   const home = unit(1 - b.life / 0.14);
-  const hand = (g.x + s * 14 - b.x) * s, reach = b.r * (1 - home) + (hand + 30) * home;
+  const hand = (g.x + s * 32 - b.x) * s, reach = b.r * (1 - home) + (hand + 30) * home;
   const k = pop * (1 - home * 0.62);
   c.scale(s, 1);
-  stretchArm(c, hand, g.y - 38 - b.y, reach - size * 0.62 * k, 0, 6, size * 0.2 * k, b.age);
+  stretchArm(c, hand, g.y - 45 - b.y, reach - size * 0.62 * k, 0, 6, size * 0.2 * k, b.age);
   c.translate(reach, 0);
   c.scale(k * (1 + (1 - pop) * 0.4), k);
-  if (!home) stamp(c, cel(`fist-wind-${b.h}-${i}`, [-size * 1.9, -size * 0.95, size * 0.45, size * 0.95], (p) => {
+  if (!home && t >= 0) stamp(c, cel(`fist-wind-${b.h}-${i}`, [-size * 1.9, -size * 0.95, size * 0.45, size * 0.95], (p) => {
     const ph = (i / 4) * TAU, lobes: [number, number, number][] = [];
     for (const t of [-1, 1])
-      for (let n = 0; n < 5; n++) lobes.push([-size * (0.22 + n * 0.27), t * size * (0.5 + 0.1 * Math.sin(n * 1.5 + ph) - n * 0.03), size * (0.2 - n * 0.03)]);
+      for (let n = 0; n < 9; n++) lobes.push([-size * (0.16 + n * 0.12), t * size * (0.47 + 0.06 * Math.sin(n * 1.7 + ph) - n * 0.02), size * (0.17 - n * 0.013) * (0.8 + rnd(n + t) * 0.4)]);
     cloud(p, lobes);
   }));
   stamp(c, drawnFist("haki", size));
-  if (!reduce && !home) stamp(c, cel(`fist-press-${b.h}-${f % 2}`, [-size, -size * 0.8, size * 0.5, size * 0.8], (p) =>
-    paint(p, path((q) => crescent(q, size * 0.32, size * 0.66, -1.2 + (f % 2) * 0.1, 1.2, size * 0.09)), "#ffffff", 1.4, "", "#6d5bb0")));
+  if (!reduce && !home && t >= 0) stamp(c, cel(`fist-press-${b.h}-${f % 2}`, [-size, -size * 0.8, size * 0.5, size * 0.8], (p) =>
+    paint(p, path((q) => q.addPath(path((z) => crescent(z, size * 0.3, size * 0.56, -1.2 + (f % 2) * 0.1, 1.2, size * 0.08)), new DOMMatrix([1, 0, 0, 1, -size * 0.2, 0]))), "#ffffff", 1.4, "", "#6d5bb0")));
 };
 const gatling: Art = (c, b, o) => {
   c.scale(o.side, 1);
@@ -599,9 +617,12 @@ const hiken: Art = (c, b, o, f) => {
   c.scale(Math.min(1, (travel + 70) / HIKEN) * (1 - end * 0.35), swell * (1 - end * 0.72));
   stamp(c, cel(`hiken-${r}-${i}`, [-HIKEN - 10, -r * 2.1, r * 1.5, r * 2.1], (p) => {
     const ph = (i / 6) * TAU, tongues: Tongue[] = [[r * 0.9, 0, Math.PI, HIKEN * 0.92, r * 0.98, Math.sin(ph) * 10]];
-    for (let k = 0; k < 9; k++)
-      for (const s of [-1, 1])
-        tongues.push([r * 0.5 - k * 31 - (i / 6) * 31, s * r * (0.62 - k * 0.035), Math.PI + s * (0.42 - k * 0.02), 58 + rnd(k * 3 + s + (i >> 1)) * 40, 15 - k * 0.9, -s * (18 + 10 * Math.sin(ph + k))]);
+    // Uneven tongues peel off and slide back, a full gap per loop
+    for (let k = 0; k < 6; k++)
+      for (const s of [-1, 1]) {
+        const q = rnd(k * 5 + s * 2), fade = 1 - k / 8;
+        tongues.push([r * 0.45 - (k + i / 6 + (s > 0 ? 0.45 : 0)) * 44, s * r * 0.5 * fade, Math.PI + s * (0.3 + q * 0.3), 46 + q * 78, (9 + q * 11) * fade, -s * (14 + q * 34 + 8 * Math.sin(ph + k))]);
+      }
     fire(p, tongues, fires.red, 2.4, ownRim);
     p.fillStyle = "#fff3b0";
     p.fill(path((q) => { for (let k = 0; k < 4; k++) lick(q, r * 0.3 - k * 46 - i * 7, (rnd(k + 2) - 0.5) * r, Math.PI, 66, 5, k % 2 ? 9 : -9); }));
@@ -630,8 +651,8 @@ const firefly: Art = (c, b, o, f, _g, reduce) => {
   stamp(c, cel(`firefly-${r}-${i}`, [-r * 2.6, -r * 1.9, r * 2.6, r * 1.6], (g) => {
     const s = Math.sin((i / 6) * TAU), up = -Math.PI / 2;
     // Two beating wings of flame and an ember for a body
-    fire(g, [[0, r * 0.1, up - 0.85, r * (1.5 + 0.3 * s), r * 0.4, -r * 0.5], [0, r * 0.1, up + 0.85, r * (1.5 - 0.3 * s), r * 0.4, r * 0.5],
-      [0, r * 0.75, up, r * 1.9, r * 0.74, s * r * 0.4]], fires.bug, 1.8, ownRim);
+    fire(g, [[0, r * 0.1, up - 0.85, r * (1.5 + 0.35 * s), r * 0.26, -r * 0.6], [0, r * 0.1, up + 0.85, r * (1.5 - 0.35 * s), r * 0.26, r * 0.6],
+      [0, r * 0.95, up, r * 2.5, r * 0.92, s * r * 0.5]], fires.bug, 1.8, ownRim);
     g.fillStyle = "#ffffff";
     g.fill(path((p) => star(p, r * 0.7, r * 0.7, 4, 0.2, 3)));
   }));
@@ -649,11 +670,13 @@ const pillar: Art = (c, b, o, f) => {
   }
   const rise = 1 - (1 - unit(age / 0.09)) ** 2, end = unit(1 - b.life / 0.2);
   c.scale((1.5 - 0.5 * unit(age / 0.12)) * (1 - end * 0.85), rise * (1 + end * 0.16));
-  stamp(c, cel(`pillar-${r}-${h}-${i}`, [-r * 2.1, -h * 1.2, r * 2.1, 9], (g) => {
+  stamp(c, cel(`pillar-${r}-${h}-${o.seed % 3}-${i}`, [-r * 2.1, -h * 1.2, r * 2.1, 9], (g) => {
     const tongues: Tongue[] = [[0, 4, up, h * 1.12, r * 0.98, Math.sin((i / 6) * TAU) * 12]];
-    for (let k = 0; k < 7; k++)
-      for (const s of [-1, 1])
-        tongues.push([s * r * 0.55, 4 - ((k + i / 6) / 7) * h * 0.8, up + s * 0.5, 32 + rnd(k + s * 4 + (i >> 1)) * 22, 9, -s * 12]);
+    for (let k = 0; k < 4; k++)
+      for (const s of [-1, 1]) {
+        const q = rnd(k * 7 + s * 3 + (o.seed % 3) * 11);
+        tongues.push([s * r * 0.35, 4 - ((k + i / 6 + (s > 0 ? 0.5 : 0)) / 4.6) * h * 0.8, up + s * (0.3 + q * 0.35), 38 + q * 52, 8 + q * 9, -s * (8 + q * 26)]);
+      }
     tongues.push([-r * 0.6, 4, Math.PI + 0.25, r * 1.1, 8, 5], [r * 0.6, 4, -0.25, r * 1.1, 8, -5]);
     fire(g, tongues, fires.red, 2.2, ownRim);
     // Bands that climb it, so it reads as rising rather than standing
@@ -719,8 +742,8 @@ function blast(rx: number, ry: number, i: number) {
     }
     paint(g, path((p) => {
       for (let k = 0; k < 13; k++) {
-        const a = (k / 13) * TAU + rnd(k) * 0.3, d = 0.5 + u * 0.5;
-        lick(p, Math.cos(a) * rx * d, Math.sin(a) * ry * d, a, rx * (0.75 - u * 0.4) * (0.6 + rnd(k + 3) * 0.6), 9 * (1.1 - u), 0, 0.35);
+        const a = (k / 13) * TAU + rnd(k) * 0.45, q = rnd(k + 3), d = 0.3 + q * 0.35 + u * 0.5;
+        lick(p, Math.cos(a) * rx * d, Math.sin(a) * ry * d, a, rx * (1 - u * 0.75) * (0.35 + q * 0.9) * (1 + Math.abs(Math.cos(a)) * 0.6), (5 + q * 8) * (1.1 - u), 0, 0.35);
       }
     }), i < 5 ? "#ffe47c" : "#ffc23a", 1.8, "", "#7a3c08");
   }, 1.6);
@@ -754,13 +777,13 @@ const bird: Art = (c, b, o, _f, _g, reduce) => {
   const open = 0.35 + 0.65 * unit(b.age / 0.12), end = unit(b.life / 0.12);
   c.scale(o.side * open, open * (0.4 + 0.6 * end));
   if (!reduce) c.translate(0, Math.sin(b.age * 15) * 3);
-  stamp(c, cel(`bird-${r}-${i}`, [-r * 2.7, -r * 1.75, r * 1.45, r * 1.5], (g) => pheasant(g, r, i / 3), 1.6));
+  stamp(c, cel(`bird-${r}-${i}`, [-r * 2.7, -r * 2.3, r * 1.6, r * 2], (g) => pheasant(g, r, i / 3), 1.6));
 };
 /** Aokiji's Pheasant Beak: a hunting bird made of slabs of ice. `flap` 0 is wings up. */
 function pheasant(g: Pen, r: number, flap: number) {
   const wing = (x: number, y: number, far: boolean) => {
     const up = -1.95 - (far ? 0.25 : 0) + flap * (far ? -2 : -2.5);
-    for (let k = 5; k >= 0; k--) crystal(g, x - k * 3.4, y, up - k * (0.24 - flap * 0.02), r * (1.45 - k * 0.12), r * 0.13, 1.5, k ? "" : ownRim);
+    for (let k = 5; k >= 0; k--) crystal(g, x - k * 3.4, y, up - k * (0.24 - flap * 0.02), r * (1.95 - k * 0.17), r * 0.16, 1.5, k ? "" : ownRim);
   };
   wing(r * 0.12, -r * 0.16, true);
   for (let k = 0; k < 5; k++) crystal(g, -r * 0.45, r * 0.05, Math.PI + (k - 2) * 0.17 + flap * 0.12, r * (2 - Math.abs(k - 2) * 0.32), r * 0.1, 1.5);
@@ -818,29 +841,36 @@ export function swirl(g: Pen, r: number, flat: number, ph: number) {
   g.fill(hole(0.36));
 }
 /** Kurouzu: a palm-sized drain that pulls the light in with it. */
-const kurouzu: Art = (c, b, o, f) => {
+const kurouzu: Art = (c, b, o, f, g) => {
   const r = b.r, i = f % 6, u = 1 - b.life / b.span;
   const k = (0.55 + 0.6 * unit(u * 4)) * (1 - unit((u - 0.6) / 0.4) * 0.75);
-  c.scale(o.side * k, k);
-  stamp(c, cel(`kurouzu-${r}-${i}`, [-r * 1.5, -r * 1.5, r * 3.1, r * 1.5], (g) => {
-    g.fillStyle = "#b98af0";
-    g.fill(path((p) => { for (let n = 0; n < 6; n++) { const a = (n - 2.5) * 0.24; lick(p, Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9, a, r * (2 - ((i + n * 2) % 6) * 0.22), 3.4, 0, 0.12); } }));
-    swirl(g, r, 1, -(i / 6) * (TAU / 5));
+  // Under a down-strike it opens beneath him and pulls upward
+  if (o.y > g.y + 10) c.rotate(Math.PI / 2);
+  else c.scale(o.side, 1);
+  c.scale(k, k);
+  stamp(c, cel(`kurouzu-${r}-${i}`, [-r * 1.5, -r * 1.5, r * 3.1, r * 1.5], (p0) => {
+    p0.fillStyle = "#b98af0";
+    p0.fill(path((p) => { for (let n = 0; n < 6; n++) { const a = (n - 2.5) * 0.24; lick(p, Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9, a, r * (2 - ((i + n * 2) % 6) * 0.22), 3.4, 0, 0.12); } }));
+    swirl(p0, r, 1, -(i / 6) * (TAU / 5));
   }));
 };
 /** Black Hole: darkness poured over the floor, with fingers. */
-const blackHole: Art = (c, b, o, f, _g, reduce) => {
+/** Every shot it has swallowed makes it a little larger, and so does what comes back out. */
+const fed = (power: number) => 1 + Math.max(0, power - 2.9) * 0.09;
+const blackHole: Art = (c, b, o, f, g, reduce) => {
   const r = b.r, i = reduce ? 0 : (f + o.seed) % 6, u = 1 - b.life / b.span;
   const open = 1 - (1 - unit(u / 0.2)) ** 3, shut = unit((u - 0.86) / 0.14);
+  const more = fed(g.bolts.find((d) => d.kind === "debris" && d.friendly)?.power ?? 0);
   c.translate(0, 4);
+  c.scale(more, more);
   c.scale(open * (1 - shut * 0.8), (0.4 + 0.6 * open) * (1 + shut * 0.3));
   stamp(c, cel(`hole-${r}-${i}`, [-r * 1.12, -b.h * 1.15, r * 1.12, r * 0.34], (g) => {
     const ph = (i / 6) * TAU, tongues: Tongue[] = [];
     for (let k = 0; k < 13; k++) {
-      const s = (k / 12) * 2 - 1, up = Math.sqrt(1 - s * s * 0.86);
-      tongues.push([s * r * 0.94, 2, -Math.PI / 2 - s * 0.55, b.h * (0.5 + rnd(k) * 0.55) * up * (1 + 0.16 * Math.sin(ph + k * 2)), 12, -s * 34 + Math.sin(ph + k) * 9]);
+      const s = (k / 12) * 2 - 1, up = Math.sqrt(1 - s * s * 0.86), turn = s ? -Math.sign(s) : 1;
+      tongues.push([s * r * 0.92, 4, -Math.PI / 2 - turn * 0.2, b.h * (0.6 + rnd(k) * 0.75) * up * (1 + 0.14 * Math.sin(ph + k * 2)), 10 + rnd(k + 5) * 6, turn * (3.2 + rnd(k + 8) * 1.8 + 0.5 * Math.sin(ph + k))]);
     }
-    fire(g, tongues, fires.dark, 1.8);
+    murk(g, tongues, 1.8);
     swirl(g, r * 0.84, 0.26, -(i / 6) * (TAU / 5));
     // Light and grit going in
     g.fillStyle = "#e6c8ff";
@@ -858,25 +888,32 @@ const debris: Art = (c, b, _o, f) => {
   const k = unit((age + 0.16) / 0.16), i = f % 2;
   c.scale(1.3 - k * 0.5, k);
   stamp(c, cel(`debris-swell-${b.r}-${i}`, [-b.r * 0.7, -40, b.r * 0.7, 9], (g) =>
-    fire(g, [-2, -1, 0, 1, 2].map((n) => [n * b.r * 0.2, 4, -Math.PI / 2 + n * 0.16, 34 - Math.abs(n) * 7 + i * 4, 15, n * 3] as const), fires.dark, 1.8)));
+    murk(g, [-2, -1, 0, 1, 2].map((n) => [n * b.r * 0.2, 4, -Math.PI / 2 + n * 0.16, 36 - Math.abs(n) * 7 + i * 4, 15, n || 1] as const), 1.8)));
 };
 function erupt(c: Pen, b: Bolt, i: number) {
   if (i > 13) return;
   const r = b.r, h = b.h * 2;
+  c.scale(fed(b.power), fed(b.power));
   stamp(c, cel(`debris-${r}-${i}`, [-r * 1.35, -h * 1.25, r * 1.35, 14], (g) => {
     const t = (i + 1) / 14, up = 1 - (1 - Math.min(1, t * 2.6)) ** 2, thin = 1 - unit((t - 0.45) / 0.55);
     if (thin > 0) {
       const tongues: Tongue[] = [];
       for (let k = 0; k < 9; k++) {
         const s = k / 4 - 1;
-        tongues.push([s * r * 0.34, 5, -Math.PI / 2 + s * 0.52, h * (0.98 - Math.abs(s) * 0.32) * up * (0.84 + rnd(k + (i >> 1)) * 0.24), r * 0.2 * (0.25 + thin * 0.75), s * 28]);
+        tongues.push([s * r * 0.42, 12, -Math.PI / 2 + s * 0.45, h * (1.15 - Math.abs(s) * 0.4) * up * (0.72 + rnd(k) * 0.45), r * (0.085 + rnd(k + 3) * 0.07) * thin, (s < 0 ? -1 : 1) * (1.6 + rnd(k + 6) * 2.4)]);
       }
-      fire(g, tongues, fires.dark, 2.2, thin > 0.5 ? ownRim : "");
+      // Cut off level with the stone it bursts from
+      g.save();
+      g.beginPath();
+      g.rect(-r * 2, -h * 2, r * 4, h * 2 + 3);
+      g.clip();
+      murk(g, tongues, 2.2, thin > 0.5 ? ownRim : "");
+      g.restore();
     }
     for (let k = 0; k < 15; k++) {
-      const s = (k / 14) * 2 - 1 + (rnd(k) - 0.5) * 0.2, v = 1.5 + rnd(k + 7) * 1.1;
-      const y = -h * (v * t * 1.5 - 2.875 * t * t);
-      if (y < 6) rubble(g, s * r * (0.3 + t * 0.85), y, 6 + rnd(k + 3) * 9, k * 13 + (i >> 1), k % 3 ? "#8d7b92" : "#c9b3a0");
+      const s = (k / 14) * 2 - 1 + (rnd(k) - 0.5) * 0.2, v = 1.1 + rnd(k * 3 + 7) * 1.5;
+      const y = -h * (v * t * 1.5 - 2.6 * t * t);
+      if (y < 6) rubble(g, s * r * (0.3 + t * 0.85), y, 6 + rnd(k + 3) * 9, k * 13 + (i >> 2), k % 3 ? "#8d7b92" : "#c9b3a0");
     }
   }, 1.5));
 }
@@ -886,7 +923,7 @@ const arts: Record<Bolt["kind"], Art> = {
   fist, gatling, hiken, firefly, pillar, crescent: blade, beam, magatama, bird, partisan, vortex, debris,
 };
 /** These show themselves before they bite. */
-const early = new Set<Bolt["kind"]>(["pillar", "beam", "debris"]);
+const early = new Set<Bolt["kind"]>(["pillar", "beam", "debris", "fist"]);
 
 /** Draws one technique or projectile at its place in the world. */
 export function drawShot(c: Pen, g: Run, b: Bolt, _t: number, reduce: boolean) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { followCamera } from "../src/app/play/escape/breakout/draw";
 import { Run, type Controls } from "../src/app/play/escape/breakout/run";
-import { retractState, world } from "../src/app/play/escape/breakout/world";
+import { flipState, retractState, world } from "../src/app/play/escape/breakout/world";
 
 function step(g: Run, input: Partial<Controls> = {}) {
   g.step({ dir: 0, jump: false, hit: false, cast: false, ...input });
@@ -61,8 +61,8 @@ test("holding dash turns into a sprint that lasts through a jump and ends on rel
   const walk = leap(false);
   const run = leap(true);
   assert.equal(walk.speed, 360);
-  assert.equal(run.speed, 500);
-  assert.ok(run.distance > walk.distance * 1.3 && run.distance < walk.distance * 1.5);
+  assert.equal(run.speed, 540);
+  assert.ok(run.distance > walk.distance * 1.3 && run.distance < walk.distance * 1.62);
   // Dash was released in the air: speed held to the landing, then settled
   for (let i = 0; i < 6; i++) step(run.g, { dir: 1 });
   assert.ok(!run.g.sprint && run.g.vx === 360);
@@ -103,7 +103,7 @@ test("the camera rests on walls and floors instead of showing the rock behind th
 
 test("down-strike keeps its aim through both hit-stop and attack recovery", () => {
   const g = new Run();
-  g.teleport(2580, 1630);
+  g.teleport(2715, 1680);
   g.onGround = false;
   g.vy = 200;
   g.freeze = 2;
@@ -178,20 +178,32 @@ test("the high dock route links both roofs and the rail to the first checkpoint"
   assert.equal(g.hp, 6);
 });
 
-test("the Crimson Watch ferry, springs and rail link to the Armory across the ferry cycle", () => {
+test("the Crimson Watch thorns, ferry, orbs and spring link to the Armory across the ferry cycle", () => {
   for (const wait of [0, 36, 72, 108, 144, 180]) {
     const g = new Run();
     g.teleport(2100, 1720);
     for (let i = 0; i < wait; i++) step(g);
-    const takeoffs = [2200, 2520, 2690, 3080, 3420];
+    const orbs = [2715, 3520, 3745];
+    const thorns = world.hazards.find((h) => h.type === "retract" && h.x === 2345)!;
     let rodeFerry = false;
-    for (let i = 0; i < 420 && g.cell !== "cell1B"; i++) {
-      if (g.on?.motionX) rodeFerry = true;
-      const jump = g.onGround && g.x >= takeoffs[0];
-      if (jump) takeoffs.shift();
-      step(g, { dir: 1, jump, jumpHeld: jump || g.vy < 0, aim: g.x > 4400 ? 1 : 0 });
+    for (let i = 0; i < 900 && g.cell !== "cell1B"; i++) {
+      const ferry = g.platforms.find((p) => p.motionX && p.y === 1820)!;
+      if (g.on === ferry) rodeFerry = true;
+      const orb = orbs.find((x) => x > g.x - 40);
+      const footing = (x: number) => [...g.platforms, ...world.solids].some((s) => Math.abs(s.y - g.y) < 4 && x > s.x && x < s.x + s.w);
+      const edge = g.onGround && !footing(g.x + 24);
+      const spikes = g.x < 2345 && g.x > 2300 && [0, 0.2, 0.4, 0.6].some((d) => retractState(thorns, g.time + d) === "up");
+      const far = g.x < 3070 && g.x > 2900 && ferry.x - g.x > 200;
+      const jump = edge && !far && g.x < 3800;
+      // Settle over the orb until the strike lands, then lean on
+      const boarding = !g.onGround && g.y < 1820 && g.x > 3070 && g.x < 3400 && !rodeFerry;
+      const off = boarding ? ferry.x + 80 - g.x : orb === undefined || g.onGround || orb - g.x > 240 ? 0 : orb - g.x;
+      const hit = !!off && !boarding && Math.abs(off) < 56 && g.vy > 0 && g.y > (orb === 2715 ? 1740 : 1770) - 86;
+      const settle = off && g.vy > 0 ? (Math.abs(off) < 12 ? 0 : Math.sign(off)) : 1;
+      const dir = (g.onGround && (spikes || (edge && far))) ? 0 : g.y > 1560 && g.x > 4170 && g.vy >= 0 ? -1 : settle;
+      step(g, { dir, jump, jumpHeld: true, hit, aim: hit || g.x > 4400 ? 1 : 0 });
     }
-    assert.ok(rodeFerry && g.cell === "cell1B" && g.hp === 6, `waited ${wait} ticks`);
+    assert.ok(rodeFerry && g.cell === "cell1B" && g.hp === 6, `waited ${wait} ticks: ${g.cell} at ${Math.round(g.x)}, ${Math.round(g.y)}, hp ${g.hp}`);
   }
 });
 
@@ -210,19 +222,20 @@ test("the first three Clawline locks lead to the East Override without a reset",
   assert.ok(g.has("East") && g.hp === 6);
 });
 
-test("Riot's two timed platforms can be crossed in a single run", () => {
+test("Riot's three hinges turn in a wave that carries one unbroken run", () => {
   const g = new Run();
+  g.mark("clear:riot");
   g.teleport(8450, 2760);
-  const takeoffs = [8300, 8040, 7800];
+  const near = g.platforms.find((p) => p.kind === "flip" && p.x === 8082)!;
   const flips = new Set<number>();
-  for (let i = 0; i < 180 && !(g.x <= 7510 && g.onGround); i++) {
+  for (let i = 0; i < 500 && !(g.x <= 7750 && g.onGround); i++) {
     if (g.on?.kind === "flip") flips.add(g.on.x);
-    const jump = g.onGround && g.x < takeoffs[0];
-    if (jump) takeoffs.shift();
-    step(g, { dir: -1, jump, jumpHeld: jump || !g.onGround });
+    // Watch the near hinge come back up, then go
+    const go = g.x < 8240 || (flipState(near, g.time) === "solid" && flipState(near, g.time - 0.2) === "gone") || g.vx < -100;
+    step(g, { dir: go ? -1 : 0, jumpHeld: !g.onGround });
   }
-  assert.equal(flips.size, 2);
-  assert.ok(g.x <= 7510 && g.y === 2760 && g.onGround && g.hp === 6);
+  assert.equal(flips.size, 3);
+  assert.ok(g.x <= 7750 && g.y === 2760 && g.onGround && g.hp === 6, `${g.x}, ${g.y}`);
 });
 
 test("the Sphinx chase can be run end to end on one unbroken line of bounces", () => {

@@ -16,13 +16,13 @@ type Style = {
   cast: string;
 };
 export const styles: Record<Crest, Style> = {
-  Rubber: { string: [1, 1, 1.35], finish: 1.12, strong: "Gigant Pistol", cast: "Gatling" },
-  Zoan: { string: [0.7, 0.7, 1.25], finish: 1.3, strong: "Rokuogan", cast: "Kamisori" },
-  Light: { string: [0.75, 0.75, 1], finish: 1, strong: "Light-speed Kick", cast: "Yasakani no Magatama" },
+  Rubber: { string: [1, 1, 1.6], finish: 1.2, strong: "Gigant Pistol", cast: "Gatling" },
+  Zoan: { string: [0.6, 0.6, 1.1], finish: 1.3, strong: "Rokuogan", cast: "Kamisori" },
+  Light: { string: [0.66, 0.66, 0.95], finish: 1, strong: "Light-speed Kick", cast: "Yasakani no Magatama" },
   Ice: { string: [0.95, 0.95, 1.2], finish: 1.1, strong: "Ice Partisan", cast: "Pheasant Beak" },
-  "Gear 5": { string: [1.05, 1.05, 1.5], finish: 1.15, strong: "Dawn Whip", cast: "Dawn Gigant" },
-  Flame: { string: [1, 1, 1.25], finish: 1.05, strong: "Hibashira", cast: "Hiken" },
-  Dark: { string: [1.35, 1.35, 1.9], finish: 1, strong: "Kurouzu", cast: "Black Hole" },
+  "Gear 5": { string: [1.15, 1.15, 1.75], finish: 1.15, strong: "Dawn Whip", cast: "Dawn Gigant" },
+  Flame: { string: [0.9, 0.9, 1.1], finish: 1.05, strong: "Hibashira", cast: "Hiken" },
+  Dark: { string: [1.75, 1.75, 2.5], finish: 1, strong: "Kurouzu", cast: "Black Hole" },
 };
 
 /** Down and up take a body's width, forward takes its height. */
@@ -31,7 +31,7 @@ function hits(g: Run, e: Foe) {
   const reach = g.reach * (g.combo === 2 && !g.strong ? styles[g.crest].finish : 1);
   const top = e.y - h;
   if (g.aim > 0) return Math.abs(e.x - g.x) < 38 + w && top < g.y + reach - 26 && e.y > g.y - 24;
-  if (g.aim < 0) return Math.abs(e.x - g.x) < 44 + w && e.y > g.y - reach - 46 && top < g.y - 24;
+  if (g.aim < 0) return Math.abs(e.x - g.x) < 44 + w && e.y > g.y - Math.max(reach, 104) - 46 && top < g.y - 24;
   const near = (e.x - g.x) * g.strike - w;
   // Dawn Whip goes all the way round
   const behind = g.strong && g.crest === "Gear 5" ? -reach : -26 - w * 2;
@@ -65,12 +65,19 @@ export function stepStrike(g: Run) {
         continue;
       }
     }
-    const blow = g.strong ? (g.crest === "Zoan" ? 3 : g.crest === "Dark" ? 2.8 : 2.2) : g.aim ? 1 : string[g.combo];
+    const frozen = e.frozen > 0 && (g.strong || g.combo === 2 || g.lunge);
+    const blow = (g.lunge ? (g.crest === "Light" ? 2.2 : 1.45) : 1) * (frozen ? 2 : 1) * (g.strong ? (g.crest === "Zoan" ? 3 : g.crest === "Dark" ? 2.8 : 2.2) : g.aim ? 1 : string[g.combo]);
+    if (frozen) shatter(g, e);
     g.hit(e, g.power * blow, true, g.aim ? Math.sign(e.x - g.x) || g.face : g.strike);
-    if (down && !g.onGround) g.bounce(1, "foe", e.x, e.y - bodies[e.kind].h * 0.7);
-    else if (!g.aim && !g.dash) {
+    if (down && !g.onGround) {
+      const top = e.y - bodies[e.kind].h * 0.7;
+      g.bounce(g.crest === "Dark" ? 0.86 : 1, "foe", e.x, top);
+      // Frost holds for a breath where the foot came down
+      if (g.crest === "Ice" && !g.platforms.some((p) => p.kind === "ice" && Math.abs(p.x + p.w / 2 - g.x) < 80))
+        g.platforms.push({ x: g.x - 46, y: g.y + 6, w: 92, h: 28, kind: "ice", style: "crystal", timer: 0.9 });
+    } else if (!g.aim && !g.dash && !g.lunge && g.crest !== "Zoan") {
       // A blow that lands pushes back, so spacing resets by itself
-      g.vx = -g.strike * (g.crest === "Zoan" ? 60 : 160);
+      g.vx = -g.strike * (g.crest === "Dark" ? 90 : 160);
       g.recoil = 0.06;
     }
   }
@@ -85,8 +92,9 @@ export function strongArt(g: Run) {
   const y = g.y - 36;
   g.addTrauma(0.22);
   if (g.crest === "Rubber") {
-    g.recoil = 0.1;
-    g.vx = -f * 220;
+    // The whole body follows the fist to its target
+    g.recoil = 0.13;
+    g.vx = f * 820;
   } else if (g.crest === "Flame") {
     // The pillar comes up under the third step in front of him
     for (let i = 0; i < 3; i++)
@@ -122,6 +130,9 @@ export function finishArt(g: Run) {
 }
 /** Down-strikes that leave something behind. */
 export function dropArt(g: Run) {
+  // Fire holds him up for a moment
+  if (g.crest === "Flame" && !g.onGround && g.vy > -200) g.vy = Math.min(g.vy, -150);
+  if (g.crest === "Dark" && !g.onGround) art(g, "vortex", { x: g.x, y: g.y + 40, r: 60, h: 40, life: 0.34, power: 0.35, pierce: true });
   if (g.crest === "Flame" && g.bolts.filter((b) => b.kind === "firefly").length < 6)
     for (const s of [-1, 1]) art(g, "firefly", { x: g.x + s * 20, y: g.y, dx: s * 110, dy: 60, grav: 240, r: 14, life: 0.9, power: 0.45, fire: true });
   if (g.crest === "Zoan") art(g, "crescent", { x: g.x, y: g.y + 20, dy: 620, dx: g.face * 60, r: 24, h: 16, life: 0.3, power: 0.55 });
@@ -133,6 +144,8 @@ export function castArt(g: Run, aim: number) {
   g.haki -= 3;
   g.skillFlash = 0.3;
   g.lastCast = g.time;
+  // A technique is a commitment
+  g.cool = Math.max(g.cool, 0.34);
   if (aim < 0 && g.has("Burst")) {
     // Conqueror's Haki needs no target
     g.ring(g.x, y, "#ffda78", 300);
@@ -141,13 +154,12 @@ export function castArt(g: Run, aim: number) {
     g.burstAt = g.time;
     g.spawnBurst(g.x, y, 26, "#2a0a18", { speed: 420, up: 60, kind: "silk", gravity: 60 });
     g.cue("slam");
-    for (const b of g.bolts) if (!b.friendly && Math.hypot(b.x - g.x, b.y - g.y) < 320) b.life = 0;
+    for (const b of g.bolts) if (!b.friendly && b.kind !== "pool" && Math.hypot(b.x - g.x, b.y - g.y) < 320) b.life = 0;
     for (const e of g.enemies)
       if (Math.hypot(e.x - g.x, e.y - g.y) < 300) {
-        g.hit(e, g.power * 1.6);
+        g.hit(e, g.power * (e.boss ? 0.5 : 1.6));
         if (e.hp <= 0) continue;
-        if (e.boss) e.poise += 4;
-        else stagger(e, g, 1.7);
+        if (!e.boss) stagger(e, g, 1.7);
       }
     return;
   }
@@ -189,7 +201,8 @@ export function castArt(g: Run, aim: number) {
       g.strikeNow(0, true);
       break;
     case "Gear 5":
-      art(g, "fist", { x: g.x + f * 60, y: y - 6, dx: f * 720, r: 58, h: 52, life: 0.62, power: 3.4, pierce: true });
+      // It swells for a moment before it goes anywhere
+      art(g, "fist", { x: g.x + f * 96, y: y - 26, dx: f * 660, r: 86, h: 78, life: 0.86, delay: 0.3, power: 3.6, pierce: true });
       g.vx = -f * 200;
       g.recoil = 0.1;
       break;
@@ -221,6 +234,62 @@ export function stepVortex(g: Run) {
     if (b.kind !== "vortex" || !b.friendly || b.r < 100) continue;
     for (const e of g.enemies)
       if (!e.boss && Math.abs(e.x - b.x) < b.r + 110 && Math.abs(e.y - g.y) < 140) e.x += (b.x - e.x) * 0.08;
-    for (const o of g.bolts) if (!o.friendly && !o.pool && Math.hypot(o.x - b.x, o.y - b.y) < b.r + 40) o.life = 0;
+    for (const o of g.bolts) if (!o.friendly && !o.pool && Math.hypot(o.x - b.x, o.y - b.y) < b.r + 40 && o.life > 0) {
+        // Everything it swallows comes back with interest
+        o.life = 0;
+        const blast = g.bolts.find((d) => d.kind === "debris" && d.friendly && d.age < d.delay);
+        if (blast) blast.power = Math.min(5, blast.power + 0.5);
+      }
+  }
+}
+
+/** What a bare-handed blow leaves on the one it lands on. */
+export function touch(g: Run, e: Foe) {
+  if (g.crest === "Ice") {
+    e.slow = e.boss ? 1.5 : 2;
+    if (e.frozen > 0) return;
+    if (++e.chill < 3) return;
+    e.chill = 0;
+    if (e.boss) {
+      e.poise += 2;
+      return;
+    }
+    e.frozen = 1.3;
+    stagger(e, g, 1.3);
+    g.cue("crystal");
+    g.spawnBurst(e.x, e.y - 30, 14, "#d9f8ff", { speed: 200, up: 50, kind: "spark" });
+  } else if (g.crest === "Flame") {
+    e.burn = Math.max(e.burn, 1.6);
+    if (++e.embers < 3) return;
+    e.embers = 0;
+    // Three sparks make a fire
+    const y = e.y - bodies[e.kind].h * 0.5;
+    g.ring(e.x, y, "#ff9a3c", 120);
+    g.spawnBurst(e.x, y, 18, "#ffb04a", { speed: 330, up: 90, size: 5, kind: "ember", gravity: -40, life: 0.5 });
+    g.cue("cast");
+    for (const o of g.enemies) if (Math.hypot(o.x - e.x, o.y - e.y) < 116) g.hit(o, g.power * 0.9);
+  }
+}
+
+function shatter(g: Run, e: Foe) {
+  e.frozen = 0;
+  e.chill = 0;
+  g.freeze = Math.max(g.freeze, 6);
+  g.addTrauma(0.35);
+  g.cue("crystal");
+  g.ring(e.x, e.y - 34, "#c9f6ff", 130);
+  g.spawnBurst(e.x, e.y - 34, 26, "#e4fbff", { speed: 420, up: 90, size: 6, kind: "spark", life: 0.6 });
+}
+
+/** Frost thaws, and in Gear 5 a guard sent flying is as good as a fist. */
+export function stepTouch(g: Run) {
+  for (const e of g.enemies) {
+    if (e.frozen > 0) e.frozen = Math.max(0, e.frozen - 1 / 60);
+    if (g.crest !== "Gear 5" || Math.abs(e.launch) < 200) continue;
+    for (const o of g.enemies) {
+      if (o === e || o.hp <= 0 || g.time - o.hitAt < 0.3 || Math.abs(o.x - e.x) > bodies[o.kind].w + bodies[e.kind].w || Math.abs(o.y - e.y) > 60) continue;
+      g.hit(o, g.power, false, Math.sign(e.launch));
+      g.cue("clink");
+    }
   }
 }

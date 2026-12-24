@@ -64,12 +64,15 @@ function rockfall(g: Run, x: number, floor: number, delay: number) {
 function rearHeads(e: Foe, g: Run, lanes: Head["lane"][], opts: { rear?: number; step?: number; red?: boolean; hold?: number; lead?: number } = {}) {
   const rear = opts.rear ?? 0.62;
   const step = opts.step ?? 0.3;
+  // Low and mid are jumped, high is let pass. There is always time to land before the other answer is due.
+  let due = 0;
   lanes.forEach((lane, i) => {
+    if (i) due += lane === "high" && lanes[i - 1] !== "high" ? 0.72 : lanes[i - 1] === "high" ? step + 0.08 : step - 0.08;
     const fromX = e.x - e.face * (16 - i * 14);
     const fromY = e.y - 128 - (i === 1 ? 34 : i === 2 ? 8 : 0);
     const reach = clamp(Math.abs(g.x + g.vx * (opts.lead ?? 0.12) - e.x), 150, 470);
     e.heads.push({
-      i, lane, age: -i * step, rear, lunge: 0.2, hold: 0.16, x: fromX, y: fromY, fromX, fromY,
+      i, lane, age: -due, rear, lunge: 0.2, hold: 0.16, x: fromX, y: fromY, fromX, fromY,
       toX: e.x + e.face * (lane === "low" ? reach : reach + 70),
       toY: floorAt(e) - (lane === "low" ? 24 : lane === "mid" ? 74 : 168),
       bitten: false, red: opts.red ?? false,
@@ -301,9 +304,9 @@ const hanny: Record<string, Move> = {
 const magellan: Record<string, Move> = {
   roar,
   hydra: {
-    clip: "cast", wind: 0.36, live: 1.62, rest: 0.85, near: [120, 1200], weight: 3.2, track: 1, call: "Hydra!",
+    clip: "cast", wind: 0.36, live: 2.1, rest: 0.85, near: [120, 1200], weight: 3.2, track: 1, call: "Hydra!",
     onLive: (e, g) => {
-      const sets: Head["lane"][][] = [["high", "mid", "low"], ["low", "high", "low"], ["mid", "low", "mid"]];
+      const sets: Head["lane"][][] = [["high", "mid", "low"], ["low", "high", "low"], ["mid", "low", "high"]];
       rearHeads(e, g, sets[Math.floor(roll() * sets.length)], { step: e.phase > 1 ? 0.24 : 0.32 });
     },
   },
@@ -334,15 +337,15 @@ const magellan: Record<string, Move> = {
   // He rides inside his own dragon and comes out of its mouth
   road: {
     clip: "slide", wind: 0.6, live: 0.62, rest: 0.72, near: [220, 1300], weight: 2.2, track: 0.8, element: true, call: "Venom Road!",
-    boxes: () => [[-40, -72, 78, 0]],
+    boxes: () => [[-34, -56, 70, 0]],
     onLive: (e, g) => {
       const a = world.arenaById[e.arenaId ?? ""];
       const past = clamp(g.x + e.face * 210, a ? a.x + 90 : g.x - 400, a ? a.x + a.w - 90 : g.x + 400);
       e.vx = (past - e.x) / 0.62;
     },
     during: (e, g) => {
-      if (e.beat === "live" && g.tickCount % 7 === 0)
-        g.shoot({ kind: "pool", x: e.x - e.face * 30, y: floorAt(e) - 6, dx: 0, dy: 0, r: 34, color: e.kind === "demon" && e.phase > 2 ? red : purple, life: 1.7, parry: false, element: true });
+      if (e.beat === "live" && g.tickCount % 10 === 0)
+        g.shoot({ kind: "pool", x: e.x - e.face * 30, y: floorAt(e) - 6, dx: 0, dy: 0, r: 28, color: e.kind === "demon" && e.phase > 2 ? red : purple, life: 1.7, parry: false, element: true });
     },
     then: (e, g) => (Math.abs(g.x - e.x) < 190 ? "horns" : undefined),
   },
@@ -374,12 +377,14 @@ const magellan: Record<string, Move> = {
 const judge: Record<string, Move> = {
   ...magellan,
   hydra: {
-    ...magellan.hydra, live: 1.9,
+    ...magellan.hydra, live: 2.7,
     onLive: (e, g) => {
-      const sets: Head["lane"][][] = [["high", "low", "mid", "low"], ["low", "low", "high", "mid"], ["mid", "high", "low", "low"]];
-      rearHeads(e, g, sets[Math.floor(roll() * sets.length)], { step: 0.26, rear: 0.54, red: e.phase > 2 });
+      const sets: Head["lane"][][] = [["high", "low", "mid", "high"], ["low", "mid", "high", "low"], ["mid", "high", "low", "mid"]];
+      // The fourth head only joins once he is angry
+      const lanes = sets[Math.floor(roll() * sets.length)].slice(0, e.phase > 1 ? 4 : 3);
+      rearHeads(e, g, lanes, { step: 0.3, rear: 0.58, red: e.phase > 2 });
     },
-    weight: (e) => (e.phase > 2 ? 1.2 : 3),
+    weight: (e) => (e.phase > 2 ? 0.9 : 2.2),
   },
   // The fog hangs where you want to stand
   gumo: {
@@ -402,12 +407,12 @@ const judge: Record<string, Move> = {
     during: (e, g, u) => {
       const [lo, hi] = [world.metrics.gatesPierX1 + 70, world.metrics.gatesPierX2 - 70];
       // The reticle follows you, then commits
-      if (e.beat === "wind" && u < 0.62) e.mark += clamp(clamp(g.x + g.vx * 0.1, lo, hi) - e.mark, -9, 9);
+      if (e.beat === "wind" && u < 0.46) e.mark += clamp(clamp(g.x + g.vx * 0.1, lo, hi) - e.mark, -9, 9);
     },
     onLive: (e, g) => {
       const floor = floorAt(e);
       g.thud(e.mark, floor, 34, 0.7);
-      if (Math.abs(g.x - e.mark) < 92 && g.y > floor - 150) g.damage(1, true, false, e.mark);
+      if (Math.abs(g.x - e.mark) < 82 && g.y > floor - 150) g.damage(1, true, false, e.mark);
       // Whatever it touches turns red, and the red spreads
       for (let i = -2; i <= 2; i++)
         g.shoot({ kind: "pool", x: e.mark + i * 62, y: floor - 6, dx: 0, dy: 0, r: 36, color: red, life: 2.3 - Math.abs(i) * 0.2 + Math.abs(i) * 0.24, delay: Math.abs(i) * 0.24, parry: false, element: true });

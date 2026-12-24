@@ -67,7 +67,7 @@ const keys = [
   ["Strike · hold to charge Rubber", "J", "X"],
   ["Pogo (Foes / Saws / Wingmoulds)", "↓ + J", "↓ + X"],
   ["Parry", "E", "LB"],
-  ["Heal · hold still", "F", "B"],
+  ["Heal · hold", "F", "B"],
   ["Crest skill", "K", "RB"],
   ["Dash · hold to sprint", "Shift", "RT"],
   ["Clawline (Horizontal)", "Q / V", "LT"],
@@ -731,8 +731,8 @@ export default function Campaign() {
                 <KeyList />
                 <p>
                   Pass a Den Den Mushi on foot to save your return point. Rest there to refill health and
-                  Haki or change crests. Walk, jump or drop to take a route. Each heal or cast costs
-                  three Haki.
+                  Haki or change crests. A heal mends two hearts for five Haki, on foot or in the air, and a
+                  blow breaks it. A cast costs three.
                 </p>
                 <button className={s.primary} onClick={() => show(g ? "chart" : "title")}>
                   Back

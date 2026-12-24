@@ -34,7 +34,7 @@ export const crests = {
   "Gear 5": {
     color: "#fff4de",
     reach: 146,
-    delay: 0.38,
+    delay: 0.42,
     bounce: 980,
     art: "Toon Force",
     hint: "Down-strikes bat shots back. Hold for Dawn Whip. Cast: a giant fist.",
@@ -117,13 +117,13 @@ export const roster = {
   bat: [12, 4, 54, 134],
   white: [1, 8, 78, 92],
   axe: [0, 13, 92, 74],
-  alpha: [0, 56, 136, 95],
-  bull: [4, 88, 152, 108],
-  rhino: [2, 64, 144, 102],
+  alpha: [0, 104, 136, 95],
+  bull: [4, 150, 152, 108],
+  rhino: [2, 100, 144, 102],
   sphinx: [3, 24, 198, 128],
-  hanny: [5, 112, 132, 126],
-  venom: [6, 124, 166, 96],
-  demon: [6, 210, 192, 118],
+  hanny: [5, 150, 132, 126],
+  venom: [6, 150, 166, 96],
+  demon: [6, 185, 192, 118],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type Kind = keyof typeof roster;
 
@@ -618,6 +618,12 @@ function buildWorld(): WorldData {
   function spring(x: number, y: number, vy = -1140, vx = 0, need?: string) {
     hazards.push({ x, y, w: 68, h: 28, vy, vx, need, type: "spring" });
   }
+  /** A shaft mouth closed for a fight: portcullis leaves side by side, wall to wall. */
+  function grille(x: number, y: number, w: number, h = 80) {
+    const n = Math.ceil(w / 50);
+    const step = (w - 52) / (n - 1);
+    return Array.from({ length: n }, (_, i) => ({ x: x + 10 + i * step, y, w: 52, h }));
+  }
   function item(type: Item["type"], id: string, x: number, y: number, label = id, need: string[] = []) {
     items.push({ type, id, label, x, y, need });
   }
@@ -751,24 +757,21 @@ function buildWorld(): WorldData {
   // Wall Climb turns the well into the way home.
   fill(1920, 1240, 80, 360, "crimson");
   pit(2240, 2116, 1320, "spikes");
-  // Beat 1: Retracting thorn runway + optional Void Orb high-pogo route!
-  plat(2270, 1780, 300, "ledge", { style: "archBridge" });
-  retract(2290, 1754, 80, 2.8, 0);
+  // One orb where the fall is short, then a ferry into two orbs in a row.
+  plat(2300, 1760, 250, "ledge", { style: "archBridge" });
+  retract(2345, 1734, 80, 2.8, 0); // a full leap clears it, a short one has to wait
   sign(2080, 1652, "↓ Strike down to bounce");
-  haz(2580, 1690, "orb", 44);
-  // Beat 2: Smooth Horizontal Moving Ferry gliding across the central chasm!
-  plat(2670, 1840, 200, "ledge", {
+  haz(2715, 1740, "orb", 44);
+  plat(2900, 1800, 170, "rest");
+  plat(3200, 1820, 160, "ledge", {
     style: "truss",
-    motionX: { base: 2670, range: 54, period: 3.6 },
+    motionX: { base: 3200, range: 60, period: 3.6 },
   });
-  // Beat 3: a breather. The orb past the rail is the way up to the hidden shelf.
-  plat(2950, 1870, 165, "rest");
-  plat(3650, 1632, 180, "ledge", { style: "outcrop" });
-  item("stat", "haki1", 3750, 1632, "Haki Fragment");
-  // Beat 4: Express Rail Turbo-Launch over crumbling arch straight to East Terrace!
-  plat(3230, 1910, 260, "rail");
-  haz(3560, 1810, "orb", 44);
-  plat(3690, 1920, 160, "crumble");
+  haz(3520, 1770, "orb", 44);
+  haz(3745, 1780, "orb", 44);
+  // A strong second bounce carries past the terrace to the high shelf
+  plat(3910, 1690, 140, "ledge", { style: "outcrop" });
+  item("stat", "haki1", 3980, 1690, "Haki Fragment");
   // Level 1 ↔ Level 2 Shortcut Hatch (`Short12`)
   fill(3560, 2120, 40, 40, "crimson");
   carve(3600, 2120, 240, 160, "crimson");
@@ -945,32 +948,29 @@ function buildWorld(): WorldData {
     y: 3320,
     w: 2640,
     h: 1080,
-    goal: "Cross the ferries & Wingmoulds for Wall Climb, then wall-kick down to Sphinx Roost",
+    goal: "Bounce west on the wings for Wall Climb, then drop to Sphinx Roost",
     flow: "down",
   });
   fill(3520, 3760, 960, 160, "beast");
-  // Wide horizontal chasm crossed by Moving Timber Ferry + Wingmould pogo shortcut!
-  plat(3100, 3840, 175, "ledge", {
-    style: "archBridge",
-    motionX: { base: 3120, range: 140, period: 3.8 },
-  });
-  wingmould(3260, 3700, 3440, 3700, 3.2);
-  foe("aviary", "bat", 3060, 3650);
+  // Two wings that rise and fall in turn: leave when the near one climbs.
+  wingmould(3330, 3660, 3330, 3740, 3.2, 0);
+  wingmould(3090, 3700, 3090, 3780, 3.2, 0.5);
   fill(2360, 3920, 680, 160, "beast");
   item("chest", "Climb", 2680, 3920, "Wall Climb");
   // Optional high Hidden Meat reached by Wingmould pogo-chain + Wall-Kick!
-  wingmould(2360, 3760);
+  wingmould(2300, 3800);
   plat(2040, 3665, 195, "ledge", { style: "outcrop" });
   item("stat", "meat2", 2135, 3665, "Hidden Meat");
-  // A missed ferry can always climb back out: three rock shelves
+  // A missed wing can always climb back out: three rock shelves
   plat(2350, 4255, 140, "ledge", { style: "outcrop" });
   plat(2150, 4115, 160, "ledge", { style: "outcrop" });
   plat(1960, 3995, 160, "ledge", { style: "outcrop" });
-  plat(2480, 4240, 220, "ledge", {
-    style: "outcrop",
-    motionX: { base: 2920, range: 260, period: 4.5 },
-  });
-  retract(3360, 4374, 180, 2.6, 0.4);
+  // Home under the ridge: the same beat, three times over thorns
+  plat(2900, 4260, 200, "rest");
+  pit(3130, 4356, 680, "spikes");
+  wingmould(3290, 4105, 3290, 4155, 3.2, 0);
+  wingmould(3530, 4105, 3530, 4155, 3.2, 0.5);
+  wingmould(3770, 4105, 3770, 4155, 3.2, 0);
   doorway(4000, 3920, 4400, "beast", { openWhen: ["Climb"], look: "seal", label: "Wall Climb" });
   lintel(5600, 2440, 2920, "beast", 280, 80);
   sign(3880, 4332, "East · Sphinx Roost →");
@@ -1128,7 +1128,7 @@ function buildWorld(): WorldData {
     y: 6400,
     w: 1120,
     h: 560,
-    goal: "Clear three waves to claim Zoan and enter the East Cogwork Gauntlet",
+    goal: "Clear five waves to claim Zoan and enter the East Cogwork Gauntlet",
     flow: "east",
     arenaId: "lock",
   });
@@ -1146,8 +1146,10 @@ function buildWorld(): WorldData {
     triggerX: 3980,
     waves: [
       ["guard", "guard"],
+      ["wolf", "wolf"],
       ["shield", "bat", "bat"],
-      ["axe", "wolf", "white"],
+      ["white", "white"],
+      ["axe", "shield", "bat"],
     ],
     doors: [{ x: 3704, y: 6760, w: 32, h: 200 }],
     clearMsg: "Lockdown cleared · East Cogwork Gauntlet open!",
@@ -1232,7 +1234,7 @@ function buildWorld(): WorldData {
     h: 600,
     triggerX: 2980,
     waves: [["bull"]],
-    doors: [],
+    doors: grille(2800, 7636, 360),
     grants: ["Dive"],
     clearMsg: "Aerial Dive unlocked! Jump & press Down + Cast on the cracked floor!",
   });
@@ -1272,26 +1274,22 @@ function buildWorld(): WorldData {
     y: 9520,
     w: 1400,
     h: 760,
-    goal: "Clawline & ride the lava ferry west to rescue Inazuma",
+    goal: "Wing, lock and wind: cross the lava to Inazuma",
     flow: "west",
   });
   carve(2120, 9320, 240, 520, "blazing");
   fill(2000, 9960, 240, 320, "blazing");
   pit(1480, 10180, 520, "lava", 100);
-  // Sweeping horizontal lava crossing: Clawline Ring + Horizontal Moving Lava Ferry + Saw!
-  haz(1840, 9910, "ring", 44);
-  plat(1520, 10080, 175, "ledge", {
-    style: "truss",
-    motionX: { base: 1620, range: 110, period: 3.6 },
-  });
-  saw(1560, 9880, 1560, 10040, 2.4, 26);
-  haz(1380, 9960, "ring", 44);
+  // Up to the high shelf on the bounce, the lock and the wind; home the same way.
+  wingmould(1800, 9870);
+  haz(1560, 9750, "ring", 44);
+  plat(1100, 9700, 150, "ledge", { style: "truss" });
   fill(840, 10160, 400, 120, "blazing");
   // Level 4 ↔ Level 5 Thermal Updraft Shortcut (NO staggeredShaft!)
   carve(1240, 10160, 240, 960, "blazing");
   carve(1240, 11120, 240, 920, "freezing");
   gate(1240, 10160, 240, 48, "blazing", { openWhen: ["Short45"], look: "hatch", label: "Thermal Shortcut (Level 5)" });
-  haz(1360, 12600, "updraft", 2140, 160);
+  haz(1360, 12600, "updraft", 2970, 160); // it leaks up through the hatch and lifts the block above
   foe("sear", "shield", 1200, 10160);
   item("ally", "Inazuma", 1150, 10160);
   doorway(960, 9520, 10160, "blazing", { breakBy: "wall", id: "wallhaki4", hides: { x: 840, y: 9520, w: 120, h: 640 } });
@@ -1411,7 +1409,7 @@ function buildWorld(): WorldData {
     h: 640,
     triggerX: 2980,
     waves: [["venom"]],
-    doors: [],
+    doors: grille(2800, 10680, 360),
     clearMsg: "Venom overwhelms the chamber — the floor gives way into Level 5!",
   });
 
@@ -1466,25 +1464,32 @@ function buildWorld(): WorldData {
     y: 12680,
     w: 1400,
     h: 1400,
-    goal: "Drop west to the trapdoor or climb east to Frostbyte",
+    goal: "Follow the hinges out and back down to the trapdoor",
     flow: "down",
   });
   carve(1840, 12440, 240, 520, "freezing");
   pit(1000, 14036, 960, "ice-pit");
-  // Rhythmic Mount Fay horizontal descent: Flip-Platform cascade + Clawline Rings + Wingmould!
-  plat(1640, 13080, 230, "rest");
-  haz(1595, 13185, "icicle", 165);
-  plat(1360, 13240, 200, "flip", { style: "crystal", flipPeriod: 3.6, flipOffset: 0 });
-  haz(1160, 13200, "ring", 44);
-  plat(1020, 13480, 230, "rest");
-  haz(990, 13570, "icicle", 165);
-  plat(760, 13680, 195, "flip", { style: "crystal", flipPeriod: 3.6, flipOffset: 1.2 });
+  // Three falls of the same hinge: two beats, a crossing, three beats.
+  plat(1700, 13080, 260, "rest");
+  plat(1400, 13170, 170, "flip", { style: "crystal", flipPeriod: 3.6, flipOffset: 0 });
+  plat(1150, 13270, 170, "flip", { style: "crystal", flipPeriod: 3.6, flipOffset: 1.8 });
+  // A shelf of ice roofs the lower hall, so no missed hinge falls straight to the
+  // trapdoor. The way down is out over the crossing and back underneath.
+  fill(560, 13560, 480, 80, "freezing");
+  fill(1040, 13600, 440, 40, "freezing");
+  pit(1060, 13556, 400, "ice-pit");
+  haz(1390, 13430, "ring", 44);
+  wingmould(1590, 13550);
+  plat(1750, 13780, 190, "rest");
+  plat(1490, 13850, 170, "flip", { style: "crystal", flipPeriod: 3.6, flipOffset: 0 });
+  plat(1230, 13900, 170, "flip", { style: "crystal", flipPeriod: 3.6, flipOffset: 2.4 });
+  plat(970, 13950, 170, "flip", { style: "crystal", flipPeriod: 3.6, flipOffset: 1.5 });
   fill(560, 13880, 120, 200, "freezing");
   sign(660, 13812, "↓ Hidden Trapdoor · 5.5");
   // The climb to Frostbyte Cavern: crystal shelf, ring, then the chimney walls
   carve(1080, 12440, 360, 320, "freezing");
-  plat(1440, 12900, 175, "ledge", { style: "crystal" });
-  item("stat", "meat5", 1588, 12900, "Hidden Meat");
+  plat(1440, 12860, 175, "ledge", { style: "crystal" });
+  item("stat", "meat5", 1588, 12860, "Hidden Meat");
   haz(1260, 12930, "orb", 44);
   wingmould(1260, 12780);
 
@@ -1602,10 +1607,12 @@ function buildWorld(): WorldData {
     h: 560,
     triggerX: 3140,
     waves: [
+      ["bat", "bat", "bat"],
+      ["white", "white"],
       ["axe", "shield"],
-      ["bat", "axe", "white"],
+      ["white", "axe", "bat", "bat"],
     ],
-    doors: [],
+    doors: grille(3080, 17160, 360),
     clearMsg: "Blackbeard’s vanguard repelled · Dark-Dark Crest unlocked!",
   });
 
@@ -1769,8 +1776,10 @@ function buildWorld(): WorldData {
     h: 560,
     triggerX: 6760,
     waves: [
-      ["axe", "shield"],
-      ["bat", "axe", "white"],
+      ["shield", "wolf"],
+      ["axe", "axe"],
+      ["bat", "bat", "white", "white"],
+      ["axe", "shield", "wolf"],
     ],
     doors: [{ x: 7144, y: 12880, w: 32, h: 200 }],
     clearMsg: "Blackbeard’s crew pushed back!",
@@ -1820,9 +1829,11 @@ function buildWorld(): WorldData {
     triggerX: 8260,
     needSwitch: "Lift",
     waves: [
-      ["wolf", "white", "axe"],
-      ["shield", "shield", "bat"],
-      ["axe", "axe", "shield"],
+      ["bat", "bat", "wolf"],
+      ["shield", "white"],
+      ["axe", "bat", "bat"],
+      ["wolf", "wolf", "wolf"],
+      ["axe", "shield"],
     ],
     doors: [],
     clearMsg: "Cargo Lift reached Level 3 Overlook!",
@@ -1850,9 +1861,9 @@ function buildWorld(): WorldData {
     floor: 9,
     scene: 4,
     biome: "alert",
-    x: 6840,
+    x: 6560,
     y: 5480,
-    w: 880,
+    w: 1160,
     h: 600,
     goal: "Defeat Vice Warden Hannyabal & Minorhinoceros!",
     flow: "up",
@@ -1868,9 +1879,9 @@ function buildWorld(): WorldData {
   wingmould(7020, 5260);
   arenas.push({
     id: "duo",
-    x: 6860,
+    x: 6580,
     y: 5480,
-    w: 840,
+    w: 1120,
     h: 600,
     triggerX: 7500,
     waves: [["hanny"]],
@@ -1909,6 +1920,7 @@ function buildWorld(): WorldData {
     h: 3240,
     goal: "Climb the five tiers through the riot",
     flow: "up",
+    arenaId: "riot",
   });
   // Tier 1 (y: 4440 · rampart climb)
   fill(7840, 4440, 1240, 80, "alert");
@@ -1917,35 +1929,54 @@ function buildWorld(): WorldData {
   foe("riot", "guard", 8560, 4440);
   foe("riot", "shield", 8820, 4440);
 
-  // Tier 2 (y: 3880 · Moving Riot Ferry + Wingmould Vault!)
-  // Ride under the high blade or pogo it to skip the ferry.
+  // Tier 2 (y: 3880): soar out over the edge and catch the lock, then swing west
   fill(7200, 3880, 480, 80, "alert");
   fill(8160, 3880, 480, 80, "alert");
-  plat(7820, 3900, 200, "ledge", {
-    style: "truss",
-    motionX: { base: 7820, range: 110, period: 3.4 },
-  });
   fill(8480, 3960, 160, 360, "alert");
-  wingmould(8780, 4040);
-  saw(7800, 3760, 8040, 3760, 2.8, 26);
+  haz(8540, 3800, "ring", 44);
+  wingmould(7990, 3830);
+  haz(7690, 3805, "ring", 44);
 
   // Tier 3 (y: 3320 · Horizontal Clawline Ring Slingshot)
   fill(7640, 3320, 1440, 80, "alert");
   fill(7640, 3400, 160, 360, "alert");
-  haz(8040, 3250, "ring", 44);
-  foe("riot", "axe", 8440, 3320);
+  haz(7780, 3220, "ring", 44);
+  // The riot makes its stand here. Torn walls frame a door at either end of the deck.
+  fill(7640, 2840, 80, 280, "alert");
+  arenas.push({
+    id: "riot",
+    x: 7760,
+    y: 2920,
+    w: 720,
+    h: 400,
+    triggerX: 7958,
+    waves: [
+      ["guard", "guard", "guard", "guard"],
+      ["wolf", "wolf", "white"],
+      ["shield", "axe", "bat", "bat"],
+      ["axe", "axe", "white"],
+    ],
+    doors: [
+      { x: 7664, y: 3120, w: 32, h: 200 },
+      { x: 8490, y: 3200, w: 32, h: 120 },
+      ...grille(7760, 2796, 480, 56),
+    ],
+    clearMsg: "The riot breaks! The way up is clear",
+  });
 
-  // Tier 4 (y: 2760 · Rhythmic Flip-Bridge)
-  // A permanent landing gives the player a full cycle to watch the hinges.
-  fill(7200, 2760, 400, 80, "alert");
+  // Tier 4 (y: 2760 · one deck of three hinges, turning over in a wave)
+  // A permanent landing gives the player a full cycle to watch them.
+  fill(7200, 2760, 560, 80, "alert");
   fill(8240, 2760, 400, 80, "alert");
   fill(8480, 2840, 160, 360, "alert");
-  plat(7990, 2760, 180, "flip", { style: "truss", flipPeriod: 3.4, flipOffset: 0.5 });
-  plat(7690, 2760, 180, "flip", { style: "truss", flipPeriod: 3.4, flipOffset: 0 });
-  wingmould(7920, 2640);
+  haz(8520, 2680, "ring", 44);
+  plat(8082, 2760, 158, "flip", { style: "truss", flipPeriod: 3.4, flipOffset: 1.14 });
+  plat(7921, 2760, 158, "flip", { style: "truss", flipPeriod: 3.4, flipOffset: 0.57 });
+  plat(7760, 2760, 158, "flip", { style: "truss", flipPeriod: 3.4, flipOffset: 0 });
 
   // Tier 5 (y: 2200 · Express Rail Charge → Abyssal Threshold!)
   fill(7640, 2200, 1440, 80, "alert");
+  haz(7780, 2110, "ring", 44);
   haz(7540, 2760, "soar", 580, { w: 140, top: 2180 });
   plat(7680, 2180, 420, "rail", { biome: "alert" });
   foe("riot", "wolf", 8500, 2200);

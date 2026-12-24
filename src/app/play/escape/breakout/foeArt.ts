@@ -265,12 +265,8 @@ function play(a: Actor, pose: Pose, now: number, reduce: boolean) {
   const dt = Math.max(0, Math.min(0.05, now - a.last));
   a.last = now;
   a.cel = pose.cel;
-  if (reduce) {
-    // Still readable: the same poses, without the trembling between them
-    a.springs.snap({ ...REST, ...pose.goal, rot: (pose.goal.rot ?? 0) * 0.6 });
-    return;
-  }
-  if (dt) a.springs.chase(pose.goal, dt, pose.stiff ?? 420, pose.loose ?? 0.52);
+  // Reduced motion keeps every pose and drops the overshoot and the trembling
+  if (dt) a.springs.chase(pose.goal, dt, pose.stiff ?? 420, reduce ? 1 : (pose.loose ?? 0.52));
 }
 
 function stageFoe(e: Foe, g: Run, sheet: HTMLImageElement, t: number, reduce: boolean, burn = 0): Puppet {
@@ -300,13 +296,13 @@ function stageFoe(e: Foe, g: Run, sheet: HTMLImageElement, t: number, reduce: bo
     const k = e.boss ? 0.55 : 1;
     if (!reduce) s.kick({ lean: way * 4.6 * k, head: way * 8 * k, sx: -2.4 * k, sy: 2.1 * k, arm: -way * 3 * k, off: way * 5 * k, tail: way * 7 * k, wing: 5 * k, hem: -way * 260 * k, x: way * 170 * k });
   }
-  const pose = poseOf(e, reduce ? 0 : t);
+  const pose = poseOf(e, t);
   play(a, pose, g.time, reduce);
   const row = rowOf(e);
   const rig = rigs[row][a.cel];
   const [, , size] = roster[e.kind];
   const wash: Wash = a.puppet.wash;
-  wash.flash = Math.min(0.92, (e.flash / 0.13) * 0.92);
+  wash.flash = (reduce ? 0.35 : 0.92) * Math.min(1, e.flash / 0.13);
   wash.rim = rimOf(g);
   // Small dark coats get lost in a dark hall, so the common keepers catch a little more light
   wash.shade = e.boss ? 0.96 : 1.12;
@@ -674,7 +670,7 @@ function devil(c: Pen, g: Run, e: Foe, t: number, reduce: boolean) {
 
   if (slam && e.beat === "wind") {
     // Where it will land. Solid once it has made up its mind.
-    const set = u > 0.62;
+    const set = u > 0.46;
     c.save();
     c.globalAlpha = set ? 0.95 : 0.35 + u * 0.4;
     pool(c, e.mark, floor - 2, 104, 13, "#ff2540");
@@ -795,6 +791,38 @@ function blowTrail(c: Pen, e: Foe, a: Actor) {
   }
 }
 
+/** Held fast. The block cracks in its last moments. */
+function iceBlock(c: Pen, e: Foe, t: number) {
+  const { w: half, h } = bodies[e.kind];
+  const w = half * 1.5 + 8;
+  const shake = e.frozen < 0.4 ? S(t * 80) * 2 : 0;
+  c.save();
+  c.translate(e.x + shake, e.kind === "bat" ? e.y + 22 : e.y);
+  c.beginPath();
+  for (const [x, y] of [[-w, 0], [-w * 1.1, -h * 0.5], [-w * 0.7, -h * 0.95], [-w * 0.1, -h * 1.16], [w * 0.55, -h * 1.02], [w * 1.06, -h * 0.62], [w * 0.98, 0]]) c.lineTo(x, y);
+  c.closePath();
+  c.fillStyle = "#a9ecff6e";
+  c.fill();
+  c.strokeStyle = "#e6fbffd8";
+  c.lineWidth = 2.5;
+  c.lineJoin = "round";
+  c.stroke();
+  c.beginPath();
+  c.moveTo(-w * 0.7, -h * 0.95);
+  c.lineTo(-w * 0.3, -h * 0.3);
+  c.lineTo(-w * 0.45, 0);
+  c.moveTo(w * 0.55, -h * 1.02);
+  c.lineTo(w * 0.2, -h * 0.55);
+  if (e.frozen < 0.4) {
+    c.lineTo(w * 0.5, -h * 0.3);
+    c.lineTo(0, -h * 0.12);
+  }
+  c.strokeStyle = "#ffffff96";
+  c.lineWidth = 1.6;
+  c.stroke();
+  c.restore();
+}
+
 /** A star at the tip as the aim locks. Gold can be parried. Red means get out of the way. */
 function tell(c: Pen, e: Foe, a: Actor) {
   const m = moveOf(e);
@@ -873,6 +901,7 @@ export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, re
     c.scale(e.face, 1);
     putPuppet(c, a.puppet);
     c.restore();
+    if (e.frozen > 0) iceBlock(c, e, t);
     blowTrail(c, e, a);
     tell(c, e, a);
     if (e.act === "notice") {

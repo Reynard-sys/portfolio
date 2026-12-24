@@ -27,9 +27,9 @@ import {
   type Zone,
 } from "./world";
 import type { Input, Cue } from "../engine";
-import { bodies, clamp, helpless, makeFoe, moveOf, setAct, stagger, stepFoe, type Foe } from "./foes";
+import { bodies, clamp, helpless, makeFoe, moveOf, setAct, stagger, steady, stepFoe, type Foe } from "./foes";
 import { makeBolt, stepShots, strikeShots, type Bolt, type Shot } from "./shots";
-import { castArt, dropArt, finishArt, stepFlurry, stepStrike, stepVortex, strongArt } from "./crest";
+import { castArt, dropArt, finishArt, stepFlurry, stepStrike, stepTouch, stepVortex, touch, strongArt } from "./crest";
 
 export type Controls = Input & { use?: boolean; claw?: boolean; clawHeld?: boolean; dashHeld?: boolean };
 export const SAVE = "arcade:escape:breakout:3";
@@ -127,7 +127,7 @@ const NEVER = -1e9;
 
 export const PHYSICS = {
   RUN_SPEED: 360,
-  SPRINT_SPEED: 500,
+  SPRINT_SPEED: 540,
   RAIL_SPEED: 660,
   GROUND_ACCEL: 5000,
   GROUND_TURN: 8800,
@@ -171,8 +171,14 @@ export const PHYSICS = {
   SOAR_CLEARANCE: 40,
 } as const;
 
+/** Haki for one bind, which gives back two hearts. */
+export const HEAL_COST = 5;
+
 export { clamp };
 const near = (a: Point, b: Point, w = 72, h = 70) => Math.abs(a.x - b.x) < w && Math.abs(a.y - b.y) < h;
+
+/** A hunter that hurries when you are far ahead and savours it when you are not. */
+const hunt = (lead: number, pace: number) => pace * (lead > 400 ? 2 : lead > 270 ? 1.4 : lead < 130 ? 0.6 : 1);
 
 function approach(cur: number, target: number, maxDelta: number): number {
   if (cur < target) return Math.min(target, cur + maxDelta);
@@ -398,6 +404,12 @@ export class Run {
   /** Seconds left of a Gatling. */
   flurry = 0;
   lastCast = NEVER;
+  /** When the last dash ended, so a blow thrown out of it carries its speed. */
+  dashedAt = NEVER;
+  /** This blow came out of a dash. */
+  lunge = false;
+  private divedAt = NEVER;
+  private diveFrom = 0;
   burstAt = NEVER;
   /** Keepers already introduced this session, so a retry gets to the fight. */
   private met = new Set<Kind>();
@@ -449,7 +461,7 @@ export class Run {
     return 6 + this.count("haki") * 2;
   }
   get healTime() {
-    return this.has("Ivankov") ? 0.58 : 0.97;
+    return this.has("Ivankov") ? 0.42 : 0.64;
   }
   get power() {
     return (2 + this.count("arm") * 0.55) * (this.poisoned ? 0.55 : 1);
@@ -467,7 +479,7 @@ export class Run {
     return (
       this.activeArena?.id === "lift" &&
       this.has("Bon Clay") &&
-      (this.wave === 3 || (this.wave === 2 && !this.enemies.some((e) => e.arenaId === "lift")))
+      (this.wave >= this.activeArena.waves.length || (this.wave === this.activeArena.waves.length - 1 && !this.enemies.some((e) => e.arenaId === "lift")))
     );
   }
   get wind() {
@@ -944,7 +956,7 @@ export class Run {
     if (!a) return;
     if (this.wave < a.waves.length) {
       if (!this.waveDelay) {
-        this.waveDelay = this.has("Bon Clay") && a.id === "lift" && this.wave === 2 ? 4.2 : 1.1;
+        this.waveDelay = this.has("Bon Clay") && a.id === "lift" && this.wave === a.waves.length - 1 ? 4.2 : 0.5;
         return;
       }
       this.waveDelay -= dt;
@@ -976,8 +988,13 @@ export class Run {
     this.haki = Math.min(this.maxHaki, this.haki + n);
   }
 
+  /** Only the front of a dash slips through a blow. Light is the exception: there is nothing there to hit. */
+  get untouchable() {
+    return this.dash > (this.crest === "Light" ? 0 : 3);
+  }
+
   damage(n = 1, element = false, fall = false, from = this.x + this.face) {
-    if ((!fall && (this.invuln > 0 || this.dash > 0 || this.soar > 0)) || this.panel !== "play") return;
+    if ((!fall && (this.invuln > 0 || this.untouchable || this.soar > 0)) || this.panel !== "play") return;
     this.hp = Math.max(
       0,
       this.hp -
@@ -1015,19 +1032,20 @@ export class Run {
     e.hitAt = this.time;
     e.hitDir = dir;
     e.awake = true;
-    const { heft, poise, h } = bodies[e.kind];
+    const { heft, h } = bodies[e.kind];
     if (melee) {
       this.gain(this.has("Inazuma") ? 1.2 : 1);
       if (this.crest === "Zoan") this.fury = Math.min(5, this.fury + 1);
-      if (this.crest === "Ice") e.slow = 2;
-      if (this.crest === "Flame") e.burn = 2;
+      touch(this, e);
       if (this.crest === "Dark" && !e.boss) e.x += (this.x - e.x) * 0.24;
     }
     if (heft && !this.aim) e.launch = dir * heft * (this.strong ? 620 : 380);
     if (e.boss) {
       if (e.act !== "stagger" && e.act !== "down" && e.act !== "rise") {
         e.poise += n / this.power;
-        if (e.hp > 0 && e.poise >= poise && e.y >= e.base.y - 2) stagger(e, this, 2.3);
+        // Stand there swinging and it stops waiting for you
+        if (melee && (e.act === "idle" || e.act === "walk")) e.wait = Math.min(e.wait, 0.08);
+        if (e.hp > 0 && e.poise >= steady(e) && e.y >= e.base.y - 2) stagger(e, this, 2.3);
       }
     } else if (this.strong && e.hp > 0) stagger(e, this, 0.62);
     const fatal = e.hp <= 0;
@@ -1060,7 +1078,7 @@ export class Run {
   /** A parry that meets steel: both sides ring, and only one is ready for it. */
   clash(e: Foe) {
     this.parry = 0;
-    this.parryCD = 0;
+    this.parryCD = this.cool = 0;
     this.invuln = Math.max(this.invuln, 0.42);
     this.gain(2);
     this.vx = -this.face * 220;
@@ -1075,7 +1093,7 @@ export class Run {
     this.cue("parryPerfect");
     if (e.boss) {
       e.poise += 3;
-      if (e.poise >= bodies[e.kind].poise && e.y >= e.base.y - 2) stagger(e, this, 2.3);
+      if (e.poise >= steady(e) && e.y >= e.base.y - 2) stagger(e, this, 2.3);
       else {
         // The combo ends here
         e.beat = "rest";
@@ -1085,6 +1103,7 @@ export class Run {
     } else stagger(e, this, 1.15);
   }
   deflect(x: number, y: number) {
+    this.cool = this.parryCD = 0;
     this.gain(1.5);
     this.freeze = Math.max(this.freeze, 5);
     this.addTrauma(0.3);
@@ -1128,6 +1147,7 @@ export class Run {
     this.dive = false;
     this.lastWallTick = NEVER;
     this.vy = -Math.max(820, this.fruit.bounce * 1.12) * mult;
+    this.dashedAt = NEVER;
     this.cut = false;
     this.onGround = false;
     this.on = undefined;
@@ -1147,7 +1167,7 @@ export class Run {
 
   strikeNow(aim: number, strong = false) {
     this.swing = 0.18;
-    this.cool = this.fruit.delay * (1 - this.fury * 0.072);
+    this.cool = this.fruit.delay * (1 - this.fury * 0.04);
     this.aim = aim;
     this.strong = strong;
     this.strike = this.face;
@@ -1156,18 +1176,37 @@ export class Run {
     this.struck.clear();
     this.pogoStruck.clear();
     this.cue("slash");
+    this.lunge = !aim && !strong && (this.dash > 0 || this.sprint || this.tickCount - this.dashedAt < 11);
+    if (this.lunge) {
+      // Speed goes into the blow instead of being thrown away
+      const light = this.crest === "Light";
+      this.dash = 0;
+      this.dashedAt = NEVER;
+      this.vx = this.face * (light ? 1150 : 640);
+      this.recoil = light ? 0.13 : 0.12;
+      this.swing = 0.2;
+      this.cool = Math.max(this.cool, 0.34);
+      if (light) this.invuln = Math.max(this.invuln, 0.13);
+      this.squash(1.28, 0.8);
+    } else if (!aim && !strong && this.crest === "Zoan" && this.onGround && !this.enemies.some((e) => Math.abs(e.y - this.y) < 80 && (e.x - this.x) * this.face > -20 && (e.x - this.x) * this.face < bodies[e.kind].w + 58)) {
+      // Each claw is a step
+      this.vx = this.face * 460;
+      this.recoil = 0.09;
+    }
     if (strong) strongArt(this);
     else if (aim > 0) dropArt(this);
     else if (!aim && this.combo === 2) finishArt(this);
   }
 
   get reach() {
-    return this.fruit.reach * (this.strong ? 1.55 : 1);
+    return this.fruit.reach * (this.strong ? 1.55 : this.lunge ? 1.15 : 1);
   }
 
   cast(aim: number) {
     if (!this.onGround && aim > 0 && this.has("Dive")) {
+      if (this.time - this.divedAt < 0.6 || this.dive) return;
       this.dive = true;
+      this.diveFrom = this.y;
       this.dash = 0;
       this.claw = undefined;
       this.soar = 0;
@@ -1177,20 +1216,28 @@ export class Run {
       this.cue("dash");
       return;
     }
-    if (this.haki < 3) return;
+    if (this.haki < 3 || this.time - this.lastCast < 0.55) return;
+    // A king's will is not something to lean on
+    if (aim < 0 && this.has("Burst") && this.time - this.burstAt < 3) return;
     castArt(this, aim);
   }
 
   slam(hitSolid?: Solid) {
     this.dive = false;
+    this.divedAt = this.time;
+    // A drop from height is a landing. A hop is a stomp, and leaves him flat-footed.
+    const deep = this.y - this.diveFrom > 240;
+    this.vx = 0;
+    this.recoil = Math.max(this.recoil, 0.26);
+    this.cool = Math.max(this.cool, 0.26);
     this.addTrauma(0.58);
     this.squash(1.36, 0.68);
     this.spawnBurst(this.x, this.y, 18, "#ffd278", { speed: 290, up: 120, kind: "dust" });
     this.cue("slam");
-    this.effect(this, "#ffd278", 130, 3);
+    this.effect(this, "#ffd278", deep ? 170 : 96, 3);
     for (const e of this.enemies) {
-      if (Math.abs(e.x - this.x) < 175 && Math.abs(e.y - this.y) < 95) {
-        this.hit(e, this.power * 1.9);
+      if (Math.abs(e.x - this.x) < (deep ? 175 : 78) + bodies[e.kind].w * 0.5 && Math.abs(e.y - this.y) < 95) {
+        this.hit(e, this.power * (deep ? 1.9 : 0.8));
         if (this.crest === "Gear 5" && !e.boss && e.hp > 0) stagger(e, this, 0.9);
       }
     }
@@ -1851,7 +1898,7 @@ export class Run {
       this.dashDir = dir !== 0 ? Math.sign(dir) : this.face;
       this.sprintArmed = true;
       this.face = this.dashDir;
-      this.dashCD = this.has("Jinbe") ? 0.34 : 0.48;
+      this.dashCD = (this.has("Jinbe") ? 0.72 : 1) * (this.onGround ? 0.58 : 0.48);
       this.airDash = false;
       this.dive = false;
       this.cut = false;
@@ -2212,6 +2259,7 @@ export class Run {
       }
     }
 
+    if (this.dash === 1) this.dashedAt = this.tickCount;
     this.dash = Math.max(0, this.dash - 1);
   }
 
@@ -2329,9 +2377,15 @@ export class Run {
       }
       this.chaseProgress = clamp((m.sphinxTriggerX - this.x) / (m.sphinxTriggerX - m.sphinxEndX), 0, 1);
       if (!this.respite) {
-        this.sphinxX = Math.min(this.sphinxX - (158 + this.chaseProgress * 72) * dt, this.x + 350);
+        // She lopes, gathers herself with a snarl, then bounds
+        const beat = this.time % 3.1;
+        if (beat < dt) this.cue("roar");
+        const bound = beat > 0.45 && beat < 1.05 ? 235 : 0;
+        const lead = this.sphinxX - this.x;
+        const pace = (268 + this.chaseProgress * 40 + bound) * (lead < 150 ? 0.72 : 1);
+        this.sphinxX = Math.min(this.sphinxX - pace * dt, this.x + 420);
         // A blue ledge is a promise: the beast paces at its edge until you leave
-        if (this.on?.kind === "rest") this.sphinxX = Math.max(this.sphinxX, this.x + 210);
+        if (this.on?.kind === "rest") this.sphinxX = Math.max(this.sphinxX, this.x + 190);
       }
       if (this.sphinxX < this.x + 52) {
         this.damage(1, false, true);
@@ -2350,7 +2404,7 @@ export class Run {
       }
       this.chaseProgress = clamp((m.venomStartY - this.y) / (m.venomStartY - m.venomTopY), 0, 1);
       if (!this.respite) {
-        this.venomY = Math.min(this.venomY - (62 + this.chaseProgress * 32) * dt, this.ledge.y + 430);
+        this.venomY = Math.min(this.venomY - hunt(this.venomY - this.y, 84 + this.chaseProgress * 40) * dt, this.ledge.y + 430);
       }
       if (this.y > this.venomY) {
         this.damage(1, true, true);
@@ -2379,7 +2433,9 @@ export class Run {
       }
       this.chaseProgress = clamp((m.abyssStartY - this.y) / (m.abyssStartY - m.abyssTopY), 0, 1);
       if (!this.respite) {
-        const riseRate = 58 + this.chaseProgress * 36;
+        // The straight climb can be hurried. Crossings at one height leave no way to outrun it.
+        const plain = 58 + this.chaseProgress * 36;
+        const riseRate = this.zone.id === "throat" ? hunt(this.abyssY - this.y, plain + 26) : plain;
         this.abyssY = Math.min(this.abyssY - riseRate * dt, Math.max(this.ledge.y, this.y) + 380);
       }
       // Ambient Abyssal embers rising from below!
@@ -2579,7 +2635,7 @@ export class Run {
     if (a.use && this.onGround) {
       if (this.bypass && this.x < world.metrics.bypassX) {
         this.enemies = this.enemies.filter((e) => e.arenaId !== "lift");
-        this.wave = 3;
+        this.wave = this.activeArena!.waves.length;
         this.clearArenaWave();
         this.mark("armBypass");
         this.say("Bon Clay’s lift bypass! + Attack · Cargo Lift rockets to Level 3!", 3.8);
@@ -2593,7 +2649,9 @@ export class Run {
 
     if (a.parry && !this.parryCD) {
       this.parry = 0.18;
-      this.parryCD = 0.48;
+      this.parryCD = 0.52;
+      // Guess wrong and the fist is late
+      this.cool = Math.max(this.cool, 0.4);
       this.cue("parryAttempt");
     }
     if (a.cast) this.cast(a.aim ?? 0);
@@ -2614,11 +2672,16 @@ export class Run {
     this.charge = a.hit ? this.charge + dt : 0;
     this.held = a.hit;
 
-    if (a.heal && !a.hit && !a.dir && this.onGround && this.hp < this.maxHP && this.haki >= 3 && !this.hurt) {
+    if (a.heal && !a.hit && this.hp < this.maxHP && this.haki >= HEAL_COST && !this.hurt && !this.claw && !this.soar && !this.dash) {
+      // A bind: brief, costly, and lost to any blow. In the air he hangs while it lasts.
       this.focus += dt;
+      this.vx *= 0.72;
+      if (!this.onGround) this.vy = Math.min(this.vy, 0);
+      if (this.tickCount % 3 === 0)
+        this.spawnBurst(this.x, this.y - 32, 2, "#8dffe9", { speed: 150, up: 20, kind: "silk", gravity: -90, life: 0.32 });
       if (this.focus >= this.healTime) {
-        this.haki -= 3;
-        this.hp = Math.min(this.maxHP, this.hp + 1);
+        this.haki -= HEAL_COST;
+        this.hp = Math.min(this.maxHP, this.hp + 2);
         this.focus = 0;
         this.cue("heal");
         this.effect(this, "#77ffe7", 99);
@@ -2696,6 +2759,7 @@ export class Run {
     if (this.swing) this.attack();
     stepFlurry(this);
     stepVortex(this);
+    stepTouch(this);
     for (const e of [...this.enemies]) stepFoe(e, this);
     this.enemies = this.enemies.filter((e) => e.hp > 0 || (e.boss && e.hp > -1e5));
     stepShots(this);
@@ -2703,8 +2767,15 @@ export class Run {
     this.stepHazardsAndChases((a.aim ?? 0) > 0);
 
     this.leaveArena();
-    if (this.activeArena && !this.enemies.some((e) => e.arenaId === this.activeArena!.id)) {
-      this.clearArenaWave();
+    const arena = this.activeArena;
+    if (arena) {
+      const left = this.enemies.filter((e) => e.arenaId === arena.id);
+      // The next pack arrives while the last straggler is still standing
+      if (left.length === 1 && !left[0].boss && this.wave < arena.waves.length && !(arena.id === "lift" && this.wave === arena.waves.length - 1) && arena.waves[this.wave - 1].length > 1) {
+        this.waveDelay ||= 0.9;
+        this.waveDelay -= dt;
+        if (this.waveDelay <= 0) this.nextWave();
+      } else if (!left.length) this.clearArenaWave();
     }
   }
 }

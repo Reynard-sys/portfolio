@@ -73,6 +73,10 @@ export type Foe = Point & {
   slow: number;
   burn: number;
   haste: number;
+  /** Ice builds, then holds. Fire builds, then bursts. */
+  chill: number;
+  frozen: number;
+  embers: number;
   flash: number;
   /** When and from which side it was last struck, for the recoil. */
   hitAt: number;
@@ -87,6 +91,8 @@ export type Foe = Point & {
   count: number;
   /** Times it has refused to stay down. */
   rose: number;
+  /** Times its footing has gone. Each one makes the next harder to earn. */
+  broken: number;
   /** Magellan's three necks. */
   heads: Head[];
   /** Distance walked, so feet match the floor. */
@@ -159,8 +165,8 @@ export function makeFoe(id: string, kind: Kind, x: number, y: number, arenaId?: 
     id, kind, hp, max: hp, x, y, base: { x, y }, face: -1, boss, phase: 1,
     act: "idle", beat: "wind", clock: (seed % 100) / 60, span: 0, vx: 0, vy: 0,
     wait: 0.3 + (seed % 7) * 0.05, awake: false, poise: 0, recent: [], slow: 0, burn: 0, haste: 0, flash: 0,
-    hitAt: -9, hitDir: 1, launch: 0, ...patrol(x, y, kind === "bat"), arenaId,
-    mark: 0, count: 0, rose: 0, heads: [], stride: seed % 80, seed, struckHero: false, giant: 0,
+    hitAt: -9, hitDir: 1, launch: 0, chill: 0, frozen: 0, embers: 0, ...patrol(x, y, kind === "bat"), arenaId,
+    mark: 0, count: 0, rose: 0, broken: 0, heads: [], stride: seed % 80, seed, struckHero: false, giant: 0,
   };
 }
 
@@ -313,7 +319,7 @@ export function setAct(e: Foe, act: string, span = 0, beat: Beat = "wind") {
 }
 
 /** Tempo rises with each phase and with a pack leader's howl. Frost drags it down. */
-const pace = (e: Foe) => (1 + (e.phase - 1) * 0.1 + (e.haste > 0 ? 0.22 : 0)) * (e.slow > 0 ? 0.66 : 1);
+const pace = (e: Foe) => (1 + (e.phase - 1) * 0.1 + (e.haste > 0 ? 0.22 : 0)) * (e.slow > 0 ? (e.boss ? 0.9 : 0.66) : 1);
 
 export function useMove(e: Foe, g: Run, id: string) {
   const m = movesOf(e.kind)[id];
@@ -369,12 +375,16 @@ export function stagger(e: Foe, g: Run, time: number) {
   e.vx = -e.face * (e.boss ? 150 : 90);
   setAct(e, e.boss ? "stagger" : "stun", time);
   if (e.boss) {
+    e.broken++;
     g.cue("postureBreak");
     g.addTrauma(0.6);
     g.freeze = Math.max(g.freeze, 9);
     g.ring(e.x, e.y - bodies[e.kind].h * 0.6, "#fff3cf", 230);
   }
 }
+
+/** How many blows it will take before it loses its footing. */
+export const steady = (e: Foe) => bodies[e.kind].poise * (1 + 0.35 * e.broken);
 
 export const helpless = (e: Foe) =>
   e.act === "stun" || e.act === "stagger" || e.act === "intro" || e.act === "dying" || e.act === "down" || e.act === "rise";
@@ -689,7 +699,7 @@ export function stepHeads(e: Foe, g: Run) {
         g.cue("slam");
         if (h.toY > e.base.y - 56) {
           g.thud(h.toX, e.base.y, 8);
-          g.shoot({ kind: "pool", x: h.toX, y: e.base.y - 6, dx: 0, dy: 0, r: 58, color: h.red ? "#ff3048" : "#a951e8", life: 3.2, parry: false, element: true });
+          g.shoot({ kind: "pool", x: h.toX, y: e.base.y - 6, dx: 0, dy: 0, r: 52, color: h.red ? "#ff3048" : "#a951e8", life: 1.7, parry: false, element: true });
         }
       }
     } else {

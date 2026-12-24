@@ -1,25 +1,42 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Run } from "../src/app/play/escape/breakout/run";
-import { hazardPos, world, zoneAt } from "../src/app/play/escape/breakout/world";
+import { flipState, hazardPos, retractState, world, zoneAt } from "../src/app/play/escape/breakout/world";
 
 // Every long run, played along its intended line by a hand that is never frame-perfect.
-type Step = ["ring", number, number?] | ["pogo", number, number?] | ["land", number, number, number] | ["chimney", number, number, number] | ["rise", number, number];
-type Route = { name: string; from: [number, number]; flags: string[]; steps: Step[]; hurry?: boolean; least?: number };
+type Step = ["ring", number, number?] | ["pogo", number, number?] | ["land", number, number, number] | ["chimney", number, number, number] | ["rise", number, number] | ["thermal", number, number] | ["soar", number, number, number];
+type Route = { name: string; from: [number, number]; flags: string[]; steps: Step[]; hurry?: boolean; least?: number; anytime?: boolean };
 
 const L2 = ["Key", "Dash", "clear:alpha"];
 const L4 = [...L2, "Climb", "Stretch", "Dive"];
 const L6 = [...L4, "Double", "Burst"];
 
 const L8 = [...L6, "Soar", "Flame"];
+const RIOT = [...L8, "clear:riot"];
 
+// `anytime` starts the attempt at a random point of the ferries, thorns and hinges.
 const routes: Route[] = [
+  { name: "Watch 1 · thorns, one orb", from: [2100, 1720], flags: ["Rubber"], anytime: true, steps: [["land", 2460, 2550, 1760], ["pogo", 2715], ["land", 2900, 3070, 1800]] },
+  { name: "Watch 2 · ferry, two orbs", from: [2980, 1800], flags: ["Rubber"], anytime: true, steps: [["land", 3200, 3360, 1820], ["pogo", 3520], ["pogo", 3745], ["land", 3850, 3925, 1920]] },
+  { name: "Watch 3 · the high shelf", from: [2980, 1800], flags: ["Rubber"], anytime: true, steps: [["land", 3200, 3360, 1820], ["pogo", 3520], ["pogo", 3745], ["land", 3910, 4050, 1690]] },
+  { name: "Aviary 1 · two rising wings", from: [3700, 3760], flags: L2, anytime: true, steps: [["pogo", 3330], ["pogo", 3090], ["land", 2560, 2900, 3920]] },
+  { name: "Aviary 2 · three wings home", from: [2960, 4260], flags: [...L2, "Climb"], anytime: true, steps: [["pogo", 3290], ["pogo", 3530], ["pogo", 3770], ["land", 3850, 4000, 4400]] },
+  { name: "Aviary 3 · hidden meat", from: [2500, 3920], flags: [...L2, "Climb"], anytime: true, steps: [["pogo", 2300], ["land", 2040, 2235, 3665]] },
   { name: "Kennels: the first wing you need", from: [6340, 2920], flags: L2, steps: [["pogo", 5985], ["land", 5640, 5760, 2920]] },
   { name: "Bridge: two bounces", from: [3800, 5380], flags: [...L2, "Climb"], steps: [["pogo", 3480], ["pogo", 3240], ["land", 2760, 3050, 5380]] },
   { name: "Bridge: three bounces to the rail", from: [2900, 5380], flags: [...L2, "Climb"], steps: [["pogo", 2560], ["pogo", 2320], ["pogo", 2080], ["land", 1520, 1940, 5380]] },
   { name: "Foundry I", from: [3800, 9960], flags: L4, steps: [["ring", 4200], ["ring", 4620], ["land", 4760, 4960, 9960]] },
   { name: "Foundry II", from: [4860, 9960], flags: L4, steps: [["pogo", 5160], ["pogo", 5400], ["pogo", 5640], ["land", 5860, 6060, 9960]] },
   { name: "Foundry III", from: [5960, 9960], flags: L4, steps: [["ring", 6290], ["pogo", 6500], ["pogo", 6740], ["land", 6860, 7080, 9960]] },
+  { name: "Searing 1 · out to the shelf", from: [2100, 9960], flags: L4, steps: [["pogo", 1800], ["ring", 1560, 9750], ["thermal", 1360, 9660], ["land", 1100, 1250, 9700]] },
+  { name: "Searing 2 · home", from: [1180, 9700], flags: L4, steps: [["ring", 1560, 9750], ["pogo", 1800], ["land", 2010, 2200, 9960]] },
+  { name: "Snow 1 · two beats down", from: [1860, 13080], flags: L4, anytime: true, steps: [["land", 1400, 1570, 13170], ["land", 1150, 1320, 13270], ["land", 860, 1040, 13560]] },
+  { name: "Snow 2 · the crossing", from: [950, 13560], flags: L4, anytime: true, steps: [["ring", 1390, 13430], ["pogo", 1590], ["land", 1750, 1940, 13780]] },
+  { name: "Snow 3 · three beats down", from: [1840, 13780], flags: L4, anytime: true, steps: [["land", 1490, 1660, 13850], ["land", 1230, 1400, 13900], ["land", 970, 1140, 13950]] },
+  { name: "Riot 1 · over the edge and west", from: [8700, 4440], flags: RIOT, anytime: true, steps: [["soar", 8860, 3834, -1], ["land", 8170, 8630, 3880], ["pogo", 7990], ["ring", 7690, 3805], ["land", 7210, 7670, 3880]] },
+  { name: "Riot 2 · up through the torn door", from: [7500, 3880], flags: RIOT, anytime: true, steps: [["soar", 7480, 3254, 1], ["land", 7730, 8200, 3320]] },
+  { name: "Riot 3 · three hinges", from: [8700, 3320], flags: RIOT, anytime: true, steps: [["soar", 8860, 2714, -1], ["land", 8250, 8620, 2760], ["land", 8082, 8240, 2760], ["land", 7921, 8079, 2760], ["land", 7760, 7918, 2760], ["land", 7220, 7750, 2760]] },
+  { name: "Riot 4 · out to the threshold", from: [7500, 2760], flags: RIOT, anytime: true, steps: [["soar", 7480, 2144, 1], ["land", 7680, 8100, 2180]] },
   { name: "Prism II", from: [6240, 10760], flags: L6, steps: [["ring", 5900], ["pogo", 5690], ["ring", 5330], ["land", 4980, 5160, 10760]] },
   { name: "Prism III", from: [5080, 10760], flags: L6, steps: [["pogo", 4780], ["pogo", 4540], ["ring", 4190], ["land", 3760, 4040, 10760]] },
   { name: "Deepest Cells", from: [3800, 17000], flags: L6, steps: [["ring", 4280], ["pogo", 4485], ["ring", 4840], ["land", 5020, 5268, 17000]] },
@@ -45,6 +62,7 @@ function play(route: Route, seed: number, slop: number, watch?: (g: Run) => void
   const seed0 = Math.round(seed);
   const g = new Run();
   g.mark(...route.flags);
+  if (route.anytime) g.time = (seed % 331) / 16;
   g.teleport(...route.from);
   g.enemies = [];
   const hp = g.hp;
@@ -54,8 +72,12 @@ function play(route: Route, seed: number, slop: number, watch?: (g: Run) => void
   let pressed = false;
   let struck = 0;
   let still = 0;
-  for (let tick = 0; tick < 900 + route.steps.length * 60; tick++) {
-    const step = route.steps[i];
+  const steps = route.steps.map((s) => [...s]) as Step[];
+  for (let tick = 0; tick < 900 + steps.length * 60; tick++) {
+    const step = steps[i];
+    // A ferry is aimed at where it is, not where it was built
+    const deck = step[0] === "land" ? g.platforms.find((p) => (p.motionX || p.kind === "flip") && Math.abs(p.y - step[3]) < 3 && p.x + p.w > step[1] && p.x < step[2]) : undefined;
+    if (deck && step[0] === "land") ((step[1] = deck.x), (step[2] = deck.x + deck.w));
     const solids = [...g.platforms.map((p) => [p.x, p.x + p.w, p.y]), ...world.solids.map((s) => [s.x, s.x + s.w, s.y])];
     const goal = step[0] === "land" ? (step[1] + step[2]) / 2 : step[1];
     const way = Math.sign(goal - g.x);
@@ -65,7 +87,7 @@ function play(route: Route, seed: number, slop: number, watch?: (g: Run) => void
       struck = 0;
       still = Math.abs(g.vx) < 5 ? still + 1 : 0;
       if (step[0] === "land" && g.x > step[1] - 14 && g.x < step[2] + 14 && Math.abs(g.y - step[3]) < 3) {
-        if (i === route.steps.length - 1) return g.hp === hp ? "clean" : "hurt";
+        if (i === steps.length - 1) return g.hp === hp ? "clean" : "hurt";
         i++;
         continue;
       }
@@ -73,6 +95,14 @@ function play(route: Route, seed: number, slop: number, watch?: (g: Run) => void
       // Jump where the stone runs out, a little early or late
       const ahead = g.x + way * (30 + lag * 4);
       jump = !solids.some(([a, b, y]) => Math.abs(y - g.y) < 30 && ahead > a && ahead < b) || still > 8;
+      // Wait for a ferry to come close, a hinge to settle and thorns to drop
+      if (jump && deck) {
+        const off = Math.max(deck.x - g.x, g.x - deck.x - deck.w);
+        const shut = deck.kind === "flip" && (flipState(deck, g.time + 0.25) !== "solid" || flipState(deck, g.time + 0.95) === "gone");
+        if (off > 235 || shut) ((jump = false), (dir = 0), (still = 0));
+      }
+      const thorn = world.hazards.find((h) => h.type === "retract" && Math.abs(h.y + 26 - g.y) < 8 && (way > 0 ? h.x > g.x && h.x - g.x < 60 : h.x + h.w! < g.x && g.x - h.x - h.w! < 60));
+      if (thorn && [0, 0.15, 0.3, 0.45].some((d) => retractState(thorn, g.time + d) === "up")) ((jump = false), (dir = 0), (still = 0));
       // A ledge overhead is reached by jumping from beside it
       if (step[0] === "land" && step[3] < g.y - 60 && !jump) jump = Math.abs(goal - g.x) < (step[2] - step[1]) / 2 + 60;
     } else if (step[0] === "chimney") {
@@ -87,6 +117,14 @@ function play(route: Route, seed: number, slop: number, watch?: (g: Run) => void
     } else if (step[0] === "rise") {
       if (g.vy > -60 && g.double && lag-- <= 0) ((jump = true), (lag = random() * slop));
       if (g.y < step[2]) i++;
+    } else if (step[0] === "thermal") {
+      dir = Math.abs(step[1] - g.x) < 14 ? 0 : Math.sign(step[1] - g.x);
+      if (g.y < step[2]) i++;
+    } else if (step[0] === "soar") {
+      dir = 0;
+      if (g.y <= step[2] + 60 - lag * 4 && !g.claw && g.vy < -300) ((claw = true), (dir = step[3]));
+      if (g.claw) pressed = true;
+      else if (pressed) (i++, (struck = g.streak), (pressed = false));
     } else if (step[0] === "land") {
       // Rise beside the lip, spend the second jump at the peak, then lean over it
       const under = g.y > step[3] - 4 && g.x > step[1] - 22 && g.x < step[2] + 22;
@@ -106,8 +144,16 @@ function play(route: Route, seed: number, slop: number, watch?: (g: Run) => void
       if (g.vy > 0 && Math.abs(at.x - g.x) < 60 && at.y - g.y < 92 && lag-- <= 0) hit = true;
       if (g.streak > struck) (i++, (struck = g.streak), (lag = random() * slop), (miss = (random() - 0.5) * slop * 5));
     }
+    let lift = false;
+    if (step[0] === "soar" && !g.claw && !pressed) {
+      if (g.onGround) {
+        jump = false;
+        dir = Math.abs(step[1] - g.x) < 14 ? 0 : Math.sign(step[1] - g.x);
+        lift = !dir;
+      } else lift = !claw;
+    }
     const [wx, wy] = [Math.round(g.x), Math.round(g.y)];
-    g.step({ dir, aim: hit ? 1 : 0, jump, jumpHeld: true, hit, claw, cast: false, dash: false } as never);
+    g.step({ dir, aim: lift ? -1 : hit ? 1 : 0, clawHeld: lift, jump, jumpHeld: true, hit, claw, cast: false, dash: false } as never);
     watch?.(g);
     if (process.env.TRACE && route.name.includes(process.env.TRACE) && seed0 === +(process.env.SEED ?? 3) && tick % 4 === 0) console.log(tick, i, Math.round(g.x), Math.round(g.y), Math.round(g.vy), hit, g.streak, g.on?.kind ?? "");
     if (g.hp < hp) return `hurt at step ${i} near ${wx}, ${wy}`;

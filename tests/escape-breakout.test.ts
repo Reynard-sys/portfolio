@@ -226,9 +226,14 @@ test("Act II physical Cargo Lift ascent, Bon Clay bypass, Wall-Climb kick & comb
     assert.equal(g.activeArena?.id, "lift");
     tick(g, 60);
     assert.ok(g.liftY < m.liftBottomY - 5);
-    g.enemies = g.enemies.filter((e) => e.arenaId !== "lift");
-    tick(g, 75);
-    assert.equal(g.wave, 2);
+    // Bon Clay's hatch opens once only the last wave is left
+    const last = world.arenaById.lift.waves.length;
+    for (let wave = 2; wave < last; wave++) {
+      assert.equal(g.bypass, false);
+      g.enemies = g.enemies.filter((e) => e.arenaId !== "lift");
+      tick(g, 75);
+      assert.equal(g.wave, wave);
+    }
     g.enemies = g.enemies.filter((e) => e.arenaId !== "lift");
     g.x = m.bypassX - 80;
     tick(g, 1, { use: true });
@@ -284,14 +289,14 @@ test("Hollow Knight / Silksong architectural landmarks, platform variety & inter
 
   // Shortcut Loop 2: Level 4 Searing Block ↔ Level 5 Frostbyte Cavern
   const g2 = new Run();
-  g2.teleport(1360, 10160);
+  g2.teleport(1260, 10160); // beside the wind that leaks through the hatch
   tick(g2, 25);
   assert.equal(g2.y, 10160);
   g2.teleport(1360, 12600);
   g2.teleport(1500, 12600);
   tick(g2, 1, { use: true });
   assert.ok(g2.has("Short45"));
-  g2.teleport(1360, 10160);
+  g2.teleport(1260, 10160);
   tick(g2, 45);
   assert.ok(g2.y > 10240);
 });
@@ -486,8 +491,8 @@ test("Silksong Horizontal-Only Clawline (replaces W+Space grapple) & Pogo-Everyt
 
   // 5. Silksong Down-Strike Pogo off Void Pogo Orb AND Spikes!
   const gp = new Run();
-  // Crimson Watch orb is at (2580, 1690)
-  gp.teleport(2580, 1650);
+  // The first Crimson Watch orb is at (2715, 1740)
+  gp.teleport(2715, 1700);
   gp.onGround = false;
   gp.vy = 200;
   gp.double = false;
@@ -608,8 +613,8 @@ test("All 5 handcrafted Hollow Knight / Silksong contraptions & Authentic Ground
 
   // 5. Express Rail Horizontal Momentum Launch preserves high forward speed on jump!
   const gr = new Run();
-  // Crimson Watch Express Rail at (3260, 1910, w=230)
-  gr.teleport(3280, 1910);
+  // The dock rail into Anchorworks at (1420, 425, w=245)
+  gr.teleport(1440, 425);
   tick(gr, 12, { dir: 1 });
   gr.step(ctrl({ dir: 1, jump: true, jumpHeld: true }));
   assert.ok(gr.vx >= 550, `Express Rail jump must launch with high horizontal momentum, got vx=${gr.vx}`);

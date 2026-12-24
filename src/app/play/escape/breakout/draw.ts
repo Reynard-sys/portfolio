@@ -843,7 +843,8 @@ export function draw(
   const vx2 = g.camX + w + 240;
   const vy1 = g.camY - 240;
   const vy2 = g.camY + h + 240;
-  stageFoes(c, g, a.keepers, [vx1, vy1, vx2, vy2], t, reduce);
+  // Bodies keep breathing under reduced motion. Only flashes, shakes and drifts stop.
+  stageFoes(c, g, a.keepers, [vx1, vy1, vx2, vy2], g.time, reduce);
 
   // 1. Interior atmospheric vaulted chambers & recessed background landmarks (light shafts, pillars, gears, gibbets)
   drawWorldScenery(c, g, w, h, t, reduce);
