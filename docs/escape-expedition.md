@@ -1,5 +1,7 @@
 # The Great Escape · Expedition
 
+> Archived mode. See [the current two-act campaign](./escape-breakout.md) for the playable route.
+
 Choose **Break out** for a new expedition or **Continue** to return to the last safe cell or keeper approach. The separate **Timed run** keeps the six-and-a-half-minute route, two retries, shuffled crew and sealed relics. The fastest time belongs to that mode.
 
 ## How the reference informed the game

@@ -14,7 +14,7 @@ function makeImage(src?: string) {
   return image;
 }
 
-export function loadPrisonArt() {
+export function loadPrisonArt(campaign = false) {
   const load = (name: string) => makeImage(`/arcade/escape/${name}.webp`);
   // Boss chambers & upper galleries are loaded lazily on demand to avoid
   // decoding ~30 MB of unused RGBA backgrounds during initial startup.
@@ -41,10 +41,10 @@ export function loadPrisonArt() {
   };
 
   const art = {
-    sunny: makeImage("/images/thousand-sunny.png"),
+    sunny: makeImage(campaign ? undefined : "/images/thousand-sunny.png"),
     hero: loadHero(),
     keepers: load("keepers"),
-    dock: load("dock"),
+    dock: campaign ? makeImage() : load("dock"),
     pumps,
     crown,
     props: load("props"),
@@ -74,7 +74,7 @@ export function loadPrisonArt() {
     attachOnLoad(img);
   }
   // Eagerly fetch chamber 0 (Anchorworks / Blugori) since it's the first arena.
-  art.ensureChamber(0);
+  if (!campaign) art.ensureChamber(0);
 
   return art;
 }
@@ -84,6 +84,11 @@ export type PrisonArt = ReturnType<typeof loadPrisonArt>;
 // Tight cells in native sheet pixels. Detail crops reuse the same ink as
 // their parent object so the moving portions stay registered.
 const frames = {
+  dockCrates: ["hardware", 449, 102, 370, 281],
+  beacon: ["hardware", 970, 2, 145, 403],
+  cog: ["hardware", 8, 451, 398, 350],
+  arch: ["hardware", 441, 420, 382, 399],
+  bars: ["hardware", 865, 421, 374, 394],
   bell: ["props", 53, 23, 223, 284],
   lantern: ["props", 386, 17, 174, 288],
   meat: ["props", 628, 107, 295, 146],
