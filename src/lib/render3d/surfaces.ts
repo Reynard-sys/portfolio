@@ -94,7 +94,10 @@ const FRAG_PARS = /* glsl */ `
     vec3 r2 = cross(n, sx);
     float det = dot(sx, r1) * face;
     vec3 grad = sign(det) * (surfSlope.x * r1 + surfSlope.y * r2);
-    return normalize(abs(det) * n - grad);
+    vec3 bumped = abs(det) * n - grad;
+    float size = dot(bumped, bumped);
+    // Edge-on pixels can collapse to zero, and normalising that yields NaN
+    return size > 1e-14 && size < 1e14 ? bumped * inversesqrt(size) : n;
   }
 `;
 

@@ -197,6 +197,11 @@ export function createCinematicPipeline({
         0.6,
         1.05
       );
+      // three.js clamps bloom input only to the half-float limit, so one stray
+      // overbright pixel can white out the whole frame once blurred. Nothing in
+      // our scenes is meant to be brighter than about 10.
+      const bright = bloomPass.materialHighPassFilter;
+      bright.fragmentShader = bright.fragmentShader.replace("65504.0", "12.0");
       composer.addPass(bloomPass);
     }
     gradePass = new ShaderPass(GRADE_SHADER);

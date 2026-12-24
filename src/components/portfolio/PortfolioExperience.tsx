@@ -467,7 +467,7 @@ export function PortfolioExperience() {
           <div className="voyage-content relative z-10 mx-auto grid max-w-[1360px] grid-cols-1 items-start gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
             <div
               data-dominion=""
-              className={`manga-panel-skew gear-reactive-frame relative flex flex-col justify-between rounded-xl p-6 sm:p-9 lg:col-span-7 ${armamentOn ? "haki-armament-surface" : ""
+              className={`manga-panel-skew gear-reactive-frame relative flex flex-col justify-between rounded-xl p-6 sm:p-9 lg:col-span-7 lg:mb-[clamp(300px,40svh,460px)] ${armamentOn ? "haki-armament-surface" : ""
                 }`}
             >
               <ArmamentShineOverlay active={armamentOn} variant="hero" />
