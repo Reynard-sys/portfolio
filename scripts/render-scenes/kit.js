@@ -31,6 +31,9 @@ const RECIPES = {
   rope: "float tw = sin((p.y * 1. + uvR.x * 1.) * 1. ); tone = mix(.55, 1.15, .5 + .5 * sin(uvR.x * 6.283 * 1. + uvR.y * 6.283 * 2.)); ht = (.5 + .5 * sin(uvR.x * 6.283 + uvR.y * 12.566)) * .02;",
 };
 
+/** Adds a scene's own recipe. It may also write `diffuseColor`, alpha included. */
+export const recipe = (name, glsl) => { RECIPES[name] = glsl; return name; };
+
 export function surface(color, recipe = "plain", { rough = 0.8, metal = 0, axis = "z", thin = 0, ...rest } = {}) {
   const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...rest });
   const sw = { x: "yzx", y: "xzy", z: "xyz" }[axis];

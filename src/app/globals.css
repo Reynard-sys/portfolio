@@ -1717,7 +1717,6 @@ section[data-in-view="false"] .haki-armament-rim-glow,
 section[data-in-view="false"] .haki-star-glint,
 section[data-in-view="false"] .haki-star-glint-delay,
 section[data-in-view="false"] .haki-obs-scanline,
-[data-sea-active="off"] .island-shore-pulse,
 [data-sea-active="off"] .sea-island-gear,
 [data-sea-active="off"] .sea-island-gear-alt {
   animation-play-state: paused !important;
@@ -1842,19 +1841,9 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 
 /* =========================================================
-   SEA CHART: ISLAND RIPPLES AND GEAR EFFECTS
+   SEA CHART: ISLAND GEAR EFFECTS
    Composite-only (transform + opacity) for silky 60/120fps!
    ========================================================= */
-
-@keyframes island-shore-ripple {
-  0%, 100% { transform: scale(1); opacity: 0.55; }
-  50% { transform: scale(1.045); opacity: 0.88; }
-}
-
-.island-shore-pulse {
-  transform-origin: center center;
-  animation: island-shore-ripple 3.6s ease-in-out infinite;
-}
 
 @keyframes g4-island-spring {
   0% { transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
@@ -2233,7 +2222,6 @@ section[data-in-view="false"] .haki-obs-scanline,
   [data-gear-burst="4"] .poneglyph-slab,
   [data-gear-burst="4"] .poster-swing,
   .g4-steam-wisp,
-  .island-shore-pulse,
   .sea-island-gear,
   .sea-island-gear-alt,
   .df-thumb-boing-light,
