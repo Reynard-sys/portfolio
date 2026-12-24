@@ -11,7 +11,7 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 | Edges | Black ink shell around every mesh | Edges defined by light and rounded bevels |
 | Sea and sky | Flat harbour disk, a different sky in each stage | One sky and ocean system shared by all four stages |
 | Cards | Unlit flat slabs | Printed paper in lacquer or brass frames |
-| Page props | CSS dots and stripes | Cork, oak and parchment relief, poneglyph cubes in a jungle glade, an open oak chest, a navigator's desk |
+| Page props | CSS dots and stripes | Cork, oak and parchment relief, poneglyph cubes in a jungle glade, a 3D treasure chest, a navigator's desk |
 
 ## Art direction
 
@@ -34,7 +34,9 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 | `src/lib/render3d/wano.ts` | Wano scenery: torii, pagodas, cherry trees, Fuji, Onigashima, lanterns, petals |
 | `src/components/portfolio/WanoArcadeStage.tsx`, `wanoArcadeScene.ts` | Loads the arcade scene, and the scene itself: poster ring, camera, touch |
 | `src/components/portfolio/HeroSeaStage.tsx` | Loads and unloads the hero scene |
-| `src/components/portfolio/useReliefTilt.ts` | Pointer lean on posters, slabs and warrants |
+| `src/components/portfolio/useReliefTilt.ts` | Pointer lean on posters and slabs |
+| `src/lib/render3d/treasureChest.ts`, `chestShape.ts` | The treasure chest model, and the maths that builds it to fit the board of warrants |
+| `src/components/portfolio/TreasureVault.tsx`, `treasureChestScene.ts` | Certificates in the chest: opening, closing, spinning and the full-screen dive |
 | `src/app/globals.css`, "RELIEF" section | Physical materials for page props |
 | `src/components/portfolio/NavigatorDesk.tsx` | Charts and drafting tools behind the logbook |
 | `src/components/portfolio/SceneBackdrops.tsx` | Section scenery: rendered town behind the board and ship deck behind the chest (day and night), painted jungle behind the poneglyphs |
@@ -62,6 +64,12 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 3. Text always wins. If a texture competes with body copy, weaken the texture.
 4. Add `data-relief-tilt` to a plain wrapper, never to an element that already uses the CSS `rotate` property.
 5. Do not tilt while a Gear or Haki is active. They animate the same elements, and the X-ray lens needs flat 2D coordinates.
+
+### Treasure chest
+1. Certificates are page elements, not textures. `boardMatrix()` lays them on the lid while it moves, and the transform is removed at rest so text stays sharp.
+2. CSS decides the size of the board and the chest body. `shapeChest` builds the model to fit, so change sizes in `TreasureVault.module.css`.
+3. The scene draws only while something moves. Call `wake()` after changing the rig, and never add an idle loop.
+4. The page and the full-screen view share one canvas. Without WebGL a flat CSS chest takes its place and every control still works.
 
 ## Performance
 

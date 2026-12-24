@@ -3,8 +3,6 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
-  Award,
-  BadgeCheck,
   BookOpen,
   Calendar,
   Check,
@@ -33,15 +31,14 @@ import {
   BountyBoardContainer,
   CaptainLogbookContainer,
   DispatchDeskContainer,
-  MarineWarrantCard,
   PinnedPosterCard,
   PoneglyphSlab,
-  TreasureChestContainer,
 } from "./OnePieceContainers";
 import { BOARD_FILTERS, BountyWall, SmallPoster, type BoardFilter } from "./BountyWall";
 import { NavigatorDesk } from "./NavigatorDesk";
 import { RubberScrollReveal } from "./RubberScroll";
 import { JungleGlade, ShipDeck, TownSquare } from "./SceneBackdrops";
+import { TreasureVault } from "./TreasureVault";
 import {
   BOUNTY_ERAS,
   CREW_MATCHER_ROLES,
@@ -51,7 +48,6 @@ import {
   PORTFOLIO_PLANNED_TODOS,
   PORTFOLIO_PROJECTS,
   type GearLevel,
-  type PortfolioCertificate,
   type PortfolioEvent,
   type PortfolioProject,
 } from "./portfolioData";
@@ -1147,16 +1143,15 @@ export function PoneglyphEventsSection({
 }
 
 /* ============================================================================
-   4. MARINE HQ WAX-SEALED WARRANTS (CERTIFICATES)
-   Replaces the 4-control carousel with a compact, scannable 3x3 grid.
+   4. MARINE HQ WARRANTS (CERTIFICATES)
+   A 3D treasure chest: four warrants inside the lid, all of them full screen,
+   or shut to put everything away.
    ============================================================================ */
 export function MarineWarrantsCertsSection({
   sectionId,
   isDark,
   armamentOn = false,
   observationOn = false,
-  obsBurstKey = 0,
-  onSelectCert,
   onHoverReadout,
   onActionBurst,
 }: {
@@ -1164,293 +1159,45 @@ export function MarineWarrantsCertsSection({
   isDark: boolean;
   armamentOn?: boolean;
   observationOn?: boolean;
-  obsBurstKey?: number;
-  onSelectCert: (c: PortfolioCertificate) => void;
   onHoverReadout?: (text: string) => void;
   onActionBurst?: (
     el: Element | null,
     variant?: "armament" | "dawn" | "eclipse" | "observation"
   ) => void;
 }) {
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  const handleCopy = (e: React.MouseEvent, cert: PortfolioCertificate) => {
-    e.stopPropagation();
-    try {
-      navigator.clipboard?.writeText(cert.credentialId);
-    } catch {
-      // ignore clipboard errors
-    }
-    setCopiedId(cert.id);
-    fireArmamentClang(e.currentTarget, "ID COPIED!");
-    window.setTimeout(
-      () => setCopiedId((cur) => (cur === cert.id ? null : cur)),
-      1500
+  const handlePicked = (el: HTMLElement) => {
+    const sheet = el.querySelector("[data-dominion]") ?? el;
+    if (armamentOn) fireArmamentClang(sheet, "VERIFIED · KOKA!");
+    onActionBurst?.(
+      sheet,
+      armamentOn ? "armament" : observationOn ? "observation" : isDark ? "eclipse" : "dawn"
     );
   };
 
   return (
-    <section id={sectionId} className="op-scene-section relative isolate">
+    <section id={sectionId} className="op-scene-section op-vault-section relative isolate">
       <ShipDeck />
       <div className="voyage-content mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <RubberScrollReveal direction="up">
-          <div className="op-desk-note mb-10 flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7">
+          <div className="op-desk-note flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7">
             <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 lg:text-4xl">
               Marine HQ Warrants &amp; Certs
             </h2>
             <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
-              All {PORTFOLIO_CERTIFICATES.length} verified credentials in one view,
-              led by accredited cybersecurity certification (ISC2 CC).
+              {PORTFOLIO_CERTIFICATES.length} credentials in one chest, led by the
+              accredited ISC2 Certified in Cybersecurity. Pick one to read it.
             </p>
           </div>
         </RubberScrollReveal>
-
-        <TreasureChestContainer
-          isDark={isDark}
-          chestLabel={`TREASURE VAULT · ${PORTFOLIO_CERTIFICATES.length} VERIFIED CREDENTIALS`}
-          chestSublabel="ISC2 CC Accredited & Verified Certificates"
-        >
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-x-4">
-            {PORTFOLIO_CERTIFICATES.map((cert, idx) => {
-              const isAccredited = cert.id === "cert-isc2-cc";
-              const isCopied = copiedId === cert.id;
-              return (
-                <RubberScrollReveal
-                  key={cert.id}
-                  delayMs={(idx % 3) * 50}
-                  direction="up"
-                  className="h-full"
-                >
-                  <MarineWarrantCard
-                    isAccredited={isAccredited}
-                    isDark={isDark}
-                    armamentOn={armamentOn}
-                    observationOn={observationOn}
-                    obsBurstKey={obsBurstKey}
-                  >
-                    <div className="flex flex-1 flex-col">
-                      <div
-                        className={`flex items-center justify-between gap-2 border-b-2 border-dashed pb-2.5 pr-6 ${
-                          armamentOn
-                            ? "border-white/25"
-                            : isDark
-                              ? "border-[#8C6B46]/35"
-                              : "border-border-subtle"
-                        }`}
-                      >
-                        <span
-                          className={`inline-flex items-center gap-1.5 font-mono text-xs font-extrabold uppercase ${
-                            armamentOn
-                              ? "text-[#FDE047]"
-                              : isDark
-                                ? isAccredited
-                                  ? "text-[#F5B942]"
-                                  : "text-[#E5C185]"
-                                : "text-accent"
-                          }`}
-                        >
-                          {isAccredited ? (
-                            <Shield className="h-3.5 w-3.5" />
-                          ) : (
-                            <Award className="h-3.5 w-3.5" />
-                          )}
-                          {armamentOn
-                            ? "KOKA · VERIFIED"
-                            : isAccredited
-                              ? "Accredited Cert"
-                              : cert.certType}
-                        </span>
-                        <span
-                          className={`font-mono text-xs font-bold ${
-                            armamentOn
-                              ? "text-[#C4B5FD]"
-                              : isDark
-                                ? "text-[#C7B69B]"
-                                : "text-muted"
-                          }`}
-                        >
-                          {cert.year}
-                        </span>
-                      </div>
-
-                      <h3
-                        className={`mt-3 font-display text-lg font-extrabold leading-snug ${
-                          armamentOn
-                            ? "text-white"
-                            : isDark
-                              ? "text-[#FAF2E1]"
-                              : "text-ink"
-                        }`}
-                      >
-                        {cert.title}
-                      </h3>
-                      <p
-                        className={`mt-1 font-mono text-xs font-bold ${
-                          armamentOn
-                            ? "text-[#FDE047]"
-                            : isDark
-                              ? "text-[#E8B85B]"
-                              : "text-accent"
-                        }`}
-                      >
-                        {cert.issuer}
-                      </p>
-
-                      {/* Immediately Visible Credential ID Row (Recessed Dark Parchment Well!) */}
-                      <div
-                        className={`mt-3 flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
-                          armamentOn
-                            ? "border-[#FBBF24]/45 bg-black/65"
-                            : isDark
-                              ? "border-[#6E5338]/70 bg-[#140F0B]"
-                              : "border-border-subtle bg-surface-alt/90"
-                        }`}
-                      >
-                        <div className="min-w-0 font-mono text-xs">
-                          <span
-                            className={`font-extrabold ${
-                              armamentOn
-                                ? "text-[#C4B5FD]"
-                                : isDark
-                                  ? "text-[#B8A58A]"
-                                  : "text-muted"
-                            }`}
-                          >
-                            ID:{" "}
-                          </span>
-                          <span
-                            title={cert.credentialId}
-                            className={`block truncate font-bold ${
-                              armamentOn
-                                ? "text-white"
-                                : isDark
-                                  ? "text-[#FAF2E1]"
-                                  : "text-ink"
-                            }`}
-                          >
-                            {cert.credentialId}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={(e) => handleCopy(e, cert)}
-                          aria-label={`Copy credential ID ${cert.credentialId}`}
-                          className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border px-2 py-1 font-mono text-[11px] font-extrabold transition-colors ${
-                            armamentOn
-                              ? "border-[#FBBF24]/60 bg-[#F59E0B]/15 text-[#FDE047] hover:bg-[#F59E0B]/30"
-                              : isDark
-                                ? "border-[#8C673E] bg-[#281F17] text-[#FAF2E1] hover:border-[#F59E0B] hover:text-[#F5B942]"
-                                : "border-border-subtle bg-surface text-ink hover:border-accent hover:text-accent"
-                          }`}
-                        >
-                          {isCopied ? (
-                            <>
-                              <Check className="h-3 w-3 text-emerald-500" /> Copied
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3 w-3" /> Copy
-                            </>
-                          )}
-                        </button>
-                      </div>
-
-                      <p
-                        className={`gear-scalable-copy mt-2.5 text-xs leading-relaxed ${
-                          armamentOn
-                            ? "text-white/80"
-                            : isDark
-                              ? "text-[#D0C1A8]"
-                              : "text-muted"
-                        }`}
-                      >
-                        {cert.note}
-                      </p>
-
-                      {observationOn && !armamentOn && (
-                        <div
-                          className={`mt-2.5 rounded-lg border border-dashed border-[#D91B7A] px-2.5 py-1.5 font-mono text-[10.5px] font-extrabold text-[#F472B6] ${
-                            isDark ? "bg-[#150E0B]/95" : "bg-white/90"
-                          }`}
-                        >
-                          X-RAY · {cert.rank} · {cert.bounty}
-                        </div>
-                      )}
-
-                      {/* Verified Skills */}
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        {cert.verifiedSkills.map((skill) => (
-                          <span
-                            key={skill}
-                            className={`rounded border px-2 py-0.5 font-mono text-[11px] font-bold ${
-                              armamentOn
-                                ? "border-white/25 bg-black/55 text-white"
-                                : isDark
-                                  ? "border-[#664D34] bg-[#32271D] text-[#F5EBD6]"
-                                  : "border-border-subtle bg-surface-alt text-ink"
-                            }`}
-                          >
-                            {skill}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div
-                      className={`mt-4 flex items-center justify-end border-t pt-3 ${
-                        armamentOn
-                          ? "border-white/20"
-                          : isDark
-                            ? "border-[#8C6B46]/30"
-                            : "border-border-subtle"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onMouseEnter={() =>
-                          onHoverReadout?.(`${cert.title} · ${cert.issuer}`)
-                        }
-                        onMouseLeave={() =>
-                          onHoverReadout?.("OBSERVATION · X-RAY INVERT")
-                        }
-                        onClick={(e) => {
-                          const cardEl =
-                            e.currentTarget.closest("[data-dominion]") ??
-                            e.currentTarget;
-                          if (armamentOn) {
-                            fireArmamentClang(cardEl, "VERIFIED · KOKA!");
-                          }
-                          onActionBurst?.(
-                            cardEl,
-                            armamentOn
-                              ? "armament"
-                              : observationOn
-                                ? "observation"
-                                : isDark
-                                  ? "eclipse"
-                                  : "dawn"
-                          );
-                          onSelectCert(cert);
-                        }}
-                        className={`inline-flex cursor-pointer items-center gap-1 font-mono text-xs font-extrabold hover:underline ${
-                          armamentOn
-                            ? "text-[#FDE047]"
-                            : isDark
-                              ? "text-[#F5B942]"
-                              : "text-accent"
-                        }`}
-                      >
-                        <BadgeCheck className="h-3.5 w-3.5" />
-                        Verify Credential <ArrowUpRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </MarineWarrantCard>
-                </RubberScrollReveal>
-              );
-            })}
-          </div>
-        </TreasureChestContainer>
       </div>
+      <TreasureVault
+        certs={PORTFOLIO_CERTIFICATES}
+        isDark={isDark}
+        armamentOn={armamentOn}
+        observationOn={observationOn}
+        onHoverReadout={onHoverReadout}
+        onPicked={handlePicked}
+      />
     </section>
   );
 }

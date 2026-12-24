@@ -28,7 +28,6 @@ import {
   PORTFOLIO_NOW_STATUS,
   type GearLevel,
   type HakiKind,
-  type PortfolioCertificate,
   type PortfolioEvent,
   type PortfolioProject,
 } from "@/components/portfolio/portfolioData";
@@ -149,7 +148,6 @@ export function PortfolioExperience() {
 
   const [selectedProject, setSelectedProject] = useState<PortfolioProject | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<PortfolioEvent | null>(null);
-  const [selectedCert, setSelectedCert] = useState<PortfolioCertificate | null>(null);
 
   // Another impact (e.g. a Gear change) can interrupt the cut before its reveal.
   const revealed = hakiReady || (impact.variant !== "pulse" && impact.variant !== "ink");
@@ -601,14 +599,12 @@ export function PortfolioExperience() {
           onActionBurst={conquerorOn ? releaseWave : triggerImpact}
         />
 
-        {/* SECTION 05 · TREASURE CHEST VERIFIED CREDENTIALS (Certificates) */}
+        {/* SECTION 05 · 3D TREASURE CHEST (Certificates) */}
         <MarineWarrantsCertsSection
           sectionId="gl-certs"
           isDark={isDark}
           armamentOn={armamentOn}
           observationOn={observationOn}
-          obsBurstKey={obsBurstKey}
-          onSelectCert={setSelectedCert}
           onHoverReadout={setHoverReadout}
           onActionBurst={conquerorOn ? releaseWave : triggerImpact}
         />
@@ -705,10 +701,8 @@ export function PortfolioExperience() {
       <V4DetailModals
         selectedProject={selectedProject}
         selectedEvent={selectedEvent}
-        selectedCert={selectedCert}
         onCloseProject={() => setSelectedProject(null)}
         onCloseEvent={() => setSelectedEvent(null)}
-        onCloseCert={() => setSelectedCert(null)}
       />
 
       <Gear5CompanionHost

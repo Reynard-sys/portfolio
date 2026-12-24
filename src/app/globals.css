@@ -2647,32 +2647,6 @@ section[data-in-view="false"] .haki-obs-scanline,
   clip-path: var(--poneglyph-clip);
 }
 
-/* 4. Marine HQ Wax-Sealed Warrant */
-.op-marine-warrant {
-  background-color: #fffef9;
-  border: 2.5px solid #2a1b47;
-  border-radius: 10px;
-  box-shadow: 5px 6px 0 rgba(27, 17, 54, 0.34);
-}
-
-[data-theme="blackbeard"] .op-marine-warrant {
-  background: linear-gradient(175deg, #2b221a 0%, #201913 100%);
-  border-color: #8c6b43;
-  box-shadow:
-    inset 0 0 20px rgba(10, 6, 3, 0.38),
-    inset 0 1px 0 rgba(246, 224, 185, 0.16),
-    4px 8px 18px rgba(0, 0, 0, 0.72);
-}
-
-[data-theme="blackbeard"] .op-marine-warrant[data-accredited="true"] {
-  border-color: #e5a93c;
-  box-shadow:
-    inset 0 0 22px rgba(245, 158, 11, 0.1),
-    inset 0 1px 0 rgba(253, 224, 71, 0.24),
-    4px 8px 20px rgba(0, 0, 0, 0.78),
-    0 0 0 1px rgba(245, 158, 11, 0.3);
-}
-
 /* 6. Den Den Mushi Signal Station Console */
 .op-dispatch-desk {
   background: transparent;
@@ -3435,23 +3409,23 @@ section[data-in-view="false"] .haki-obs-scanline,
     12px 24px 30px -12px rgba(0, 0, 0, 0.75);
 }
 
+/* Marine warrant: a heavier sheet than a poster. Night only dims the paper. */
 .op-marine-warrant {
   background:
     linear-gradient(170deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0) 38%),
     url("/textures/parchment.webp") 0 0 / 520px,
-    #fdf8ea;
+    #fdf6e3;
   background-blend-mode: normal, hard-light, normal;
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.65),
-    0 1px 2px rgba(27, 17, 54, 0.35),
-    5px 10px 14px -5px rgba(27, 17, 54, 0.3),
-    10px 24px 34px -14px rgba(27, 17, 54, 0.4);
+    0 1px 1px rgba(20, 8, 2, 0.5),
+    3px 6px 9px -3px rgba(20, 8, 2, 0.5);
 }
 [data-theme="blackbeard"] .op-marine-warrant {
   background:
-    linear-gradient(170deg, rgba(255, 226, 178, 0.08) 0%, rgba(0, 0, 0, 0.12) 100%),
+    linear-gradient(170deg, rgba(255, 238, 204, 0.35) 0%, rgba(52, 28, 10, 0.16) 100%),
     url("/textures/parchment.webp") 0 0 / 520px,
-    #261e16;
+    #dcd2bc;
   background-blend-mode: normal, hard-light, normal;
 }
 
@@ -3632,6 +3606,11 @@ section[data-in-view="false"] .haki-obs-scanline,
     padding-top: 80px;
   }
 }
+/* The chest section is one composition, so it closes sooner than a tall board */
+.op-vault-section {
+  padding-bottom: clamp(72px, 8vw, 120px);
+  overflow-x: clip;
+}
 .op-scene {
   --night: #fff;
   background: var(--ground) 50% 0 / 440px var(--night);
@@ -3770,203 +3749,6 @@ section[data-in-view="false"] .haki-obs-scanline,
     0 2px 2px rgba(28, 10, 4, 0.6),
     10px 18px 16px -4px rgba(28, 10, 4, 0.5),
     24px 44px 60px -10px rgba(28, 10, 4, 0.65);
-}
-
-/* Treasure chest: open oak chest with steel fittings */
-.op-chest {
-  --oak: #c98338;
-  --oak-deep: #8a4f20;
-  --well: #6b3d1b;
-  --steel: #bcc2cb;
-  --steel-lit: #f4f6f9;
-  --steel-edge: #59606b;
-  --slant: 1.8%;
-  --post: 12px;
-  --beam: 34px;
-  filter: drop-shadow(0 22px 20px rgba(48, 26, 10, 0.32));
-}
-.op-chest[data-night] {
-  --oak: #8a5426;
-  --oak-deep: #5a3214;
-  --well: #3a200e;
-  --steel: #8f97a5;
-  --steel-lit: #d5dae3;
-  --steel-edge: #2f343d;
-  filter: drop-shadow(0 24px 24px rgba(0, 0, 0, 0.7));
-}
-@media (min-width: 640px) {
-  .op-chest {
-    --post: 18px;
-    --beam: 48px;
-  }
-}
-.op-chest-lid {
-  height: clamp(168px, 18vw, 244px);
-}
-.op-chest-lid-shell {
-  clip-path: polygon(0 20px, 100% 20px, calc(100% - var(--slant)) 100%, var(--slant) 100%);
-  background:
-    linear-gradient(180deg, rgba(40, 18, 4, 0.5) 20%, rgba(40, 18, 4, 0.08) 60%, rgba(40, 18, 4, 0.35) 100%),
-    url("/textures/oak.webp") 0 0 / 420px,
-    var(--oak);
-  background-blend-mode: normal, hard-light, normal;
-}
-/* Underside of the barrel lid: shaded at the ends, darkest beneath the beam */
-.op-chest-lid-lining {
-  inset: var(--beam) var(--post) 10px;
-  clip-path: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, var(--slant) 100%);
-  background:
-    linear-gradient(90deg, rgba(22, 9, 2, 0.8) 0%, rgba(22, 9, 2, 0) 9%, rgba(22, 9, 2, 0) 91%, rgba(22, 9, 2, 0.8) 100%),
-    linear-gradient(180deg, rgba(22, 9, 2, 0.72) 0%, rgba(22, 9, 2, 0.12) 46%, rgba(22, 9, 2, 0.4) 100%),
-    url("/textures/oak.webp") 0 0 / 300px,
-    var(--oak-deep);
-  background-blend-mode: normal, normal, hard-light, normal;
-}
-.op-chest-label {
-  top: var(--beam);
-  padding: 0 calc(var(--post) + 5%) 8px;
-  text-shadow: 0 1px 0 #1e0d03, 0 2px 8px rgba(20, 8, 2, 0.9);
-}
-.op-chest-beam {
-  height: var(--beam);
-  border-radius: 16px 16px 3px 3px / 20px 20px 3px 3px;
-  background:
-    linear-gradient(180deg, rgba(255, 232, 186, 0.5) 0%, rgba(255, 226, 170, 0.1) 34%, rgba(50, 22, 4, 0) 60%, rgba(50, 22, 4, 0.55) 100%),
-    url("/textures/oak.webp") 40px 20px / 380px,
-    var(--oak);
-  background-blend-mode: normal, hard-light, normal;
-  box-shadow: inset 0 0 0 1.5px rgba(62, 30, 8, 0.75), 0 5px 7px rgba(24, 10, 2, 0.5);
-}
-.op-chest-steel-svg {
-  height: auto;
-  filter: drop-shadow(0 2px 1px rgba(24, 10, 2, 0.55));
-}
-.op-chest-cap,
-.op-chest-hasp,
-.op-chest-corner,
-.op-chest-lock,
-.op-chest-hinge {
-  background:
-    radial-gradient(circle at 50% 50%, var(--steel-lit) 0 2px, var(--steel-edge) 2.4px 3.6px, transparent 4px) 50% 5px / 14px 14px no-repeat,
-    radial-gradient(circle at 50% 50%, var(--steel-lit) 0 2px, var(--steel-edge) 2.4px 3.6px, transparent 4px) 50% calc(100% - 5px) / 14px 14px no-repeat,
-    linear-gradient(115deg, var(--steel-lit) 0%, var(--steel) 38%, var(--steel) 62%, var(--steel-edge) 130%);
-  box-shadow: inset 0 0 0 1.5px var(--steel-edge), 0 2px 3px rgba(24, 10, 2, 0.5);
-}
-.op-chest-cap {
-  position: absolute;
-  inset-block: 0;
-  width: calc(var(--post) + 12px);
-  border-radius: 16px 3px 3px 3px / 20px 3px 3px 3px;
-}
-.op-chest-cap.right-0 {
-  border-radius: 3px 16px 3px 3px / 3px 20px 3px 3px;
-}
-.op-chest-hasp {
-  width: 34px;
-  height: calc(var(--beam) + 8px);
-  border-radius: 4px 4px 9px 9px;
-}
-.op-chest-hinge {
-  position: absolute;
-  top: -7px;
-  z-index: 2;
-  width: clamp(40px, 7vw, 86px);
-  height: 13px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, var(--steel-lit), var(--steel) 45%, var(--steel-edge));
-}
-.op-chest-well {
-  padding: 40px calc(var(--slant) + var(--post)) 74px;
-}
-.op-chest-well-frame {
-  clip-path: polygon(var(--slant) 0, calc(100% - var(--slant)) 0, 100% 100%, 0 100%);
-  background:
-    linear-gradient(180deg, rgba(40, 18, 4, 0.42), rgba(40, 18, 4, 0.1)),
-    url("/textures/oak.webp") 0 0 / 420px,
-    var(--oak);
-  background-blend-mode: normal, hard-light, normal;
-}
-.op-chest-well-lining {
-  inset: 14px var(--post) 0;
-  clip-path: polygon(var(--slant) 0, calc(100% - var(--slant)) 0, 100% 100%, 0 100%);
-  background:
-    linear-gradient(90deg, rgba(18, 7, 1, 0.78) 0%, rgba(18, 7, 1, 0) 7%, rgba(18, 7, 1, 0) 93%, rgba(18, 7, 1, 0.78) 100%),
-    linear-gradient(180deg, rgba(18, 7, 1, 0.75) 0, rgba(18, 7, 1, 0.3) 150px, rgba(18, 7, 1, 0.3) calc(100% - 110px), rgba(18, 7, 1, 0.7) 100%),
-    url("/textures/oak.webp") 0 0 / 512px,
-    var(--well);
-  background-blend-mode: normal, normal, hard-light, normal;
-}
-.op-chest-coin {
-  bottom: 14px;
-  left: 31%;
-  width: 54px;
-  filter: drop-shadow(0 4px 3px rgba(10, 4, 0, 0.7)) drop-shadow(0 0 12px rgba(255, 208, 60, 0.45));
-}
-.op-chest-front {
-  height: clamp(104px, 12vw, 158px);
-  margin-bottom: 16px;
-}
-.op-chest-panel {
-  clip-path: polygon(0 0, 100% 0, calc(100% - 1.4%) 100%, 1.4% 100%);
-  background:
-    linear-gradient(90deg, rgba(50, 22, 4, 0.3), rgba(50, 22, 4, 0) 5%, rgba(50, 22, 4, 0) 95%, rgba(50, 22, 4, 0.3)),
-    linear-gradient(180deg, rgba(40, 16, 2, 0.6) 26%, rgba(40, 16, 2, 0.04) 48%, rgba(40, 16, 2, 0.4) 100%),
-    url("/textures/oak.webp") 0 0 / 340px,
-    var(--oak);
-  background-blend-mode: normal, normal, hard-light, normal;
-}
-.op-chest-rim {
-  height: calc(var(--beam) * 0.72);
-  border-radius: 3px;
-}
-.op-chest-corner {
-  position: absolute;
-  inset-block: 0;
-  width: calc(1.4% + 26px);
-  background-position: 60% 46%, 60% calc(100% - 10px), 0 0;
-}
-.op-chest-brace {
-  position: absolute;
-  bottom: 0;
-  width: 22%;
-  fill: var(--oak-deep);
-  stroke: rgba(50, 22, 4, 0.7);
-  stroke-width: 1.5;
-}
-.op-chest-lock {
-  top: 4px;
-  bottom: 0;
-  width: 46px;
-  border-radius: 5px 5px 2px 2px;
-}
-.op-chest-lock::before,
-.op-chest-lock::after {
-  content: "";
-  position: absolute;
-  top: 40%;
-  left: 50%;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  translate: -50% 0;
-  background: #17120e;
-}
-.op-chest-lock::after {
-  top: calc(40% + 9px);
-  width: 6px;
-  height: 14px;
-  border-radius: 0 0 2px 2px;
-}
-.op-chest-foot {
-  position: absolute;
-  bottom: -14px;
-  width: clamp(48px, 9vw, 112px);
-  height: 26px;
-  border-radius: 3px;
-  background:
-    linear-gradient(180deg, rgba(40, 16, 2, 0.75) 50%, rgba(255, 226, 170, 0.16) 58%, rgba(40, 16, 2, 0.35) 100%),
-    var(--oak);
-  box-shadow: inset 0 0 0 1.5px rgba(62, 30, 8, 0.7);
 }
 
 /* Pointer lean, driven by useReliefTilt */
