@@ -105,6 +105,301 @@
   --sk-on-pri: #08050e;
 }
 
+/* Fixed chrome. The masthead is 75px tall; phones also have a tab bar. */
+:root {
+  --tabbar: 0px;
+}
+@media (max-width: 639.98px) {
+  :root {
+    --tabbar: calc(64px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Anchored sections land right under whatever is stuck to the top. */
+#main-content {
+  --page-bar: 0px;
+}
+#main-content:has([data-page-bar="sticky"]) {
+  --page-bar: 56px;
+}
+#main-content section[id] {
+  scroll-margin-top: calc(75px + var(--page-bar));
+}
+
+/* The section under a page bar shares its border and gives up its height. */
+[data-page-bar] + section {
+  --lead: 56px;
+  border-top-width: 0;
+}
+
+/* A phone on its side has no height to spare for a second sticky bar. */
+@media (max-height: 500px) {
+  [data-page-bar] {
+    position: relative;
+    top: 0;
+  }
+  [data-page-bar] + section {
+    --lead: 0px;
+  }
+  #main-content:has([data-page-bar="sticky"]) {
+    --page-bar: 0px;
+  }
+}
+
+.site-tabbar {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@media (hover: hover) and (pointer: fine) {
+  .site-nav-link::after {
+    content: "";
+    position: absolute;
+    inset: auto 12px 6px;
+    height: 3px;
+    border-radius: 2px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 200ms var(--ease-out);
+  }
+  .site-nav-link:hover::after {
+    transform: scaleX(1);
+  }
+}
+.site-nav-link[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 12px 6px;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: none;
+}
+
+/* A sheet above the tab bar on phones, a menu under its button elsewhere. */
+.powers-panel {
+  inset: auto 12px calc(var(--tabbar) + 12px);
+  max-height: calc(100dvh - var(--tabbar) - 24px);
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 160ms var(--ease-out), transform 200ms var(--ease-out),
+    overlay 200ms allow-discrete, display 200ms allow-discrete;
+}
+.powers-panel:popover-open {
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  .powers-panel:popover-open {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (min-width: 640px) {
+  .powers-panel {
+    inset: 83px max(24px, calc((100vw - 1360px) / 2 + 32px)) auto auto;
+    width: 372px;
+    max-height: calc(100dvh - 99px);
+    transform: translateY(-8px);
+  }
+  @starting-style {
+    .powers-panel:popover-open {
+      transform: translateY(-8px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .powers-panel {
+    transition: none;
+  }
+}
+
+/* Opened from the corner button, the menu grows out of that corner. */
+@media (min-width: 640px) {
+  .powers-panel[data-from="dock"] {
+    inset: auto 20px 84px auto;
+    transform: translateY(8px);
+  }
+  .powers-panel[data-from="dock"]:popover-open {
+    transform: none;
+  }
+}
+
+/* Powers in the right margin. A slim rail that names each power on hover, spelled out once there is room. */
+.powers-dock {
+  position: fixed;
+  top: calc(50% + 37px);
+  right: 10px;
+  z-index: 35;
+  display: none;
+  width: 54px;
+  padding: 5px;
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface);
+  border: 2.5px solid var(--color-stroke-ink);
+  border-radius: 16px;
+  box-shadow: 4px 5px 0 var(--color-shadow-cel);
+  transform: translateY(-50%);
+}
+.powers-dock > div {
+  display: grid;
+  gap: 2px;
+}
+.powers-dock > div + div {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 2px solid var(--color-border-subtle);
+}
+.powers-dock h2 {
+  display: none;
+  padding: 4px 8px 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+.powers-dock button {
+  position: relative;
+  display: grid;
+  height: 39px;
+  place-items: center;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 140ms, transform 140ms var(--ease-out);
+}
+.powers-dock button:active {
+  transform: scale(0.94);
+}
+.powers-dock b {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+}
+.powers-dock div:first-child button:first-of-type b {
+  font-size: 13px;
+}
+.powers-dock svg {
+  width: 18px;
+  height: 18px;
+}
+.powers-dock button > span {
+  font-size: 13px;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+}
+.powers-dock strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 800;
+}
+@media (hover: hover) and (pointer: fine) {
+  .powers-dock button:not([aria-pressed="true"], [aria-checked="true"]):hover {
+    background: var(--color-bg-surface-alt);
+  }
+}
+@media (width >= 80rem) and (height >= 35rem) {
+  .powers-dock {
+    display: block;
+  }
+  .powers-pill.powers-pill {
+    display: none;
+  }
+}
+@media (80rem <= width < 111.25rem) {
+  /* The page keeps its content clear of the rail. */
+  .voyage-content {
+    max-width: min(1360px, 100% - 80px);
+  }
+  .powers-dock button > span {
+    position: absolute;
+    right: calc(100% + 14px);
+    padding: 7px 12px;
+    color: var(--color-text-primary);
+    background: var(--color-bg-surface);
+    border: 2.5px solid var(--color-stroke-ink);
+    border-radius: 12px;
+    box-shadow: 3px 3px 0 var(--color-shadow-cel);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateX(6px);
+    transition: opacity 120ms, transform 160ms var(--ease-out), visibility 0s 160ms;
+  }
+  .powers-dock button:is(:hover, :focus-visible) > span {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+}
+@media (width >= 111.25rem) {
+  .powers-dock {
+    right: 14px;
+    width: 196px;
+    padding: 8px;
+  }
+  .powers-dock h2 {
+    display: block;
+  }
+  .powers-dock button {
+    height: 46px;
+    grid-template-columns: 40px 1fr;
+    justify-items: center;
+  }
+  .powers-dock button > span {
+    justify-self: start;
+  }
+  /* "Base" is spelled out beside it here */
+  .powers-dock div:first-child button:first-of-type b {
+    width: 12px;
+    height: 12px;
+    overflow: hidden;
+    border: 2.5px solid currentColor;
+    border-radius: 50%;
+    text-indent: 100%;
+  }
+}
+
+/* The same corner on smaller screens. It steps aside where something else needs the spot. */
+.powers-pill {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--tabbar) + 16px);
+  z-index: 35;
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 7px;
+  padding-inline: 14px 17px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface);
+  border: 2.5px solid var(--color-stroke-ink);
+  border-radius: 999px;
+  box-shadow: 3px 4px 0 var(--color-shadow-cel);
+  cursor: pointer;
+  transition: opacity 180ms, transform 220ms var(--ease-out), visibility 0s;
+}
+.powers-pill:active {
+  transform: translate(2px, 3px);
+  box-shadow: 1px 1px 0 var(--color-shadow-cel);
+}
+.powers-pill[data-aside] {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(14px);
+  transition-delay: 0s, 0s, 180ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .powers-dock :is(button, span),
+  .powers-pill {
+    transition: none !important;
+  }
+}
+
 html {
   scroll-behavior: smooth;
   background-color: var(--color-bg-canvas);
@@ -115,11 +410,8 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
-/* Respect direct game exits even before React hydrates the portfolio. */
-html:has(#gl-arcade:target) {
-  scroll-behavior: auto;
-}
-html:has(#gl-arcade:target) [data-site-intro] {
+/* The intro plays once a visit. Hidden before React hydrates, so it never flashes. */
+html[data-intro-seen] [data-site-intro] {
   display: none;
 }
 
@@ -1183,128 +1475,6 @@ a {
 @media (hover: hover) and (pointer: fine) {
   [data-gear="5"] .rubber-card:hover {
     transform: translate3d(-4px, -8px, 0) scale3d(1.03, 1.015, 1) rotate(-0.8deg);
-  }
-}
-
-/* Passed islands share the active power's ink. The route also carries the Gear color. */
-.voyage-map {
-  --voyage-ink: var(--voyage-haki, var(--voyage-gear, var(--color-accent-primary)));
-  --voyage-fill: color-mix(in srgb, var(--voyage-ink) 90%, var(--color-text-primary));
-  --voyage-label: color-mix(in srgb, var(--voyage-ink) 70%, var(--color-text-primary));
-  --voyage-start: var(--voyage-gear, var(--voyage-fill));
-}
-[data-haki="observation"] .voyage-map { --voyage-haki: #d91b7a; }
-[data-haki="armament"] .voyage-map {
-  --voyage-haki: #fbbf24;
-  --voyage-label: var(--color-feedback-warn);
-}
-[data-haki="conqueror"] .voyage-map { --voyage-haki: #ff103e; }
-[data-theme="blackbeard"] .voyage-map {
-  --voyage-fill: color-mix(in srgb, var(--voyage-ink) 78%, white);
-}
-
-.voyage-route {
-  background: linear-gradient(to right, var(--voyage-start), var(--voyage-fill));
-}
-.voyage-spine .voyage-route {
-  background: linear-gradient(var(--voyage-start), var(--voyage-fill));
-  transition: transform 200ms var(--ease-out);
-}
-.voyage-dot {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--color-bg-surface);
-  border: 2px solid var(--color-stroke-ink);
-  transition: background-color 150ms, border-color 150ms;
-}
-.voyage-stop[data-passed] .voyage-dot {
-  background: var(--voyage-fill);
-  border-color: color-mix(in srgb, var(--voyage-fill) 50%, var(--color-text-primary));
-}
-.voyage-map .tabular-nums {
-  color: var(--voyage-label);
-}
-.voyage-stop[aria-current] {
-  color: var(--color-bg-surface);
-  background: var(--voyage-label);
-}
-.voyage-stop[aria-current] .voyage-dot {
-  background: var(--color-bg-surface);
-  border-color: currentColor;
-  border-radius: 3px;
-  transform: rotate(45deg);
-}
-[data-haki="armament"] .voyage-stop[aria-current] {
-  color: #fbbf24;
-  background: #100818;
-  box-shadow: inset 0 0 0 2px #fbbf24, 2px 2px 0 var(--color-stroke-ink);
-}
-@media (hover: hover) and (pointer: fine) {
-  .voyage-stop:hover:not([aria-current]) .voyage-dot {
-    border-color: var(--voyage-fill);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--voyage-fill) 24%, transparent);
-  }
-}
-
-/* The dock changes shape to fit the margin. The grid stays centered. */
-@media (80rem <= width < 111.25rem) {
-  .voyage-content {
-    max-width: min(1360px, 100% - 80px);
-  }
-  .voyage-dock {
-    right: 10px;
-  }
-  .voyage-dock .voyage-rail {
-    width: 46px;
-    padding: 6px 5px;
-  }
-  .voyage-rail .voyage-label {
-    display: none;
-  }
-  .voyage-rail .voyage-progress {
-    justify-content: center;
-    padding-inline: 0;
-  }
-  .voyage-rail .voyage-stop {
-    grid-template-columns: 1fr;
-    padding: 6px 0;
-  }
-  .voyage-rail .voyage-stop:is(:hover, :focus-visible)::before {
-    content: attr(aria-label);
-    position: absolute;
-    right: calc(100% + 14px);
-    white-space: nowrap;
-    pointer-events: none;
-    padding: 5px 9px;
-    color: var(--color-text-primary);
-    background: var(--color-bg-surface);
-    border: 2px solid var(--color-stroke-ink);
-    border-radius: 9px;
-    box-shadow: 3px 3px var(--color-shadow-cel);
-  }
-  .voyage-rail .voyage-spine {
-    right: calc(50% - 1.5px);
-  }
-  .voyage-rail .voyage-options {
-    grid-template-columns: 1fr;
-  }
-  .voyage-options [role="radio"] svg {
-    width: 16px;
-    height: 16px;
-  }
-}
-.voyage-dock {
-  max-height: calc(100dvh - 100px);
-  top: max(50%, 340px);
-}
-@media (max-height: 620px) {
-  .voyage-dock {
-    top: 86px;
-    translate: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
   }
 }
 

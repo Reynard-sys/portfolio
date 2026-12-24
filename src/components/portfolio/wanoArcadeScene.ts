@@ -796,7 +796,8 @@ export function mountWanoArcade(
   });
   resize.observe(host);
   resize.observe(frame);
-  const io = new IntersectionObserver(([entry]) => {
+  const io = new IntersectionObserver((entries) => {
+    const entry = entries.at(-1);
     visible = Boolean(entry?.isIntersecting);
     wake();
   });

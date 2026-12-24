@@ -22,6 +22,7 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
+import { ContactLink } from "@/components/site/ContactLink";
 import { ProjectOnePieceIcon, StrawHatDenDenMushi } from "./OnePieceArt";
 import {
   ArmamentShineOverlay,
@@ -74,8 +75,11 @@ export function BountyBoardProjectsSection({
   onSelectProject,
   onHoverReadout,
   onActionBurst,
+  titleAs: Title = "h2",
 }: {
   sectionId: string;
+  /** The heading level; it looks the same either way. */
+  titleAs?: "h1" | "h2";
   isDark: boolean;
   observationOn: boolean;
   armamentOn: boolean;
@@ -136,9 +140,9 @@ export function BountyBoardProjectsSection({
       <div className="voyage-content mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <RubberScrollReveal direction="up">
           <div className="op-desk-note mb-10 flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7">
-            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 lg:text-4xl">
+            <Title className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 lg:text-4xl">
               Project Bounty Board
-            </h2>
+            </Title>
             <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
               Pinned builds from the Grand Line—flagships with architecture
               snapshots and real impact metrics first, followed by the full crew
@@ -763,12 +767,7 @@ export function LogbookExperienceSection({
                             : "border-border-subtle"
                       }`}
                     >
-                      <a
-                        href="#gl-contact"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          scrollToSection("gl-contact", gearMode);
-                        }}
+                      <ContactLink
                         className={`rubber-pill inline-flex items-center gap-2 rounded-xl border-2 px-4 py-2 font-mono text-xs font-extrabold ${
                           isDark && !armamentOn
                             ? "border-[#1E1007] bg-[#F59E0B] text-[#1A0E06] shadow-[3px_3px_0_rgba(0,0,0,0.6)]"
@@ -776,8 +775,8 @@ export function LogbookExperienceSection({
                         }`}
                       >
                         <FileText className="h-3.5 w-3.5" />
-                        Request Résumé / Hire
-                      </a>
+                        Request my résumé
+                      </ContactLink>
                       <span className={`inline-flex items-center gap-1.5 font-mono text-xs font-bold ${pageMuted}`}>
                         <MapPin className={`h-3.5 w-3.5 ${pageAccent}`} />
                         {PORTFOLIO_NOW_STATUS.availability}
@@ -988,6 +987,7 @@ export function PoneglyphEventsSection({
   observationOn = false,
   obsBurstKey = 0,
   onSelectEvent,
+  onSelectProject,
   onHoverReadout,
   onActionBurst,
 }: {
@@ -998,6 +998,7 @@ export function PoneglyphEventsSection({
   observationOn?: boolean;
   obsBurstKey?: number;
   onSelectEvent: (ev: PortfolioEvent) => void;
+  onSelectProject: (project: PortfolioProject) => void;
   onHoverReadout?: (text: string) => void;
   onActionBurst?: (
     el: Element | null,
@@ -1024,7 +1025,9 @@ export function PoneglyphEventsSection({
         </RubberScrollReveal>
 
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 md:gap-x-8 md:gap-y-12">
-          {PORTFOLIO_EVENTS.map((ev, idx) => (
+          {PORTFOLIO_EVENTS.map((ev, idx) => {
+            const build = PORTFOLIO_PROJECTS.find((p) => p.id === ev.projectId);
+            return (
             <RubberScrollReveal
               key={ev.id}
               delayMs={idx * 70}
@@ -1033,7 +1036,7 @@ export function PoneglyphEventsSection({
             >
               <PoneglyphSlab
                 isDark={isDark}
-                decipherDelayMs={1100 + idx * 220}
+                decipherDelayMs={250 + (idx % 2) * 120}
                 glyphSeed={idx + 1}
                 sideFace={idx % 2 === 0 ? "right" : "left"}
                 armamentOn={armamentOn}
@@ -1120,22 +1123,25 @@ export function PoneglyphEventsSection({
                       );
                       onSelectEvent(ev);
                     }}
-                    className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-xs font-extrabold text-[#F59E0B] hover:underline"
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 font-mono text-[13px] font-extrabold text-[#F59E0B] hover:underline"
                   >
                     View Details <ArrowUpRight className="h-3.5 w-3.5" />
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection("gl-projects", gearMode)}
-                    className="inline-flex cursor-pointer items-center gap-1 font-mono text-xs font-bold text-[#C4B5FD] hover:text-white"
-                  >
-                    <Terminal className="h-3.5 w-3.5" /> See Build on Board
-                  </button>
+                  {build && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectProject(build)}
+                      className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 font-mono text-xs font-bold text-[#C4B5FD] hover:text-white"
+                    >
+                      <Terminal className="h-3.5 w-3.5" /> See {build.title}
+                    </button>
+                  )}
                 </div>
               </PoneglyphSlab>
             </RubberScrollReveal>
-          ))}
+            );
+          })}
         </div>
       </div>
     </section>
@@ -1224,18 +1230,22 @@ export function DispatchDeskContactSection({
   onImpact?: (el: Element | null, label: string) => void;
 }) {
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [copiedMessage, setCopiedMessage] = useState(false);
   const [snailRinging, setSnailRinging] = useState(false);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || !message.trim()) return;
+    if (!name.trim() || !message.trim()) return;
+    // There is no mail server behind this site, so the visitor's own email app sends it
+    window.location.href = `mailto:${PORTFOLIO_NOW_STATUS.email}?subject=${encodeURIComponent(
+      `Portfolio message from ${name.trim()}`
+    )}&body=${encodeURIComponent(`${message.trim()}\n\n${name.trim()}`)}`;
     setSent(true);
     setSnailRinging(true);
-    onImpact?.(e.currentTarget, "MESSAGE DISPATCHED!");
+    onImpact?.(e.currentTarget, "PURU PURU PURU!");
     window.setTimeout(() => setSnailRinging(false), 1800);
   };
 
@@ -1251,22 +1261,22 @@ export function DispatchDeskContactSection({
   };
 
   const inputClass = armamentOn
-    ? "w-full rounded-xl border-[2.5px] border-[#FBBF24]/55 bg-black/65 px-3.5 py-2.5 text-sm font-medium text-white placeholder:text-white/55 focus:border-[#FDE047] focus:outline-none"
+    ? "w-full rounded-xl border-[2.5px] border-[#FBBF24]/55 bg-black/65 px-3.5 py-2.5 text-base font-medium text-white placeholder:text-white/55 focus:border-[#FDE047] focus:outline-none"
     : isDark
-      ? "w-full rounded-xl border-[2.5px] border-[#6D46B8] bg-[#0D0819] px-3.5 py-2.5 text-sm font-medium text-[#F5F2FF] placeholder:text-[#9D8EC7] focus:border-[#F59E0B] focus:outline-none"
-      : "w-full rounded-xl border-[2.5px] border-border-ink bg-surface px-3.5 py-2.5 text-sm font-medium text-ink placeholder:text-muted/75 focus:border-accent focus:outline-none";
+      ? "w-full rounded-xl border-[2.5px] border-[#6D46B8] bg-[#0D0819] px-3.5 py-2.5 text-base font-medium text-[#F5F2FF] placeholder:text-[#9D8EC7] focus:border-[#F59E0B] focus:outline-none"
+      : "w-full rounded-xl border-[2.5px] border-border-ink bg-surface px-3.5 py-2.5 text-base font-medium text-ink placeholder:text-muted/75 focus:border-accent focus:outline-none";
 
   return (
     <section id={sectionId} className="py-14 sm:py-20">
       <div className="voyage-content mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <RubberScrollReveal direction="up">
-          <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
-              Den Den Mushi Dispatch Desk
+          <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
+            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 sm:text-4xl">
+              Call the Den Den Mushi
             </h2>
-            <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
-              Hiring for full-stack or frontend roles, or want to collaborate?
-              Send a direct signal below.
+            <p className="gear-scalable-copy max-w-xl text-[15px] text-muted sm:text-base">
+              Hiring for a full-stack or frontend role, or want to build
+              something together? Write to me.
             </p>
           </div>
         </RubberScrollReveal>
@@ -1323,9 +1333,9 @@ export function DispatchDeskContactSection({
               </>
             }
           >
-            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+            <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-8">
               {/* Left: Interactive Den Den Mushi Transponder Unit */}
-              <div className="flex flex-col items-center text-center lg:col-span-4">
+              <div className="flex items-center gap-4 text-left lg:col-span-4 lg:flex-col lg:gap-0 lg:text-center">
                 <button
                   type="button"
                   onClick={(e) => {
@@ -1337,7 +1347,7 @@ export function DispatchDeskContactSection({
                     window.setTimeout(() => setSnailRinging(false), 1400);
                   }}
                   aria-label="Ring the Straw Hat Den Den Mushi"
-                  className={`rubber-card relative grid h-44 w-44 cursor-pointer place-items-center rounded-2xl border-[3px] p-4 ${
+                  className={`rubber-card relative grid size-24 shrink-0 cursor-pointer place-items-center rounded-2xl border-[3px] p-2 lg:size-44 lg:p-4 ${
                     armamentOn
                       ? "border-[#FBBF24] bg-black/65 shadow-[5px_5px_0_#A855F7]"
                       : isDark
@@ -1346,13 +1356,14 @@ export function DispatchDeskContactSection({
                   }`}
                 >
                   <StrawHatDenDenMushi
-                    className="h-32 w-32"
+                    className="size-18 lg:size-32"
                     isDark={isDark || armamentOn}
                     ringing={snailRinging || drumsOn}
                   />
                 </button>
+                <div>
                 <p
-                  className={`mt-4 font-display text-lg font-extrabold ${
+                  className={`font-display lg:mt-4 text-lg font-extrabold ${
                     armamentOn ? "text-white" : "text-ink"
                   }`}
                 >
@@ -1370,6 +1381,7 @@ export function DispatchDeskContactSection({
                     X-RAY · FREQ 1044.5 MHz · TAP SNAIL TO RING
                   </div>
                 )}
+                </div>
               </div>
 
               {/* Right: Clean, Accessible Contact Form */}
@@ -1390,36 +1402,50 @@ export function DispatchDeskContactSection({
                         armamentOn ? "text-white" : "text-ink"
                       }`}
                     >
-                      Signal Received!
+                      Your email is ready to send
                     </h3>
                     <p
                       className={`mt-2 text-sm ${
                         armamentOn ? "text-white/80" : "text-muted"
                       }`}
                     >
-                      Thanks, {name}. You can also email{" "}
+                      Press send in your email app and it reaches me directly. If
+                      nothing opened, copy your message and email{" "}
                       <a
                         href={`mailto:${PORTFOLIO_NOW_STATUS.email}`}
                         className="font-bold text-accent underline"
                       >
                         {PORTFOLIO_NOW_STATUS.email}
-                      </a>{" "}
-                      directly.
+                      </a>
+                      .
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSent(false);
-                        setMessage("");
-                      }}
-                      className="rubber-pill mt-4 cursor-pointer rounded-lg border-2 border-border-ink bg-surface-alt px-4 py-2 font-mono text-xs font-extrabold text-ink"
-                    >
-                      Send Another Message
-                    </button>
+                    <div className="mt-5 flex flex-wrap justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(message);
+                            setCopiedMessage(true);
+                            window.setTimeout(() => setCopiedMessage(false), 1600);
+                          } catch {
+                            setSent(false); // Back to the form, where the text can be selected
+                          }
+                        }}
+                        className="rubber-pill min-h-11 cursor-pointer rounded-lg border-2 border-border-ink bg-accent px-4 font-display text-sm font-extrabold text-on-accent"
+                      >
+                        {copiedMessage ? "Message copied" : "Copy message"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSent(false)}
+                        className="rubber-pill min-h-11 cursor-pointer rounded-lg border-2 border-border-ink bg-surface-alt px-4 font-display text-sm font-extrabold text-ink"
+                      >
+                        Edit message
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <form onSubmit={handleSubmit} className="space-y-4">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
                         <label
                           htmlFor="contact-name"
@@ -1431,6 +1457,7 @@ export function DispatchDeskContactSection({
                         </label>
                         <input
                           id="contact-name"
+                          autoComplete="name"
                           type="text"
                           required
                           value={name}
@@ -1441,29 +1468,6 @@ export function DispatchDeskContactSection({
                           className={inputClass}
                         />
                       </div>
-
-                      <div>
-                        <label
-                          htmlFor="contact-email"
-                          className={`mb-1.5 block font-mono text-xs font-extrabold uppercase ${
-                            armamentOn ? "text-[#FDE047]" : "text-ink"
-                          }`}
-                        >
-                          Email
-                        </label>
-                        <input
-                          id="contact-email"
-                          type="email"
-                          required
-                          value={email}
-                          onFocus={() => setSnailRinging(true)}
-                          onBlur={() => setSnailRinging(false)}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="you@company.com"
-                          className={inputClass}
-                        />
-                      </div>
-                    </div>
 
                     <div>
                       <label
@@ -1490,19 +1494,14 @@ export function DispatchDeskContactSection({
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                       <button
                         type="submit"
-                        className="rubber-pill cursor-pointer rounded-xl border-[3px] border-border-ink bg-accent px-6 py-2.5 font-display text-sm font-extrabold uppercase tracking-wide text-on-accent shadow-[4px_4px_0_var(--color-shadow-cel)]"
+                        className="rubber-pill cursor-pointer rounded-xl border-[3px] border-border-ink bg-accent px-6 py-2.5 font-display text-base font-extrabold text-on-accent shadow-[4px_4px_0_var(--color-shadow-cel)]"
                       >
-                        Send Message
+                        Write the email
                       </button>
 
-                      <a
-                        href={`mailto:${PORTFOLIO_NOW_STATUS.email}?subject=Portfolio%20Inquiry`}
-                        className={`font-mono text-xs font-bold hover:text-accent ${
-                          armamentOn ? "text-[#C4B5FD]" : "text-muted"
-                        }`}
-                      >
-                        Or open default mail client →
-                      </a>
+                      <p className={`text-sm ${armamentOn ? "text-white/80" : "text-muted"}`}>
+                        Opens in your email app, ready to send.
+                      </p>
                     </div>
                   </form>
                 )}

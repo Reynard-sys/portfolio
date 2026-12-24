@@ -42,7 +42,7 @@ export function WanoArcadeStage({
     const host = hostRef.current;
     if (!host) return;
     const io = new IntersectionObserver(
-      ([entry]) => setNear(Boolean(entry?.isIntersecting)),
+      (entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)),
       { rootMargin: "500px 0px" }
     );
     io.observe(host);

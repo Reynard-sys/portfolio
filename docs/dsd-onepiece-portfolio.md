@@ -156,10 +156,10 @@ All interactive states (default, hover, focus, active, disabled, loading, empty,
 
 The portfolio follows these product decisions.
 
-1. **Always-Available Global Controls (Voyage Map + Hero):** The aligned middle-right Voyage Map docks compact **Gear Shifter (`Base`, `G2`, `G3`, `G4`, `G5`)** and **Exclusive Haki Radio (`Observation`, `Armament`, `Conqueror`)** controls so visitors can shift modes anywhere on the site.
+1. **Always-Available Global Controls:** The header Powers menu holds the **Gear Shifter** (Base, Gears 2–5), the **Exclusive Haki Radio**, Luffy and music on every page. See "Site Structure" in `DESIGN.md`.
 2. **Upgraded Gears 2–5:**
    - **Base:** Calm default state with pleasant `~850ms` smooth section scrolling.
-   - **Gear 2 (Jet Velocity):** Blazing `~170ms` Voyage Map scrolling, `65ms` transitions, crimson-pink jet steam bursts, and edge speed streaks.
+   - **Gear 2 (Jet Velocity):** Blazing `~170ms` section scrolling, `65ms` transitions, crimson-pink jet steam bursts, and edge speed streaks.
    - **Gear 3 (Bone Balloon):** Inflated typography plus **balloon blow-up hover scaling** on cards, badges, and buttons.
    - **Gear 4 (Boundman):** Obsidian armor fused with **crimson-red Haki flame trim**, coiled spring compression/rebound on press & hover, and heavy scroll recoil.
    - **Gear 5 (Sun God Nika):** Replaces the standalone Drums toggle—activates whole-site `DOOM · DUT · DA · DA` staggered bounce rhythm with an optional mute/unmute beat audio switch.

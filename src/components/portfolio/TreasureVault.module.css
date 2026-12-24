@@ -266,6 +266,7 @@
 }
 .title {
   display: -webkit-box;
+  flex-shrink: 0;
   overflow: hidden;
   margin-top: 7px;
   -webkit-box-orient: vertical;
@@ -392,7 +393,7 @@
     height: 44px;
   }
 }
-@container (min-width: 330px) and (min-height: 138px) {
+@container (min-width: 330px) and (min-height: 172px) {
   .skills {
     display: flex;
     max-height: 26px;

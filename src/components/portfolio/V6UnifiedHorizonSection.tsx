@@ -216,7 +216,7 @@ export function V6UnifiedHorizonSection({
                     : "bg-[#1B1136]"
                 }`}
               >
-                Cross-Guild Target Scrolls · Someday (TBD)
+                Goals without a date yet
               </span>
               <span
                 aria-hidden="true"

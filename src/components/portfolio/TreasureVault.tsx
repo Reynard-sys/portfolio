@@ -334,7 +334,7 @@ export function TreasureVault({
     const stage = stageRef.current;
     if (!stage) return;
     const io = new IntersectionObserver(
-      ([entry]) => setNear(Boolean(entry?.isIntersecting)),
+      (entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)),
       { rootMargin: "700px 0px" }
     );
     io.observe(stage);
@@ -373,7 +373,8 @@ export function TreasureVault({
           r.lid = 0;
           r.lidTo = 0;
           watch = new IntersectionObserver(
-            ([entry]) => {
+            (entries) => {
+              const entry = entries.at(-1);
               if (!entry?.isIntersecting) return;
               watch?.disconnect();
               if (r.waiting) swing(true);

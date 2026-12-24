@@ -118,7 +118,7 @@ export default function KingOfTheSeas() {
     <main id="main-content" className={s.root} data-night={v?.dark ?? dark} data-playing={!!v}>
       <div className={s.scene} />
       <header className={s.bar}>
-        <Link prefetch={false} href="/#gl-arcade" className={s.back}>
+        <Link prefetch={false} href="/play" className={s.back}>
           <ArrowLeft size={18} /> Arcade
         </Link>
         <div className={s.logo}>

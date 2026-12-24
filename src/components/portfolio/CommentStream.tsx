@@ -244,12 +244,13 @@ export function CommentStream({
     const resize = new ResizeObserver(layout);
     resize.observe(root);
     resize.observe(frame);
-    const seen = new IntersectionObserver(([entry]) => {
+    const seen = new IntersectionObserver((entries) => {
+      const entry = entries.at(-1);
       l.visible = Boolean(entry?.isIntersecting);
       wake();
     });
     seen.observe(root);
-    const approach = new IntersectionObserver(([entry]) => setNear(Boolean(entry?.isIntersecting)), {
+    const approach = new IntersectionObserver((entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)), {
       rootMargin: "500px 0px",
     });
     approach.observe(root);

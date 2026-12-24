@@ -515,7 +515,7 @@ export function V6SeaChartSection({
       runway && typeof IntersectionObserver !== "undefined"
         ? new IntersectionObserver(
             (entries) => {
-              const entry = entries[0];
+              const entry = entries.at(-1);
               if (!entry) return;
               isInViewportRef.current = entry.isIntersecting;
               if (entry.isIntersecting) {

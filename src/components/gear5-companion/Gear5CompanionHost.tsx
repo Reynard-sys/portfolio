@@ -443,7 +443,7 @@ export function Gear5CompanionHost({
       />
 
       {showHud && (
-        <div className="fixed bottom-4 left-4 z-[74] flex max-w-[calc(100vw-32px)] flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-2xl border-[2.5px] border-border-ink bg-surface/92 px-3 py-2 font-mono text-[10px] font-bold text-muted shadow-[4px_4px_0_var(--color-shadow-cel)] backdrop-blur-md">
+        <div className="fixed bottom-[calc(var(--tabbar)+16px)] left-4 z-[74] flex max-w-[calc(100vw-32px)] flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-2xl border-[2.5px] border-border-ink bg-surface/92 px-3 py-2 font-mono text-[10px] font-bold text-muted shadow-[4px_4px_0_var(--color-shadow-cel)] backdrop-blur-md">
           <span className="inline-flex items-center gap-1 rounded-full border border-border-ink bg-accent px-2 py-0.5 text-[10px] font-extrabold text-on-accent">
             <Cloud className="h-3 w-3" />
             GEAR 5
@@ -496,7 +496,7 @@ export function Gear5CompanionHost({
       )}
 
       {isCoarse && (
-        <div className="fixed right-4 bottom-20 z-[74] flex items-center gap-1.5 rounded-2xl border-2 border-border-ink bg-surface/92 p-2 shadow-[3px_3px_0_var(--color-shadow-cel)] backdrop-blur-md">
+        <div className="fixed right-4 bottom-[calc(var(--tabbar)+80px)] z-[74] flex items-center gap-1.5 rounded-2xl border-2 border-border-ink bg-surface/92 p-2 shadow-[3px_3px_0_var(--color-shadow-cel)] backdrop-blur-md">
           <button
             type="button"
             onPointerDown={() => (touchInputRef.current.left = true)}

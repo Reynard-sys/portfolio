@@ -423,7 +423,7 @@ export function HeroPortraitFrame({
       />
       <div
         data-dominion="poster"
-        className={`poster-swing gear-reactive-frame relative overflow-visible rounded-xl border-[3.5px] border-border-ink bg-surface p-5 text-center ${conqSurgeActive
+        className={`poster-swing gear-reactive-frame relative overflow-visible rounded-xl border-[3.5px] border-border-ink bg-surface p-5 text-center landscape-phone:p-3.5 ${conqSurgeActive
           ? "haki-conqueror-surface"
           : armamentOn
             ? "haki-armament-surface"
@@ -440,7 +440,7 @@ export function HeroPortraitFrame({
 
         <div className="relative z-10 flex items-center justify-between gap-2">
           <span
-            className={`inline-flex items-center gap-1 font-mono text-[10px] font-extrabold ${armamentOn ? "text-[#FDE047]" : "text-muted"
+            className={`inline-flex items-center gap-1 font-mono text-[10px] font-extrabold landscape-phone:hidden ${armamentOn ? "text-[#FDE047]" : "text-muted"
               }`}
           >
             {armamentOn && <Shield className="h-3 w-3 text-[#FBBF24]" />}
@@ -452,7 +452,7 @@ export function HeroPortraitFrame({
         </div>
 
         <div
-          className={`relative z-10 mt-2 font-display text-4xl font-extrabold tracking-[0.16em] sm:text-5xl ${armamentOn
+          className={`relative z-10 mt-2 font-display text-4xl font-extrabold tracking-[0.16em] sm:text-5xl landscape-phone:text-[28px] ${armamentOn
             ? "text-white drop-shadow-[0_2px_10px_rgba(251,191,36,0.45)]"
             : "text-ink"
             }`}
@@ -531,7 +531,7 @@ export function HeroPortraitFrame({
             }`}
         >
           <span
-            className={`font-mono text-2xl font-extrabold tracking-tight tabular-nums ${armamentOn ? "text-[#FDE047]" : "text-accent"
+            className={`font-mono text-2xl font-extrabold tracking-tight whitespace-nowrap tabular-nums landscape-phone:text-lg ${armamentOn ? "text-[#FDE047]" : "text-accent"
               }`}
           >
             {isDark ? "฿ 3,996,000,000-" : "฿ 3,000,000,000-"}

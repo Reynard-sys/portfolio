@@ -36,7 +36,7 @@
   position: absolute;
   inset: 0 0 auto;
   z-index: 40;
-  height: calc(100svh - var(--masthead));
+  height: calc(100svh - var(--masthead) - var(--tabbar));
   pointer-events: none;
 }
 
@@ -249,7 +249,7 @@
 .island {
   position: relative;
   z-index: 10;
-  /* What is left after the masthead, route bar, card and Voyage button */
+  /* What is left after the masthead, route bar, card and tab bar */
   width: min(100%, max(230px, (100svh - 416px) * 1.07), 440px);
   cursor: pointer;
   border-radius: 40px;
@@ -733,12 +733,6 @@
   .ship img {
     width: 132px;
     height: 160px;
-  }
-}
-/* Leaves room for the Voyage Map dock on the right edge */
-@media (min-width: 1280px) {
-  .world {
-    width: min(1240px, 100% - 150px);
   }
 }
 @media (min-width: 640px) {
