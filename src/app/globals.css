@@ -2338,29 +2338,24 @@ section[data-in-view="false"] .haki-obs-scanline,
 
 /* Pinned Poster Card on the Corkboard */
 .op-pinned-poster {
+  --poster-chip: #ffffff;
+  --poster-inset: #fbf6e8;
+  --poster-red: #c2136a;
   background-color: #fffdf7;
   border: 2.5px solid #1b1136;
   border-radius: 4px;
   box-shadow: 4px 8px 16px rgba(45, 24, 10, 0.24);
 }
 
-[data-theme="blackbeard"] .op-pinned-poster {
-  background: linear-gradient(172deg, #342a20 0%, #2a2119 56%, #221b14 100%);
-  border-color: #91704c;
-  box-shadow:
-    inset 0 0 26px rgba(10, 6, 3, 0.36),
-    inset 0 1px 0 rgba(250, 232, 198, 0.22),
-    6px 12px 24px rgba(0, 0, 0, 0.84),
-    2px 4px 8px rgba(0, 0, 0, 0.72);
-}
-
-[data-theme="blackbeard"] .op-pinned-poster[data-featured="true"] {
-  border-color: #e5a93c;
-  box-shadow:
-    inset 0 0 28px rgba(12, 7, 3, 0.34),
-    inset 0 1px 0 rgba(253, 224, 71, 0.26),
-    6px 12px 26px rgba(0, 0, 0, 0.86),
-    0 0 0 1px rgba(245, 158, 11, 0.28);
+/* Night dims the paper, it never turns it into leather: same ink, lower light. */
+[data-theme="blackbeard"] .op-pinned-poster:not(.haki-armament-surface) {
+  --color-text-primary: #1b1136;
+  --color-text-muted: #4a3d63;
+  --color-accent-primary: #5b21b6;
+  --color-stroke-subtle: rgba(27, 17, 54, 0.24);
+  --poster-chip: #ece5d5;
+  --poster-inset: #e4dcc9;
+  --poster-red: #a3123f;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -2368,14 +2363,7 @@ section[data-in-view="false"] .haki-obs-scanline,
     box-shadow: 6px 12px 22px rgba(27, 17, 54, 0.28);
   }
   [data-theme="blackbeard"] [data-gear="0"] .op-pinned-poster:hover {
-    border-color: #c79f6e;
-    box-shadow:
-      inset 0 0 24px rgba(10, 6, 3, 0.3),
-      inset 0 1px 0 rgba(250, 232, 198, 0.28),
-      8px 16px 28px rgba(0, 0, 0, 0.88);
-  }
-  [data-theme="blackbeard"] [data-gear="0"] .op-pinned-poster[data-featured="true"]:hover {
-    border-color: #fbbf24;
+    box-shadow: 8px 16px 28px rgba(0, 0, 0, 0.8);
   }
 }
 
@@ -3378,10 +3366,15 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 [data-theme="blackbeard"] .op-pinned-poster {
   background:
-    linear-gradient(102deg, rgba(255, 226, 178, 0.09) 0%, rgba(0, 0, 0, 0) 34%, rgba(0, 0, 0, 0.24) 100%),
+    linear-gradient(102deg, rgba(255, 238, 204, 0.4) 0%, rgba(255, 238, 204, 0) 36%, rgba(52, 28, 10, 0.2) 100%),
     url("/textures/parchment.webp") 0 0 / 460px,
-    #2c231a;
+    #d8cfbb;
   background-blend-mode: normal, hard-light, normal;
+  box-shadow:
+    inset 0 -14px 22px -18px rgba(52, 28, 10, 0.6),
+    0 1px 1px rgba(0, 0, 0, 0.6),
+    5px 9px 9px -4px rgba(0, 0, 0, 0.5),
+    12px 24px 30px -12px rgba(0, 0, 0, 0.75);
 }
 
 .op-marine-warrant {

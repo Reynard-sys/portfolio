@@ -1,0 +1,449 @@
+/* Full-screen bounty board. Same cork, oak and paper as .op-bounty-board. */
+.wall {
+  --rail: 8px;
+  --cork: #c99a66;
+  --oak: #7a4a28;
+  --plank: #fff8e7;
+  --plank-ink: #1b1136;
+  --plank-line: #3b1f0e;
+  --plank-on: #6d28d9;
+  --plank-on-ink: #ffffff;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: clip;
+  outline: none;
+  background: transparent;
+  color: var(--plank-ink);
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+:global([data-theme="blackbeard"]) .wall {
+  --cork: #3a2415;
+  --oak: #452815;
+  --plank: #1e150e;
+  --plank-ink: #faf2e1;
+  --plank-line: #8c6239;
+  --plank-on: #f59e0b;
+  --plank-on-ink: #1a0e06;
+}
+.wall::backdrop {
+  background: transparent;
+}
+@media (min-width: 640px) {
+  .wall {
+    --rail: 14px;
+  }
+}
+
+.clip,
+.cork,
+.stage,
+.frame {
+  position: absolute;
+  inset: 0;
+}
+.clip {
+  overflow: clip;
+}
+.cork {
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(255, 236, 200, 0.16) 0%, rgba(34, 16, 6, 0.3) 100%),
+    url("/textures/cork.webp") 0 0 / 300px,
+    var(--cork);
+  background-blend-mode: normal, hard-light, normal;
+}
+:global([data-theme="blackbeard"]) .cork {
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(217, 155, 76, 0.2) 0%, rgba(8, 4, 2, 0.6) 90%),
+    url("/textures/cork.webp") 0 0 / 300px,
+    var(--cork);
+  background-blend-mode: normal, hard-light, normal;
+}
+
+/* Padding is the room kept clear for the controls; the camera centres inside it. */
+.stage {
+  overflow: clip;
+  cursor: grab;
+  touch-action: none;
+  padding:
+    calc(var(--rail) + 66px + env(safe-area-inset-top))
+    calc(var(--rail) + 8px + env(safe-area-inset-right))
+    calc(var(--rail) + 70px + env(safe-area-inset-bottom))
+    calc(var(--rail) + 8px + env(safe-area-inset-left));
+}
+.stage[data-dragging],
+.stage[data-dragging] * {
+  cursor: grabbing;
+}
+@media (min-width: 640px) {
+  .stage {
+    padding: 94px 44px 86px;
+  }
+}
+/* A phone on its side: controls share the top edge so posters get the height. */
+@media (max-height: 480px) {
+  .stage {
+    padding-top: calc(var(--rail) + 62px);
+    padding-bottom: calc(var(--rail) + 12px);
+  }
+}
+
+.world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.cell {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--pw);
+  height: var(--ph);
+  outline: none;
+  transform-origin: 0 0;
+  transition:
+    transform 560ms cubic-bezier(0.3, 0, 0.1, 1),
+    opacity 220ms ease-out;
+}
+.cell[data-off] {
+  opacity: 0;
+  pointer-events: none;
+}
+.cell[data-focused] {
+  z-index: 2;
+}
+.poster {
+  height: 100%;
+  transition: translate 260ms cubic-bezier(0.3, 0, 0.1, 1), filter 260ms ease-out;
+}
+.cell[data-focused] .poster > :global(.op-poster-tilt-wrap) {
+  transform: rotate(0deg);
+}
+
+/* Edge posters rest off-centre, so light picks out the one you are standing at. */
+.world[data-level="near"] .cell:not([data-focused]) .poster {
+  filter: brightness(0.74);
+}
+@media (hover: hover) and (pointer: fine) {
+  .world[data-level="near"] .cell:not([data-focused]):hover .poster {
+    filter: brightness(0.92);
+  }
+}
+
+/* Two faces on one sheet: big print from across the room, small print up close. */
+.world {
+  --face-out: 90ms ease-out;
+  --face-in: 180ms ease-out 80ms;
+}
+.poster :global(.op-pinned-poster) > div {
+  transition: opacity var(--face-in);
+}
+.world[data-level="wall"] .poster :global(.op-pinned-poster) > div {
+  opacity: 0;
+  transition: opacity var(--face-out);
+}
+.face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 9% 7% 6%;
+  border-radius: 4px;
+  color: #1b1136;
+  text-align: center;
+  cursor: pointer;
+  rotate: var(--lean);
+  opacity: 0;
+  transition: translate 260ms cubic-bezier(0.3, 0, 0.1, 1), opacity var(--face-out);
+}
+.world[data-level="wall"] .face {
+  opacity: 1;
+  transition: translate 260ms cubic-bezier(0.3, 0, 0.1, 1), opacity var(--face-in);
+}
+.wall[data-armament] .face {
+  color: #fde047;
+}
+.portrait {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  place-items: center;
+  border: 4px solid currentColor;
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(255, 255, 255, 0.65), rgba(120, 82, 34, 0.24));
+}
+.wall[data-armament] .portrait {
+  background: rgba(0, 0, 0, 0.5);
+}
+.icon {
+  width: 58%;
+  max-height: 84%;
+}
+.title {
+  display: grid;
+  min-height: 2.15em;
+  margin-top: 0.35em;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: var(--face-title);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.kind {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 23px;
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 0.8;
+}
+.star {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+@media (min-width: 1000px) and (min-height: 700px) {
+  .kind {
+    display: inline-flex;
+  }
+}
+
+/* The same big print hung on the page itself (phones). Sized from its own width,
+   so it matches the full-screen board exactly when it flies there. */
+.small {
+  display: block;
+  width: 100%;
+  container-type: inline-size;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.smallSheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  aspect-ratio: 331 / 450;
+  padding: 9cqw 7cqw 6cqw;
+  color: #1b1136;
+  text-align: center;
+}
+.smallSheet[data-hardened] {
+  color: #fde047 !important;
+}
+.smallSheet > :first-child {
+  scale: 0.62;
+}
+.smallSheet .portrait {
+  border-width: 1.3cqw;
+}
+.smallSheet[data-hardened] .portrait {
+  background: rgba(0, 0, 0, 0.5);
+}
+.smallSheet .title {
+  font-size: 12.4cqw;
+}
+.smallSheet .kind {
+  display: none;
+}
+.small:focus-visible {
+  outline: 3px solid #6d28d9;
+  outline-offset: 4px;
+}
+:global([data-theme="blackbeard"]) .small:focus-visible {
+  outline-color: #f59e0b;
+}
+@media (hover: hover) and (pointer: fine) {
+  .cell:not([data-focused]):hover > * {
+    translate: 0 -12px;
+  }
+}
+.wall :focus-visible {
+  outline: 3px solid var(--plank-on);
+  outline-offset: 3px;
+}
+.face:focus-visible {
+  outline-width: 8px;
+  outline-offset: 6px;
+}
+.cell:focus-visible {
+  outline: none;
+}
+
+/* Oak frame. Bars overshoot so sliding them never opens a corner. */
+.frame {
+  pointer-events: none;
+}
+.frame i {
+  position: absolute;
+  background: url("/textures/oak.webp") 0 0 / 360px, var(--oak);
+  background-blend-mode: hard-light, normal;
+  box-shadow:
+    0 0 0 2px rgba(34, 16, 6, 0.75),
+    3px 6px 18px rgba(20, 8, 2, 0.6);
+}
+.frame i[data-bar="top"],
+.frame i[data-bar="bottom"] {
+  right: 0;
+  left: 0;
+  height: var(--rail);
+}
+.frame i[data-bar="top"] {
+  top: 0;
+  height: calc(var(--rail) + env(safe-area-inset-top));
+}
+.frame i[data-bar="bottom"] {
+  bottom: 0;
+}
+.frame i[data-bar="left"],
+.frame i[data-bar="right"] {
+  top: 0;
+  bottom: 0;
+  width: var(--rail);
+}
+.frame i[data-bar="left"] {
+  left: 0;
+}
+.frame i[data-bar="right"] {
+  right: 0;
+}
+
+.rail,
+.dock {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+.rail > *,
+.dock > * {
+  pointer-events: auto;
+}
+.rail {
+  top: calc(var(--rail) + 10px + env(safe-area-inset-top));
+  right: calc(var(--rail) + 10px + env(safe-area-inset-right));
+  left: calc(var(--rail) + 10px + env(safe-area-inset-left));
+  justify-content: space-between;
+  gap: 10px;
+}
+.dock {
+  right: 0;
+  bottom: calc(var(--rail) + 12px + env(safe-area-inset-bottom));
+  left: 0;
+  justify-content: center;
+  gap: 10px;
+}
+.filters {
+  display: none;
+  gap: 8px;
+}
+.plank {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 2px solid var(--plank-line);
+  border-radius: 8px;
+  background-color: var(--plank);
+  box-shadow: 0 3px 8px rgba(20, 8, 2, 0.45);
+  color: var(--plank-ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 160ms ease-out, color 160ms ease-out, transform 160ms ease-out;
+}
+.plank:active {
+  transform: scale(0.96);
+}
+.plank[aria-pressed="true"] {
+  background-color: var(--plank-on);
+  color: var(--plank-on-ink);
+}
+.plank:disabled {
+  color: color-mix(in srgb, var(--plank-ink) 38%, var(--plank));
+  cursor: default;
+}
+@media (hover: hover) and (pointer: fine) {
+  .plank:not(:disabled):hover {
+    background-color: var(--plank-on);
+    color: var(--plank-on-ink);
+  }
+}
+.select {
+  /* 16px stops iOS from zooming the page when the picker opens */
+  font-size: 16px;
+  min-width: 0;
+  touch-action: manipulation;
+}
+.arrow {
+  width: 48px;
+  justify-content: center;
+  padding: 0;
+}
+.map {
+  height: 30px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 0.9;
+}
+.map rect[data-here] {
+  fill: currentColor;
+}
+.hint {
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--plank);
+  color: var(--plank-ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
+}
+@media (min-width: 860px) {
+  .filters {
+    display: flex;
+  }
+  .select {
+    display: none;
+  }
+}
+@media (max-height: 480px) {
+  .dock {
+    top: calc(var(--rail) + 10px);
+    bottom: auto;
+    width: fit-content;
+    margin: 0 auto;
+  }
+  .hint {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cell,
+  .poster,
+  .plank {
+    transition: none;
+  }
+}

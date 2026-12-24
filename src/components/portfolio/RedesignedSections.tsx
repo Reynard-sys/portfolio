@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Award,
@@ -8,8 +8,6 @@ import {
   BookOpen,
   Calendar,
   Check,
-  ChevronDown,
-  ChevronUp,
   Compass,
   Copy,
   ExternalLink,
@@ -18,6 +16,7 @@ import {
   Github,
   Layers,
   MapPin,
+  Maximize2,
   Radio,
   Shield,
   Sparkles,
@@ -39,6 +38,7 @@ import {
   PoneglyphSlab,
   TreasureChestContainer,
 } from "./OnePieceContainers";
+import { BOARD_FILTERS, BountyWall, SmallPoster, type BoardFilter } from "./BountyWall";
 import { NavigatorDesk } from "./NavigatorDesk";
 import { RubberScrollReveal } from "./RubberScroll";
 import { JungleGlade, ShipDeck, TownSquare } from "./SceneBackdrops";
@@ -54,7 +54,6 @@ import {
   type PortfolioCertificate,
   type PortfolioEvent,
   type PortfolioProject,
-  type ProjectCategory,
 } from "./portfolioData";
 import { fireArmamentClang, fireGear5Pop, scrollToSection } from "./sakugaHelpers";
 
@@ -92,38 +91,48 @@ export function BountyBoardProjectsSection({
     variant?: "armament" | "dawn" | "eclipse" | "observation"
   ) => void;
 }) {
-  const [filter, setFilter] = useState<"All" | ProjectCategory>("All");
-  const [showAll, setShowAll] = useState(false);
+  const [filter, setFilter] = useState<BoardFilter>("All");
+  const [wallOpen, setWallOpen] = useState(false);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const closeWall = useCallback(() => setWallOpen(false), []);
 
   const INITIAL_VISIBLE_COUNT = 6;
-
-  const filterOptions: Array<"All" | ProjectCategory> = [
-    "All",
-    "Full-Stack",
-    "AI & Vision",
-    "Web3 & Security",
-    "Mobile",
-  ];
+  const PHONE_VISIBLE_COUNT = 4;
 
   // Sort Flagships first so the top row always showcases the strongest work
-  const sortedProjects = useMemo(() => {
-    const base =
-      filter === "All"
-        ? PORTFOLIO_PROJECTS
-        : PORTFOLIO_PROJECTS.filter((p) => p.category === filter);
-    return [...base].sort(
-      (a, b) => Number(b.isEmperorTier) - Number(a.isEmperorTier)
-    );
-  }, [filter]);
+  const allProjects = useMemo(
+    () =>
+      [...PORTFOLIO_PROJECTS].sort(
+        (a, b) => Number(b.isEmperorTier) - Number(a.isEmperorTier)
+      ),
+    []
+  );
+  const sortedProjects =
+    filter === "All"
+      ? allProjects
+      : allProjects.filter((p) => p.category === filter);
 
-  const visibleList = showAll
-    ? sortedProjects
-    : sortedProjects.slice(0, INITIAL_VISIBLE_COUNT);
-  const hiddenCount = Math.max(0, sortedProjects.length - visibleList.length);
+  const visibleList = sortedProjects.slice(0, INITIAL_VISIBLE_COUNT);
+  const hiddenCount = sortedProjects.length - visibleList.length;
 
   const featuredProjects = filter === "All" ? visibleList.slice(0, 3) : [];
   const boardProjects =
     filter === "All" ? visibleList.slice(3) : visibleList;
+
+  const renderPoster = (project: PortfolioProject, index: number, featured: boolean) => (
+    <ProjectPosterItem
+      project={project}
+      index={index}
+      featured={featured}
+      isDark={isDark}
+      observationOn={observationOn}
+      armamentOn={armamentOn}
+      obsBurstKey={obsBurstKey}
+      onSelectProject={onSelectProject}
+      onHoverReadout={onHoverReadout}
+      onActionBurst={onActionBurst}
+    />
+  );
 
   return (
     <section id={sectionId} className="op-scene-section relative isolate">
@@ -161,9 +170,10 @@ export function BountyBoardProjectsSection({
 
         <BountyBoardContainer
           isDark={isDark}
+          boardRef={boardRef}
           plaqueTitle={`WANTED BUILDS · ${sortedProjects.length} PINNED`}
-          plaqueSubtitle="Click any poster for architecture & code"
-          filterRail={filterOptions.map((opt) => {
+          plaqueSubtitle="Pick any poster for architecture & code"
+          filterRail={BOARD_FILTERS.map((opt) => {
             const active = filter === opt;
             return (
               <button
@@ -171,7 +181,6 @@ export function BountyBoardProjectsSection({
                 type="button"
                 onClick={(e) => {
                   setFilter(opt);
-                  setShowAll(false);
                   fireGear5Pop(e.currentTarget, {
                     sfxText: "GOMU GOMU NO!",
                     silentText: true,
@@ -192,9 +201,25 @@ export function BountyBoardProjectsSection({
             );
           })}
         >
+          {/* Phones: a two-by-two of small posters; tapping one opens its case study */}
+          <div className="grid grid-cols-2 gap-x-4 gap-y-6 min-[560px]:grid-cols-4 md:hidden">
+            {sortedProjects.slice(0, PHONE_VISIBLE_COUNT).map((project, idx) => (
+              <div key={project.id} data-poster-slot={project.id} data-slot-face="wall">
+                <SmallPoster
+                  project={project}
+                  index={idx}
+                  isDark={isDark}
+                  armamentOn={armamentOn}
+                  observationOn={observationOn}
+                  onPick={() => onSelectProject(project)}
+                />
+              </div>
+            ))}
+          </div>
+
           {/* Top Row: 3 Featured Flagships with Visual Snapshot Header */}
           {featuredProjects.length > 0 ? (
-            <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="mb-8 hidden gap-6 md:grid lg:grid-cols-3">
               {featuredProjects.map((project, idx) => (
                 <RubberScrollReveal
                   key={project.id}
@@ -202,25 +227,16 @@ export function BountyBoardProjectsSection({
                   direction={idx % 2 === 0 ? "left" : "right"}
                   className="h-full"
                 >
-                  <ProjectPosterItem
-                    project={project}
-                    index={idx}
-                    featured
-                    isDark={isDark}
-                    observationOn={observationOn}
-                    armamentOn={armamentOn}
-                    obsBurstKey={obsBurstKey}
-                    onSelectProject={onSelectProject}
-                    onHoverReadout={onHoverReadout}
-                    onActionBurst={onActionBurst}
-                  />
+                  <div data-poster-slot={project.id} className="h-full">
+                    {renderPoster(project, idx, true)}
+                  </div>
                 </RubberScrollReveal>
               ))}
             </div>
           ) : null}
 
           {/* Even Grid for Remaining / Filtered Posters */}
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+          <div className="hidden gap-6 md:grid md:grid-cols-2 xl:grid-cols-3">
             {boardProjects.map((project, idx) => (
               <RubberScrollReveal
                 key={project.id}
@@ -228,54 +244,47 @@ export function BountyBoardProjectsSection({
                 direction={idx % 2 === 0 ? "up" : "pop"}
                 className="h-full"
               >
-                <ProjectPosterItem
-                  project={project}
-                  index={idx + featuredProjects.length}
-                  featured={false}
-                  isDark={isDark}
-                  observationOn={observationOn}
-                  armamentOn={armamentOn}
-                  obsBurstKey={obsBurstKey}
-                  onSelectProject={onSelectProject}
-                  onHoverReadout={onHoverReadout}
-                  onActionBurst={onActionBurst}
-                />
+                <div data-poster-slot={project.id} className="h-full">
+                  {renderPoster(project, idx + featuredProjects.length, false)}
+                </div>
               </RubberScrollReveal>
             ))}
           </div>
 
-          {/* See More / Show Less Board Control */}
-          {sortedProjects.length > INITIAL_VISIBLE_COUNT ? (
-            <div className="mt-8 flex justify-center">
+          {/* Steps up to the full-screen board, where every poster fits */}
+          {sortedProjects.length > PHONE_VISIBLE_COUNT ? (
+            <div
+              className={`mt-7 flex justify-center md:mt-8 ${hiddenCount > 0 ? "" : "md:hidden"}`}
+            >
               <button
                 type="button"
-                onClick={(e) => {
-                  setShowAll((prev) => !prev);
-                  fireGear5Pop(e.currentTarget, {
-                    sfxText: showAll ? "GOMU GOMU!" : "ALL HANDS!!",
-                  });
-                }}
+                aria-haspopup="dialog"
+                onClick={() => setWallOpen(true)}
                 className={`rubber-pill inline-flex cursor-pointer items-center gap-2 rounded-xl border-[3px] px-6 py-2.5 font-display text-sm font-extrabold uppercase tracking-wide shadow-[4px_4px_0_rgba(27,17,54,0.35)] transition ${
                   isDark
                     ? "border-[#D49B38] bg-[#221912] text-[#FAF2E1] shadow-[4px_4px_0_rgba(0,0,0,0.65)] hover:bg-[#F59E0B] hover:text-[#1A0E06]"
                     : "border-[#3B1F0E] bg-[#FFF8E7] text-[#1B1136] hover:bg-[#6D28D9] hover:text-white"
                 }`}
               >
-                {showAll ? (
-                  <>
-                    Show Fewer Posters <ChevronUp className="h-4 w-4" />
-                  </>
-                ) : (
-                  <>
-                    See More Posters ({hiddenCount} more){" "}
-                    <ChevronDown className="h-4 w-4" />
-                  </>
-                )}
+                <span className="md:hidden">See all {sortedProjects.length} posters</span>
+                <span className="hidden md:inline">See More Posters ({hiddenCount} more)</span>
+                <Maximize2 className="h-4 w-4" />
               </button>
             </div>
           ) : null}
         </BountyBoardContainer>
       </div>
+      {wallOpen ? (
+        <BountyWall
+          boardRef={boardRef}
+          projects={allProjects}
+          startFilter={filter}
+          isDark={isDark}
+          armamentOn={armamentOn}
+          renderPoster={(project, index) => renderPoster(project, index, index < 3)}
+          onClosed={closeWall}
+        />
+      ) : null}
     </section>
   );
 }
@@ -344,9 +353,7 @@ function ProjectPosterItem({
           className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-md border px-2.5 py-0.5 font-mono text-xs font-extrabold ${
             armamentOn
               ? "border-[#FBBF24]/60 bg-black/65 text-[#FDE047]"
-              : isDark
-                ? "border-[#7D5E3F] bg-[#36291D] text-[#FAF2E1]"
-                : "border-[#1B1136]/30 bg-[#F3EEFF] text-[#1B1136]"
+              : "border-[#1B1136]/30 bg-[var(--poster-chip)] text-[#1B1136]"
           }`}
         >
           {armamentOn ? "BUSOSHOKU · HARDENED" : project.ownership}
@@ -356,9 +363,7 @@ function ProjectPosterItem({
             className={`shrink-0 whitespace-nowrap font-mono text-xs font-extrabold uppercase ${
               armamentOn
                 ? "text-[#FDE047]"
-                : isDark
-                  ? "text-[#F5B942]"
-                  : "text-[#D91B7A]"
+                : "text-[var(--poster-red)]"
             }`}
           >
             ★ Flagship
@@ -371,26 +376,20 @@ function ProjectPosterItem({
         className={`relative z-10 mt-3 flex items-center gap-3 rounded-lg border-2 p-3 ${
           armamentOn
             ? "border-[#A855F7]/50 bg-black/55"
-            : isDark
-              ? featured
-                ? "border-[#D99B38]/60 bg-[#17120D]"
-                : "border-[#6E5338]/70 bg-[#17120D]"
-              : "border-[#1B1136]/20 bg-[#FBF6E8]"
+            : "border-[#1B1136]/20 bg-[var(--poster-inset)]"
         }`}
       >
         <div
           className={`grid h-12 w-12 shrink-0 place-items-center rounded-lg border-2 ${
             armamentOn
               ? "border-[#FBBF24]/65 bg-black/75"
-              : isDark
-                ? "border-[#C89646]/65 bg-[#241B14]"
-                : "border-[#1B1136] bg-white"
+              : "border-[#1B1136] bg-[var(--poster-chip)]"
           }`}
         >
           <ProjectOnePieceIcon
             kind={project.kind}
             className="h-8 w-8"
-            isDark={isDark || armamentOn}
+            isDark={armamentOn}
           />
         </div>
         <div className="min-w-0">
@@ -398,9 +397,7 @@ function ProjectPosterItem({
             className={`truncate font-mono text-xs font-bold ${
               armamentOn
                 ? "text-[#C4B5FD]"
-                : isDark
-                  ? "text-[#C4B297]"
-                  : "text-muted"
+                : "text-muted"
             }`}
           >
             {project.epithet}
@@ -409,9 +406,7 @@ function ProjectPosterItem({
             className={`truncate font-mono text-xs font-extrabold ${
               armamentOn
                 ? "text-[#FDE047]"
-                : isDark
-                  ? "text-[#F5B942]"
-                  : "text-[#6D28D9]"
+                : "text-accent"
             }`}
           >
             {project.perfMetric}
@@ -425,9 +420,7 @@ function ProjectPosterItem({
           className={`font-display text-xl font-extrabold leading-snug ${
             armamentOn
               ? "text-white"
-              : isDark
-                ? "text-[#FAF2E1]"
-                : "text-ink"
+              : "text-ink"
           }`}
         >
           {project.title}
@@ -463,7 +456,7 @@ function ProjectPosterItem({
         ) : (
           <p
             className={`gear-scalable-copy mt-2 line-clamp-3 text-sm leading-relaxed ${
-              isDark ? "text-[#D0C1A8]" : "text-muted"
+              "text-muted"
             }`}
           >
             {project.summary}
@@ -473,15 +466,15 @@ function ProjectPosterItem({
         {observationOn && !armamentOn && (
           <div
             className={`mt-3 rounded-lg border border-dashed border-[#D91B7A] px-2.5 py-2 font-mono text-[11px] ${
-              isDark ? "bg-[#150E0B]/95" : "bg-white/95"
+              "bg-[var(--poster-chip)]"
             }`}
           >
-            <div className="text-[9.5px] font-extrabold uppercase text-[#F472B6]">
+            <div className="text-[9.5px] font-extrabold uppercase text-[var(--poster-red)]">
               X-RAY TELEMETRY · {project.bounty}
             </div>
             <div
               className={`mt-0.5 truncate font-bold ${
-                isDark ? "text-[#FAF2E1]" : "text-ink"
+                "text-ink"
               }`}
             >
               {project.bundleSpec}
@@ -489,7 +482,7 @@ function ProjectPosterItem({
             {project.futureInsight ? (
               <div
                 className={`mt-0.5 truncate text-[10px] font-semibold ${
-                  isDark ? "text-[#CBBBA3]" : "text-muted"
+                  "text-muted"
                 }`}
               >
                 {project.futureInsight}
@@ -507,9 +500,7 @@ function ProjectPosterItem({
             className={`rounded-md border px-2 py-0.5 font-mono text-xs font-bold ${
               armamentOn
                 ? "border-white/25 bg-black/55 text-white"
-                : isDark
-                  ? "border-[#664D34] bg-[#33271D] text-[#F5EBD6]"
-                  : "border-[#1B1136]/20 bg-white text-ink"
+                : "border-[#1B1136]/20 bg-[var(--poster-chip)] text-ink"
             }`}
           >
             {tech}
@@ -522,9 +513,7 @@ function ProjectPosterItem({
         className={`relative z-10 mt-4 flex flex-wrap items-center justify-between gap-2 border-t-2 border-dashed pt-3 ${
           armamentOn
             ? "border-white/20"
-            : isDark
-              ? "border-[#8C6B46]/35"
-              : "border-border-subtle"
+            : "border-border-subtle"
         }`}
       >
         <button
@@ -553,9 +542,7 @@ function ProjectPosterItem({
           className={`inline-flex cursor-pointer items-center gap-1.5 font-mono text-xs font-extrabold hover:underline ${
             armamentOn
               ? "text-[#FDE047]"
-              : isDark
-                ? "text-[#F5B942]"
-                : "text-accent"
+              : "text-accent"
           }`}
         >
           Case Study <ArrowUpRight className="h-3.5 w-3.5" />
@@ -571,9 +558,7 @@ function ProjectPosterItem({
               className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-xs font-bold transition-colors ${
                 armamentOn
                   ? "border-white/25 bg-black/60 text-white hover:border-[#FDE047] hover:text-[#FDE047]"
-                  : isDark
-                    ? "border-[#75583B] bg-[#19130E] text-[#FAF2E1] hover:border-[#F59E0B] hover:text-[#F5B942]"
-                    : "border-border-subtle text-ink hover:border-accent hover:text-accent"
+                  : "border-border-subtle text-ink hover:border-accent hover:text-accent"
               }`}
             >
               <Github className="h-3.5 w-3.5" /> Code
@@ -588,9 +573,7 @@ function ProjectPosterItem({
               className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-xs font-bold transition-colors ${
                 armamentOn
                   ? "border-[#FBBF24]/60 bg-[#F59E0B]/20 text-[#FDE047] hover:bg-[#F59E0B]/35"
-                  : isDark
-                    ? "border-[#D99B38]/65 bg-[#F59E0B]/15 text-[#FDE047] hover:bg-[#F59E0B] hover:text-[#1A0E06]"
-                    : "border-border-subtle text-ink hover:border-accent hover:text-accent"
+                  : "border-border-subtle text-ink hover:border-accent hover:text-accent"
               }`}
             >
               <ExternalLink className="h-3.5 w-3.5" /> Live
