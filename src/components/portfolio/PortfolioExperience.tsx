@@ -16,6 +16,8 @@ import { GrandLineArcade } from "./GrandLineArcade";
 import { KnockUpCommentsSection } from "./KnockUpCommentsSection";
 import { GoingMerryNakamaSection } from "./GoingMerryNakamaSection";
 import { HeroPortraitFrame } from "@/components/portfolio/HeroPortraitFrame";
+import { useReliefTilt } from "@/components/portfolio/useReliefTilt";
+import { HeroSeaStage } from "@/components/portfolio/HeroSeaStage";
 import {
   ElasticHeroWords,
   Gear5ScrollStage,
@@ -153,6 +155,7 @@ export function PortfolioExperience() {
   const revealed = hakiReady || (impact.variant !== "pulse" && impact.variant !== "ink");
   const observationOn = revealed && activeHaki === "observation";
   const armamentOn = revealed && activeHaki === "armament";
+  useReliefTilt(gearMode === 0 && activeHaki === null);
   const conquerorOn = activeHaki === "conqueror";
   const { fieldRef, trailRef } = useDominion(conquerorOn, wave);
 
@@ -458,9 +461,10 @@ export function PortfolioExperience() {
         {/* SECTION 01 · SHONEN DOUBLE-SPREAD HERO (Clean canvas, no chips above headline) */}
         <section
           id="gl-top"
-          className="border-b-[3px] border-border-ink bg-canvas py-10 sm:py-16"
+          className="hero-sea relative isolate overflow-hidden border-b-[3px] border-border-ink pt-8 pb-[330px] sm:pt-10 lg:min-h-[calc(100svh-75px)] lg:pb-10"
         >
-          <div className="voyage-content mx-auto grid max-w-[1360px] grid-cols-1 items-center gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
+          <HeroSeaStage isDark={isDark} />
+          <div className="voyage-content relative z-10 mx-auto grid max-w-[1360px] grid-cols-1 items-start gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
             <div
               data-dominion=""
               className={`manga-panel-skew gear-reactive-frame relative flex flex-col justify-between rounded-xl p-6 sm:p-9 lg:col-span-7 ${armamentOn ? "haki-armament-surface" : ""
@@ -543,13 +547,18 @@ export function PortfolioExperience() {
             </div>
 
             <div className="lg:col-span-5">
-              <HeroPortraitFrame
-                isDark={isDark}
-                drumsOn={gearMode === 5}
-                armamentOn={armamentOn}
-                observationOn={observationOn}
-                onReleaseHaki={conquerorOn ? releaseWave : undefined}
-              />
+              <div
+                data-relief-tilt={observationOn ? undefined : ""}
+                className="mx-auto max-w-[395px]"
+              >
+                <HeroPortraitFrame
+                  isDark={isDark}
+                  drumsOn={gearMode === 5}
+                  armamentOn={armamentOn}
+                  observationOn={observationOn}
+                  onReleaseHaki={conquerorOn ? releaseWave : undefined}
+                />
+              </div>
             </div>
           </div>
         </section>

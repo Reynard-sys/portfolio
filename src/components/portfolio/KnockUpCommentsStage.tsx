@@ -8,6 +8,14 @@ import React, {
   useState,
 } from "react";
 import * as THREE from "three";
+import { createCinematicPipeline } from "@/lib/render3d/pipeline";
+import {
+  createPrintedSurface,
+  createSurface,
+  retireInkOutline,
+} from "@/lib/render3d/surfaces";
+import { createCloudPuffGeometry } from "@/lib/render3d/shapes";
+import { getWaterTexture } from "@/lib/render3d/noiseTextures";
 import gsap from "gsap";
 import {
   ChevronLeft,
@@ -78,64 +86,56 @@ const KNOCKUP_FUNNEL_FS = `
   uniform float uDark;
   uniform float uFlash;
   uniform float uSurge;
+  uniform sampler2D uWaterTex;
   varying vec2 vUv;
   varying vec3 vNormalW;
   varying vec3 vWorldPos;
 
   void main() {
-    float ang = vUv.x * 6.2831853;
-
-    // Seamless upward-spiraling anime cel water bands
-    float spiralA = sin(ang * 4.0 - vUv.y * 16.0 + uTime * 5.6);
-    float spiralB = sin(ang * 7.0 - vUv.y * 24.0 + uTime * 8.1);
-    float spiralC = cos(ang * 3.0 - vUv.y * 10.0 + uTime * 3.9);
-    float swirl = spiralA * 0.5 + spiralB * 0.32 + spiralC * 0.18;
-
-    // 3-step anime cel water bands
-    float celMid = step(-0.1, swirl);
-    float celBright = step(0.36, swirl);
-    float foamRibbon = smoothstep(0.56, 0.72, spiralA * 0.55 + spiralB * 0.45);
-    float baseFoam = smoothstep(0.24, 0.0, vUv.y) * smoothstep(-0.2, 0.4, spiralB);
-    float crestFoam = smoothstep(0.76, 0.96, vUv.y) * smoothstep(-0.1, 0.45, spiralA);
-    float foam = clamp(foamRibbon * 0.85 + baseFoam * 0.9 + crestFoam * 0.7, 0.0, 1.0);
-
-    // Sunlit Jaya Turquoise vs Storm Teal vs Blackbeard Eclipse Bioluminescent Violet
-    vec3 deepSunLight  = vec3(0.04, 0.42, 0.66);
-    vec3 midSunLight   = vec3(0.11, 0.68, 0.84);
-    vec3 highSunLight  = vec3(0.42, 0.90, 0.96);
-
-    vec3 deepStorm     = vec3(0.05, 0.18, 0.38);
-    vec3 midStorm      = vec3(0.12, 0.38, 0.60);
-    vec3 highStorm     = vec3(0.32, 0.64, 0.82);
-
-    vec3 deepDark      = vec3(0.10, 0.08, 0.32);
-    vec3 midDark       = vec3(0.24, 0.24, 0.68);
-    vec3 highDark      = vec3(0.36, 0.80, 0.96);
-
-    vec3 cDeep = mix(mix(deepStorm, deepSunLight, uDawn), deepDark, uDark);
-    vec3 cMid  = mix(mix(midStorm, midSunLight, uDawn), midDark, uDark);
-    vec3 cHigh = mix(mix(highStorm, highSunLight, uDawn), highDark, uDark);
-
-    vec3 waterCol = mix(cDeep, cMid, celMid);
-    waterCol = mix(waterCol, cHigh, celBright * 0.75);
-
-    vec3 foamCol = mix(
-      vec3(0.92, 0.98, 1.0),
-      vec3(0.78, 0.94, 1.0),
-      uDark * 0.6
-    );
-    vec3 col = mix(waterCol, foamCol, foam);
-    col += vec3(0.65, 0.88, 1.0) * (uFlash * 0.45 + uSurge * 0.22);
+    // Two sheets of water climbing the column at different speeds
+    float twist = vUv.y * 0.55;
+    vec2 a = vec2(vUv.x * 4.0 + twist * 2.0, vUv.y * 1.15 - uTime * 0.36);
+    vec2 b = vec2(vUv.x * 7.0 + twist * 5.0, vUv.y * 1.9 - uTime * 0.62);
+    vec4 wa = texture2D(uWaterTex, a);
+    vec4 wb = texture2D(uWaterTex, b);
 
     vec3 V = normalize(cameraPosition - vWorldPos);
     vec3 N = normalize(vNormalW);
-    float fresnel = pow(1.0 - abs(dot(N, V)), 1.55);
+    N *= sign(dot(N, V) + 1e-4);
+    vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N) + 1e-4);
+    vec2 slope = (wa.rg - 0.5) * 1.5 + (wb.rg - 0.5) * 1.1;
+    N = normalize(N + T * slope.x + vec3(0.0, 1.0, 0.0) * slope.y);
 
-    float edgeFade = smoothstep(0.0, 0.10, vUv.y) * smoothstep(1.0, 0.78, vUv.y);
-    float eyeWindow = 1.0 - 0.48 * exp(-pow((vUv.y - 0.43) * 5.0, 2.0));
-    float alpha = edgeFade * clamp(0.16 * eyeWindow + fresnel * 0.56 + foam * 0.34 + uSurge * 0.15, 0.0, 0.82);
+    vec3 deepC = mix(mix(vec3(0.012, 0.06, 0.12), vec3(0.01, 0.17, 0.26), uDawn), vec3(0.03, 0.015, 0.12), uDark);
+    vec3 litC  = mix(mix(vec3(0.12, 0.3, 0.42), vec3(0.16, 0.58, 0.68), uDawn), vec3(0.2, 0.16, 0.62), uDark);
+    vec3 skyC  = mix(mix(vec3(0.35, 0.46, 0.6), vec3(1.0, 0.86, 0.66), uDawn), vec3(0.42, 0.26, 0.68), uDark);
+
+    vec3 L = normalize(vec3(0.42, 0.62, 0.55));
+    float nv = max(dot(N, V), 0.0);
+    float fres = 0.03 + 0.97 * pow(1.0 - nv, 4.0);
+    float thick = 1.0 - pow(max(abs(dot(normalize(vNormalW), V)), 0.0), 1.4);
+    float spec = pow(max(dot(N, normalize(L + V)), 0.0), 110.0);
+
+    float streak = smoothstep(0.52, 0.86, wa.b * 0.5 + wb.b * 0.5);
+    float base = smoothstep(0.3, 0.0, vUv.y);
+    float crown = smoothstep(0.72, 1.0, vUv.y);
+    float foam = clamp(streak * (0.3 + base + crown * 0.8 + uSurge * 0.4)
+      + (base + crown) * smoothstep(0.42, 0.62, wb.a) * 0.7, 0.0, 1.0);
+
+    vec3 col = mix(deepC, litC, thick * 0.7 + wa.b * 0.35);
+    col = mix(col, skyC, fres * 0.75);
+    col = mix(col, mix(vec3(0.9), skyC, 0.35), foam);
+    col += skyC * spec * 2.4;
+    col += vec3(0.5, 0.75, 1.0) * (uFlash * 0.5 + uSurge * 0.25);
+
+    float edgeFade = smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.8, vUv.y);
+    // Keep the barrel readable through the middle of the column
+    float eye = 1.0 - 0.5 * exp(-pow((vUv.y - 0.43) * 5.0, 2.0)) * (1.0 - thick);
+    float alpha = edgeFade * clamp((0.17 + thick * 0.5 + foam * 0.5 + fres * 0.2) * eye + spec + uSurge * 0.12, 0.0, 0.94);
 
     gl_FragColor = vec4(col, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -159,9 +159,9 @@ interface HelixCardRig {
   baseAngle: number;
   baseY: number;
   group: THREE.Group;
-  frontMat: THREE.MeshBasicMaterial;
-  backMat: THREE.MeshBasicMaterial;
-  trimMat: THREE.MeshBasicMaterial;
+  frontMat: THREE.MeshStandardMaterial;
+  backMat: THREE.MeshStandardMaterial;
+  trimMat: THREE.MeshStandardMaterial;
   frontTex: THREE.CanvasTexture;
   vel: THREE.Vector3;
   rotVel: THREE.Vector3;
@@ -929,10 +929,9 @@ export function KnockUpCommentsStage({
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.setSize(initW, initH);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    renderer.domElement.style.display = "block";
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -940,11 +939,10 @@ export function KnockUpCommentsStage({
     scene.fog = fog;
 
     const toonGradient = createToonGradientMap(tracker);
-    const inkOutlineMat = tracker.trackMat(
-      new THREE.MeshBasicMaterial({
-        color: 0x160d29,
-        side: THREE.BackSide,
-      })
+    const inkOutlineMat = retireInkOutline(
+      tracker.trackMat(
+        new THREE.MeshBasicMaterial({ color: 0x160d29, side: THREE.BackSide })
+      )
     );
 
     let helixSpec = getAdaptiveCommentHelixSpec(
@@ -1021,6 +1019,7 @@ export function KnockUpCommentsStage({
     }
 
     const funnelUniforms = {
+      uWaterTex: { value: getWaterTexture(tracker) },
       uTime: { value: 0 },
       uDawn: { value: seaStateRef.current === "sunlit" ? 1 : 0 },
       uDark: { value: isDarkRef.current ? 1 : 0 },
@@ -1038,14 +1037,14 @@ export function KnockUpCommentsStage({
       })
     );
     const funnelMesh = new THREE.Mesh(
-      tracker.trackGeo(new THREE.LatheGeometry(funnelProfile, 44)),
+      tracker.trackGeo(new THREE.LatheGeometry(funnelProfile, 72)),
       funnelMat
     );
     funnelMesh.renderOrder = 1;
     scene.add(funnelMesh);
 
     // Upward Rising Water Spray & Sparkling Foam Particles spiraling around the geyser
-    const sprayCount = 190;
+    const sprayCount = 420;
     const sprayPos = new Float32Array(sprayCount * 3);
     const sprayAngles = new Float32Array(sprayCount);
     const sprayRadii = new Float32Array(sprayCount);
@@ -1068,7 +1067,7 @@ export function KnockUpCommentsStage({
     const sprayTex = createSpraySparkTexture(tracker);
     const sprayMat = tracker.trackMat(
       new THREE.PointsMaterial({
-        size: 0.25,
+        size: 0.13,
         map: sprayTex,
         color: 0xe0f7ff,
         transparent: true,
@@ -1086,13 +1085,8 @@ export function KnockUpCommentsStage({
        ------------------------------------------------------------------------ */
     const skyCloudsGroup = new THREE.Group();
     scene.add(skyCloudsGroup);
-    const cloudMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({
-        color: 0xfffdf8,
-        gradientMap: toonGradient,
-      })
-    );
-    const puffGeo = tracker.trackGeo(new THREE.IcosahedronGeometry(1, 1));
+    const cloudMat = createSurface(tracker, "cloud", { color: 0xfffdf8 });
+    const puffGeo = tracker.trackGeo(createCloudPuffGeometry());
     const cloudCount = 10;
     for (let c = 0; c < cloudCount; c++) {
       const cg = new THREE.Group();
@@ -1125,14 +1119,7 @@ export function KnockUpCommentsStage({
     seaKingsGroup.visible = isDarkRef.current;
     scene.add(seaKingsGroup);
 
-    const seaKingBodyMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({
-        color: 0x160a2e,
-        emissive: 0x3b1366,
-        emissiveIntensity: 0.55,
-        gradientMap: toonGradient,
-      })
-    );
+    const seaKingBodyMat = createSurface(tracker, "leather", { color: 0x160a2e, emissive: 0x3b1366, emissiveIntensity: 0.55 });
     const seaKingFinMat = tracker.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x4c1d95,
@@ -1225,21 +1212,22 @@ export function KnockUpCommentsStage({
 
     const sideTex = createCelBarrelSideTexture(tracker);
     const lidTex = createCelBarrelLidTexture(tracker);
-    const oakSideMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({ map: sideTex, gradientMap: toonGradient })
-    );
-    const oakLidMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({ map: lidTex, gradientMap: toonGradient })
-    );
-    const ironHoopMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({ color: 0x252438, gradientMap: toonGradient })
-    );
-    const ropeHempMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({ color: 0xd4a353, gradientMap: toonGradient })
-    );
-    const oakRimMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({ color: 0x7c431f, gradientMap: toonGradient })
-    );
+    const oakSideMat = createSurface(tracker, "wood", {
+      map: sideTex,
+      bumpMap: sideTex,
+      bumpScale: 1.6,
+      detailBump: 0.012,
+      roughness: 0.55,
+    });
+    const oakLidMat = createSurface(tracker, "wood", {
+      map: lidTex,
+      bumpMap: lidTex,
+      bumpScale: 1.4,
+      detailBump: 0.01,
+    });
+    const ironHoopMat = createSurface(tracker, "iron", { color: 0x252438 });
+    const ropeHempMat = createSurface(tracker, "rope", { color: 0xd4a353 });
+    const oakRimMat = createSurface(tracker, "wood", { color: 0x7c431f });
 
     const barrelBody = new THREE.Mesh(
       tracker.trackGeo(new THREE.LatheGeometry(bProfile, 36)),
@@ -1407,22 +1395,8 @@ export function KnockUpCommentsStage({
         metalness: 0.84,
       })
     );
-    const hatStrawMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({
-        color: 0xfacc15,
-        emissive: 0xb45309,
-        emissiveIntensity: 0.42,
-        gradientMap: toonGradient,
-      })
-    );
-    const hatRibbonMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({
-        color: 0xdc2626,
-        emissive: 0x7f1d1d,
-        emissiveIntensity: 0.55,
-        gradientMap: toonGradient,
-      })
-    );
+    const hatStrawMat = createSurface(tracker, "straw", { color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.42 });
+    const hatRibbonMat = createSurface(tracker, "cloth", { color: 0xdc2626, emissive: 0x7f1d1d, emissiveIntensity: 0.55 });
     const logOrbMat = tracker.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x67e8f9,
@@ -1561,15 +1535,9 @@ export function KnockUpCommentsStage({
     const oakStaveGeo = tracker.trackGeo(new THREE.BoxGeometry(0.18, 0.66, 0.075));
     const ironShardGeo = tracker.trackGeo(new THREE.BoxGeometry(0.32, 0.075, 0.065));
     const oakToneMats = [
-      tracker.trackMat(
-        new THREE.MeshToonMaterial({ color: 0x9a5b2c, gradientMap: toonGradient })
-      ),
-      tracker.trackMat(
-        new THREE.MeshToonMaterial({ color: 0x7e451e, gradientMap: toonGradient })
-      ),
-      tracker.trackMat(
-        new THREE.MeshToonMaterial({ color: 0xa86634, gradientMap: toonGradient })
-      ),
+      createSurface(tracker, "wood", { color: 0x9a5b2c }),
+      createSurface(tracker, "wood", { color: 0x7e451e }),
+      createSurface(tracker, "wood", { color: 0xa86634 }),
     ];
 
     for (let i = 0; i < 48; i++) {
@@ -1616,9 +1584,7 @@ export function KnockUpCommentsStage({
     scene.add(burstGroup);
     const chipGeo = tracker.trackGeo(new THREE.BoxGeometry(0.13, 0.05, 0.05));
     const sprayDropGeo = tracker.trackGeo(new THREE.IcosahedronGeometry(0.085, 0));
-    const sprayDropMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({ color: 0xbae6fd, gradientMap: toonGradient })
-    );
+    const sprayDropMat = createSurface(tracker, "water", { color: 0xbae6fd });
     const burstChips: BurstChipRig[] = [];
     for (let i = 0; i < 30; i++) {
       const isWater = i % 2 === 0;
@@ -1776,32 +1742,19 @@ export function KnockUpCommentsStage({
           cardsTracker
         );
 
-        const frontMat = cardsTracker.trackMat(
-          new THREE.MeshBasicMaterial({
-            map: frontTex,
-            side: THREE.FrontSide,
-            transparent: false,
-            opacity: 1,
-          })
-        );
-        const backMat = cardsTracker.trackMat(
-          new THREE.MeshBasicMaterial({
-            map: backTex,
-            side: THREE.FrontSide,
-            transparent: false,
-            opacity: 1,
-          })
-        );
-        const trimMat = cardsTracker.trackMat(
-          new THREE.MeshBasicMaterial({
-            color: new THREE.Color(
-              comment.isUserPost ? "#FDE047" : comment.accentHex
-            ),
-            side: THREE.DoubleSide,
-            transparent: false,
-            opacity: 1,
-          })
-        );
+        const frontMat = createPrintedSurface(cardsTracker, frontTex, {
+          glow: 0.6,
+        });
+        const backMat = createPrintedSurface(cardsTracker, backTex, {
+          glow: 0.45,
+        });
+        const trimMat = createSurface(cardsTracker, "lacquer", {
+          color: new THREE.Color(
+            comment.isUserPost ? "#FDE047" : comment.accentHex
+          ),
+          metalness: 0.35,
+          side: THREE.DoubleSide,
+        });
 
         const frontMesh = new THREE.Mesh(frontGeo, frontMat);
         frontMesh.renderOrder = 3;
@@ -1857,6 +1810,10 @@ export function KnockUpCommentsStage({
       if (nextStructureKey !== lastStructureKey) {
         lastStructureKey = nextStructureKey;
         buildHelixCards(list);
+        helixGroup.traverse((o) => {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        });
         return;
       }
       // In-place live CanvasTexture refresh when only cheers counts change (zero flicker!)
@@ -1873,6 +1830,7 @@ export function KnockUpCommentsStage({
             maxAniso
           );
           rig.frontMat.map = freshTex;
+          rig.frontMat.emissiveMap = freshTex;
           rig.frontMat.needsUpdate = true;
           rig.frontTex = freshTex;
           rig.cheersCount = nextCheers;
@@ -1885,6 +1843,17 @@ export function KnockUpCommentsStage({
 
     syncCards(commentsRef.current);
 
+    const pipeline = createCinematicPipeline({
+      renderer,
+      scene,
+      camera,
+      sky: sky.dome,
+      keyLight: sunLight,
+      shadowRadius: 6,
+      bloom: 0.18,
+    });
+    pipeline.setSize(initW, initH);
+
     /* ------------------------------------------------------------------------
        10. INTERACTION: RAYCAST, 5-STAGE HAKI TREASURE BREAK & ZERO-G UPDRAFT
        ------------------------------------------------------------------------ */
@@ -1894,13 +1863,7 @@ export function KnockUpCommentsStage({
     const tmpWorldPos = new THREE.Vector3();
     const tmpToCard = new THREE.Vector3();
     const tmpLookTarget = new THREE.Vector3();
-    const tmpFogTarget = new THREE.Color();
     const tmpCloudTarget = new THREE.Color();
-
-    const cFogSunLight = new THREE.Color(0x6bbce8);
-    const cFogStormLight = new THREE.Color(0x1b3058);
-    const cFogSunDark = new THREE.Color(0x1e0e3c);
-    const cFogStormDark = new THREE.Color(0x0b061d);
 
     const cCloudSunLight = new THREE.Color(0xfffdf6);
     const cCloudStormLight = new THREE.Color(0x475c82);
@@ -2396,7 +2359,7 @@ export function KnockUpCommentsStage({
       }
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
-      renderer.setSize(nw, nh);
+      pipeline.setSize(nw, nh);
       cachedRect = domEl.getBoundingClientRect();
     });
     resizeObserver.observe(host);
@@ -2432,11 +2395,12 @@ export function KnockUpCommentsStage({
 
       sky.uniforms.uFlash.value = flash;
       sky.update(elapsed, dt, dawnVal, darkVal, reducedMotion);
+      pipeline.setMood(dawnVal, darkVal);
+      rimLight.position.copy(sky.atmosphere.sunDir).multiplyScalar(18);
+      rimLight.color.copy(sky.atmosphere.sunColor);
+      rimLight.intensity = THREE.MathUtils.lerp(1.4, 3, dawnVal);
 
-      tmpColorA.lerpColors(cFogStormLight, cFogSunLight, dawnVal);
-      tmpColorB.lerpColors(cFogStormDark, cFogSunDark, dawnVal);
-      tmpFogTarget.lerpColors(tmpColorA, tmpColorB, darkVal);
-      fog.color.copy(tmpFogTarget);
+      fog.color.copy(sky.atmosphere.haze);
       fog.density = THREE.MathUtils.lerp(
         THREE.MathUtils.lerp(0.0195, 0.013, dawnVal),
         THREE.MathUtils.lerp(0.0215, 0.015, dawnVal),
@@ -2456,9 +2420,9 @@ export function KnockUpCommentsStage({
       hemiLight.color.lerpColors(tmpColorA, cHemiSkyDark, darkVal * 0.85);
       hemiLight.groundColor.lerpColors(cHemiGndLight, cHemiGndDark, darkVal);
       hemiLight.intensity =
-        THREE.MathUtils.lerp(0.92, 1.24, dawnVal) + flash * 0.65;
+        THREE.MathUtils.lerp(0.7, 0.75, dawnVal) + flash * 0.65;
       sunLight.intensity =
-        THREE.MathUtils.lerp(0.95, 1.75, dawnVal) * (1 - darkVal * 0.25) +
+        THREE.MathUtils.lerp(2.2, 3.2, dawnVal) * (1 - darkVal * 0.25) +
         flash * 0.9;
       vortexBounceLight.color.setHex(darkVal > 0.5 ? 0x818cf8 : 0x38bdf8);
       vortexBounceLight.intensity =
@@ -2756,7 +2720,7 @@ export function KnockUpCommentsStage({
       );
       camera.lookAt(camRig.panX, camRig.targetY, 0);
 
-      renderer.render(scene, camera);
+      pipeline.render(dt);
     };
 
     const resumeIfReady = () => {
@@ -2812,6 +2776,7 @@ export function KnockUpCommentsStage({
       gsap.killTweensOf(shockSphereMat);
       timersRef.current.forEach((id) => window.clearTimeout(id));
       timersRef.current = [];
+      pipeline.dispose();
       cardsTracker.disposeAll();
       tracker.disposeAll();
       scene.clear();
