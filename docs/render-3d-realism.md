@@ -9,7 +9,7 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 | Hero | No 3D | Going Merry under sail on a live sea |
 | Lighting | Four-band toon shading, no cast shadows | Physically based materials, shadows, reflections |
 | Edges | Black ink shell around every mesh | Edges defined by light and rounded bevels |
-| Sea and sky | Flat harbour disk, a different sky in each stage | One sky and ocean system shared by all four stages |
+| Sea and sky | Flat harbour disk, a different sky in each stage | One sky and ocean system shared by every sea stage |
 | Cards | Unlit flat slabs | Printed paper in lacquer or brass frames |
 | Page props | CSS dots and stripes | Cork, oak and parchment relief, poneglyph cubes in a jungle glade, a 3D treasure chest, a navigator's desk |
 
@@ -37,6 +37,8 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 | `src/components/portfolio/useReliefTilt.ts` | Pointer lean on posters and slabs |
 | `src/lib/render3d/treasureChest.ts`, `chestShape.ts` | The treasure chest model, and the maths that builds it to fit the board of warrants |
 | `src/components/portfolio/TreasureVault.tsx`, `treasureChestScene.ts` | Certificates in the chest: opening, closing, spinning and the full-screen dive |
+| `src/lib/render3d/knockUpStream.ts` | The Knock-Up Stream: column, spray and mist, all animated on the GPU |
+| `src/components/portfolio/CommentsSection.tsx`, `CommentStream.tsx`, `commentHelix.ts`, `commentsSeaScene.ts` | Comments for Me: the section, its motion and touch, the maths that places each note, and the sea behind them |
 | `src/app/globals.css`, "RELIEF" section | Physical materials for page props |
 | `src/components/portfolio/NavigatorDesk.tsx` | Charts and drafting tools behind the logbook |
 | `src/components/portfolio/SceneBackdrops.tsx` | Section scenery: rendered town behind the board and ship deck behind the chest (day and night), painted jungle behind the poneglyphs |
@@ -71,6 +73,11 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 2. CSS decides the size of the board and the chest body. `shapeChest` builds the model to fit, so change sizes in `TreasureVault.module.css`.
 3. The scene draws only while something moves. Call `wake()` after changing the rig, and never add an idle loop.
 4. The page and the full-screen view share one canvas. Without WebGL a flat CSS chest takes its place and every control still works.
+
+### Comments sea
+1. Notes are page elements. `commentHelix.ts` holds the camera for both the page and the scene, so change positions there and never in one place only.
+2. Only the front note and three on each side are in the page. The rest are instanced blank paper, so the number of comments does not affect cost.
+3. The layout's empty `.frame` element decides the size and place of the front note.
 
 ## Performance
 

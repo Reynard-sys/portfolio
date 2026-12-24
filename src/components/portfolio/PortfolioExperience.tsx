@@ -13,7 +13,7 @@ import {
 } from "@/components/portfolio/HakiEffects";
 import { useDominion, type DominionWave } from "./useDominion";
 import { GrandLineArcade } from "./GrandLineArcade";
-import { KnockUpCommentsSection } from "./KnockUpCommentsSection";
+import { CommentsSection } from "./CommentsSection";
 import { GoingMerryNakamaSection } from "./GoingMerryNakamaSection";
 import { HeroPortraitFrame } from "@/components/portfolio/HeroPortraitFrame";
 import { useReliefTilt } from "@/components/portfolio/useReliefTilt";
@@ -629,15 +629,8 @@ export function PortfolioExperience() {
           onHoverReadout={setHoverReadout}
         />
 
-        {/* SECTION 08 · KNOCK-UP STREAM HELIX (Comments for Me & Crew Voices) */}
-        <KnockUpCommentsSection
-          sectionId="gl-comments"
-          isDark={isDark}
-          armamentOn={armamentOn}
-          observationOn={observationOn}
-          obsBurstKey={obsBurstKey}
-          onHoverReadout={setHoverReadout}
-        />
+        {/* SECTION 08 · COMMENTS FOR ME (Notes on the Knock-Up Stream) */}
+        <CommentsSection sectionId="gl-comments" isDark={isDark} onHoverReadout={setHoverReadout} />
 
         {/* SECTION 09 · DEN DEN MUSHI DISPATCH DESK (Contact) */}
         <DispatchDeskContactSection
