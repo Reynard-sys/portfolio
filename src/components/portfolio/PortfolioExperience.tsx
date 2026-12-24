@@ -79,6 +79,17 @@ const CHAPTERS = [
   { id: "gl-nakama", label: "Sail With Nakama", short: "10 · Nakama" },
 ];
 
+const NAV_LINKS = [
+  { id: "gl-projects", label: "Projects" },
+  { id: "gl-experience", label: "Experience" },
+  { id: "gl-events", label: "Events" },
+  { id: "gl-certs", label: "Certs" },
+  { id: "gl-seachart", label: "Sea Chart" },
+  { id: "gl-comments", label: "Comments" },
+  { id: "gl-contact", label: "Contact" },
+  { id: "gl-nakama", label: "Nakama" },
+];
+
 export function PortfolioExperience() {
   const { theme } = useTheme();
   const isDark = theme === "blackbeard";
@@ -297,6 +308,11 @@ export function PortfolioExperience() {
     });
   };
 
+  const goToArcade = () => {
+    scrollToSection("gl-arcade", gearMode);
+    document.getElementById("arcade-title")?.focus({ preventScroll: true });
+  };
+
   const headlineWords = ["FULL-STACK", "&", "AI", "SYSTEMS", "ENGINEER."];
 
   return (
@@ -340,7 +356,7 @@ export function PortfolioExperience() {
               e.preventDefault();
               scrollToSection("gl-top", gearMode);
             }}
-            className="flex shrink-0 items-center gap-2 min-[410px]:gap-3"
+            className="flex min-h-11 min-w-11 shrink-0 items-center gap-2 min-[410px]:gap-3"
             aria-label="Reynard Rabanal, home"
           >
             <span className="grid h-10 w-10 -rotate-3 place-items-center rounded-xl border-[2.5px] border-border-ink bg-surface shadow-[3px_3px_0_var(--color-shadow-cel)]">
@@ -351,17 +367,8 @@ export function PortfolioExperience() {
             </span>
           </a>
 
-          <nav aria-label="Portfolio sections" className="hidden items-center gap-3.5 xl:gap-4 lg:flex">
-            {[
-              { id: "gl-projects", label: "Projects" },
-              { id: "gl-experience", label: "Experience" },
-              { id: "gl-events", label: "Events" },
-              { id: "gl-certs", label: "Certs" },
-              { id: "gl-seachart", label: "Sea Chart" },
-              { id: "gl-comments", label: "Comments" },
-              { id: "gl-contact", label: "Contact" },
-              { id: "gl-nakama", label: "Nakama" },
-            ].map((item) => (
+          <nav aria-label="Portfolio sections" className="hidden items-center gap-3 xl:flex">
+            {NAV_LINKS.map((item) => (
               <a
                 key={item.id}
                 href={`#${item.id}`}
@@ -384,72 +391,82 @@ export function PortfolioExperience() {
               onClick={(event) => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
-                scrollToSection("gl-arcade", gearMode);
-                document.getElementById("arcade-title")?.focus({ preventScroll: true });
+                goToArcade();
               }}
-              className="rubber-pill inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border-2 border-border-ink bg-accent px-2.5 font-display text-xs font-extrabold text-on-accent shadow-[2px_2px_0_var(--color-shadow-cel)] hover:-translate-y-0.5"
+              className="rubber-pill hidden min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border-2 border-border-ink bg-accent px-2.5 font-display text-xs font-extrabold text-on-accent shadow-[2px_2px_0_var(--color-shadow-cel)] hover:-translate-y-0.5 max-xl:min-h-11 md:inline-flex"
             >
               <Gamepad2 className="size-4" />
-              <span className="hidden min-[480px]:inline lg:max-[1139px]:hidden">Arcade</span>
+              <span className="xl:max-[90rem]:hidden">Arcade</span>
             </a>
 
-            <Gear5HeaderControl
-              gearMode={gearMode}
-              soundOn={drumSound}
-              audioState={audioPlaybackState}
-              onToggleGear5={(el) => handleShiftGear(gearMode === 5 ? 0 : 5, el)}
-              onToggleSound={handleToggleSiteSound}
-            />
+            <div className="hidden items-center gap-2 md:flex">
+              <Gear5HeaderControl
+                gearMode={gearMode}
+                soundOn={drumSound}
+                audioState={audioPlaybackState}
+                onToggleGear5={(el) => handleShiftGear(gearMode === 5 ? 0 : 5, el)}
+                onToggleSound={handleToggleSiteSound}
+              />
 
-            <Gear5CompanionHeaderToggle
-              enabled={companionEnabled}
-              onToggle={() => setCompanionEnabled((prev) => !prev)}
-            />
+              <Gear5CompanionHeaderToggle
+                enabled={companionEnabled}
+                onToggle={() => setCompanionEnabled((prev) => !prev)}
+              />
+            </div>
 
-            <DevilFruitThemeSwitch />
+            <DevilFruitThemeSwitch className="max-xl:h-11" />
 
             <button
               type="button"
               onClick={() => setMobileNavOpen((prev) => !prev)}
               aria-label="Toggle navigation menu"
               aria-expanded={mobileNavOpen}
-              className="grid h-10 w-10 cursor-pointer place-items-center rounded-xl border-2 border-border-ink bg-surface text-ink lg:hidden"
+              aria-controls="mobile-nav"
+              className="grid h-11 w-11 cursor-pointer place-items-center rounded-xl border-2 border-border-ink bg-surface text-ink xl:hidden"
             >
               {mobileNavOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
           </div>
         </div>
 
+        {/* Overlays the page, so closing it never shifts the section being scrolled to. */}
         {mobileNavOpen ? (
           <nav
+            id="mobile-nav"
             aria-label="Mobile navigation"
-            className="border-t-2 border-border-subtle bg-canvas px-4 py-3 lg:hidden"
+            className="absolute inset-x-0 top-full max-h-[calc(100dvh-75px)] overflow-y-auto border-y-[3px] border-border-ink bg-canvas px-3 py-3 min-[410px]:px-4 sm:px-6 lg:px-8 xl:hidden"
           >
-            <div className="flex flex-wrap gap-3">
-              {[
-                { id: "gl-projects", label: "Projects" },
-                { id: "gl-arcade", label: "Arcade" },
-                { id: "gl-experience", label: "Experience" },
-                { id: "gl-events", label: "Events" },
-                { id: "gl-certs", label: "Certs" },
-                { id: "gl-seachart", label: "Sea Chart" },
-                { id: "gl-comments", label: "Comments" },
-                { id: "gl-contact", label: "Contact" },
-                { id: "gl-nakama", label: "Nakama" },
-              ].map((item) => (
+            <div className="grid grid-cols-2 gap-x-3 sm:grid-cols-3">
+              {[NAV_LINKS[0], { id: "gl-arcade", label: "Arcade" }, ...NAV_LINKS.slice(1)].map((item) => (
                 <a
                   key={item.id}
                   href={`#${item.id}`}
                   onClick={(e) => {
                     e.preventDefault();
                     setMobileNavOpen(false);
-                    scrollToSection(item.id, gearMode);
+                    if (item.id === "gl-arcade") goToArcade();
+                    else scrollToSection(item.id, gearMode);
                   }}
-                  className="px-2 py-1.5 font-display text-xs font-extrabold uppercase tracking-wider text-ink hover:text-accent"
+                  className="flex min-h-11 items-center px-2 font-display text-sm font-extrabold uppercase tracking-wider text-ink hover:text-accent"
                 >
                   {item.label}
                 </a>
               ))}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-3 border-t-2 border-border-subtle pt-4 pb-2 md:hidden">
+              <Gear5HeaderControl
+                labelled
+                gearMode={gearMode}
+                soundOn={drumSound}
+                audioState={audioPlaybackState}
+                onToggleGear5={(el) => handleShiftGear(gearMode === 5 ? 0 : 5, el)}
+                onToggleSound={handleToggleSiteSound}
+              />
+              <Gear5CompanionHeaderToggle
+                labelled
+                enabled={companionEnabled}
+                onToggle={() => setCompanionEnabled((prev) => !prev)}
+              />
             </div>
           </nav>
         ) : null}
@@ -643,14 +660,8 @@ export function PortfolioExperience() {
           onImpact={(el, lbl) => triggerImpact(el, isDark ? "eclipse" : "dawn", lbl)}
         />
 
-        {/* SECTION 10 · GOING MERRY AMPHITHEATER (Friends Portfolio Showcase) */}
-        <GoingMerryNakamaSection
-          sectionId="gl-nakama"
-          isDark={isDark}
-          armamentOn={armamentOn}
-          observationOn={observationOn}
-          onHoverReadout={setHoverReadout}
-        />
+        {/* SECTION 10 · SAIL WITH MY NAKAMA (Friends' Portfolios aboard the Going Merry) */}
+        <GoingMerryNakamaSection sectionId="gl-nakama" isDark={isDark} onHoverReadout={setHoverReadout} />
       </main>
 
       <footer className="border-t-[3px] border-border-ink bg-canvas pt-10 pb-24 xl:pb-10">

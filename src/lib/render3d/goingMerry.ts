@@ -6,18 +6,18 @@ import type { RenderTracker } from "./tracker";
 
 const { sin, cos, PI } = Math;
 const { lerp } = THREE.MathUtils;
-const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
-const white = 0xfffdf2;
+export const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
+export const white = 0xfffdf2;
 const ink = 0x211a24;
-const iron = 0x4b4847;
-const oak = 0x98502a;
+export const iron = 0x4b4847;
+export const oak = 0x98502a;
 const bronze = 0xa8946a;
-const pine = 0xd59553;
-const rope = 0x4b3228;
+export const pine = 0xd59553;
+export const rope = 0x4b3228;
 const sides = [-1, 1];
 
 /** A parametric patch with the texture origin at the upper left. */
-function patch(cols: number, rows: number, point: (u: number, v: number) => THREE.Vector3) {
+export function patch(cols: number, rows: number, point: (u: number, v: number) => THREE.Vector3) {
   const geo = new THREE.PlaneGeometry(1, 1, cols, rows);
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -29,7 +29,7 @@ function patch(cols: number, rows: number, point: (u: number, v: number) => THRE
 }
 
 /** Turn a patch so its front faces `out`; shadow bias relies on true normals. */
-function facing(geo: THREE.BufferGeometry, out: (p: THREE.Vector3) => THREE.Vector3) {
+export function facing(geo: THREE.BufferGeometry, out: (p: THREE.Vector3) => THREE.Vector3) {
   const { position, normal } = geo.attributes;
   const p = V(0,0), n = V(0,0);
   let agree = 0;
@@ -48,7 +48,7 @@ function facing(geo: THREE.BufferGeometry, out: (p: THREE.Vector3) => THREE.Vect
 }
 
 /** Bake the small fittings into a single indexed, vertex-coloured mesh. */
-class Fittings {
+export class Fittings {
   private parts: { geo: THREE.BufferGeometry; tint: number }[] = [];
 
   add(g: THREE.BufferGeometry, tint: number) {
@@ -320,20 +320,28 @@ function mainSail(u:number,v:number) {
   return p;
 }
 
-function buildRigging(f: Fittings) {
-  f.rod(V(mastX,1.1),V(mastX,9.19),pine,0.217,0.108,20);
-  f.rod(V(mizzen,2),V(mizzen,6.85),pine,0.102,0.061,14);
+/** Where a mast meets the ship that carries it. */
+interface MastFit {
+  /** Height of the deck the mast stands on. */
+  foot: number;
+  /** Deck end of a sail's lower corner. */
+  sheet: (side: number) => THREE.Vector3;
+  /** Deck end of shroud `i`, counted from the bow. */
+  shroud: (i: number, side: number) => THREE.Vector3;
+}
+
+/** The main mast: pole, yard, crow's nest, shrouds and ratlines. */
+function buildMast(f: Fittings, fit: MastFit) {
+  f.rod(V(mastX,fit.foot),V(mastX,9.19),pine,0.217,0.108,20);
   for(const y of [1.32,1.56,2.33,3.15,4.7,6,7.66,8.21]) {
     const r = 0.25-y*0.013;
     f.rod(V(mastX,y),V(mastX,y+0.068),rope,r,r,18);
   }
   f.rod(yard(-4.66),yard(4.66),pine,0.098,0.098,14);
-  f.rod(gaff(-0.03),gaff(1.03),pine,0.067,0.067,12);
   for(let i=0;i<=14;i++) {
     const z = (i/14-0.5)*8.36;
     f.rod(yard(z-0.033),yard(z+0.033),rope,0.113);
     f.rod(yard(z),mainSail(0.5-z/8.36,0.007),rope,0.025);
-    f.rod(gaff(i/14-0.006),gaff(i/14+0.006),rope,0.078);
   }
 
   // Open crow's nest, staves, hoops and stays.
@@ -346,21 +354,103 @@ function buildRigging(f: Fittings) {
   }
   for(const [y,r] of [[8.75,0.53],[9.33,0.71]]) f.rod(V(mastX,y),V(mastX,y+0.066),0x5a3525,r,r,28);
   f.rod(V(mastX,9.38),V(mastX,10.87),pine,0.07,0.054);
-  // The forestay runs from above the yard, tangent to the full sail.
-  f.rod(V(mastX+0.57,9.37),V(4.76,2.52),rope,0.018);
-  f.rod(V(mastX,8.78),V(mizzen,6.81),rope,0.017);
-  f.rod(V(mizzen,6.81),gaff(1),rope,0.018);
-  f.rod(gaff(1),V(mizzen,2.32),rope,0.015);
   for (const s of sides) {
-    f.rod(mainSail(s>0?0:1,1),hull(1.08,2.1,s),rope,0.022);
+    f.rod(mainSail(s>0?0:1,1),fit.sheet(s),rope,0.022);
     const top = V(mastX,8.68,s*0.13);
-    const foot = (i:number) => hull(1.99+i*0.066,2.15,s,0.08);
+    const foot = (i:number) => fit.shroud(i,s);
     for(let i=0;i<4;i++) {
       f.rod(foot(i),top,rope,0.019);
       f.ball(foot(i),iron,0.084);
     }
     for(let i=1;i<16;i++) f.rod(foot(0).lerp(top,i/20),foot(3).lerp(top,i/20),rope,0.012);
   }
+}
+
+function buildRigging(f: Fittings) {
+  buildMast(f,{
+    foot:1.1,
+    sheet:s=>hull(1.08,2.1,s),
+    shroud:(i,s)=>hull(1.99+i*0.066,2.15,s,0.08),
+  });
+  f.rod(V(mizzen,2),V(mizzen,6.85),pine,0.102,0.061,14);
+  f.rod(gaff(-0.03),gaff(1.03),pine,0.067,0.067,12);
+  for(let i=0;i<=14;i++) f.rod(gaff(i/14-0.006),gaff(i/14+0.006),rope,0.078);
+  // The forestay runs from above the yard, tangent to the full sail.
+  f.rod(V(mastX+0.57,9.37),V(4.76,2.52),rope,0.018);
+  f.rod(V(mastX,8.78),V(mizzen,6.81),rope,0.017);
+  f.rod(V(mizzen,6.81),gaff(1),rope,0.018);
+  f.rod(gaff(1),V(mizzen,2.32),rope,0.015);
+}
+
+function cloth(tracker: RenderTracker, kind: Parameters<typeof merryCanvas>[1], matte = false) {
+  const map = merryCanvas(tracker,kind);
+  return createSurface(tracker,"cloth",{
+    map,side:THREE.DoubleSide,emissive:0xffffff,emissiveMap:map,emissiveIntensity:0.18,
+    detailBump:0.004,detailScale:0.4,matte,
+  });
+}
+
+/** Point on a flag flying aft from (x, y). */
+const flagPoint = (x: number, y: number, w: number, phase = 0) => (u: number, v: number) => V(
+  x-w*u*(1-0.14*u**4*sin(v*PI)),
+  y-w*(0.59*v+0.047*sin(u*6-phase)),
+  w*(0.058*sin(u*PI*2.2-phase)-0.22*u)
+);
+
+/** White carvings are smooth paint; everything else shows its grain. */
+export function merryPaints(tracker: RenderTracker) {
+  return {
+    wood: createSurface(tracker,"paintedWood",{
+      vertexColors:true,side:THREE.DoubleSide,grain:"x",detailBump:0.005,roughness:0.74,
+    }),
+    paint: createSurface(tracker,"skin",{
+      vertexColors:true,side:THREE.DoubleSide,detailBump:0.001,roughness:0.6,
+    }),
+  };
+}
+
+/** The Merry's main mast by itself, for a scene set on deck. Bow is +X, the mast stands at x = 0. */
+export function createMerryMast(tracker: RenderTracker, fit: MastFit) {
+  const group = new THREE.Group();
+  const rig = new THREE.Group();
+  rig.position.x = -mastX;
+  group.add(rig);
+  const f = new Fittings();
+  const shift = (p: THREE.Vector3) => p.add(V(mastX,0));
+  buildMast(f,{ foot:fit.foot, sheet:s=>shift(fit.sheet(s)), shroud:(i,s)=>shift(fit.shroud(i,s)) });
+  rig.add(new THREE.Mesh(tracker.trackGeo(f.bake()),merryPaints(tracker).wood));
+
+  const sail = new THREE.Mesh(tracker.trackGeo(patch(168,32,mainSail)),cloth(tracker,"main",true));
+  // Full sun on white cloth would pass the bloom threshold and fog the emblem
+  sail.material.color.setScalar(0.74);
+  rig.add(sail);
+
+  const cols = 28, rows = 8;
+  const flag = new THREE.Mesh(tracker.trackGeo(patch(cols,rows,flagPoint(0,10.74,1.98))),cloth(tracker,"flag"));
+  // Turned across the wind so the emblem can be read from the deck
+  flag.rotation.y = -1.05;
+  group.add(flag);
+
+  return {
+    group,
+    flag,
+    /** Fills the sail and flies the flag. */
+    update(time: number) {
+      sail.scale.x = 1 + 0.045*sin(time*0.9) + 0.02*sin(time*2.3+1);
+      sail.position.x = mastX*(1-sail.scale.x);
+      const point = flagPoint(0,10.74,1.98,time*4.4);
+      const p = flag.geometry.attributes.position;
+      for (let i=0;i<p.count;i++) {
+        const q = point((i%(cols+1))/cols,Math.floor(i/(cols+1))/rows);
+        p.setXYZ(i,q.x,q.y,q.z);
+      }
+      p.needsUpdate = true;
+      flag.geometry.computeVertexNormals();
+    },
+    setNight(night: number) {
+      sail.material.emissiveIntensity = lerp(0.2,0.24,night);
+    },
+  };
 }
 
 /** Going Merry, in the original East Blue configuration with the orchard. */
@@ -375,13 +465,7 @@ export function createGoingMerry(tracker: RenderTracker) {
   buildGalley(fittings,windows);
   buildRigging(fittings);
 
-  const wood = createSurface(tracker,"paintedWood",{
-    vertexColors:true,side:THREE.DoubleSide,grain:"x",detailBump:0.005,roughness:0.74,
-  });
-  // The white trim and figurehead are smooth painted carvings, without grain.
-  const paint = createSurface(tracker,"skin",{
-    vertexColors:true,side:THREE.DoubleSide,detailBump:0.001,roughness:0.6,
-  });
+  const { wood, paint } = merryPaints(tracker);
   const glass = tracker.trackMat(new THREE.MeshStandardMaterial({
     color:0x6cdeec,emissive:0xffa328,roughness:0.28,
   }));
@@ -389,31 +473,19 @@ export function createGoingMerry(tracker: RenderTracker) {
   group.add(new THREE.Mesh(tracker.trackGeo(fittings.bake()),wood));
   group.add(new THREE.Mesh(tracker.trackGeo(windows.bake()),glass));
 
-  const cloth = (kind: Parameters<typeof merryCanvas>[1]) => {
-    const map = merryCanvas(tracker,kind);
-    return createSurface(tracker,"cloth",{
-      map,side:THREE.DoubleSide,emissive:0xffffff,emissiveMap:map,emissiveIntensity:0.18,
-      detailBump:0.004,detailScale:0.4,
-    });
-  };
-  const main = new THREE.Mesh(tracker.trackGeo(patch(168,32,mainSail)),cloth("main"));
+  const main = new THREE.Mesh(tracker.trackGeo(patch(168,32,mainSail)),cloth(tracker,"main"));
   const lateen = new THREE.Mesh(tracker.trackGeo(patch(42,14,(u,v)=>{
     const p=gaff(u);
     const drop=Math.min(u*4.12,(1-u)*1.73);
     p.y-=0.04+2.3*drop*v;
     p.z+=drop*(0.6*sin(PI*v)+0.32*v);
     return p;
-  })),cloth("lateen"));
+  })),cloth(tracker,"lateen"));
   group.add(main,lateen);
 
-  const flag = cloth("flag");
+  const flag = cloth(tracker,"flag");
   for(const [x,y,w] of [[mastX,10.74,1.98],[mizzen,6.72,1.17]]) {
-    const geo=patch(28,8,(u,v)=>V(
-      x-w*u*(1-0.14*u**4*sin(v*PI)),
-      y-w*(0.59*v+0.047*sin(u*6)),
-      w*(0.058*sin(u*PI*2.2)-0.22*u)
-    ));
-    group.add(new THREE.Mesh(tracker.trackGeo(geo),flag));
+    group.add(new THREE.Mesh(tracker.trackGeo(patch(28,8,flagPoint(x,y,w))),flag));
   }
 
   return {
