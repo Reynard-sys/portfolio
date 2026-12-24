@@ -27,8 +27,9 @@ import { BOSS_NAMES, MiniMap, PrisonMap } from "./PrisonMap";
 import { draw, loadArt } from "./draw";
 import { Run, readSave, SAVE, type Save } from "./run";
 import { crests, floorNumber, world, type Crest } from "./world";
-import { GamepadTracker, readGamepads } from "../gamepad";
+import { GamepadTracker, readGamepads, rumble } from "../gamepad";
 import { soundBank } from "../sound";
+import { ambience } from "./score";
 import s from "./campaign.module.css";
 
 const binding: Record<string, string> = {
@@ -67,7 +68,7 @@ const keys = [
   ["Parry", "E", "LB"],
   ["Heal · hold still", "F", "B"],
   ["Crest skill", "K", "RB"],
-  ["Dash", "Shift", "RT"],
+  ["Dash · hold to sprint", "Shift", "RT"],
   ["Clawline (Horizontal)", "Q / V", "LT"],
   ["Silk Soar (Ground / Beacon)", "Hold W + Q", "Hold ↑ + LT"],
   ["Dive in air", "↓ + K", "↓ + RB"],
@@ -89,6 +90,15 @@ const touch = [
   ["hit", Swords],
   ["jump", ArrowUp],
 ] as const;
+/** What each blow feels like in the hands: milliseconds, heavy motor, light motor. */
+const THUMP: Partial<Record<string, [number, number, number]>> = {
+  pogoHit: [70, 0.45, 0.7],
+  clawLatch: [60, 0.55, 0.35],
+  clawFling: [80, 0.15, 0.5],
+  hit: [50, 0.3, 0.4],
+  hurt: [180, 0.9, 0.7],
+  slam: [220, 1, 0.6],
+};
 const clock = (v: number) => Math.floor(v / 60) + ":" + String(Math.floor(v % 60)).padStart(2, "0");
 type Screen = "title" | "help" | "restart" | Run["panel"];
 function KeyList() {
@@ -126,6 +136,12 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
   const depth = g.depthMeters;
   const depthPct = Math.max(0, Math.min(100, (-depth / 950) * 100));
   const ascending = g.zone.floor >= 8;
+  // Say where to go once, then give the whole view back to the room
+  const heading = g.room.id + g.objective;
+  const since = useRef({ heading: "", at: 0 });
+  if (since.current.heading !== heading || since.current.at > g.time) since.current = { heading, at: g.time };
+  const urgent = Boolean(g.activeArena) || g.abyssActive || g.venomActive || g.sphinxActive;
+  const quiet = !urgent && g.time - since.current.at > 6.5;
   return (
     <>
       <div className={s.health}>
@@ -199,7 +215,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
           )}
         </div>
       </div>
-      <div className={s.zone}>
+      <div className={s.zone} data-quiet={quiet}>
         <b>
           {g.room.floor >= 8 ? "Red Alert" : "Level " + floorNumber[g.room.floor]} · {g.crew.length}/6
           crew
@@ -208,7 +224,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
         <small>{g.objective}</small>
         {(g.room.id === "shaft" ||
           g.room.id === "bridge" ||
-          (g.abyssActive && (g.room.id === "threshold" || g.room.id === "bulkhead"))) && (
+          (g.abyssActive && (g.room.id === "threshold" || g.room.id === "throat" || g.room.id === "bulkhead"))) && (
           <div
             className={s.chase}
             data-abyss={g.abyssActive ? "true" : undefined}
@@ -238,7 +254,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
           ))}
         </div>
       )}
-      <div className={s.depthGauge} data-ascent={ascending} aria-label={`Depth ${depth} meters`}>
+      <div className={s.depthGauge} data-ascent={ascending} data-quiet={g.floorBannerTimer <= 0 && !urgent} aria-label={`Depth ${depth} meters`}>
         <span className={s.depthCap}>0m</span>
         <div className={s.depthTrack}>
           <i className={s.depthFill} style={{ height: depthPct + "%" }} />
@@ -265,7 +281,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
           {!prompt.startsWith("Requires") &&
             !prompt.startsWith("Jump") &&
             !prompt.startsWith("Locked") &&
-            !prompt.startsWith("SILK SOAR") && (
+            !prompt.startsWith("Silk Soar") && (
               <kbd>{gamepad ? "↑" : compact ? <Hand size={14} aria-label="Interact" /> : "R"}</kbd>
             )}{" "}
           {prompt}
@@ -299,6 +315,7 @@ export default function Campaign() {
   const down = useRef(new Set<string>()),
     taps = useRef(new Set<string>());
   const bank = useRef<ReturnType<typeof soundBank> | null>(null);
+  const score = useRef<ReturnType<typeof ambience> | null>(null);
   const audio = useRef<AudioContext | null>(null),
     alert = useRef<HTMLAudioElement | null>(null);
   function show(next: Screen) {
@@ -309,12 +326,25 @@ export default function Campaign() {
     if (next !== "play") alert.current?.pause();
     if (game.current && next !== "help" && next !== "title" && next !== "restart")
       game.current.panel = next;
+    music();
+  }
+  /** The score follows the room, swells for a fight and rests with the menus. */
+  function music() {
+    const g = game.current;
+    if (!g) return score.current?.({ biome: "dock", danger: 0, playing: false });
+    const chase = g.abyssActive || g.venomActive || g.sphinxActive;
+    score.current?.({
+      biome: g.zone.biome,
+      danger: chase || g.enemies.some((e) => e.boss && e.arenaId) ? 2 : g.activeArena ? 1 : 0,
+      playing: current.current === "play" && !silent.current,
+    });
   }
   function playSound() {
     try {
       if (!audio.current) {
         audio.current = new AudioContext();
         bank.current = soundBank(audio.current);
+        score.current = ambience(audio.current);
       }
       void audio.current.resume();
     } catch {}
@@ -322,7 +352,9 @@ export default function Campaign() {
   function start(save?: Save | null) {
     playSound();
     const g = new Run(save);
-    g.cue = (cue) => {
+    g.cue = (cue, step) => {
+      const thump = THUMP[cue];
+      if (thump && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) rumble(...thump);
       if (silent.current) return;
       if (cue === "alert") {
         const siren = (alert.current ??= new Audio("/arcade/escape/alert.mp3"));
@@ -337,6 +369,8 @@ export default function Campaign() {
             : g.crest === "Light"
               ? "Lightning"
               : "Rubber",
+          undefined,
+          step,
         );
     };
     g.persist = (data) => {
@@ -486,6 +520,7 @@ export default function Campaign() {
           jumpHeld: keys.has("jump") || pad.jumpHeld,
           cast: pressed.has("cast") || pad.cast,
           dash: pressed.has("dash") || pad.dash,
+          dashHeld: keys.has("dash") || Boolean(pad.dashHeld),
           claw: pressed.has("claw") || Boolean(pad.claw),
           clawHeld: keys.has("claw") || Boolean(pad.clawHeld),
           use: pressed.has("use"),
@@ -511,6 +546,7 @@ export default function Campaign() {
       draw(c, g, art, w, h, reduce.matches, elapsed, acc * 60);
       if (frame >= stamp + 4) {
         stamp = frame;
+        music();
         refresh(frame);
       }
     }
@@ -523,6 +559,7 @@ export default function Campaign() {
       small.removeEventListener("change", updateLayout);
       void audio.current?.close();
       audio.current = null;
+      score.current = null;
       alert.current?.pause();
     };
   }, []);
@@ -534,6 +571,7 @@ export default function Campaign() {
     setMuted(silent.current);
     if (silent.current) alert.current?.pause();
     else playSound();
+    music();
   };
   const audioButton = (
     <button onClick={toggle} aria-label={muted ? "Enable sound" : "Mute sound"} className={s.icon}>

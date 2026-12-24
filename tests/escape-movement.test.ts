@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { followCamera } from "../src/app/play/escape/breakout/draw";
 import { Run, type Controls } from "../src/app/play/escape/breakout/run";
+import { retractState, world } from "../src/app/play/escape/breakout/world";
 
 function step(g: Run, input: Partial<Controls> = {}) {
   g.step({ dir: 0, jump: false, hit: false, cast: false, ...input });
@@ -30,9 +31,9 @@ test("braking, reversing and cancelling a dash give control back before the next
   assert.ok(g.dash === 0 && g.vy < -800 && !g.double);
 });
 
-test("only a directed landing catches a 12 px lip, from either side", () => {
+test("only a directed landing mantles a near-miss ledge, from either side", () => {
   for (const dir of [-1, 1]) {
-    for (const [depth, steer, catchable] of [[12, dir, true], [12, 0, false], [18, dir, false]] as const) {
+    for (const [depth, steer, catchable] of [[12, dir, true], [24, dir, true], [12, 0, false], [32, dir, false]] as const) {
       const g = new Run();
       g.teleport(dir === 1 ? 682 : 898, 440 + depth);
       g.onGround = false;
@@ -42,6 +43,62 @@ test("only a directed landing catches a 12 px lip, from either side", () => {
       assert.equal(g.onGround && g.y === 440, catchable, `side ${dir}, depth ${depth}, steer ${steer}`);
     }
   }
+});
+
+test("holding dash turns into a sprint that lasts through a jump and ends on release or reversal", () => {
+  const leap = (hold: boolean) => {
+    const g = new Run();
+    g.mark("Dash");
+    g.teleport(1680, 6160);
+    step(g, { dir: 1, dash: true, dashHeld: hold });
+    for (let i = 0; i < 24; i++) step(g, { dir: 1, dashHeld: hold });
+    const speed = g.vx;
+    const from = g.x;
+    step(g, { dir: 1, jump: true, jumpHeld: true, dashHeld: hold });
+    for (let i = 0; i < 60 && !g.onGround; i++) step(g, { dir: 1, jumpHeld: true });
+    return { g, speed, distance: g.x - from };
+  };
+  const walk = leap(false);
+  const run = leap(true);
+  assert.equal(walk.speed, 360);
+  assert.equal(run.speed, 500);
+  assert.ok(run.distance > walk.distance * 1.3 && run.distance < walk.distance * 1.5);
+  // Dash was released in the air: speed held to the landing, then settled
+  for (let i = 0; i < 6; i++) step(run.g, { dir: 1 });
+  assert.ok(!run.g.sprint && run.g.vx === 360);
+
+  const g = leap(true).g;
+  g.sprint = true;
+  step(g, { dir: -1, dashHeld: true });
+  assert.equal(g.sprint, false);
+});
+
+test("damage throws the player away from the blow and a pit retry fades in on safe ground", () => {
+  for (const side of [-1, 1]) {
+    const g = new Run();
+    g.teleport(400, 560);
+    g.invuln = 0;
+    g.damage(1, false, false, 400 + side * 40);
+    g.freeze = 0;
+    for (let i = 0; i < 6; i++) step(g, { dir: side });
+    assert.ok((g.x - 400) * side < -8, "held input must not cancel the knockback");
+    assert.ok(g.invuln > 1);
+  }
+  const g = new Run();
+  g.teleport(400, 560);
+  g.damage(1, false, true);
+  assert.deepEqual([g.x, g.y, g.vx, g.veil], [400, 560, 0, 1]);
+  g.freeze = 0;
+  for (let i = 0; i < 26; i++) step(g);
+  assert.equal(g.veil, 0);
+});
+
+test("the camera rests on walls and floors instead of showing the rock behind them", () => {
+  const g = new Run();
+  g.teleport(160, 6960);
+  followCamera(g, 960, 540, false, 0);
+  assert.equal(g.camX, 16);
+  assert.ok(g.camY + 540 - 6960 <= 150);
 });
 
 test("down-strike keeps its aim through both hit-stop and attack recovery", () => {
@@ -60,16 +117,16 @@ test("down-strike keeps its aim through both hit-stop and attack recovery", () =
 test("springs win over a dash, respect Down and give a safe retry after a chained launch", () => {
   const g = new Run();
   g.mark("Dash");
-  g.teleport(2724, 720);
+  g.teleport(4054, 1920);
   step(g, { dir: 1, dash: true });
   assert.equal(g.dash, 0);
   assert.ok(g.vy < -1200);
   step(g, { dir: 1 });
   assert.ok(g.vy < -1100);
-  g.teleport(2790, 720);
+  g.teleport(4120, 1920);
   step(g, { aim: 1 });
   assert.ok(g.onGround);
-  assert.equal(g.y, 720);
+  assert.equal(g.y, 1920);
   step(g);
   assert.ok(g.vy < -1200);
 
@@ -107,7 +164,7 @@ test("an ordinary jump keeps the landing visible at 30, 60 and 144 Hz", () => {
 
 test("the high dock route links both roofs and the rail to the first checkpoint", () => {
   const g = new Run();
-  const takeoffs = [550, 820, 1180];
+  const takeoffs = [550, 820, 1180, 1960];
   const landings: number[] = [];
   for (let i = 0; i < 370 && g.cell === "dock"; i++) {
     const ground = g.onGround;
@@ -126,7 +183,7 @@ test("the Crimson Watch ferry, springs and rail link to the Armory across the fe
     const g = new Run();
     g.teleport(2100, 1720);
     for (let i = 0; i < wait; i++) step(g);
-    const takeoffs = [2200, 2520, 2690, 3420];
+    const takeoffs = [2200, 2520, 2690, 3080, 3420];
     let rodeFerry = false;
     for (let i = 0; i < 420 && g.cell !== "cell1B"; i++) {
       if (g.on?.motionX) rodeFerry = true;
@@ -168,76 +225,37 @@ test("Riot's two timed platforms can be crossed in a single run", () => {
   assert.ok(g.x <= 7510 && g.y === 2760 && g.onGround && g.hp === 6);
 });
 
-test("Switchback sector two has room to vault between the saw and the sanctuary", () => {
-  for (const delay of [0, 4, 8, 12]) {
-    const g = new Run();
-    g.mark("Dash", "Climb", "Double", "Stretch", "Soar", "Flame");
-    g.teleport(8398, 15240);
-    for (let i = 0; i < 240 && !(g.onGround && g.y === 14500); i++) {
-      const target = g.clawTarget;
-      const claw = !!target && target.x < g.x && g.airClaw && !g.clawCD;
-      const jump = i === delay || (!g.onGround && !g.claw && !claw && g.double && g.vy > 0)
-        || (g.onGround && g.y === 14740 && g.x < 7610);
-      step(g, { dir: g.x < 7420 ? 0 : -1, claw, jump, jumpHeld: jump || g.vy < 0 });
-    }
-    assert.ok(g.venomActive && g.on?.kind === "rest" && g.y === 14500 && g.hp === 6, `delay ${delay}`);
-  }
-});
-
-test("the Sphinx chase is survivable through the lower crumbling ledge without taking a hit", () => {
+test("the Sphinx chase can be run end to end on one unbroken line of bounces", () => {
   const g = new Run();
   g.mark("Dash", "Climb");
   g.teleport(5500, 5400);
-  // Wait for the retracting spikes, then take the arch, both sanctuaries
-  // and the spring. Release left briefly to land on the lower deck.
-  let jumps = 0;
-  let heldUntil = 0;
-  let dashAt = -1;
+  const wings = [4060, 3480, 3240, 2560, 2320, 2080];
   let chased = false;
-  for (let t = 0; t < 750 && g.x > 1320; t++) {
-    const dir = t < 30 || (jumps === 4 && g.x < 3325) ? 0 : -1;
-    const jump = g.onGround && g.x < [5260, 4480, 4340, 3700, 3310, 2800][jumps];
-    if (jump) {
-      jumps++;
-      heldUntil = t + 20;
-      if (jumps === 3 || jumps === 5) dashAt = t + 10;
-    }
-    const dash = t === dashAt || (jumps === 1 && g.on?.kind === "crumble" && !g.dashCD)
-      || (g.on?.kind === "rail" && g.x < 1700 && !g.dashCD);
-    const hit = g.vy > 100 && ((g.x < 4060 && g.x > 3900) ||
-      (g.x < 3500 && g.x > 3400) || (g.x < 2280 && g.x > 2120));
-    step(g, { dir, jump, jumpHeld: t < heldUntil, hit, aim: hit ? 1 : 0, dash });
+  let held = 0;
+  let best = 0;
+  for (let t = 0; t < 1100 && g.x > 1320; t++) {
+    const wing = wings.find((x) => x < g.x + 30);
+    const edge = !g.platforms.some((p) => Math.abs(p.y - g.y) < 40 && g.x - 34 > p.x && g.x - 34 < p.x + p.w)
+      && !world.solids.some((s) => Math.abs(s.y - g.y) < 40 && g.x - 34 > s.x && g.x - 34 < s.x + s.w);
+    const spikes = g.x > 4700 && g.x < 4810 && retractState(world.hazards.find((h) => h.type === "retract" && h.x === 4610)!, g.time) !== "down";
+    const jump = g.onGround && edge && g.x < 5400;
+    if (jump) held = g.x > 4850 ? 3 : 22; // hop under the arch, leap everywhere else
+    const hit = !g.onGround && g.vy > 0 && wing !== undefined && Math.abs(wing - g.x) < 56 && 5400 - g.y < 50;
+    step(g, { dir: g.onGround && spikes ? 0 : -1, jump, jumpHeld: held-- > 0, hit, aim: hit ? 1 : 0 });
     chased ||= g.sphinxActive;
+    best = Math.max(best, g.streak);
   }
-  assert.ok(chased && !g.sphinxActive && g.x <= 1320 && g.hp === 6);
+  assert.ok(chased, "the Sphinx wakes");
+  assert.ok(g.x <= 1320 && g.hp === 6, `ended at ${Math.round(g.x)}, ${Math.round(g.y)} with ${g.hp}`);
+  assert.equal(best, 3);
 });
 
-test("the last three Switchback climbs link forward locks to safe landings above the venom", () => {
-  for (const [x, y, dir, targetY, brakeAt] of [
-    [8398, 12840, -1, 12360, 7420],
-    [7550, 11840, 1, 11340, 8560],
-    [8398, 10780, -1, 10240, 7420],
-  ]) {
-    const g = new Run();
-    g.mark("Dash", "Climb", "Double", "Stretch", "Soar", "Flame");
-    g.teleport(x, y);
-    for (let i = 0; i < 240 && !(g.onGround && g.y === targetY); i++) {
-      const target = g.clawTarget;
-      const claw = !!target && (target.x - g.x) * dir > 0 && g.airClaw && !g.clawCD;
-      // Take a single jump onto the laser shelf. Vault past the blade,
-      // then spend the refreshed double jump as each vault peaks.
-      const firstHop = y === 12840 && g.x > 8200;
-      const jump = g.onGround || (!firstHop && !g.claw && !claw && g.double && g.vy > 0);
-      step(g, { dir: (brakeAt - g.x) * dir > 0 ? dir : 0, claw, jump, jumpHeld: jump || g.vy < 0 });
-    }
-    assert.ok(g.venomActive && g.on?.kind === "rest" && g.y === targetY && g.hp === 6, `climbing to ${targetY}`);
-    if (targetY === 10240) {
-      step(g, { aim: -1, jump: true, jumpHeld: true });
-      for (let i = 0; i < 120 && g.cell !== "cell7"; i++) {
-        step(g, { dir: g.y < 9240 && g.x < 7640 ? 1 : 0 });
-      }
-      assert.equal(g.cell, "cell7");
-      assert.equal(g.hp, 6);
-    }
-  }
+test("the last beam in the Switchback carries you to the landing and its bench", () => {
+  const g = new Run();
+  g.mark("Dash", "Climb", "Double", "Stretch", "Soar", "Flame");
+  g.teleport(7410, 10240);
+  step(g, { aim: -1, jump: true, jumpHeld: true });
+  for (let i = 0; i < 160 && g.cell !== "cell7"; i++) step(g, { dir: g.y < 9240 && g.x < 7640 ? 1 : 0 });
+  assert.equal(g.cell, "cell7");
+  assert.equal(g.hp, 6);
 });

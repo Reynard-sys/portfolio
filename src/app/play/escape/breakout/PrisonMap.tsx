@@ -171,7 +171,7 @@ const FLOOR_LIST: FloorMeta[] = [
     depth: "Threshold→0m",
     accent: "#ff724c",
     tint: "#3c1324",
-    zoneIds: ["threshold", "bulkhead"],
+    zoneIds: ["threshold", "throat", "bulkhead"],
     badge: "Escape",
   },
   { key: "gates", id: 11, act: 2, code: "00", name: "Gates of Justice", depth: "0m Surface", accent: "#ffe07d", tint: "#193046" },
@@ -192,7 +192,7 @@ const BIOME_COLOR: Record<Biome, { fill: string; stroke: string; contour: string
 };
 
 function floorKeyForZone(z: Zone): string {
-  if (z.id === "threshold" || z.id === "bulkhead") return "abyss";
+  if (z.id === "threshold" || z.id === "throat" || z.id === "bulkhead") return "abyss";
   if (z.id === "station" || z.id === "riot") return "a3";
   if (z.floor === 5 || z.floor === 6) return "l5";
   if (z.floor === 7) return "l6";
@@ -282,10 +282,10 @@ function computeObjectiveTarget(g: Run): { zoneId: string; label: string; x: num
   if (!g.has("East")) return pick("east", "East Cogwork Gauntlet · Override", 5000, 6160);
   if (!g.has("Dive")) return pick("pit", "Minotaurus Pit · Aerial Dive");
   if (!g.has("smash:pit")) return pick("pit", "Minotaurus Pit · Dive Smash Floor", 2980, 8400);
-  if (!g.has("Double")) return pick("forge", "Warden’s Armory · Double Jump", 4580, 10160);
+  if (!g.has("Double")) return pick("forge", "Warden’s Armory · Double Jump", 7015, 9960);
   if (!g.has("clear:cauldron")) return pick("cauldron", "Boiling Cauldron · Magellan");
   if (!g.has("Burst")) return pick("sanctuary", "Newkama Land · Ivankov", 1360, 15160);
-  if (!g.hasSoar) return pick("vault", "Deepest Cells · Silk Soar", 5020, 17000);
+  if (!g.hasSoar) return pick("vault", "Deepest Cells · Silk Soar", 5140, 17000);
   if (!g.has("Flame")) return pick("ace", "Ace’s Cell · Vivre Card", 6120, 17200);
   if (!g.has("clear:lift")) {
     if (g.has("Lift") || g.zone.id === "landing" || g.zone.id === "lift") {
@@ -359,9 +359,9 @@ function ZoneCutaway({ g, zone, pins }: { g: Run; zone: Zone; pins: CustomPin[] 
   const localSolids = useMemo(
     () =>
       world.solids.filter(
-        (sl) => sl.x + sl.w >= vx && sl.x <= vx + vw && sl.y + sl.h >= vy && sl.y <= vy + vh,
+        (sl) => (!sl.hides || g.has("Buggy")) && sl.x + sl.w >= vx && sl.x <= vx + vw && sl.y + sl.h >= vy && sl.y <= vy + vh,
       ),
-    [vx, vy, vw, vh],
+    [g, vx, vy, vw, vh],
   );
   const localPlats = useMemo(
     () => g.platforms.filter((p) => p.x + p.w >= vx && p.x <= vx + vw && p.y >= vy && p.y <= vy + vh),
@@ -388,7 +388,7 @@ function ZoneCutaway({ g, zone, pins }: { g: Run; zone: Zone; pins: CustomPin[] 
   );
 
   const risingVenom = g.venomActive && zone.id === "shaft";
-  const risingAbyss = g.abyssActive && (zone.id === "threshold" || zone.id === "bulkhead");
+  const risingAbyss = g.abyssActive && (zone.id === "threshold" || zone.id === "throat" || zone.id === "bulkhead");
   const hazardLineY = risingAbyss ? g.abyssY : risingVenom ? g.venomY : null;
 
   return (
@@ -689,7 +689,7 @@ export function MiniMap({ g, onOpenMap }: { g: Run; onOpenMap?: () => void }) {
   const vx = g.x - winW / 2;
   const vy = g.y - winH / 2;
   const bc = BIOME_COLOR[g.zone.biome];
-  const risingAbyss = g.abyssActive && (g.zone.id === "threshold" || g.zone.id === "bulkhead");
+  const risingAbyss = g.abyssActive && (g.zone.id === "threshold" || g.zone.id === "throat" || g.zone.id === "bulkhead");
   const risingVenom = g.venomActive && g.zone.id === "shaft";
   const hazardY = risingAbyss ? g.abyssY : risingVenom ? g.venomY : null;
 
@@ -707,6 +707,7 @@ export function MiniMap({ g, onOpenMap }: { g: Run; onOpenMap?: () => void }) {
   const gates = world.solids.filter(
     (sl) =>
       !sl.bedrock &&
+      (!sl.hides || g.has("Buggy")) &&
       g.solidActive(sl) &&
       sl.x + sl.w >= vx &&
       sl.x <= vx + winW &&
@@ -1612,9 +1613,9 @@ export function PrisonMap({ g }: { g: Run }) {
             );
           })}
 
-          {/* 3. Special Gates, Blast Doors, Cracked Walls & Barricades */}
+          {/* 3. Special Gates, Blast Doors, & Cracked Walls */}
           {world.solids.map((sl, i) => {
-            if (!g.solidActive(sl) || sl.bedrock) return null;
+            if (!g.solidActive(sl) || sl.bedrock || (sl.hides && !g.has("Buggy"))) return null;
             const isGate = Boolean(sl.openWhen || sl.closedWhen);
             return (
               <rect
@@ -1832,7 +1833,7 @@ export function PrisonMap({ g }: { g: Run }) {
               x={world.metrics.abyssLeftX}
               y={g.abyssY}
               width={world.metrics.abyssRightX - world.metrics.abyssLeftX}
-              height={Math.max(0, 2240 - g.abyssY)}
+              height={Math.max(0, 5160 - g.abyssY)}
               fill="#e34a2f66"
               stroke="#ffcf68"
               strokeWidth={20}

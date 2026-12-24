@@ -1,5 +1,6 @@
 import {
   allies,
+  COLS,
   CRUMBLE_SECONDS,
   crests,
   depthAtY,
@@ -11,6 +12,7 @@ import {
   retractState,
   roster,
   springs,
+  TILE,
   world,
   zoneAt,
   WORLD_H,
@@ -27,7 +29,7 @@ import {
 } from "./world";
 import type { Input, Cue } from "../engine";
 
-export type Controls = Input & { use?: boolean; claw?: boolean; clawHeld?: boolean };
+export type Controls = Input & { use?: boolean; claw?: boolean; clawHeld?: boolean; dashHeld?: boolean };
 export const SAVE = "arcade:escape:breakout:3";
 
 export type Save = {
@@ -78,6 +80,9 @@ export type Foe = Point & {
   burn: number;
   flash: number;
   launch: number;
+  /** How far this foe may walk before it runs out of floor. */
+  lo: number;
+  hi: number;
   arenaId?: string;
 };
 
@@ -108,16 +113,6 @@ export type Particle = {
   kind?: "dust" | "spark" | "silk" | "ember" | "ring";
 };
 
-export type Ghost = {
-  x: number;
-  y: number;
-  dir: number;
-  life: number;
-  maxLife: number;
-  color: string;
-  scaleX: number;
-  scaleY: number;
-};
 
 /**
  * Silksong-faithful Horizontal-Only Clawline harpoon state.
@@ -133,6 +128,8 @@ export type ClawState = {
   tipY: number;
   targetX: number;
   targetY: number;
+  /** Where the hand visibly takes hold. The pull itself stays level. */
+  gripY: number;
   kind: "ring" | "enemy" | "orb" | "wingmould" | "wall" | "air";
   enemy?: Foe;
   hazardKey?: string;
@@ -158,6 +155,7 @@ const NEVER = -1e9;
 
 export const PHYSICS = {
   RUN_SPEED: 360,
+  SPRINT_SPEED: 500,
   RAIL_SPEED: 660,
   GROUND_ACCEL: 5000,
   GROUND_TURN: 8800,
@@ -181,21 +179,43 @@ export const PHYSICS = {
   COYOTE_TICKS: 7,
   BUFFER_TICKS: 8,
   WALL_COYOTE_TICKS: 8,
-  DASH_BUFFER_TICKS: 6,
+  DASH_BUFFER_TICKS: 10,
   CLAW_BUFFER_TICKS: 6,
   STRIKE_BUFFER_TICKS: 5,
   CORNER_NUDGE: 16,
   LEDGE_STEP: 8,
-  LEDGE_CATCH: 14,
+  LEDGE_CATCH: 26,
+  HEAD_DUCK: 12,
   CLAW_RANGE: 390,
   CLAW_BAND_Y: 72,
   CLAW_CAST_SPEED: 4200,
   CLAW_PULL_SPEED: 1860,
   CLAW_AIR_DIST: 225,
+  SOAR_SPEED: 1420,
+  SOAR_RISE: 1020,
+  SOAR_TIME: 1.2,
+  /** Upward speed left when the push ends: about 70px of glide. */
+  SOAR_EXIT: 620,
+  SOAR_CLEARANCE: 40,
 } as const;
 
 export const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
 const near = (a: Point, b: Point, w = 72, h = 70) => Math.abs(a.x - b.x) < w && Math.abs(a.y - b.y) < h;
+
+/** The stretch of solid floor around a spawn, so no guard ever walks on air. */
+function patrol(x: number, y: number, flying: boolean) {
+  const { solid } = world.grid;
+  const footing = (px: number) => {
+    const c = Math.floor(px / TILE);
+    const r = Math.floor(y / TILE);
+    return flying || (solid[r * COLS + c] === 1 && solid[(r - 1) * COLS + c] === 0);
+  };
+  let lo = x;
+  let hi = x;
+  while (lo > x - 160 && footing(lo - 34)) lo -= 10;
+  while (hi < x + 160 && footing(hi + 34)) hi += 10;
+  return { lo, hi };
+}
 
 function approach(cur: number, target: number, maxDelta: number): number {
   if (cur < target) return Math.min(target, cur + maxDelta);
@@ -205,22 +225,33 @@ function approach(cur: number, target: number, maxDelta: number): number {
 
 export const story: Record<string, string> = {
   dock: "Ace’s Vivre Card is fading. Reach Level 6 before the transfer.",
-  hub: "Hold Down to pass a spring. Release to ride it back up.",
+  hub: "Climb east for the cell block, or drop into the gorge.",
   kennels: "Strike down on the wings to bounce and refresh your dash.",
-  bridge: "The Sphinx is awake! Blue ledges buy you time.",
+  bridge: "The Sphinx is awake. Blue ledges buy you time.",
   dust: "Level 3 · Starvation Hell. Flip both tower overrides to blast open the center pit.",
   magma: "Level 4 · Blazing Hell. Find Double Jump east before plunging into the Cauldron.",
-  frozen: "Magellan’s poison is spreading! Push west through Freezing Hell for shelter.",
+  frozen: "Magellan’s poison is spreading. Push west for shelter.",
   sanctuary: "Level 5.5 · Newkama Land — “Still breathing? Get over here, straw boy!”",
   abyss: "Level 6 · Eternal Hell (−950m). Ace’s cell lies at the bottom of the vault.",
   ace: "Broken chains and a smoldering Vivre Card. Take the ember.",
-  shaft: "Venom rising! Vault between anchors and spring to the next tier.",
+  shaft: "Venom rising. Vault between rings and kick up the outer walls.",
   lift: "Defend the rising Cargo Lift as it climbs back toward Level 3!",
-  riot: "The Great Riot! Climb the prison tiers and smash the barricades!",
-  threshold: "Abyssal Threshold · Rest at Safe Cell #8B — crossing the seal unleashes the Abyss!",
-  bulkhead: "ESCAPE THE ABYSS!! Outrun the rising Void-Magma — Clawline, Pogo & Silk Soar to daylight!",
-  gates: "0m SEA LEVEL · Gates of Justice! Defeat Magellan before the gates close!",
+  riot: "The Great Riot · Climb the tiers.",
+  threshold: "Rest here first. Something is breathing below.",
+  throat: "The way out runs through the dark.",
+  bulkhead: "Outrun the rising lava. Daylight is above.",
+  gates: "Sea level. Beat Magellan before the gates close.",
 };
+
+/** How long a struck thing rings, and how long the star on it lasts. */
+export const JOLT = 0.42;
+export const SPARK = 0.16;
+/** Which thing each blow key belongs to. */
+export const HIT_KEY: Partial<Record<string, string>> = {
+  ring: "ring", orb: "orb", wingmould: "wm", saw: "saw", retract: "ret", spikes: "spk", "ice-pit": "spk",
+};
+type Jolt = { dx: number; dy: number; life: number };
+type Spark = { x: number; y: number; angle: number; color: string; life: number; size: number };
 
 export class Run {
   zone: Zone = world.zoneById.dock;
@@ -266,17 +297,36 @@ export class Run {
   bolts: Bolt[] = [];
   fx: Fx[] = [];
   particles: Particle[] = [];
-  ghosts: Ghost[] = [];
   trail: Point[] = [];
   orbPulses = new Map<string, number>();
   springPulses = new Map<string, number>();
   wingPulses = new Map<string, number>();
+  /** Things just struck: they flinch, flash and settle. */
+  jolts = new Map<string, Jolt>();
+  /** Where a blow landed, drawn as a star for a few frames. */
+  sparks: Spark[] = [];
+  /** Pogos and Clawline catches since last touching stone. */
+  /** Blows taken by walls that have not given way yet. */
+  chips = new Map<string, number>();
+  private chipped = new Map<string, number>();
+  streak = 0;
+  /** Seconds of glow left after the air moves come back. */
+  fresh = 0;
+  /** The camera leans into a blow and springs back. */
+  kickX = 0;
+  kickY = 0;
+  /** Runs through hit-stop, so the shake never freezes off-centre. */
+  clock = 0;
   private platVx = 0;
 
   activeArena?: ArenaDef;
   wave = 0;
   waveDelay = 0;
   liftY = world.metrics.liftBottomY;
+  /** When the current arena sealed. */
+  arenaAt = 0;
+  /** When the ends of the pier fall in the last fight. Zero until it is hurt enough. */
+  pierGoes = 0;
 
   // Chases (Sphinx on bridge, Rising Venom in Lockdown Shaft, Escape the Abyss in Bulkhead!)
   sphinxActive = false;
@@ -299,6 +349,8 @@ export class Run {
   camFloorY = 560;
   leadX = 0;
   leadY = 0;
+  frameX = 0;
+  frameY = 0;
   lookHold = 0;
   lookY = 0;
   trauma = 0;
@@ -308,6 +360,10 @@ export class Run {
   scaleX = 1;
   scaleY = 1;
   tilt = 0;
+  /** Pixels the drawn body still trails below the feet after a mantle. */
+  climb = 0;
+  /** Blackout that covers the cut back to a safe ledge. 1 is opaque. */
+  veil = 0;
 
   // UI Banners & State
   panel: "play" | "cell" | "chart" | "end" | "dead" = "play";
@@ -327,6 +383,9 @@ export class Run {
   dashCD = 0;
   dashDir = 1;
   dashCarry = 0;
+  /** Hold Dash past the end of a dash to keep running fast, even through a jump. */
+  sprint = false;
+  private sprintArmed = false;
   airDash = true;
   double = true;
   dive = false;
@@ -335,7 +394,12 @@ export class Run {
   airClaw = true;
   clawVault = 0;
   springCD = 0;
+  /** A spring steers an idle player along its arc until they land or steer. */
+  arc = 0;
   soar = 0;
+  /** Feet height where the current soar stops pushing. */
+  soarTop = 0;
+  private soarHeld = false;
   soarCharge = 0;
   inUpdraft = false;
   cut = false;
@@ -357,7 +421,7 @@ export class Run {
   pending: Partial<Controls> = {};
   ending = 0;
 
-  cue: (cue: Cue | "alert") => void = () => {};
+  cue: (cue: Cue | "alert", step?: number) => void = () => {};
   persist: (save: Save | null) => void = () => {};
 
   constructor(s?: Save | null) {
@@ -428,8 +492,21 @@ export class Run {
   get wind() {
     return this.zone.id === "snow" ? Math.sin(this.time * 1.62) * 58 : 0;
   }
+  get lifting() {
+    const cleared = this.has("clear:lift");
+    return this.has("Lift") && this.liftY > world.metrics.liftTopY && (cleared || this.activeArena?.id === "lift");
+  }
+  /** Nobody steps off a moving lift, and open sky is not a way over the wall. */
+  get bounds(): [number, number] {
+    if (this.lifting && this.x > 8040 && this.y < world.metrics.liftBottomY + 40) return [8040 + HALF_W, 8880 - HALF_W];
+    if (this.zone.id === "dock") return [120 + HALF_W, WORLD_W - HALF_W];
+    if (this.zone.id === "last") return [7280 + HALF_W, WORLD_W - HALF_W];
+    if (this.zone.id === "gates") return [HALF_W, 9680 - HALF_W];
+    return [HALF_W, WORLD_W - HALF_W];
+  }
   get phase3() {
-    return this.enemies.some((e) => e.kind === "demon" && e.phase === 3);
+    // The pier groans before it goes
+    return this.pierGoes > 0 && this.time >= this.pierGoes;
   }
 
   get objective(): string {
@@ -466,15 +543,28 @@ export class Run {
     return this.findHorizontalClawTarget(this.face);
   }
 
-  /** Whether the player is standing inside the Stage 4 Golden Silk-Soar Beacon. */
-  get onSoarBeacon(): boolean {
-    return world.hazards.some(
+  /** The soar beam the player is standing in, if any. */
+  get soarBeacon(): Hazard | undefined {
+    return world.hazards.find(
       (h) =>
         h.type === "soar" &&
+        (!h.need || this.has(h.need)) &&
         Math.abs(this.x - h.x) <= (h.w ?? 140) * 0.55 &&
         this.y <= h.y + 28 &&
         this.y >= h.y - 120,
     );
+  }
+
+  get onSoarBeacon(): boolean {
+    return this.soarBeacon !== undefined;
+  }
+
+  /** A beam carries you to its ledge and no further. Anywhere else, hold to climb. */
+  private launchSoar(held: boolean) {
+    const beam = this.soarBeacon;
+    this.soar = PHYSICS.SOAR_TIME;
+    this.soarTop = beam?.top !== undefined ? beam.top - PHYSICS.SOAR_CLEARANCE : this.y - PHYSICS.SOAR_RISE;
+    this.soarHeld = held && !beam;
   }
 
   has = (key: string) => this.flags.has(key);
@@ -502,6 +592,20 @@ export class Run {
   }
   addTrauma(amount: number) {
     this.trauma = clamp(this.trauma + amount, 0, 1);
+  }
+  /**
+   * One bundle for every solid contact in the air: a held frame, a lean of the camera,
+   * a flash on the thing struck and a note one step above the last.
+   */
+  private impact(key: string, x: number, y: number, dx: number, dy: number, color: string, stop: number) {
+    this.streak++;
+    this.fresh = 0.3;
+    this.jolts.set(key, { dx, dy, life: JOLT });
+    this.sparks.push({ x, y, angle: Math.atan2(dy, dx), color, life: SPARK, size: 1 + Math.min(this.streak, 6) * 0.07 });
+    this.freeze = Math.max(this.freeze, stop);
+    this.addTrauma(0.36);
+    this.kickX = dx * 11;
+    this.kickY = dy * 9;
   }
   squash(sx: number, sy: number) {
     this.scaleX = sx;
@@ -535,19 +639,6 @@ export class Run {
     }
     if (this.particles.length > 160) this.particles.splice(0, this.particles.length - 160);
   }
-  spawnGhost(color: string = this.fruit.color) {
-    this.ghosts.push({
-      x: this.x,
-      y: this.y,
-      dir: this.face,
-      life: 0.16,
-      maxLife: 0.16,
-      color,
-      scaleX: this.scaleX,
-      scaleY: this.scaleY,
-    });
-    if (this.ghosts.length > 10) this.ghosts.shift();
-  }
   effect(p: Point, color = "#ffe39c", radius = 55, stop = 0) {
     this.fx.push({ x: p.x, y: p.y - 30, color, radius, life: 0.34 });
     this.freeze = Math.max(stop, this.freeze);
@@ -578,10 +669,12 @@ export class Run {
     this.bolts = [];
     this.fx = [];
     this.particles = [];
-    this.ghosts = [];
     this.orbPulses.clear();
     this.springPulses.clear();
     this.wingPulses.clear();
+    this.jolts.clear();
+    this.sparks = [];
+    this.streak = this.fresh = this.kickX = this.kickY = 0;
     this.activeArena = undefined;
     this.wave = 0;
     this.waveDelay = 0;
@@ -617,6 +710,7 @@ export class Run {
       burn: 0,
       flash: 0,
       launch: 0,
+      ...patrol(x, y, kind === "bat"),
       arenaId,
     };
   }
@@ -631,6 +725,7 @@ export class Run {
       c ? c.item.x : world.metrics.dockSpawn.x,
       c ? c.item.y : world.metrics.dockSpawn.y,
     );
+    this.veil = 1;
   }
 
   /** Instantly position player at exact continuous world coordinates (used on respawn & tests). */
@@ -654,7 +749,7 @@ export class Run {
     this.fallStartY = y;
     this.stride = 0;
     this.landedAt = NEVER;
-    this.springCD = this.respite = this.trauma = this.lookHold = 0;
+    this.arc = this.springCD = this.respite = this.trauma = this.lookHold = 0;
     this.floorBannerTimer = this.notice = 0;
     this.dash = this.dashCD = this.dashCarry = this.kick = this.recoil = this.swing = this.cool = 0;
     this.clawCD = this.clawVault = this.soar = this.soarCharge = this.freeze = 0;
@@ -665,6 +760,8 @@ export class Run {
     this.dive = false;
     this.cut = false;
     this.claw = undefined;
+    this.sprint = this.sprintArmed = false;
+    this.climb = 0;
     this.airDash = this.double = this.airClaw = true;
     this.scaleX = 1;
     this.scaleY = 1;
@@ -691,6 +788,14 @@ export class Run {
 
   /** Recover onto the last breather / solid ledge after hitting spikes/lava/pit/rising hazard. */
   recover() {
+    // Safe ground has to still be ground. Failing that, wake at the last snail.
+    const { x: lx, y: ly } = this.ledge;
+    const footing = [...this.platforms, ...world.solids.filter(this.solidActive)]
+      .some((d) => Math.abs(d.y - ly) < 6 && lx > d.x - HALF_W && lx < d.x + d.w + HALF_W);
+    if (!footing) {
+      const c = world.cells.find((entry) => entry.item.id === this.cell);
+      this.ledge = c ? { x: c.item.x, y: c.item.y } : { ...world.metrics.dockSpawn };
+    }
     this.x = this.ledge.x;
     this.y = this.ledge.y;
     this.on = this.platforms.find((p) => p.kind === "rest" && p.y === this.y && this.x >= p.x && this.x <= p.x + p.w);
@@ -713,10 +818,13 @@ export class Run {
     this.dive = false;
     this.cut = false;
     this.claw = undefined;
+    this.sprint = this.sprintArmed = false;
+    this.climb = 0;
     this.airDash = this.double = this.airClaw = true;
     this.scaleX = 1;
     this.scaleY = 1;
     this.invuln = 1.05;
+    this.veil = 1;
     this.respite = 1.45;
     for (const p of this.platforms) if (p.kind === "crumble") p.timer = undefined;
     if (this.sphinxActive) this.sphinxX = Math.max(this.sphinxX, this.x + 390);
@@ -736,7 +844,7 @@ export class Run {
   }
 
   get prompt(): string {
-    if (this.onSoarBeacon && !this.soar && this.onGround) return "SILK SOAR · Up + Jump to launch";
+    if (this.onSoarBeacon && !this.soar) return "Silk Soar · Up + Jump to launch";
     if (this.bypass && this.x < world.metrics.bypassX) return "Bon Clay’s hatch · Skip Wave 3";
     const it = this.interactable;
     if (it) {
@@ -772,14 +880,14 @@ export class Run {
       this.hp = this.maxHP;
       this.haki = this.maxHaki;
       this.effect(it, "#fff2c9", 125, 5);
-      this.say("Poison cured! Gear 5 & Conqueror’s Haki Burst unlocked · Secret Tunnel open!", 4.6);
+      this.say("Poison cured! Gear 5 & Conqueror’s Haki Burst unlocked · Secret Tunnel open", 4.6);
       this.cue("relicPickup");
       return;
     }
     if (it.id === "Flame") {
       this.mark("Flame");
       this.effect(it, "#ff7d47", 125, 5);
-      this.say("RED ALERT!! Flame Crest claimed · Chimney above is OPEN — ESCAPE UPWARD!", 5.0);
+      this.say("Flame Crest claimed · Red alert. The chimney above is open", 5.0);
       this.cue("alert");
       return;
     }
@@ -802,8 +910,8 @@ export class Run {
       const both = this.has("West") && this.has("East");
       this.say(
         both
-          ? "Both Overrides active! Dustbowl Center Blast Door blasted OPEN!"
-          : `${it.label} flipped · Take the overhead return duct back to Dustbowl!`,
+          ? "Both overrides flipped · The center blast door is open"
+          : `${it.label} flipped · Take the overhead duct back to Dustbowl`,
         4.0,
       );
       this.cue("shutter");
@@ -818,6 +926,9 @@ export class Run {
 
   startArena(arena: ArenaDef) {
     this.activeArena = arena;
+    this.arenaAt = this.time;
+    this.pierGoes = 0;
+    if (arena.id === "gates") this.ledge = { x: 8620, y: 560 };
     this.wave = 0;
     this.waveDelay = 0;
     this.nextWave();
@@ -862,10 +973,10 @@ export class Run {
     this.bolts = [];
     this.cue("shutter");
     if (a.id === "lift") {
-      this.liftY = world.metrics.liftTopY;
-      const lp = this.platforms.find((p) => p.id === "cargo-lift");
-      if (lp) lp.y = this.liftY;
-      if (this.y > world.metrics.liftTopY && this.x > world.metrics.liftExitX) this.y = world.metrics.liftTopY;
+      // The brake is off: the car runs the rest of the shaft with you aboard
+      this.arenaAt = this.time;
+      this.addTrauma(0.5);
+      this.cue("roar");
     }
     if (a.clearMsg) this.say(a.clearMsg, 4.4);
   }
@@ -874,7 +985,7 @@ export class Run {
     this.haki = Math.min(this.maxHaki, this.haki + n);
   }
 
-  damage(n = 1, element = false, fall = false) {
+  damage(n = 1, element = false, fall = false, from = this.x + this.face) {
     if ((!fall && (this.invuln > 0 || this.dash > 0 || this.soar > 0)) || this.panel !== "play") return;
     this.hp = Math.max(
       0,
@@ -882,13 +993,20 @@ export class Run {
         n * (element && this.has("Mr. 3") ? 0.5 : 1) * (!fall && this.crest === "Dark" ? 1.25 : 1),
     );
     this.fury = this.focus = this.charge = 0;
-    this.invuln = 1.0;
+    this.invuln = 1.3;
     this.hurt = 0.22;
     this.claw = undefined;
+    this.sprint = this.sprintArmed = false;
+    this.dash = this.dashCarry = 0;
+    // Always thrown away from the blow, but never far enough to miss a ledge
+    this.vx = (this.x < from ? -1 : 1) * 300;
+    this.vy = Math.min(this.vy, -240);
+    this.cut = false;
+    this.recoil = 0.13;
     this.squash(1.25, 0.78);
     this.spawnBurst(this.x, this.y - 32, 10, "#ff6b57", { speed: 220, up: 80, kind: "spark" });
     this.cue("hurt");
-    this.effect(this, "#ff654e", 62, 4);
+    this.effect(this, "#ff654e", 62, 9);
     if (this.hp <= 0) {
       this.panel = "dead";
       this.deaths++;
@@ -909,6 +1027,7 @@ export class Run {
       if (this.crest === "Flame") e.burn = 2;
       if (this.crest === "Dark") e.x += (this.x - e.x) * 0.24;
       if (this.strong && !e.boss) e.stun = 0.56;
+      if (!e.boss && !this.aim) e.launch = this.strike * (this.strong ? 640 : 400);
     }
     this.spawnBurst(e.x, e.y - 38, e.hp <= 0 ? 14 : 7, this.fruit.color, {
       speed: e.hp <= 0 ? 270 : 190,
@@ -919,7 +1038,7 @@ export class Run {
     this.cue("hit");
   }
 
-  bounce(mult = 1) {
+  bounce(mult = 1, key = "foe", x = this.x, y = this.y + 14) {
     this.dash = this.dashCarry = this.soar = 0;
     this.claw = undefined;
     this.dive = false;
@@ -938,8 +1057,8 @@ export class Run {
       this.kick = 0.12;
       this.vx = 410 * this.face;
     }
-    this.cue("pogo");
-    this.effect(this, this.fruit.color, 64, 2);
+    this.impact(key, x, y, 0, 1, "#fff0b8", 4);
+    this.cue("pogoHit", this.streak);
   }
 
   strikeNow(aim: number, strong = false) {
@@ -1069,22 +1188,49 @@ export class Run {
       this.onGround = false;
       this.vy = 260;
       this.addTrauma(0.75);
-      this.say("The cracked floor SHATTERS — plunging into Level 4 Blazing Hell!", 4.2);
+      this.say("The floor gives way into Blazing Hell", 4.2);
       this.cue("slam");
     }
     for (const s of world.solids) {
       if (
-        (s.breakBy === "barrier" || s.breakBy === "wall") &&
+        s.breakBy === "wall" &&
         s.id &&
         this.solidActive(s) &&
         Math.abs(this.x - (s.x + s.w / 2)) < s.w / 2 + 125 &&
         Math.abs(this.y - (s.y + s.h)) < 110
       ) {
-        this.mark(s.id);
-        this.effect({ x: s.x + s.w / 2, y: s.y + s.h / 2 }, "#ff9d5c", 110, 3);
-        this.say(s.breakBy === "barrier" ? "Barricade smashed!" : "Secret wall broken!", 2.2);
+        this.breakWall(s);
       }
     }
+  }
+
+  /** The first blow finds the flaw and the wall answers. The second goes through. */
+  private chipWall(s: Solid) {
+    const id = s.id!;
+    if (this.tickCount - (this.chipped.get(id) ?? NEVER) < 12) return;
+    this.chipped.set(id, this.tickCount);
+    const hits = (this.chips.get(id) ?? 0) + 1;
+    if (hits >= 2) return this.breakWall(s);
+    this.chips.set(id, hits);
+    const face = this.x < s.x + s.w / 2 ? s.x : s.x + s.w;
+    this.spawnBurst(face, this.y - 40, 14, "#b9a69a", { speed: 210, up: 60, kind: "dust", gravity: 620 });
+    this.freeze = Math.max(this.freeze, 3);
+    this.kickX = Math.sign(face - this.x) * 5;
+    this.addTrauma(0.3);
+    this.cue("clink");
+  }
+
+  private breakWall(s: Solid) {
+    this.mark(s.id!);
+    this.chips.delete(s.id!);
+    for (let i = 0; i < 5; i++)
+      this.spawnBurst(s.x + (s.w * (i + 0.5)) / 5, s.y + 30 + ((i * 53) % 110), 12, i % 2 ? "#cdb9a8" : "#7d6b70", {
+        speed: 330, up: 130, size: 6, life: 0.7, kind: "dust", gravity: 760,
+      });
+    this.effect({ x: s.x + s.w / 2, y: s.y + s.h / 2 }, "#ffe2b0", 120, 5);
+    this.addTrauma(0.6);
+    this.say(s.hides ? "A hidden cell" : "The wall gives way", 2.2);
+    this.cue("slam");
   }
 
   attack() {
@@ -1108,7 +1254,12 @@ export class Run {
         continue;
       }
       this.hit(e, this.power * (this.strong ? 1.85 : 1), true);
-      if (down && !this.onGround) this.bounce();
+      if (down && !this.onGround) this.bounce(1, "foe", e.x, e.y - 40);
+      else if (!this.aim && !this.dash) {
+        // A blow that lands pushes back, so spacing resets by itself
+        this.vx = -this.strike * 160;
+        this.recoil = 0.06;
+      }
     }
 
     // Silksong Down-Strike Pogo off Void Orbs, Wingmoulds, Patrolling Sawblades & Spikes!
@@ -1121,7 +1272,7 @@ export class Run {
           if (Math.abs(h.x - this.x) < 72 && dy > -34 && dy < this.reach + 22) {
             this.pogoStruck.add(key);
             this.orbPulses.set(key, 0.42);
-            this.bounce(1.06);
+            this.bounce(1.06, key, h.x, h.y);
             this.gain(0.6);
             this.spawnBurst(h.x, h.y, 12, "#d88aff", { speed: 230, up: 60, kind: "silk", gravity: 100 });
             this.cue("crystal");
@@ -1135,7 +1286,7 @@ export class Run {
           if (Math.abs(pos.x - this.x) < 76 && dy > -38 && dy < this.reach + 24) {
             this.pogoStruck.add(key);
             this.wingPulses.set(key, 0.36);
-            this.bounce(1.08);
+            this.bounce(1.08, key, pos.x, pos.y - 10);
             this.gain(0.5);
             this.spawnBurst(pos.x, pos.y, 11, "#fff2c6", { speed: 220, up: 70, kind: "spark", gravity: 140 });
             this.cue("clink");
@@ -1149,7 +1300,7 @@ export class Run {
           const dy = pos.y - (this.y - 14);
           if (Math.abs(pos.x - this.x) < rad + 26 && dy > -26 && dy < this.reach + rad * 0.65) {
             this.pogoStruck.add(key);
-            this.bounce(1.04);
+            this.bounce(1.04, key, pos.x, pos.y - (h.r ?? 28));
             this.spawnBurst(pos.x, pos.y - (h.r ?? 28), 12, "#ffe69c", { speed: 250, up: 110, kind: "spark" });
             this.cue("clink");
             break;
@@ -1161,7 +1312,7 @@ export class Run {
           const hw = h.w ?? 80;
           if (this.x + 30 > h.x && this.x - 30 < h.x + hw && h.y >= this.y - 18 && h.y - this.y < this.reach + 8) {
             this.pogoStruck.add(key);
-            this.bounce(0.98);
+            this.bounce(0.98, key, this.x, h.y);
             this.spawnBurst(this.x, h.y, 9, "#ffe29c", { speed: 210, up: 90, kind: "spark" });
             this.cue("clink");
             break;
@@ -1172,7 +1323,7 @@ export class Run {
           const hw = h.w ?? 60;
           if (this.x + 30 > h.x && this.x - 30 < h.x + hw && h.y >= this.y - 18 && h.y - this.y < this.reach + 6) {
             this.pogoStruck.add(key);
-            this.bounce(0.96);
+            this.bounce(0.96, key, this.x, h.y);
             this.spawnBurst(this.x, h.y, 8, "#ffe29c", { speed: 210, up: 90, kind: "spark" });
             this.cue("clink");
             break;
@@ -1209,10 +1360,7 @@ export class Run {
         Math.abs(this.x - (s.x + s.w / 2)) < s.w / 2 + this.reach * 0.72 &&
         Math.abs(this.y - (s.y + s.h)) < 110
       ) {
-        this.mark(s.id);
-        this.effect({ x: s.x + s.w / 2, y: s.y + s.h / 2 }, "#ffd588", 92, 3);
-        this.say("Cracked wall shattered!", 2.5);
-        this.cue("slam");
+        this.chipWall(s);
       }
     }
   }
@@ -1363,6 +1511,7 @@ export class Run {
       tipY: originY,
       targetX,
       targetY,
+      gripY: target ? (target.enemy ? targetY : target.y) : targetY,
       kind,
       enemy,
       hazardKey,
@@ -1388,7 +1537,8 @@ export class Run {
       kind: "silk",
       gravity: 40,
     });
-    this.cue("slash");
+    this.kickX = -dir * 3;
+    this.cue("clawCast");
   }
 
   /** Advance active Horizontal-Only Clawline harpoon cast & zip pull. */
@@ -1414,10 +1564,10 @@ export class Run {
         cl.phase = "pull";
         cl.pluck = 1;
         if (cl.kind === "ring" || cl.kind === "orb" || cl.kind === "wingmould") {
-          this.cue(cl.kind === "orb" ? "crystal" : "clink");
           const col = cl.kind === "ring" ? "#ffdf78" : cl.kind === "wingmould" ? "#fff2c6" : "#d88aff";
-          this.effect({ x: cl.tipX, y: cl.tipY + 30 }, col, 68, 2);
-          this.spawnBurst(cl.tipX, cl.tipY, 10, col, {
+          this.impact(cl.hazardKey ?? "", cl.tipX, cl.gripY, cl.dir, 0, col, 4);
+          this.cue("clawLatch", this.streak);
+          this.spawnBurst(cl.tipX, cl.gripY, 10, col, {
             speed: 230,
             up: 40,
             kind: "spark",
@@ -1427,9 +1577,11 @@ export class Run {
           if (cl.kind === "wingmould" && cl.hazardKey) this.wingPulses.set(cl.hazardKey, 0.42);
         } else if (cl.kind === "enemy" && cl.enemy && cl.enemy.hp > 0) {
           this.hit(cl.enemy, this.power * 0.65, false);
-          this.cue("clink");
+          this.impact("foe", cl.tipX, cl.tipY, cl.dir, 0, "#ffd0a0", 4);
+          this.cue("clawLatch", this.streak);
         } else if (cl.kind === "wall") {
           this.cue("clink");
+          this.kickX = cl.dir * 6;
           this.spawnBurst(cl.tipX, cl.tipY, 8, "#ffd488", { speed: 180, up: 40, kind: "spark" });
         } else {
           this.cue("dash");
@@ -1464,13 +1616,21 @@ export class Run {
     this.on = undefined;
     this.vy = 0; // Zero vertical drop during horizontal zip!
     this.squash(1.34, 0.74);
-    if (this.tickCount % 2 === 0) this.spawnGhost("#ffdf8c");
 
     const arrived = blocked || Math.abs(this.x - goalX) <= stopDist || cl.timer > 0.34;
     if (!arrived) return true;
 
     // Resolve crisp Silksong release vault / wall-latch / lunge exit!
     this.claw = undefined;
+    if (cl.kind !== "wall" && cl.kind !== "air") {
+      // Letting go: the thing that held you swings back as you are flung on
+      if (cl.hazardKey) this.jolts.set(cl.hazardKey, { dx: -cl.dir, dy: 0.3, life: JOLT });
+      this.kickX = cl.dir * 8;
+      this.kickY = -7;
+      this.fresh = 0.3;
+      this.spawnBurst(this.x, this.y - 20, 8, "#fff3cf", { speed: 260, up: 90, kind: "silk", gravity: 90 });
+      this.cue("clawFling", this.streak);
+    }
     if (cl.kind === "ring") {
       this.vy = -660;
       this.vx = cl.dir * 340;
@@ -1481,7 +1641,6 @@ export class Run {
       this.clawCD = 0.1;
       this.squash(0.78, 1.26);
       this.spawnBurst(this.x, this.y - 24, 10, "#ffe494", { speed: 200, up: 60, kind: "silk", gravity: 120 });
-      this.cue("leap");
     } else if (cl.kind === "orb" || cl.kind === "wingmould") {
       this.vy = cl.kind === "wingmould" ? -780 : -760;
       this.vx = cl.dir * 300;
@@ -1492,7 +1651,6 @@ export class Run {
       this.dashCD = 0;
       this.clawCD = 0.1;
       this.squash(0.76, 1.28);
-      this.cue("pogo");
     } else if (cl.kind === "enemy") {
       if (cl.enemy && cl.enemy.hp > 0) {
         this.hit(cl.enemy, this.power * 0.9, true);
@@ -1508,7 +1666,6 @@ export class Run {
       this.dashCD = 0;
       this.clawCD = 0.1;
       this.squash(0.76, 1.3);
-      this.cue("pogo");
     } else if (cl.kind === "wall" || blocked) {
       this.vx = 0;
       this.vy = -120;
@@ -1557,7 +1714,12 @@ export class Run {
       const useRight = left < deck.x + HALF_W || (x > spring.x && right <= deck.x + deck.w - HALF_W);
       x = clamp(useRight ? right : left, deck.x + HALF_W, deck.x + deck.w - HALF_W);
     }
-    this.ledge = { x, y: deck.y };
+    // Never save a spot inside spikes or lava: each recovery would hurt again.
+    const deadly = world.hazards.some((h) =>
+      (h.type === "spikes" || h.type === "lava" || h.type === "ice-pit" || h.type === "abyss" || h.type === "retract")
+      && x + 48 > h.x && x - 48 < h.x + (h.w ?? 0) && Math.abs(h.y + h.h - deck.y) < 60,
+    );
+    if (!deadly) this.ledge = { x, y: deck.y };
   }
 
   private restAt(deck: Platform) {
@@ -1611,7 +1773,7 @@ export class Run {
       }
       if (this.soarCharge >= 0.22) {
         this.soarCharge = 0;
-        this.soar = 0.72;
+        this.launchSoar(true);
         this.onGround = false;
         this.on = undefined;
         this.airDash = this.double = this.airClaw = true;
@@ -1627,17 +1789,24 @@ export class Run {
 
     if (this.soar > 0) {
       this.soar = Math.max(0, this.soar - dt);
-      this.vy = -1420;
+      this.vy = -PHYSICS.SOAR_SPEED;
+      const risen = PHYSICS.SOAR_TIME - this.soar;
+      const letGo = this.soarHeld && risen > 0.2 && aim >= 0 && !a.clawHeld;
+      if (this.y <= this.soarTop || letGo) {
+        // Ease over the lip instead of sailing past it
+        this.soar = 0;
+        this.vy = -PHYSICS.SOAR_EXIT;
+        this.cut = false;
+      }
       this.vx = approach(this.vx, dir * 240, 2600 * dt);
       this.onGround = false;
       this.on = undefined;
       this.squash(0.74, 1.34);
       if (this.tickCount % 2 === 0) {
-        this.spawnGhost("#ffe68a");
         this.spawnBurst(this.x, this.y, 3, "#ffdf78", { speed: 90, up: -180, kind: "silk", gravity: 40 });
       }
       // Silksong-faithful early mid-air cancel (Jump, Dash, Clawline, or Down) to avoid ceiling spikes!
-      if ((a.jump && this.soar < 0.62) || a.dash || a.claw || aim > 0) {
+      if ((a.jump && risen > 0.1) || a.dash || a.claw || aim > 0) {
         this.soar = 0;
         this.vy = -340;
         this.lastJumpPressTick = NEVER;
@@ -1653,7 +1822,7 @@ export class Run {
       aim < 0 &&
       (this.tickCount - this.lastJumpPressTick <= PHYSICS.BUFFER_TICKS || a.cast || a.claw)
     ) {
-      this.soar = 0.65;
+      this.launchSoar(false);
       this.lastJumpPressTick = NEVER;
       this.lastClawPressTick = NEVER;
       this.onGround = false;
@@ -1693,6 +1862,7 @@ export class Run {
       this.lastDashPressTick = NEVER;
       this.dash = 9;
       this.dashDir = dir !== 0 ? Math.sign(dir) : this.face;
+      this.sprintArmed = true;
       this.face = this.dashDir;
       this.dashCD = this.has("Jinbe") ? 0.34 : 0.48;
       this.airDash = false;
@@ -1748,6 +1918,7 @@ export class Run {
             // Silksong swift-step dash-jump momentum carry!
             this.dash = 0;
             this.dashCarry = 0.14;
+            this.sprint = Boolean(a.dashHeld);
             this.vx = this.dashDir * 520;
           } else if (this.on?.kind === "rail" && Math.abs(this.vx) > 260) {
             // Express Rail high-velocity horizontal momentum launch across wide chasms!
@@ -1788,24 +1959,38 @@ export class Run {
       this.cut = false;
     }
 
+    // Sprint: the dash runs on for as long as the button stays down. A jump
+    // keeps the speed until landing, so a runway always buys a longer leap.
+    if (!a.dashHeld) this.sprintArmed = false;
+    if (!this.dash) {
+      if (this.sprintArmed && this.onGround && dir === this.dashDir) this.sprint = true;
+      if (this.sprint && (!dir || dir !== this.dashDir || (this.onGround && !a.dashHeld))) {
+        if (this.onGround && dir === -this.dashDir) {
+          this.squash(1.16, 0.88);
+          this.spawnBurst(this.x + this.dashDir * 14, this.y, 7, "#dfd4be", { speed: 150, up: 50, kind: "dust", gravity: 340 });
+        }
+        this.sprint = this.sprintArmed = false;
+      }
+    }
+
     // 7. Horizontal Velocity with Snappy Silksong Ground/Air Acceleration Curves
     if (this.dash > 0) {
       this.vx = (this.crest === "Light" ? 1850 : this.crest === "Rubber" ? 1300 : 1240) * this.dashDir;
       this.vy = 0;
       if (this.crest === "Light") this.invuln = Math.max(this.invuln, 0.22);
-      if (this.tickCount % 2 === 0) this.spawnGhost(this.fruit.color);
       if (this.dash === 1) {
         // Smooth Silksong dash exit momentum carry instead of jarring instant stop!
-        this.vx = this.dashDir * 430;
+        this.vx = this.dashDir * (a.dashHeld ? PHYSICS.SPRINT_SPEED : 430);
       }
     } else if (!this.soar) {
       // Forward preserves launch speed. Braking or reversing takes effect immediately.
       if (dir !== Math.sign(this.vx)) this.dashCarry = 0;
       if (this.kick <= 0 && this.recoil <= 0 && this.dashCarry <= 0) {
         const atApex = !this.onGround && jumpHeld && Math.abs(this.vy) < PHYSICS.APEX_THRESHOLD;
-        const baseMax = this.on?.kind === "rail" ? PHYSICS.RAIL_SPEED : PHYSICS.RUN_SPEED;
+        const baseMax = this.on?.kind === "rail" ? PHYSICS.RAIL_SPEED : this.sprint ? PHYSICS.SPRINT_SPEED : PHYSICS.RUN_SPEED;
         const maxSpeed = atApex ? baseMax * PHYSICS.APEX_AIR_BOOST : baseMax;
-        const target = dir * maxSpeed + (this.onGround ? 0 : this.wind);
+        if (dir || this.onGround) this.arc = 0;
+        const target = (this.arc || dir * maxSpeed) + (this.onGround ? 0 : this.wind);
         if (this.zone.id === "frost" && this.onGround) {
           this.vx = this.vx * 0.88 + target * 0.12;
         } else if (this.onGround) {
@@ -1865,7 +2050,8 @@ export class Run {
 
     // Sweep the whole body, including the side of a narrow platform.
     this.wallDir = 0;
-    let nextX = clamp(this.x + this.vx * dt, HALF_W, WORLD_W - HALF_W);
+    const [minX, maxX] = this.bounds;
+    let nextX = clamp(this.x + this.vx * dt, minX, maxX);
     for (const s of colliders) {
       if (this.y > s.y + 2 && this.y - BODY_H < s.y + s.h - 2) {
         const hitRight = this.vx > 0 && this.x + HALF_W <= s.x + 10 && nextX + HALF_W > s.x;
@@ -1873,10 +2059,18 @@ export class Run {
         if (hitRight || hitLeft) {
           // A directed near-miss can catch a lip by less than half a tile.
           // Never lift the player through a ceiling or interrupt a dive.
-          const catchLip = !this.onGround && !this.dive && this.vy >= 0 && dir === Math.sign(this.vx);
+          const catchLip = !this.onGround && !this.dive && this.vy >= 0 && (this.dash > 0 || dir === Math.sign(this.vx));
           const lipDelta = this.y - s.y;
           if (lipDelta > 0 && lipDelta <= (catchLip ? PHYSICS.LEDGE_CATCH : PHYSICS.LEDGE_STEP) && this.vy >= -80 && this.isBoxFree(nextX, s.y, colliders)) {
+            // Collision steps up at once. The drawn body climbs after it.
+            if (catchLip) this.climb = lipDelta;
             this.y = s.y;
+            continue;
+          }
+          // A dash that clips a low beam slides under it instead of stopping
+          const head = s.y + s.h - (this.y - BODY_H);
+          if (this.dash > 0 && !this.onGround && head > 0 && head <= PHYSICS.HEAD_DUCK && this.isBoxFree(nextX, this.y + head, colliders)) {
+            this.y += head;
             continue;
           }
           this.dash = this.dashCarry = 0;
@@ -2019,7 +2213,8 @@ export class Run {
         const oldStep = Math.floor(this.stride / 90);
         this.stride = (this.stride + Math.abs(this.vx) * dt) % 180;
         if (Math.floor(this.stride / 90) !== oldStep && Math.abs(this.vx) > 190) {
-          this.spawnBurst(this.x - this.face * 10, this.y, 1, "#cfc3ae", {
+          this.cue("step");
+          this.spawnBurst(this.x - this.face * 10, this.y, this.sprint ? 3 : 1, "#cfc3ae", {
             speed: 45,
             up: 25,
             size: 2.5,
@@ -2043,6 +2238,11 @@ export class Run {
     if (e.slow > 0) e.slow -= dt;
     const t = dt * (e.slow > 0 ? 0.55 : 1);
     const k = e.kind;
+    if (e.launch) {
+      const pen = e.arenaId ? world.arenaById[e.arenaId] : undefined;
+      e.x = clamp(e.x + e.launch * dt, pen ? pen.x + 42 : e.lo, pen ? pen.x + pen.w - 42 : e.hi);
+      e.launch = Math.abs(e.launch) < 24 ? 0 : e.launch * 0.82;
+    }
     const fly = k === "bat";
     const wolf = k === "wolf" || k === "white";
     const poison = k === "venom" || k === "demon";
@@ -2058,6 +2258,9 @@ export class Run {
       this.say("Venom Hydra!", 2.4);
     } else if (k === "demon" && e.hp < e.max * 0.28 && e.phase === 2) {
       e.phase = 3;
+      this.pierGoes = this.time + 1.4;
+      this.addTrauma(0.7);
+      this.cue("roar");
       this.say("Hell’s Judgment · The dock edges are collapsing!", 3.2);
     } else if (k === "hanny" && e.phase === 1 && e.hp <= e.max * 0.5) {
       e.phase = 2;
@@ -2083,8 +2286,8 @@ export class Run {
     const lunge = charge || wolf || fly || k === "hanny" || k === "shield" || (k === "demon" && e.phase === 3);
 
     const arena = e.arenaId ? world.arenaById[e.arenaId] : undefined;
-    const lo = arena ? arena.x + 42 : e.base.x - 160;
-    const hi = arena ? arena.x + arena.w - 42 : e.base.x + 160;
+    const lo = arena ? arena.x + 42 : e.lo;
+    const hi = arena ? arena.x + arena.w - 42 : e.hi;
 
     if (e.wind > 0) {
       e.wind = Math.max(0, e.wind - t);
@@ -2117,7 +2320,7 @@ export class Run {
           this.invuln = 0.48;
           this.effect(e, "#99ffff", 118, 5);
         } else {
-          this.damage(heavy ? 1.5 : 1, poison);
+          this.damage(heavy ? 1.5 : 1, poison, false, e.x);
         }
       }
       if (!e.attack) e.wait = k === "hanny" ? 0.4 : 0.84;
@@ -2145,28 +2348,19 @@ export class Run {
       b.life -= dt;
       b.x += b.dx * dt;
       b.y += b.dy * dt;
+      // A shot bursts on stone. Poison pools lie on it, so they are left alone.
+      if (!b.pool && b.life > 0 && world.solids.some((s) => b.x > s.x && b.x < s.x + s.w && b.y > s.y + 4 && b.y < s.y + s.h - 4 && this.solidActive(s))) {
+        b.life = 0;
+        this.spawnBurst(b.x - Math.sign(b.dx) * 8, b.y, 10, b.color, { speed: 230, up: 60, kind: "spark" });
+        this.cue("clink");
+        continue;
+      }
       if (b.friendly) {
         for (const e of this.enemies) {
           if (!b.hit.has(e) && e.hp > 0 && near(b, { x: e.x, y: e.y - 38 }, b.r + 36, b.r + 48)) {
             b.hit.add(e);
             this.hit(e, this.power * 1.45);
             if (!b.fire) b.life = 0;
-          }
-        }
-        for (const s of world.solids) {
-          if (
-            s.breakBy === "barrier" &&
-            s.id &&
-            this.solidActive(s) &&
-            b.x + b.r > s.x &&
-            b.x - b.r < s.x + s.w &&
-            b.y + b.r > s.y &&
-            b.y - b.r < s.y + s.h
-          ) {
-            this.mark(s.id);
-            this.effect({ x: s.x + s.w / 2, y: s.y + s.h / 2 }, "#ff8a4d", 105, 2);
-            this.say("Barricade blasted open!", 2.0);
-            b.life = 0;
           }
         }
       } else if (near(this, b, b.r + 18, b.pool ? 28 : b.r + 36)) {
@@ -2176,7 +2370,7 @@ export class Run {
           this.cue("parryPerfect");
           this.gain(2);
         } else {
-          this.damage(1, true);
+          this.damage(1, true, false, b.dx ? this.x - b.dx : b.x);
         }
       }
     }
@@ -2190,7 +2384,7 @@ export class Run {
       if (h.type === "ring" || h.type === "orb" || h.type === "updraft" || h.type === "soar" || h.type === "wingmould")
         continue;
       if (h.type === "spring") {
-        if (holdDown) continue;
+        if (holdDown || (h.need && !this.has(h.need))) continue;
         const hw = (h.w ?? 68) * 0.68;
         if (this.springCD <= 0 && Math.abs(this.x - h.x) <= hw && Math.abs(this.y - h.y) <= 32 && this.vy >= -140 && !this.soar) {
           // A spring can catch the feet just before the deck does. Honor
@@ -2206,7 +2400,7 @@ export class Run {
           this.lastGroundTick = this.lastWallTick = NEVER;
           this.vy = h.vy ?? -1460;
           if (h.vx) {
-            this.vx = h.vx;
+            this.vx = this.arc = h.vx;
             this.kick = 0.09;
             this.face = Math.sign(h.vx) || this.face;
           }
@@ -2235,7 +2429,7 @@ export class Run {
         const pos = hazardPos(h, this.time);
         const rad = (h.r ?? 28) - 4;
         if (Math.hypot(this.x - pos.x, this.y - 32 - pos.y) < rad + 14) {
-          this.damage(1, false, false);
+          this.damage(1, false, false, pos.x);
           return;
         }
         continue;
@@ -2298,6 +2492,8 @@ export class Run {
       this.chaseProgress = clamp((m.sphinxTriggerX - this.x) / (m.sphinxTriggerX - m.sphinxEndX), 0, 1);
       if (!this.respite) {
         this.sphinxX = Math.min(this.sphinxX - (158 + this.chaseProgress * 72) * dt, this.x + 350);
+        // A blue ledge is a promise: the beast paces at its edge until you leave
+        if (this.on?.kind === "rest") this.sphinxX = Math.max(this.sphinxX, this.x + 210);
       }
       if (this.sphinxX < this.x + 52) {
         this.damage(1, false, true);
@@ -2316,31 +2512,37 @@ export class Run {
       }
       this.chaseProgress = clamp((m.venomStartY - this.y) / (m.venomStartY - m.venomTopY), 0, 1);
       if (!this.respite) {
-        this.venomY = Math.min(this.venomY - (62 + this.chaseProgress * 32) * dt, this.y + 430);
+        this.venomY = Math.min(this.venomY - (62 + this.chaseProgress * 32) * dt, this.ledge.y + 430);
       }
       if (this.y > this.venomY) {
         this.damage(1, true, true);
         return;
       }
-    } else if (this.zone.id !== "shaft") {
+    } else if (this.zone.id !== "clash") {
+      // The side vault pauses the climb. It never empties the shaft.
       this.venomActive = false;
     }
 
     // 3. CLIMAX · SILKSONG "ESCAPE THE ABYSS" RISING VOID-MAGMA & TENDRIL ERUPTION!
-    const inAbyssZones = this.zone.id === "threshold" || this.zone.id === "bulkhead";
-    if (!this.has("escaped:abyss") && inAbyssZones && (this.abyssActive || this.zone.id === "bulkhead" || this.x >= m.abyssTriggerX)) {
+    const inAbyssZones = this.zone.id === "threshold" || this.zone.id === "throat" || this.zone.id === "bulkhead";
+    // It wakes under your feet at the bottom, or the moment you leave the last bench
+    const wakes =
+      this.zone.id === "bulkhead" ||
+      (this.zone.id === "throat" && this.x >= m.abyssTriggerX) ||
+      (this.zone.id === "threshold" && this.x > 9780 && this.y < 2150);
+    if (!this.has("escaped:abyss") && inAbyssZones && (this.abyssActive || wakes)) {
       if (!this.abyssActive) {
         this.abyssActive = true;
-        this.abyssY = Math.max(this.y + 380, m.abyssStartY);
+        this.abyssY = this.y + 380;
         this.addTrauma(0.65);
         this.cue("roar");
         this.cue("alert");
-        this.say("THE ABYSS ERUPTS!! CLAWLINE, POGO & SOAR TO 0m DAYLIGHT!", 4.5);
+        this.say("The Abyss erupts · Climb for daylight", 4.5);
       }
       this.chaseProgress = clamp((m.abyssStartY - this.y) / (m.abyssStartY - m.abyssTopY), 0, 1);
       if (!this.respite) {
         const riseRate = 58 + this.chaseProgress * 36;
-        this.abyssY = Math.min(this.abyssY - riseRate * dt, this.y + 440);
+        this.abyssY = Math.min(this.abyssY - riseRate * dt, Math.max(this.ledge.y, this.y) + 380);
       }
       // Ambient Abyssal embers rising from below!
       if (this.tickCount % 3 === 0) {
@@ -2373,20 +2575,33 @@ export class Run {
         this.spawnBurst(7680, 560, 26, "#ffe488", { speed: 340, up: 180, kind: "silk", gravity: 220 });
         this.cue("slam");
         this.cue("victory");
-        this.say("ABYSS ESCAPED!! Bulkhead sealed — Gates of Justice straight ahead!", 4.8);
+        this.say("Bulkhead sealed · The Gates of Justice are ahead", 4.8);
       } else if (this.zone.id !== "last") {
         this.abyssActive = false;
       }
     }
 
     // 4. Real physical Cargo Lift ascent while fighting waves!
-    if (this.activeArena?.id === "lift" && this.has("Lift") && this.liftY > m.liftTopY) {
-      const rise = 62 * dt;
+    if (this.pierGoes && this.time < this.pierGoes && this.tickCount % 4 === 0) {
+      for (const p of this.platforms)
+        if (p.kind === "edge")
+          this.spawnBurst(p.x + Math.random() * p.w, p.y + 6, 3, "#e8c9a0", { speed: 130, up: 90, kind: "dust", gravity: 520 });
+    }
+    if (this.lifting) {
+      const rush = this.has("clear:lift");
+      const rise = (rush ? Math.min(1050, 200 + (this.time - this.arenaAt) * 700) : 62) * dt;
       this.liftY = Math.max(m.liftTopY, this.liftY - rise);
       const lp = this.platforms.find((p) => p.id === "cargo-lift");
       if (lp) {
         lp.y = this.liftY;
-        if (this.on === lp) this.y = this.liftY;
+        if (this.on === lp || (rush && this.x > 8040 && this.y > this.liftY - 4)) {
+          this.y = this.liftY;
+          if (rush) {
+            this.vy = 0;
+            this.onGround = true;
+            this.on = lp;
+          }
+        }
       }
     }
   }
@@ -2403,6 +2618,8 @@ export class Run {
       }
       return;
     }
+    this.veil = Math.max(0, this.veil - 2.6 * dt);
+    this.clock += dt;
     // Hit-stop: buffer all action presses cleanly through freeze frames (game-feel skill Gotchas!)
     if (this.freeze > 0) {
       this.freeze--;
@@ -2439,15 +2656,22 @@ export class Run {
       this[key] = Math.max(0, this[key] - dt);
     this.trauma = Math.max(0, this.trauma - 2.8 * dt);
     this.fx = this.fx.filter((f) => (f.life -= dt) > 0);
+    this.sparks = this.sparks.filter((f) => (f.life -= dt) > 0);
+    for (const [k, j] of this.jolts) if ((j.life -= dt) <= 0) this.jolts.delete(k);
+    this.fresh = Math.max(0, this.fresh - dt);
+    this.kickX = Math.abs(this.kickX) < 0.05 ? 0 : this.kickX * 0.8;
+    this.kickY = Math.abs(this.kickY) < 0.05 ? 0 : this.kickY * 0.8;
+    if (this.onGround || this.wallDir) this.streak = 0;
 
     // Smooth visual-only squash/stretch & sprint tilt return (game-feel skill Pattern 3!)
     const spring = 1 - Math.exp(-16 * dt);
     this.scaleX += (1 - this.scaleX) * spring;
     this.scaleY += (1 - this.scaleY) * spring;
-    const targetTilt = this.claw ? this.claw.dir * 0.18 : this.dash > 0 ? this.dashDir * 0.16 : clamp(this.vx / 2600, -0.1, 0.1);
+    this.climb = this.climb < 0.5 ? 0 : this.climb * 0.72;
+    const targetTilt = this.claw ? this.claw.dir * 0.18 : this.dash > 0 ? this.dashDir * 0.16 : clamp(this.vx / 2600, -0.1, 0.1) * (this.sprint ? 1.7 : 1);
     this.tilt += (targetTilt - this.tilt) * (1 - Math.exp(-14 * dt));
 
-    // Update particles, ghosts & orb resonance pulses
+    // Update particles & orb resonance pulses
     for (const pt of this.particles) {
       pt.life -= dt;
       pt.x += pt.vx * dt;
@@ -2455,8 +2679,6 @@ export class Run {
       pt.vy += (pt.gravity ?? 420) * dt;
     }
     this.particles = this.particles.filter((pt) => pt.life > 0);
-    for (const gh of this.ghosts) gh.life -= dt;
-    this.ghosts = this.ghosts.filter((gh) => gh.life > 0);
     for (const [k, v] of this.orbPulses) {
       if (v - dt <= 0) this.orbPulses.delete(k);
       else this.orbPulses.set(k, v - dt);
@@ -2570,7 +2792,7 @@ export class Run {
       this.zone = nextZone;
       const firstVisit = !this.seen.has(nextZone.id);
       this.seen.add(nextZone.id);
-      if (nextZone.id === "armory" && !this.has("gate:armory")) {
+      if (nextZone.id === "armory" && this.y <= 1540 && !this.has("gate:armory")) {
         this.mark("gate:armory");
         this.say("Express Rail unlocked above Crimson Watch!", 3.5);
         this.cue("shutter");
@@ -2607,7 +2829,7 @@ export class Run {
           this.x <= ar.x + ar.w &&
           this.y >= ar.y &&
           this.y <= ar.y + ar.h + 24 &&
-          Math.abs(this.x - ar.triggerX) < 160
+          Math.abs(this.x - ar.triggerX) < 200
         ) {
           this.startArena(ar);
           break;
