@@ -50,22 +50,22 @@ const DAWN_DARK: SkyLook = {
   sunDir: [-0.46, 0.26, -1], cloudLit: 0xe08a4a, cloudShade: 0x1d0f38, cover: 0.46,
   deep: 0x0a0620, scatter: 0x52268a, stars: 0.8, moon: 0, eclipse: 1,
 };
-const HARBOR_SUNSET: SkyLook = {
-  zenith: 0x2b3268, mid: 0xc7606b, horizon: 0xf2a05c, sun: 0xffbe78, glow: 0.9, disc: 6, discSize: 0.9968,
-  sunDir: [0, 0.2, -1], cloudLit: 0xffb58a, cloudShade: 0x5b3a66, cover: 0.46,
-  deep: 0x10203e, scatter: 0x7a4a5e, stars: 0, moon: 0, eclipse: 0,
+const WANO_DAWN: SkyLook = {
+  zenith: 0x4f8fd6, mid: 0xe9a9c0, horizon: 0xffd9b0, sun: 0xffd9a0, glow: 0.4, disc: 3, discSize: 0.9965,
+  sunDir: [0.235, 0.165, -1], cloudLit: 0xfff4ee, cloudShade: 0xc48fb0, cover: 0.42,
+  deep: 0x11506f, scatter: 0x3f9fae, stars: 0, moon: 0, eclipse: 0,
 };
-const HARBOR_MOON: SkyLook = {
-  zenith: 0x060414, mid: 0x1d1040, horizon: 0x5a2350, sun: 0xf6e6c4, glow: 0.7, disc: 1.5, discSize: 0.9805,
-  sunDir: [0, 0.32, -1], cloudLit: 0x7a4a80, cloudShade: 0x120a26, cover: 0.42,
+const WANO_NIGHT: SkyLook = {
+  zenith: 0x060414, mid: 0x1d1040, horizon: 0x5a2350, sun: 0xf6e6c4, glow: 0.7, disc: 1.5, discSize: 0.9862,
+  sunDir: [0.235, 0.165, -1], cloudLit: 0x7a4a80, cloudShade: 0x120a26, cover: 0.42,
   deep: 0x070514, scatter: 0x35204f, stars: 1, moon: 1, eclipse: 0,
 };
 
-export type SkySet = "voyage" | "harbor";
+export type SkySet = "voyage" | "wano";
 
 const SETS: Record<SkySet, [SkyLook, SkyLook, SkyLook, SkyLook]> = {
   voyage: [STORM, STORM_DARK, DAWN, DAWN_DARK],
-  harbor: [HARBOR_SUNSET, HARBOR_MOON, HARBOR_SUNSET, HARBOR_MOON],
+  wano: [WANO_DAWN, WANO_NIGHT, WANO_DAWN, WANO_NIGHT],
 };
 
 type ColorKey = "zenith" | "mid" | "horizon" | "sun" | "cloudLit" | "cloudShade" | "deep" | "scatter";

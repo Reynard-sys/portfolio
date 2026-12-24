@@ -121,6 +121,7 @@ export function createCinematicPipeline({
   exposure = 1,
   vignette = 0.3,
   environmentIntensity = 0.55,
+  pixelFloor = 0,
 }: {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
@@ -132,6 +133,11 @@ export function createCinematicPipeline({
   exposure?: number;
   vignette?: number;
   environmentIntensity?: number;
+  /**
+   * Pixels a small canvas may always spend. Phones would otherwise draw text at
+   * one device pixel per CSS pixel, though they have far fewer pixels to fill.
+   */
+  pixelFloor?: number;
 }): CinematicPipeline {
   let tier = detectTier();
   let width = 1;
@@ -212,7 +218,9 @@ export function createCinematicPipeline({
   };
 
   const applySize = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, TIER_SPEC[tier].dpr);
+    const spec = TIER_SPEC[tier].dpr;
+    const sharp = Math.sqrt(pixelFloor / (width * height)) * spec;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.max(spec, sharp));
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height, false);
     composer.setPixelRatio(dpr);

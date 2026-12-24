@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @custom-variant dark (&:where([data-theme="blackbeard"], [data-theme="blackbeard"] *));
+/* A phone held sideways: room for two columns, but very little height */
+@custom-variant landscape-phone (@media (36rem <= width < 64rem) and (height <= 31.25rem));
 
 @theme inline {
   --font-display: var(--font-bricolage), system-ui, sans-serif;
@@ -3315,6 +3317,62 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 .hero-sea-canvas[data-ready] {
   opacity: 1;
+}
+
+/* Wano arcade: CSS sky under the 3D scene, and mist that keeps text readable */
+.wano-arcade {
+  background: linear-gradient(180deg, #a9c3e4 0%, #f0c3cf 34%, #ffe2c2 58%, #8fb6bd 66%, #4d7f93 100%);
+}
+[data-theme="blackbeard"] .wano-arcade {
+  background: linear-gradient(180deg, #0a0619 0%, #1f1143 36%, #552150 58%, #2a1838 66%, #0b0718 100%);
+}
+.wano-mist {
+  position: relative;
+}
+.wano-mist::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -90px -100vw -100px;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--color-bg-canvas) 45%, color-mix(in srgb, var(--color-bg-canvas) 88%, transparent) calc(100% - 96px), transparent);
+}
+.wano-mist[data-side="top"]::before {
+  inset: -40px -100vw -56px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--color-bg-canvas) 86%, transparent) 62%, transparent);
+}
+@media (width >= 64rem), (36rem <= width < 64rem) and (height <= 31.25rem) {
+  .wano-mist::before,
+  .wano-mist[data-side="top"]::before {
+    content: none;
+  }
+  .wano-arcade::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(to right, color-mix(in srgb, var(--color-bg-canvas) 56%, transparent) 8%, color-mix(in srgb, var(--color-bg-canvas) 40%, transparent) 27%, transparent 46%);
+  }
+}
+.wano-dossier {
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 8px;
+  transition: opacity 160ms var(--ease-out), translate 160ms var(--ease-out), visibility 0s 160ms;
+}
+.wano-dossier[data-active] {
+  opacity: 1;
+  visibility: visible;
+  translate: 0 0;
+  transition: opacity 320ms var(--ease-out) 90ms, translate 320ms var(--ease-out) 90ms, visibility 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wano-dossier,
+  .wano-dossier[data-active] {
+    translate: none;
+    transition: none;
+  }
 }
 
 /* Corkboard in an oak frame */
