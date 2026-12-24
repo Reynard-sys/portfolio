@@ -1,7 +1,7 @@
 "use client";
 
 import { Search, X } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { newestFirst, searchComments, type PortfolioComment } from "./commentsData";
 import { useModal } from "./useModal";
 import s from "./Comments.module.css";
@@ -9,8 +9,18 @@ import s from "./Comments.module.css";
 const PAGE = 24;
 type Sort = "newest" | "liked";
 
+const CommentGridItem = memo(function CommentGridItem({
+  comment,
+  renderNote,
+}: {
+  comment: PortfolioComment;
+  renderNote: (comment: PortfolioComment) => ReactNode;
+}) {
+  return <li>{renderNote(comment)}</li>;
+});
+
 /** Every comment on one searchable page. Notes are added as the reader scrolls. */
-export function AllComments({
+export const AllComments = memo(function AllComments({
   comments,
   likesOf,
   renderNote,
@@ -92,7 +102,7 @@ export function AllComments({
         </p>
         <ul className={s.grid}>
           {found.slice(0, limit).map((comment) => (
-            <li key={comment.id}>{renderNote(comment)}</li>
+            <CommentGridItem key={comment.id} comment={comment} renderNote={renderNote} />
           ))}
         </ul>
         <div ref={moreRef} />
@@ -100,4 +110,4 @@ export function AllComments({
       {footer}
     </dialog>
   );
-}
+});

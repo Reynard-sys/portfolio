@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ProjectsPage } from "@/components/site/InnerPages";
+import { ProjectsPage } from "@/components/site/pages/ProjectsPageClient";
 
 export const metadata: Metadata = {
   title: "Projects",

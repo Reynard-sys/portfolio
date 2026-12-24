@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import React, { useRef, type ReactNode } from "react";
 import { Cloud, Eye, Flame, Shield, Volume2, VolumeX, X, Zap, type LucideIcon } from "lucide-react";
 import { PORTFOLIO_GEARS, type GearLevel, type HakiKind } from "@/components/portfolio/portfolioData";
 import type { AudioPlaybackState } from "@/lib/siteAudio";
@@ -77,7 +77,7 @@ export interface PowersProps {
  * Every playful mode in one place: Gears, Haki, playable Luffy and music. It is a
  * native popover, so it closes on Escape or an outside tap and hands focus back.
  */
-export function PowersMenu({
+export const PowersMenu = React.memo(function PowersMenu({
   gearMode,
   onSelectGear,
   activeHaki,
@@ -212,4 +212,4 @@ export function PowersMenu({
       </div>
     </>
   );
-}
+});

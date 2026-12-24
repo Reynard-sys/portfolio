@@ -21,6 +21,19 @@
   --color-border-subtle: var(--color-stroke-subtle);
 }
 
+sakuga-button:not(:defined) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  min-width: 148px;
+  padding: 12px 26px;
+  border: 3px solid var(--color-border-ink);
+  border-radius: 15px;
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+
 :root,
 [data-theme="gear5"] {
   --color-bg-canvas: #fcfbf8;
@@ -502,6 +515,7 @@ a {
   border: 2.5px solid var(--color-stroke-ink);
   border-radius: 22px;
   box-shadow: 6px 7px 0 var(--color-shadow-cel);
+  contain: layout style;
   transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out),
     background-color 220ms var(--ease-out), border-color 220ms var(--ease-out);
 }
@@ -616,6 +630,7 @@ a {
   border: 3px solid var(--color-stroke-ink);
   box-shadow: 8px 9px 0 var(--color-shadow-cel);
   background-color: var(--color-bg-surface);
+  contain: layout style;
 }
 
 /* =========================================================
@@ -1864,29 +1879,12 @@ a {
   transform-origin: center center;
 }
 
-/* Pause infinite Gear 5, Haki, and Sea Chart CSS animations when off-screen */
-section[data-in-view="false"] .drum-sync,
-section[data-in-view="false"] .drum-sync-delay-1,
-section[data-in-view="false"] .drum-sync-delay-2,
-section[data-in-view="false"] .drum-sway,
-section[data-in-view="false"] h1,
-section[data-in-view="false"] h2,
-section[data-in-view="false"] h3,
-section[data-in-view="false"] .manga-panel,
-section[data-in-view="false"] .manga-panel-skew,
-section[data-in-view="false"] .rubber-card,
-section[data-in-view="false"] .poneglyph-slab,
-section[data-in-view="false"] .bento-tile,
-section[data-in-view="false"] .logbook-row,
-section[data-in-view="false"] .op-logbook-cover,
-section[data-in-view="false"] .op-dispatch-panel,
-section[data-in-view="false"] .poster-swing,
-section[data-in-view="false"] .rubber-pill,
-section[data-in-view="false"] sakuga-button,
-section[data-in-view="false"] .haki-armament-rim-glow,
-section[data-in-view="false"] .haki-star-glint,
-section[data-in-view="false"] .haki-star-glint-delay,
-section[data-in-view="false"] .haki-obs-scanline,
+/* Pause ALL off-screen CSS animations (zero wasted GPU layers when scrolled past) */
+section[data-in-view="false"] *,
+section[data-in-view="false"]::before,
+section[data-in-view="false"]::after,
+section[data-in-view="false"] *::before,
+section[data-in-view="false"] *::after,
 [data-sea-active="off"] .sea-island-gear,
 [data-sea-active="off"] .sea-island-gear-alt {
   animation-play-state: paused !important;
@@ -2700,7 +2698,7 @@ section[data-in-view="false"] .haki-obs-scanline,
   padding: var(--poneglyph-rim-pad);
   background: var(--poneglyph-rim);
   clip-path: var(--poneglyph-clip);
-  transition: background-color 220ms var(--ease-out), padding 180ms var(--ease-out);
+  transition: background-color 220ms var(--ease-out);
 }
 
 .op-poneglyph-slab {
@@ -3909,21 +3907,80 @@ section[data-in-view="false"] .haki-obs-scanline,
     24px 44px 60px -10px rgba(28, 10, 4, 0.65);
 }
 
-/* Pointer lean, driven by useReliefTilt */
-[data-relief-tilt] {
-  --relief-x: 0;
-  --relief-y: 1;
-  --relief-deg: 0deg;
-}
+/* Pointer lean, driven directly via style.rotate in useReliefTilt (no inherited CSS vars) */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   :has(> [data-relief-tilt]) {
     perspective: 1100px;
   }
   [data-relief-tilt] {
-    rotate: var(--relief-x) var(--relief-y) 0 var(--relief-deg);
+    rotate: 0 1 0 0deg;
     transition: rotate 260ms var(--ease-out), transform 240ms var(--ease-out);
   }
   [data-relief-tilt][data-relief-live] {
     transition-duration: 90ms, 240ms;
   }
+}
+
+/* ============================================================================
+   LOW-END DEVICE PERFORMANCE ADAPTATIONS (data-perf-tier="low")
+   Keeps the full One Piece visual identity & crisp static cel shadows while
+   eliminating expensive mobile/weak-GPU paint traps (backdrop blur, animated
+   box-shadows, SVG feTurbulence paper grain, blur keyframes, and 3D tilt).
+   ============================================================================ */
+@keyframes opPoneglyphContentRevealCrisp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+html[data-perf-tier="low"] :is(.backdrop-blur, .backdrop-blur-sm, .backdrop-blur-md, .backdrop-blur-lg, .perf-glass) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: var(--color-bg-surface);
+}
+
+html[data-perf-tier="low"] .manga-panel {
+  transition: transform 180ms var(--ease-out), background-color 220ms var(--ease-out),
+    border-color 220ms var(--ease-out);
+}
+
+html[data-perf-tier="low"] .rubber-card {
+  transition: transform 320ms var(--ease-boing), border-color 220ms var(--ease-out),
+    background-color 220ms var(--ease-out);
+}
+
+html[data-perf-tier="low"] .rubber-pill,
+html[data-perf-tier="low"] .poster-swing {
+  transition: transform 280ms var(--ease-boing);
+}
+
+html[data-perf-tier="low"] .op-paper-grain {
+  background-image: none !important;
+  opacity: 0 !important;
+}
+
+html[data-perf-tier="low"] .op-paper-stack-edge {
+  transition: none;
+}
+
+html[data-perf-tier="low"] .op-poneglyph-frame {
+  transition: transform 280ms var(--ease-boing);
+}
+
+html[data-perf-tier="low"] .op-poneglyph-revealed {
+  animation-name: opPoneglyphContentRevealCrisp;
+}
+
+html[data-perf-tier="low"] [data-relief-tilt] {
+  rotate: none;
+  transition: transform 240ms var(--ease-out);
+}
+
+html[data-perf-tier="low"] :has(> [data-relief-tilt]) {
+  perspective: none;
 }

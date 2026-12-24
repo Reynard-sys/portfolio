@@ -86,13 +86,17 @@ export function nearestCell(
 ): number {
   let best = 0;
   let bestD = Infinity;
-  layout.cells.forEach((c, i) => {
-    const d = Math.hypot(c.x + poster.w / 2 - x, c.y + poster.h / 2 - y);
+  const cells = layout.cells;
+  const halfW = poster.w / 2;
+  const halfH = poster.h / 2;
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i];
+    const d = Math.hypot(c.x + halfW - x, c.y + halfH - y);
     if (d < bestD) {
       bestD = d;
       best = i;
     }
-  });
+  }
   return best;
 }
 
@@ -177,14 +181,18 @@ export function releaseTarget(
   const reach = Math.max(Math.abs(nx), Math.abs(ny));
   if (reach < 0.16) return from;
   if (reach > 0.6) {
-    const away = layout.cells.map((_, i) => {
-      const rest = posterCamera(layout, poster, view, i);
-      return Math.hypot(rest.x - at.x, rest.y - at.y);
-    });
+    const fromRest = posterCamera(layout, poster, view, from);
     let best = from;
-    away.forEach((d, i) => {
-      if (d < away[best] - 0.5) best = i;
-    });
+    let bestD = Math.hypot(fromRest.x - at.x, fromRest.y - at.y);
+    for (let i = 0; i < layout.cells.length; i++) {
+      if (i === from) continue;
+      const rest = posterCamera(layout, poster, view, i);
+      const d = Math.hypot(rest.x - at.x, rest.y - at.y);
+      if (d < bestD - 0.5) {
+        best = i;
+        bestD = d;
+      }
+    }
     if (best !== from) return best;
   }
   if (Math.abs(nx) >= Math.abs(ny)) return stepPoster(layout, from, nx > 0 ? "right" : "left");

@@ -20,7 +20,7 @@ export const ARCADE_GAMES: readonly ArcadeGame[] = [
     genre: "Open-sea adventure",
     detail:
       "Capture three forts, recruit crew, and duel Captain Reynard on the open Grand Line.",
-    art: "/arcade/dawn.webp",
+    art: "/images/arcade-posters/dawn.webp",
     focus: [0.86, 0.42],
     scoreKey: "grand-line:sea-world",
     record: (score) => `฿${score}M bounty`,
@@ -32,7 +32,7 @@ export const ARCADE_GAMES: readonly ArcadeGame[] = [
     genre: "Action platformer",
     detail:
       "Descend six prison levels to find Ace, then race the rising venom back to the surface.",
-    art: "/arcade/escape/breakout.webp",
+    art: "/images/arcade-posters/breakout.webp",
     focus: [0.94, 0.3],
     scoreKey: "arcade:escape:campaign-best",
     record: (seconds) =>
@@ -45,7 +45,7 @@ export const ARCADE_GAMES: readonly ArcadeGame[] = [
     genre: "One-on-one minigames",
     detail:
       "Duel a rival bot across eight rapid-fire minigames or wager your crew against Goldjaw.",
-    art: "/arcade/crew.webp",
+    art: "/images/arcade-posters/crew.webp",
     portraits: [4, 0, 15],
     scoreKey: "arcade:davy:wins",
     record: (score) => `${score} event ${score === 1 ? "win" : "wins"}`,

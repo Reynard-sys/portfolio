@@ -240,7 +240,7 @@ function YamiYamiFruitIcon({ className = "" }: { className?: string }) {
  * - Light Mode (left): Gomu Gomu no Mi (Hito Hito no Mi, Model: Nika) + Luffy rubber stretch & Gear 5 Hagoromo clouds inside the pill
  * - Dark Mode (right): Yami Yami no Mi (Dark-Dark Fruit) + Blackbeard's Yami vortex smoke & Gura Gura air-crack inside the pill
  */
-export function DevilFruitThemeSwitch({
+export const DevilFruitThemeSwitch = React.memo(function DevilFruitThemeSwitch({
   className = "",
 }: {
   className?: string;
@@ -502,4 +502,4 @@ export function DevilFruitThemeSwitch({
       </button>
     </sakuga-tooltip>
   );
-}
+});

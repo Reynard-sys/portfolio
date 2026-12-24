@@ -1,11 +1,16 @@
 "use client";
 
 import React, { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAssetPreloader } from "@/lib/preloadAssets";
 import { unlockSiteAudio, type AudioPlaybackState } from "@/lib/siteAudio";
-import { GrandSlamIntro } from "./GrandSlamIntro";
+
+const GrandSlamIntro = dynamic(
+  () => import("./GrandSlamIntro").then((m) => m.GrandSlamIntro),
+  { ssr: false }
+);
 
 export function IntroExperienceHost({
   soundOn,

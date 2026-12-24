@@ -1,3 +1,5 @@
+import { isLowEndDevice } from "@/lib/perfProfile";
+
 type Brush = CanvasRenderingContext2D;
 const angles = [-182, -162, -145, -128, -115, -97, -83, -68, -49, -33, -14, 0];
 
@@ -113,7 +115,7 @@ export function createEgghead(c: Brush) {
       }
     }
 
-    if (glow) {
+    if (glow && !isLowEndDevice()) {
       const width = Math.ceil(innerWidth / 4),
         height = Math.ceil(innerHeight / 4);
       if (light.width !== width) light.width = width;

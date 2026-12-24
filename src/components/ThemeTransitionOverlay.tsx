@@ -15,10 +15,11 @@ import {
 import {
   createNikaHybridState,
   markNikaHybridResized,
-  NIKA_RUBBER_FILTER_ID,
   renderNikaHybridFrame,
   resetRubberStageStyles,
 } from "@/lib/nikaLightTransition";
+import { NIKA_RUBBER_FILTER_ID } from "@/lib/perfConstants";
+import { getCanvasDpr, isLowEndDevice } from "@/lib/perfProfile";
 
 interface ThemeTransitionOverlayProps {
   targetTheme: ThemeMode | null;
@@ -506,8 +507,8 @@ export const ThemeTransitionOverlay = React.memo(function ThemeTransitionOverlay
     beginThemeTransitionPerfGuard();
 
     const isCoarse = window.matchMedia("(pointer: coarse)").matches;
-    const isCompact = isCoarse || window.innerWidth < 768;
-    const maxDpr = isCompact ? 1.5 : 2;
+    const isLow = isLowEndDevice();
+    const isCompact = isCoarse || window.innerWidth < 768 || isLow;
     const isDarkTarget = targetTheme === "blackbeard";
     const duration = isDarkTarget ? 1060 : 1340;
     // Trigger CSS theme flip as soon as the canvas reaches 100% opaque coverage:
@@ -587,7 +588,7 @@ export const ThemeTransitionOverlay = React.memo(function ThemeTransitionOverlay
     const resize = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+      const dpr = getCanvasDpr(1.5);
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

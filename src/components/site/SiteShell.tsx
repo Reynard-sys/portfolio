@@ -11,16 +11,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useTheme } from "@/components/ThemeProvider";
-import { Gear5CompanionHost } from "@/components/gear5-companion/Gear5CompanionHost";
 import { IntroExperienceHost } from "@/components/intro/IntroExperienceHost";
-import {
-  ConquerorImpactOverlay,
-  GlobalObservationCursor,
-} from "@/components/portfolio/HakiEffects";
 import { Gear5ScrollStage, chapterProbe } from "@/components/portfolio/RubberScroll";
-import { V4DetailModals } from "@/components/portfolio/V4DetailModals";
 import {
   PORTFOLIO_GEARS,
   type GearLevel,
@@ -29,9 +24,9 @@ import {
   type PortfolioProject,
 } from "@/components/portfolio/portfolioData";
 import { fireGear5Pop } from "@/components/portfolio/sakugaHelpers";
-import { useDominion, type DominionWave } from "@/components/portfolio/useDominion";
+import type { DominionWave } from "@/components/portfolio/useDominion";
 import { useReliefTilt } from "@/components/portfolio/useReliefTilt";
-import { GEAR_ACTIVATION_DURATIONS } from "@/lib/gearActivationEffects";
+import { GEAR_ACTIVATION_DURATIONS } from "@/lib/perfConstants";
 import type { HakiActivation } from "@/lib/hakiActivationEffects";
 import {
   getAudioPlaybackState,
@@ -41,7 +36,6 @@ import {
   unlockSiteAudio,
   type AudioPlaybackState,
 } from "@/lib/siteAudio";
-import { LogPose } from "./LogPose";
 import { PowersDock } from "./PowersDock";
 import { PowersMenu, type PowersProps } from "./PowersMenu";
 import { SeaCrossing, useCrossing } from "./SeaCrossing";
@@ -49,6 +43,31 @@ import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
 import { SiteTabBar } from "./SiteTabBar";
 import type { SitePage } from "./siteNav";
+
+const Gear5CompanionHost = dynamic(
+  () => import("@/components/gear5-companion/Gear5CompanionHost").then((m) => m.Gear5CompanionHost),
+  { ssr: false }
+);
+const ConquerorImpactOverlay = dynamic(
+  () => import("@/components/portfolio/HakiEffects").then((m) => m.ConquerorImpactOverlay),
+  { ssr: false }
+);
+const GlobalObservationCursor = dynamic(
+  () => import("@/components/portfolio/HakiEffects").then((m) => m.GlobalObservationCursor),
+  { ssr: false }
+);
+const DominionOverlay = dynamic(
+  () => import("@/components/portfolio/DominionOverlay").then((m) => m.DominionOverlay),
+  { ssr: false }
+);
+const V4DetailModals = dynamic(
+  () => import("@/components/portfolio/V4DetailModals").then((m) => m.V4DetailModals),
+  { ssr: false }
+);
+const LogPose = dynamic(
+  () => import("./LogPose").then((m) => m.LogPose),
+  { ssr: true }
+);
 
 const SOUND_KEY = "onepiece-portfolio-sound";
 
@@ -170,7 +189,6 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const armamentOn = revealed && activeHaki === "armament";
   useReliefTilt(gearMode === 0 && activeHaki === null);
   const conquerorOn = activeHaki === "conqueror";
-  const { fieldRef, trailRef } = useDominion(conquerorOn, wave);
 
   // Haki details and Gear Third typography can resize cards above the reader.
   const chapterAnchor = useRef<{ section: HTMLElement; top: number } | null>(null);
@@ -352,19 +370,18 @@ export function SiteShell({ children }: { children: ReactNode }) {
   return (
     <SiteContext.Provider value={context}>
       <Gear5ScrollStage gearMode={gearMode} gearBurst={gearBurst} activeHaki={activeHaki} pageKey={pathname}>
-        {conquerorOn && (
-          <>
-            <canvas ref={fieldRef} aria-hidden="true" className="dominion-field" />
-            <canvas ref={trailRef} aria-hidden="true" className="dominion-trail" />
-          </>
+        {conquerorOn && <DominionOverlay enabled={conquerorOn} wave={wave} />}
+        {impact.tick > 0 && (
+          <ConquerorImpactOverlay
+            tick={impact.tick}
+            label={impact.label}
+            variant={impact.variant}
+            onHakiReveal={revealHaki}
+          />
         )}
-        <ConquerorImpactOverlay
-          tick={impact.tick}
-          label={impact.label}
-          variant={impact.variant}
-          onHakiReveal={revealHaki}
-        />
-        <GlobalObservationCursor active={observationOn} readout={hoverReadout} />
+        {observationOn && (
+          <GlobalObservationCursor active={observationOn} readout={hoverReadout} />
+        )}
         <IntroExperienceHost
           soundOn={drumSound}
           audioState={audioPlaybackState}
@@ -388,24 +405,28 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <PowersDock {...powers} />
         <SiteFooter />
         <SiteTabBar />
-        <SeaCrossing crossing={crossing} isDark={isDark} />
+        {crossing && <SeaCrossing crossing={crossing} isDark={isDark} />}
 
-        <V4DetailModals
-          selectedProject={selectedProject}
-          selectedEvent={selectedEvent}
-          onCloseProject={() => setSelectedProject(null)}
-          onCloseEvent={() => setSelectedEvent(null)}
-        />
+        {(selectedProject !== null || selectedEvent !== null) && (
+          <V4DetailModals
+            selectedProject={selectedProject}
+            selectedEvent={selectedEvent}
+            onCloseProject={() => setSelectedProject(null)}
+            onCloseEvent={() => setSelectedEvent(null)}
+          />
+        )}
 
-        <Gear5CompanionHost
-          key={pathname}
-          enabled={companionEnabled}
-          isDark={isDark}
-          gearMode={gearMode}
-          activeHaki={activeHaki}
-          soundOn={drumSound}
-          onToggleEnabled={() => setCompanionEnabled((on) => !on)}
-        />
+        {companionEnabled && (
+          <Gear5CompanionHost
+            key={pathname}
+            enabled={companionEnabled}
+            isDark={isDark}
+            gearMode={gearMode}
+            activeHaki={activeHaki}
+            soundOn={drumSound}
+            onToggleEnabled={() => setCompanionEnabled((on) => !on)}
+          />
+        )}
       </Gear5ScrollStage>
     </SiteContext.Provider>
   );

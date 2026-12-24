@@ -1,10 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import { ExternalLink, Github, Image as ImageIcon, MapPin, Trophy, X } from "lucide-react";
 import type { PortfolioEvent, PortfolioProject } from "./portfolioData";
 
-export function V4DetailModals({
+export const V4DetailModals = memo(function V4DetailModals({
   selectedProject,
   selectedEvent,
   onCloseProject,
@@ -142,6 +142,8 @@ export function V4DetailModals({
               <img
                 src={selectedEvent.evidenceImage}
                 alt={selectedEvent.evidenceCaption ?? `${selectedEvent.title} event evidence`}
+                loading="lazy"
+                decoding="async"
                 className="aspect-video w-full object-cover"
               />
             ) : (
@@ -168,4 +170,4 @@ export function V4DetailModals({
       )}
     </dialog>
   );
-}
+});

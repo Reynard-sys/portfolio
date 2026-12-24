@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { getPerfTier } from "@/lib/perfProfile";
 import {
   createAtmosphereState,
   createOcean,
@@ -12,7 +14,6 @@ import {
   ResourceTracker,
   createCelBarrelLidTexture,
   createCelBarrelSideTexture,
-  supportsWebGL,
 } from "./nakama-mockups/goingMerry3DKit";
 import {
   ABOVE,
@@ -42,7 +43,7 @@ export interface CommentsSea {
 }
 
 /** Rounded sheet with 0..1 texture coordinates. */
-function sheetGeometry() {
+function sheetGeometry(curveSegments: number) {
   const w = NOTE_W / 2;
   const h = 0.5;
   const rx = 0.075;
@@ -57,7 +58,7 @@ function sheetGeometry() {
   s.quadraticCurveTo(-w, h, -w, h - ry);
   s.lineTo(-w, -h + ry);
   s.quadraticCurveTo(-w, -h, -w + rx, -h);
-  const geo = new THREE.ShapeGeometry(s, 6);
+  const geo = new THREE.ShapeGeometry(s, curveSegments);
   const uv = geo.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / NOTE_W + 0.5, uv.getY(i) + 0.5);
   return geo;
@@ -108,43 +109,57 @@ function drawFront(ctx: CanvasRenderingContext2D, w: number, h: number) {
 
 function paint(
   tracker: ResourceTracker,
-  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  low: boolean
 ) {
+  const scale = low ? 0.65 : 1;
   const canvas = document.createElement("canvas");
-  canvas.width = 416;
-  canvas.height = 440;
-  draw(canvas.getContext("2d")!, canvas.width, canvas.height);
+  canvas.width = Math.round(416 * scale);
+  canvas.height = Math.round(440 * scale);
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(scale, scale);
+  draw(ctx, 416, 440);
   const tex = tracker.trackTex(new THREE.CanvasTexture(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = low ? 1 : 4;
   return tex;
 }
 
-function createBarrel(tracker: ResourceTracker) {
+function createBarrel(tracker: ResourceTracker, low: boolean) {
   const group = new THREE.Group();
   const H = 1.5;
+  const segs = low ? 16 : 32;
   const radius = (t: number) => 0.52 + Math.sin(t * Math.PI) * 0.16;
   const side = createCelBarrelSideTexture(tracker);
   const lid = createCelBarrelLidTexture(tracker);
   const oak = createSurface(tracker, "wood", { map: side, bumpMap: side, bumpScale: 1.4, roughness: 0.5 });
   const top = createSurface(tracker, "wood", { map: lid, bumpMap: lid, bumpScale: 1.2 });
   const iron = createSurface(tracker, "iron", { color: 0x2a2838 });
-  const profile = Array.from({ length: 17 }, (_, i) => new THREE.Vector2(radius(i / 16), (i / 16 - 0.5) * H));
-  group.add(new THREE.Mesh(tracker.trackGeo(new THREE.LatheGeometry(profile, 32)), oak));
-  const cap = tracker.trackGeo(new THREE.CylinderGeometry(0.52, 0.52, 0.05, 32));
-  [1, -1].forEach((end) => {
-    const mesh = new THREE.Mesh(cap, top);
-    mesh.position.y = end * (H / 2 - 0.04);
-    group.add(mesh);
+  const profileSteps = low ? 11 : 17;
+  const profile = Array.from({ length: profileSteps }, (_, i) => {
+    const t = i / (profileSteps - 1);
+    return new THREE.Vector2(radius(t), (t - 0.5) * H);
   });
-  [0.14, 0.33, 0.67, 0.86].forEach((t) => {
-    const hoop = new THREE.Mesh(
-      tracker.trackGeo(new THREE.TorusGeometry(radius(t) + 0.012, 0.03, 8, 36).rotateX(Math.PI / 2)),
-      iron
-    );
-    hoop.position.y = (t - 0.5) * H;
-    group.add(hoop);
-  });
+  group.add(new THREE.Mesh(tracker.trackGeo(new THREE.LatheGeometry(profile, segs)), oak));
+
+  // Merge both lids into 1 draw call
+  const capParts = [1, -1].map((end) =>
+    new THREE.CylinderGeometry(0.52, 0.52, 0.05, segs).translate(0, end * (H / 2 - 0.04), 0)
+  );
+  const mergedCaps = mergeGeometries(capParts);
+  capParts.forEach((g) => g.dispose());
+  if (mergedCaps) group.add(new THREE.Mesh(tracker.trackGeo(mergedCaps), top));
+
+  // Merge all 4 iron hoops into 1 draw call
+  const hoopParts = [0.14, 0.33, 0.67, 0.86].map((t) =>
+    new THREE.TorusGeometry(radius(t) + 0.012, 0.03, low ? 6 : 8, low ? 20 : 36)
+      .rotateX(Math.PI / 2)
+      .translate(0, (t - 0.5) * H, 0)
+  );
+  const mergedHoops = mergeGeometries(hoopParts);
+  hoopParts.forEach((g) => g.dispose());
+  if (mergedHoops) group.add(new THREE.Mesh(tracker.trackGeo(mergedHoops), iron));
+
   return group;
 }
 
@@ -156,10 +171,15 @@ export function mountCommentsSea(
   host: HTMLElement,
   opts: { dark: boolean; wide: boolean; onLost: () => void; onRestored: () => void }
 ): CommentsSea | null {
-  if (!supportsWebGL()) return null;
+  if (typeof window === "undefined" || !window.WebGLRenderingContext) return null;
+  const tier = getPerfTier();
+  const low = tier === "low";
   let renderer: THREE.WebGLRenderer;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({
+      antialias: !low,
+      powerPreference: "high-performance",
+    });
   } catch {
     return null;
   }
@@ -179,7 +199,14 @@ export function mountCommentsSea(
   const atmosphere = createAtmosphereState(tracker, "stream", sun);
   const sky = createSkyDome(tracker, atmosphere, 96);
   scene.add(sky.mesh);
-  const sea = createOcean(tracker, { set: "stream", sun, y: 0, wakeRadius: 4.4, vortex: 1, segments: 110 });
+  const sea = createOcean(tracker, {
+    set: "stream",
+    sun,
+    y: 0,
+    wakeRadius: 4.4,
+    vortex: 1,
+    segments: low ? 56 : tier === "medium" ? 80 : 110,
+  });
   sea.uniforms.uAmp.value = 0.34;
   sea.uniforms.uDawn.value = 1;
   sea.uniforms.uFogDensity.value = 0.012;
@@ -194,18 +221,19 @@ export function mountCommentsSea(
   const stream = createKnockUpStream(tracker);
   scene.add(stream.group);
 
-  const barrel = createBarrel(tracker);
+  const barrel = createBarrel(tracker, low);
   barrel.scale.setScalar(0.66);
   scene.add(barrel);
 
   /* One draw call per side, however many comments there are. */
-  const sheet = tracker.trackGeo(sheetGeometry());
-  const back = tracker.trackGeo(sheetGeometry().rotateY(Math.PI));
+  const curveSegs = low ? 3 : 6;
+  const sheet = tracker.trackGeo(sheetGeometry(curveSegs));
+  const back = tracker.trackGeo(sheetGeometry(curveSegs).rotateY(Math.PI));
   const frontMat = tracker.trackMat(
-    new THREE.MeshStandardMaterial({ map: paint(tracker, drawFront), roughness: 0.85 })
+    new THREE.MeshStandardMaterial({ map: paint(tracker, drawFront, low), roughness: 0.85 })
   );
   const backMat = tracker.trackMat(
-    new THREE.MeshStandardMaterial({ map: paint(tracker, drawBack), roughness: 0.75 })
+    new THREE.MeshStandardMaterial({ map: paint(tracker, drawBack, low), roughness: 0.75 })
   );
   const fronts = new THREE.InstancedMesh(sheet, frontMat, MAX_PAPERS);
   const backs = new THREE.InstancedMesh(back, backMat, MAX_PAPERS);
@@ -228,7 +256,7 @@ export function mountCommentsSea(
     shadowRadius: 9,
     bloom: 0.16,
     vignette: 0.1,
-    pixelFloor: 700_000,
+    pixelFloor: low ? 320_000 : tier === "medium" ? 520_000 : 700_000,
   });
 
   const keyDay = new THREE.Color(0xfff4e0);
@@ -308,8 +336,10 @@ export function mountCommentsSea(
         backs.setColorAt(i, tint.set(accent));
       }
       fronts.count = backs.count = count;
-      fronts.instanceMatrix.needsUpdate = backs.instanceMatrix.needsUpdate = true;
-      backs.instanceColor!.needsUpdate = true;
+      if (count > 0) {
+        fronts.instanceMatrix.needsUpdate = backs.instanceMatrix.needsUpdate = true;
+        backs.instanceColor!.needsUpdate = true;
+      }
 
       if (pipeline.render(dt)) shown = true;
       return shown;
@@ -323,6 +353,7 @@ export function mountCommentsSea(
       tracker.disposeAll();
       scene.clear();
       renderer.dispose();
+      renderer.forceContextLoss();
       canvas.remove();
     },
   };

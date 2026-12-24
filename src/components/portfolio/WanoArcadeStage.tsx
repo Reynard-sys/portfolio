@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import type { ArcadeGame } from "./arcadeGames";
 import type { WanoArcadeHandle } from "./wanoArcadeScene";
 
@@ -9,7 +9,7 @@ import type { WanoArcadeHandle } from "./wanoArcadeScene";
  * WebGL context once it is well off-screen. The CSS sky underneath covers
  * loading and browsers without WebGL.
  */
-export function WanoArcadeStage({
+export const WanoArcadeStage = memo(function WanoArcadeStage({
   games,
   scores,
   index,
@@ -43,7 +43,7 @@ export function WanoArcadeStage({
     if (!host) return;
     const io = new IntersectionObserver(
       (entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)),
-      { rootMargin: "500px 0px" }
+      { rootMargin: "220px 0px" }
     );
     io.observe(host);
     return () => io.disconnect();
@@ -107,4 +107,4 @@ export function WanoArcadeStage({
       className="hero-sea-canvas absolute inset-0 z-0 select-none"
     />
   );
-}
+});

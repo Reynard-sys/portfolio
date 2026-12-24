@@ -1,15 +1,18 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
+import { getAmbientFrameIntervalMs } from "@/lib/perfProfile";
 import {
   ABOVE,
   BELOW,
@@ -41,7 +44,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
  * elements; the scene draws the rest as plain paper, so thousands cost no more
  * than a dozen. Without WebGL the notes still move over the section's CSS sea.
  */
-export function CommentStream({
+export const CommentStream = memo(function CommentStream({
   comments,
   index,
   onIndex,
@@ -70,10 +73,17 @@ export function CommentStream({
   const [near, setNear] = useState(false);
   const [ready, setReady] = useState(false);
 
-  const live = useRef({ comments, isDark, onIndex });
-  live.current = { comments, isDark, onIndex };
+  const orderMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (let i = 0; i < comments.length; i++) map.set(comments[i].id, i);
+    return map;
+  }, [comments]);
+
+  const live = useRef({ comments, orderMap, isDark, onIndex });
+  live.current = { comments, orderMap, isDark, onIndex };
   const view = useRef<HelixView | null>(null);
   const sea = useRef<CommentsSea | null>(null);
+  const papersBuf = useRef<SeaPaper[]>([]);
   const move = useRef({
     cursor: 0,
     velocity: 0,
@@ -84,7 +94,15 @@ export function CommentStream({
     surge: 0,
     launch: null as { id: string; t: number } | null,
   });
-  const loop = useRef({ raf: 0, last: 0, visible: true, painted: false });
+  const loop = useRef({
+    raf: 0,
+    lastDraw: 0,
+    visible: true,
+    painted: false,
+    announcedReady: false,
+    wasMoving: false,
+    lastDark: isDark,
+  });
   const still = useRef<MediaQueryList | null>(null);
 
   const poseOf = useCallback((i: number) => {
@@ -104,22 +122,60 @@ export function CommentStream({
     return { pose, rel, out };
   }, []);
 
-  /** Lays every note element where the helix puts it. */
+  const shadeEls = useRef(new Map<string, HTMLSpanElement>());
+  const lastPaint = useRef(
+    new Map<string, { vis: string; tr: string; z: string; op: string; sh: string }>()
+  );
+
+  /** Lays every note element where the helix puts it (cached writes, zero inherited CSS var churn). */
   const place = useCallback(() => {
     const v = view.current;
     if (!v) return;
-    const order = new Map(live.current.comments.map((c, i) => [c.id, i]));
+    const order = live.current.orderMap;
+    const cache = lastPaint.current;
+    const shades = shadeEls.current;
     notes.current.forEach((el, id) => {
       const i = order.get(id);
       if (i === undefined) return;
       const { pose, rel, out } = poseOf(i);
       const seen = rel > -BELOW && facesReader(pose);
-      el.style.visibility = seen ? "visible" : "hidden";
-      if (!seen) return;
-      el.style.transform = noteTransform(pose, v);
-      el.style.zIndex = String(200 + Math.round(pose.z * 10));
-      el.style.opacity = out < 1 ? String(clamp((out - 0.36) / 0.2, 0, 1)) : "";
-      el.style.setProperty("--shade", Math.min(0.3, Math.abs(pose.yaw) * 0.2).toFixed(3));
+      let prev = cache.get(id);
+      if (!prev) {
+        prev = { vis: "", tr: "", z: "", op: "", sh: "" };
+        cache.set(id, prev);
+      }
+      if (!seen) {
+        if (prev.vis !== "hidden") {
+          el.style.visibility = "hidden";
+          prev.vis = "hidden";
+        }
+        return;
+      }
+      if (prev.vis !== "visible") {
+        el.style.visibility = "visible";
+        prev.vis = "visible";
+      }
+      const tr = noteTransform(pose, v);
+      if (tr !== prev.tr) {
+        el.style.transform = tr;
+        prev.tr = tr;
+      }
+      const z = String(200 + Math.round(pose.z * 10));
+      if (z !== prev.z) {
+        el.style.zIndex = z;
+        prev.z = z;
+      }
+      const op = out < 1 ? String(clamp((out - 0.36) / 0.2, 0, 1)) : "";
+      if (op !== prev.op) {
+        el.style.opacity = op;
+        prev.op = op;
+      }
+      const sh = Math.min(0.3, Math.abs(pose.yaw) * 0.2).toFixed(2);
+      if (sh !== prev.sh) {
+        const shadeEl = shades.get(id);
+        if (shadeEl) shadeEl.style.opacity = sh;
+        prev.sh = sh;
+      }
     });
   }, [poseOf]);
 
@@ -137,9 +193,25 @@ export function CommentStream({
       const m = move.current;
       l.raf = 0;
       if (!l.visible || document.hidden || !view.current) return;
-      const dt = clamp((now - l.last) / 1000, 0.001, 0.045);
-      l.last = now;
+
       const calm = Boolean(still.current?.matches);
+      const moving = m.mode !== "rest" || Boolean(m.launch);
+      if (moving !== l.wasMoving) {
+        l.wasMoving = moving;
+        rootRef.current?.toggleAttribute("data-moving", moving);
+      }
+
+      const interactive = moving || m.surge > 0.001 || !l.painted || l.lastDark !== live.current.isDark;
+      const ambientInterval = interactive ? 0 : getAmbientFrameIntervalMs();
+      if (ambientInterval > 0 && now - l.lastDraw < ambientInterval) {
+        const flowing = sea.current && (!calm || !l.painted);
+        if (flowing || moving) l.raf = requestAnimationFrame(tick);
+        return;
+      }
+
+      const dt = clamp((now - l.lastDraw) / 1000, 0.001, ambientInterval > 0 ? 0.06 : 0.045);
+      l.lastDraw = now;
+      l.lastDark = live.current.isDark;
       if (!calm) m.time += dt;
 
       if (m.mode === "spring") {
@@ -148,9 +220,10 @@ export function CommentStream({
           m.velocity = 0;
         }
         const steps = Math.ceil(dt / 0.004);
+        const h = dt / steps;
         for (let i = 0; i < steps; i++) {
-          m.velocity += (-120 * (m.cursor - m.target) - 21 * m.velocity) * (dt / steps);
-          m.cursor += m.velocity * (dt / steps);
+          m.velocity += (-120 * (m.cursor - m.target) - 21 * m.velocity) * h;
+          m.cursor += m.velocity * h;
         }
         if (Math.abs(m.cursor - m.target) < 0.0015 && Math.abs(m.velocity) < 0.02) {
           m.cursor = m.target;
@@ -164,11 +237,23 @@ export function CommentStream({
 
       place();
       if (sea.current) {
-        const papers: SeaPaper[] = [];
+        const papers = papersBuf.current;
         const list = live.current.comments;
         const from = Math.max(0, Math.ceil(m.cursor - BELOW));
         const to = Math.min(list.length - 1, Math.floor(m.cursor + ABOVE));
-        for (let i = from; i <= to; i++) papers.push({ pose: poseOf(i).pose, accent: list[i].accentHex });
+        let count = 0;
+        for (let i = from; i <= to; i++) {
+          const pose = poseOf(i).pose;
+          const accent = list[i].accentHex;
+          if (count < papers.length) {
+            papers[count].pose = pose;
+            papers[count].accent = accent;
+          } else {
+            papers.push({ pose, accent });
+          }
+          count++;
+        }
+        papers.length = count;
         l.painted = sea.current.draw({
           dt,
           time: m.time,
@@ -177,7 +262,10 @@ export function CommentStream({
           surge: m.surge,
           papers,
         });
-        if (l.painted) setReady(true);
+        if (l.painted && !l.announcedReady) {
+          l.announcedReady = true;
+          setReady(true);
+        }
       }
       // Water never rests, but a still scene draws only when something changes
       const flowing = sea.current && (!calm || !l.painted);
@@ -189,7 +277,7 @@ export function CommentStream({
   const wake = useCallback(() => {
     const l = loop.current;
     if (l.raf || !l.visible || document.hidden) return;
-    l.last = performance.now();
+    l.lastDraw = performance.now();
     l.raf = requestAnimationFrame(tick);
   }, [tick]);
 
@@ -251,7 +339,7 @@ export function CommentStream({
     });
     seen.observe(root);
     const approach = new IntersectionObserver((entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)), {
-      rootMargin: "500px 0px",
+      rootMargin: "120px 0px",
     });
     approach.observe(root);
     document.addEventListener("visibilitychange", wake);
@@ -278,14 +366,19 @@ export function CommentStream({
         sea.current = mountCommentsSea(host, {
           dark: live.current.isDark,
           wide: view.current.width >= 1024,
-          onLost: () => setReady(false),
+          onLost: () => {
+            loop.current.announcedReady = false;
+            setReady(false);
+          },
           onRestored: () => {
             loop.current.painted = false;
+            loop.current.announcedReady = false;
             wake();
           },
         });
         sea.current?.resize(view.current);
         loop.current.painted = false;
+        loop.current.announcedReady = false;
         wake();
       })
       .catch((error) => {
@@ -297,6 +390,7 @@ export function CommentStream({
       cancelled = true;
       sea.current?.dispose();
       sea.current = null;
+      loop.current.announcedReady = false;
       setReady(false);
     };
   }, [near, wake]);
@@ -446,7 +540,10 @@ export function CommentStream({
             key={comment.id}
             ref={(el) => {
               if (el) notes.current.set(comment.id, el);
-              else notes.current.delete(comment.id);
+              else {
+                notes.current.delete(comment.id);
+                lastPaint.current.delete(comment.id);
+              }
             }}
             aria-hidden={!front}
             data-front={front || undefined}
@@ -454,9 +551,17 @@ export function CommentStream({
             onClick={front ? undefined : () => goTo(i)}
           >
             {renderNote(comment, front, size)}
+            <span
+              aria-hidden="true"
+              className={s.shade}
+              ref={(el) => {
+                if (el) shadeEls.current.set(comment.id, el);
+                else shadeEls.current.delete(comment.id);
+              }}
+            />
           </div>
         );
       })}
     </div>
   );
-}
+});

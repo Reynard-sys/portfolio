@@ -3,6 +3,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { getPerfTier, setSessionPerfTier } from "@/lib/perfProfile";
 
 /* ============================================================================
    CINEMATIC PIPELINE
@@ -14,23 +15,55 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 export type RenderTier = "high" | "medium" | "low";
 
 const TIERS: RenderTier[] = ["high", "medium", "low"];
-/* Every tier uses the same compiled materials. Turning shadows or the post chain
-   off outright would recompile the whole scene and freeze the page at the exact
-   moment it is already struggling, so tiers only change how much work is done. */
-const TIER_SPEC: Record<
-  RenderTier,
-  {
-    dpr: number;
-    shadow: number;
-    /** Redraw the shadow map every N frames. */
-    shadowEvery: number;
-    bloom: boolean;
-    samples: number;
-  }
-> = {
-  high: { dpr: 1.5, shadow: 2048, shadowEvery: 1, bloom: true, samples: 4 },
-  medium: { dpr: 1, shadow: 1024, shadowEvery: 2, bloom: true, samples: 2 },
-  low: { dpr: 0.85, shadow: 1024, shadowEvery: 30, bloom: false, samples: 0 },
+
+interface TierSpec {
+  dpr: number;
+  maxDpr: number;
+  shadow: number;
+  shadowRadius: number;
+  /** Redraw the shadow map every N frames. */
+  shadowEvery: number;
+  bloom: boolean;
+  bloomScale: number;
+  samples: number;
+  /** When false, renders straight to the canvas with built-in NeutralToneMapping. */
+  useComposer: boolean;
+}
+
+const TIER_SPEC: Record<RenderTier, TierSpec> = {
+  high: {
+    dpr: 1.5,
+    maxDpr: 2,
+    shadow: 2048,
+    shadowRadius: 3,
+    shadowEvery: 2,
+    bloom: true,
+    bloomScale: 0.5,
+    samples: 2,
+    useComposer: true,
+  },
+  medium: {
+    dpr: 1,
+    maxDpr: 1.25,
+    shadow: 1024,
+    shadowRadius: 2,
+    shadowEvery: 4,
+    bloom: true,
+    bloomScale: 0.25,
+    samples: 0,
+    useComposer: true,
+  },
+  low: {
+    dpr: 0.85,
+    maxDpr: 1,
+    shadow: 512,
+    shadowRadius: 1,
+    shadowEvery: 45,
+    bloom: false,
+    bloomScale: 0,
+    samples: 0,
+    useComposer: false,
+  },
 };
 
 let sessionTier: RenderTier | null = null;
@@ -39,16 +72,15 @@ const strikes: Record<RenderTier, number> = { high: 0, medium: 0, low: 0 };
 
 function detectTier(): RenderTier {
   if (sessionTier) return sessionTier;
-  const nav = navigator as Navigator & {
-    deviceMemory?: number;
-    connection?: { saveData?: boolean };
-  };
-  if (nav.connection?.saveData) return "low";
-  const touch = window.matchMedia("(pointer: coarse)").matches;
-  if (touch || (nav.deviceMemory ?? 8) <= 4 || nav.hardwareConcurrency <= 4) {
-    return "medium";
+  const detected = getPerfTier();
+  // Do not auto-upgrade past the device's hardware-classified ceiling.
+  if (detected === "low") {
+    strikes.high = 2;
+    strikes.medium = 2;
+  } else if (detected === "medium") {
+    strikes.high = 2;
   }
-  return "high";
+  return detected;
 }
 
 const GRADE_SHADER = {
@@ -161,32 +193,94 @@ export function createCinematicPipeline({
   keyLight.shadow.normalBias = 0.035;
   keyLight.shadow.radius = 3;
 
-  /* Reflections: bake the live sky dome into a prefiltered environment. */
-  const pmrem = new THREE.PMREMGenerator(renderer);
+const liteSkyEnvCache = new Map<string, HTMLCanvasElement>();
+
+function getLiteSkyEnvTexture(dark: number): THREE.CanvasTexture {
+  const key = dark > 0.5 ? "night" : "day";
+  let c = liteSkyEnvCache.get(key);
+  if (!c) {
+    c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 64;
+    const g = c.getContext("2d")!;
+    const bg = g.createLinearGradient(0, 0, 0, 64);
+    if (key === "night") {
+      bg.addColorStop(0, "#120c2e");
+      bg.addColorStop(0.45, "#462872");
+      bg.addColorStop(0.55, "#2b2559");
+      bg.addColorStop(1, "#0b1330");
+    } else {
+      bg.addColorStop(0, "#3b88d6");
+      bg.addColorStop(0.42, "#b5ddf4");
+      bg.addColorStop(0.52, "#fce6be");
+      bg.addColorStop(0.6, "#1f7c9e");
+      bg.addColorStop(1, "#0b3d59");
+    }
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 128, 64);
+    const sun = g.createRadialGradient(96, 26, 0, 96, 26, 22);
+    sun.addColorStop(0, key === "night" ? "rgba(215,190,255,0.85)" : "rgba(255,244,210,0.95)");
+    sun.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = sun;
+    g.fillRect(74, 4, 44, 44);
+    liteSkyEnvCache.set(key, c);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  return tex;
+}
+
+  /* Reflections: bake the live sky dome into a prefiltered environment on high/medium;
+     on low tier use a zero-compile cached equirectangular sky gradient. */
+  let pmrem: THREE.PMREMGenerator | null = null;
   const envScene = new THREE.Scene();
   const envSky = new THREE.Mesh(sky.geometry, sky.material);
   envSky.frustumCulled = false;
   envScene.add(envSky);
   let envTarget: THREE.WebGLRenderTarget | null = null;
+  let liteEnvTex: THREE.CanvasTexture | null = null;
   let bakedMood = Number.NaN;
   let lastBake = 0;
-  const bake = (mood: number) => {
-    const next = pmrem.fromScene(envScene, 0, 0.1, 200);
-    scene.environment = next.texture;
-    envTarget?.dispose();
-    envTarget = next;
+  const bake = (mood: number, darkVal = 0) => {
+    if (tier === "low") {
+      envTarget?.dispose();
+      envTarget = null;
+      liteEnvTex?.dispose();
+      liteEnvTex = getLiteSkyEnvTexture(darkVal);
+      scene.environment = liteEnvTex;
+    } else {
+      if (!pmrem) pmrem = new THREE.PMREMGenerator(renderer);
+      const next = pmrem.fromScene(envScene, 0, 0.1, 200);
+      liteEnvTex?.dispose();
+      liteEnvTex = null;
+      scene.environment = next.texture;
+      envTarget?.dispose();
+      envTarget = next;
+    }
     bakedMood = mood;
     lastBake = performance.now();
   };
   scene.environmentIntensity = environmentIntensity;
 
-  /* Post chain. The replacement is built before the old one is released so the
-     renderer can reuse its cached programs. */
-  let composer!: EffectComposer;
+  /* Post chain. On "low" tier we bypass EffectComposer + HalfFloat FBO + Bloom
+     + GradePass completely and render directly via renderer.render(scene, camera)
+     using Three's built-in NeutralToneMapping + SRGBColorSpace. */
+  let composer: EffectComposer | null = null;
   let bloomPass: UnrealBloomPass | null = null;
-  let gradePass!: ShaderPass;
-  const buildPost = (spec: (typeof TIER_SPEC)[RenderTier]) => {
+  let gradePass: ShaderPass | null = null;
+  const buildPost = (spec: TierSpec) => {
     const old = [bloomPass, gradePass, composer];
+    if (!spec.useComposer) {
+      composer = null;
+      bloomPass = null;
+      gradePass = null;
+      renderer.setRenderTarget(null);
+      old.forEach((p) => p?.dispose());
+      return;
+    }
     composer = new EffectComposer(
       renderer,
       new THREE.WebGLRenderTarget(1, 1, {
@@ -218,20 +312,36 @@ export function createCinematicPipeline({
   };
 
   const applySize = () => {
-    const spec = TIER_SPEC[tier].dpr;
-    const sharp = Math.sqrt(pixelFloor / (width * height)) * spec;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.max(spec, sharp));
+    const spec = TIER_SPEC[tier];
+    const effectiveFloor =
+      tier === "low" ? Math.min(pixelFloor, 360_000) : pixelFloor;
+    const sharp =
+      effectiveFloor > 0
+        ? Math.sqrt(effectiveFloor / (width * height)) * spec.dpr
+        : 0;
+    const dpr = Math.min(
+      window.devicePixelRatio || 1,
+      spec.maxDpr,
+      Math.max(spec.dpr, sharp)
+    );
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height, false);
-    composer.setPixelRatio(dpr);
-    composer.setSize(width, height);
-    // Glow is soft by nature; half resolution is indistinguishable
-    bloomPass?.setSize(width * dpr * 0.5, height * dpr * 0.5);
+    if (composer) {
+      composer.setPixelRatio(dpr);
+      composer.setSize(width, height);
+      if (bloomPass && spec.bloomScale > 0) {
+        bloomPass.setSize(
+          Math.max(1, Math.floor(width * dpr * spec.bloomScale)),
+          Math.max(1, Math.floor(height * dpr * spec.bloomScale))
+        );
+      }
+    }
   };
 
   const applyTier = () => {
     const spec = TIER_SPEC[tier];
     renderer.domElement.dataset.renderTier = tier;
+    keyLight.shadow.radius = spec.shadowRadius;
     if (keyLight.shadow.mapSize.x !== spec.shadow) {
       keyLight.shadow.mapSize.set(spec.shadow, spec.shadow);
       keyLight.shadow.map?.dispose();
@@ -284,6 +394,7 @@ export function createCinematicPipeline({
     }
     slow = smooth = 0;
     sessionTier = tier;
+    setSessionPerfTier(tier);
     applyTier();
     settleUntil = performance.now() + 1500;
   };
@@ -297,10 +408,14 @@ export function createCinematicPipeline({
     const now = performance.now();
     if (!primedAt) {
       primedAt = now;
-      const previous = renderer.getRenderTarget();
-      renderer.setRenderTarget(composer.readBuffer);
-      renderer.compile(scene, camera);
-      renderer.setRenderTarget(previous);
+      if (composer) {
+        const previous = renderer.getRenderTarget();
+        renderer.setRenderTarget(composer.readBuffer);
+        renderer.compile(scene, camera);
+        renderer.setRenderTarget(previous);
+      } else {
+        renderer.compile(scene, camera);
+      }
       return false;
     }
     const programs = (renderer.info.programs ?? []) as unknown as Array<{
@@ -314,6 +429,8 @@ export function createCinematicPipeline({
 
   let frame = 0;
   let last = performance.now();
+  let bakedDarkBucket = -1;
+  let pendingMood: { mood: number; dark: number } | null = null;
   refreshShadows();
   applyTier();
 
@@ -329,12 +446,31 @@ export function createCinematicPipeline({
     },
     setMood: (dawn, dark) => {
       const mood = dawn + dark * 2;
+      const now = performance.now();
+      if (Number.isNaN(bakedMood)) {
+        // Stagger initial PMREM bake onto a separate frame after shader compile (`prime`)
+        // so mount-time shader compilation and cubemap baking never stall the same frame.
+        if (!primed && tier !== "low") {
+          pendingMood = { mood, dark };
+          return;
+        }
+        bakedDarkBucket = Math.round(dark);
+        bake(mood, dark);
+        return;
+      }
       const drift = Math.abs(mood - bakedMood);
-      if (
-        Number.isNaN(bakedMood) ||
-        (drift > 0.02 && performance.now() - lastBake > 420)
-      ) {
-        bake(mood);
+      if (tier === "low") {
+        const bucket = Math.round(dark);
+        if (bucket !== bakedDarkBucket) {
+          bakedDarkBucket = bucket;
+          bake(mood, dark);
+        }
+      } else if (tier === "medium") {
+        if (drift > 0.08 && now - lastBake > 700) {
+          bake(mood, dark);
+        }
+      } else if (drift > 0.02 && now - lastBake > 420) {
+        bake(mood, dark);
       }
     },
     render: (dt) => {
@@ -343,6 +479,14 @@ export function createCinematicPipeline({
       const real = (now - last) / 1000;
       last = now;
       if (!prime()) return false;
+      if (pendingMood) {
+        const { mood, dark } = pendingMood;
+        pendingMood = null;
+        bakedDarkBucket = Math.round(dark);
+        bake(mood, dark);
+        // Yield after PMREM bake so first render starts on a clean frame budget
+        return false;
+      }
       // A long gap means the stage was paused off-screen, not slow
       if (real > 0.5) {
         samples.length = 0;
@@ -355,16 +499,21 @@ export function createCinematicPipeline({
       if (frame % TIER_SPEC[tier].shadowEvery === 0) {
         renderer.shadowMap.needsUpdate = true;
       }
-      gradePass.uniforms.uTime.value = (now / 1000) % 10;
-      composer.render(dt);
+      if (composer && gradePass) {
+        gradePass.uniforms.uTime.value = (now / 1000) % 10;
+        composer.render(dt);
+      } else {
+        renderer.render(scene, camera);
+      }
       return true;
     },
     dispose: () => {
       bloomPass?.dispose();
-      gradePass.dispose();
-      composer.dispose();
+      gradePass?.dispose();
+      composer?.dispose();
       envTarget?.dispose();
-      pmrem.dispose();
+      liteEnvTex?.dispose();
+      pmrem?.dispose();
       keyLight.shadow.map?.dispose();
       scene.environment = null;
     },

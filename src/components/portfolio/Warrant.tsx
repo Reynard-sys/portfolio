@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { Award, BookOpen, Shield, Trophy, type LucideIcon } from "lucide-react";
 import type { PortfolioCertificate } from "./portfolioData";
 import s from "./TreasureVault.module.css";
@@ -28,7 +29,13 @@ export const warrantLabel = (cert: PortfolioCertificate) => SEALS[sealKind(cert)
 export const tidyTitle = (cert: PortfolioCertificate) => cert.title.replace(" · ", "\u00a0· ");
 
 /** Wax seal. Its colour and mark tell the kinds of credential apart. */
-export function WaxSeal({ cert, className = "" }: { cert: PortfolioCertificate; className?: string }) {
+export const WaxSeal = memo(function WaxSeal({
+  cert,
+  className = "",
+}: {
+  cert: PortfolioCertificate;
+  className?: string;
+}) {
   const kind = sealKind(cert);
   const { Icon } = SEALS[kind];
   return (
@@ -36,10 +43,10 @@ export function WaxSeal({ cert, className = "" }: { cert: PortfolioCertificate; 
       <Icon />
     </span>
   );
-}
+});
 
 /** One credential as a sheet of paper. The whole sheet opens it for reading. */
-export function Warrant({
+export const Warrant = memo(function Warrant({
   cert,
   armamentOn,
   observationOn,
@@ -62,8 +69,8 @@ export function Warrant({
       aria-label={`${cert.title}, ${cert.issuer}, ${cert.year}. Read warrant`}
       tabIndex={tabIndex}
       onClick={(e) => onPick(e.currentTarget)}
-      onMouseEnter={onHover && (() => onHover(true))}
-      onMouseLeave={onHover && (() => onHover(false))}
+      onMouseEnter={onHover ? () => onHover(true) : undefined}
+      onMouseLeave={onHover ? () => onHover(false) : undefined}
       className={s.warrant}
     >
       <span
@@ -91,4 +98,4 @@ export function Warrant({
       </span>
     </button>
   );
-}
+});

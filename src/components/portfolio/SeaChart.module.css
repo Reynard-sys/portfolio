@@ -49,6 +49,7 @@
   padding: 10px 16px 4px;
   background: var(--color-bg-surface);
   border-bottom: 2.5px solid var(--color-stroke-ink);
+  contain: layout style;
 }
 .heading {
   display: flex;
@@ -242,6 +243,7 @@
   flex-direction: column;
   align-items: center;
   padding-bottom: 150px;
+  contain: layout style;
 }
 .port:last-child {
   padding-bottom: 0;
@@ -253,6 +255,7 @@
   width: min(100%, max(230px, (100svh - 416px) * 1.07), 440px);
   cursor: pointer;
   border-radius: 40px;
+  contain: layout style;
 }
 .port:nth-child(odd) .island {
   translate: -5% 0;
@@ -341,6 +344,7 @@
   z-index: 30;
   width: min(100%, 440px);
   margin-top: 8px;
+  contain: layout style;
 }
 .card {
   position: relative;
@@ -815,4 +819,13 @@
   .sheet {
     animation: none;
   }
+}
+
+/* Low-tier hardware adaptations: eliminate expensive per-frame filter & multi-island surf animation */
+:global([data-perf-tier="low"]) .ship img {
+  filter: none;
+}
+:global([data-perf-tier="low"]) .model .surf {
+  animation: none;
+  opacity: 0.35;
 }

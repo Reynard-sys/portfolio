@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { getAmbientFrameIntervalMs, getPerfTier } from "@/lib/perfProfile";
 import {
   createAtmosphereState,
   createOcean,
@@ -18,11 +19,12 @@ export function mountHeroSea(
   opts: { isDark: () => boolean; onReady: () => void }
 ): { wake: () => void; dispose: () => void } | null {
   if (!supportsWebGL()) return null;
+  const tier = getPerfTier();
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: "high-performance",
+      antialias: tier !== "low",
+      powerPreference: tier === "high" ? "high-performance" : "default",
     });
   } catch {
     return null;
@@ -87,17 +89,29 @@ export function mountHeroSea(
   let announced = false;
   let pointer = 0;
   let sway = 0;
+  let winW = window.innerWidth || 1;
+  let lastW = 0;
+  let lastH = 0;
+  let lastClearance = -1;
+  let interactiveUntil = 0;
 
   // Fit the ship to the space under the introduction, including when its text
   // reflows. The yard sits just below the card; the masthead tucks behind it.
   const panel = host.parentElement?.querySelector<HTMLElement>(".manga-panel-skew");
   const layout = () => {
+    winW = window.innerWidth || 1;
     const w = Math.max(1, host.clientWidth);
     const h = Math.max(1, host.clientHeight);
     const desktop = w >= 1024;
     const clearance = desktop && panel
       ? host.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom
       : 330;
+    if (w === lastW && h === lastH && Math.abs(clearance - lastClearance) < 0.5) {
+      return;
+    }
+    lastW = w;
+    lastH = h;
+    lastClearance = clearance;
     const waterline = desktop ? 74 : 64;
     const ppu = Math.min(52, (clearance - waterline) / 8.7, w / 11.5);
     const shipX = desktop ? 0.5 - (0.183 * Math.min(1360, w)) / w : 0.5;
@@ -113,6 +127,9 @@ export function mountHeroSea(
 
   const draw = (dt: number) => {
     const target = opts.isDark() ? 1 : 0;
+    if (Math.abs(dark - target) > 0.01) {
+      interactiveUntil = performance.now() + 800;
+    }
     dark = motion.matches
       ? target
       : dark + (target - dark) * (1 - Math.exp(-4 * dt));
@@ -152,6 +169,17 @@ export function mountHeroSea(
   const tick = (now: number) => {
     raf = 0;
     if (!visible || document.hidden || contextLost) return;
+    const frameInterval = getAmbientFrameIntervalMs();
+    if (
+      announced &&
+      !motion.matches &&
+      frameInterval > 0 &&
+      now > interactiveUntil &&
+      now - last < frameInterval
+    ) {
+      raf = requestAnimationFrame(tick);
+      return;
+    }
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
     last = now;
     // Reduced motion shows a single composed frame per state change
@@ -164,6 +192,7 @@ export function mountHeroSea(
     if (motion.matches && !announced) raf = requestAnimationFrame(tick);
   };
   const wake = () => {
+    interactiveUntil = performance.now() + 800;
     if (raf || !visible || document.hidden || contextLost) return;
     last = performance.now();
     raf = requestAnimationFrame(tick);
@@ -183,7 +212,8 @@ export function mountHeroSea(
   io.observe(host);
   const onPointer = (e: PointerEvent) => {
     if (e.pointerType === "mouse" && !motion.matches) {
-      pointer = e.clientX / window.innerWidth - 0.5;
+      pointer = e.clientX / winW - 0.5;
+      interactiveUntil = performance.now() + 800;
     }
   };
   const onLost = (e: Event) => {

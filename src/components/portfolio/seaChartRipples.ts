@@ -59,20 +59,22 @@ export function drawOrganicSurfaceRipple(
   const sy = rp.squash;
   const ringGap = 5 + rp.age * 3.8;
   const hot = rp.age < 0.14;
+  ctx.lineCap = "round";
 
   for (let ringIdx = 0; ringIdx < rp.rings; ringIdx++) {
     const r = rMain - ringIdx * ringGap;
     if (r < 3) break;
 
     const ringFade = fade * (1 - ringIdx * 0.42);
-    const segments = Math.max(18, Math.min(54, Math.round(r * 0.95)));
+    const segments = Math.max(14, Math.min(36, Math.round(r * 0.72)));
     const thresh = 1.02 - 2.15 * Math.min(1, ringFade * 1.35);
+    const step = (Math.PI * 2) / segments;
+    const arcSpan = step * 0.72;
 
-    ctx.lineCap = "round";
     for (let s = 0; s < segments; s++) {
-      const a0 = (s / segments) * Math.PI * 2;
-      const a1 = ((s + 0.72) / segments) * Math.PI * 2;
-      const aMid = (a0 + a1) * 0.5;
+      const a0 = s * step;
+      const a1 = a0 + arcSpan;
+      const aMid = a0 + arcSpan * 0.5;
       const nVal =
         rippleNoise(aMid * 4.5 + rp.seed * 13.1 + ringIdx * 5.3, rp.seed) * 0.65 +
         rippleNoise(aMid * 10.8 + rp.seed * 7.7, rp.seed + 3) * 0.35;
@@ -81,6 +83,7 @@ export function drawOrganicSurfaceRipple(
       const sinM = Math.sin(aMid);
       const isFront = sinM > 0;
       const lit = ringFade * (isFront ? 1.0 : 0.68) * (0.88 - 0.12 * Math.cos(aMid));
+      if (lit < 0.03) continue;
       const wob =
         (0.8 + rp.age * 1.4) *
         rippleNoise(aMid * 2.5 + rp.seed * 1.9 + ringIdx, rp.seed + 11);
@@ -89,19 +92,19 @@ export function drawOrganicSurfaceRipple(
       ctx.beginPath();
       ctx.ellipse(cx, cy, rr, rr * sy, 0, a0, a1);
       if (hot && isFront && ringIdx === 0) {
-        ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.95, lit * 1.25).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.95, lit * 1.25).toFixed(2)})`;
         ctx.lineWidth = 2.4;
       } else if (isDark) {
         ctx.strokeStyle =
           lit > 0.45
-            ? `rgba(205, 241, 255, ${(lit * 0.78).toFixed(3)})`
-            : `rgba(134, 211, 245, ${(lit * 0.62).toFixed(3)})`;
+            ? `rgba(205, 241, 255, ${(lit * 0.78).toFixed(2)})`
+            : `rgba(134, 211, 245, ${(lit * 0.62).toFixed(2)})`;
         ctx.lineWidth = ringIdx === 0 ? 1.9 : 1.35;
       } else {
         ctx.strokeStyle =
           lit > 0.45
-            ? `rgba(248, 254, 255, ${(lit * 0.85).toFixed(3)})`
-            : `rgba(186, 238, 248, ${(lit * 0.68).toFixed(3)})`;
+            ? `rgba(248, 254, 255, ${(lit * 0.85).toFixed(2)})`
+            : `rgba(186, 238, 248, ${(lit * 0.68).toFixed(2)})`;
         ctx.lineWidth = ringIdx === 0 ? 2.0 : 1.4;
       }
       ctx.stroke();

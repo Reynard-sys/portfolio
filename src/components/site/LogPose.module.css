@@ -5,6 +5,7 @@
   --line: #1b1136;
   position: relative;
   isolation: isolate;
+  contain: layout style paint;
   min-height: 560px;
   height: min(900px, calc(100svh - 75px - var(--tabbar) - var(--page-bar, 0px)));
   overflow: hidden;
@@ -21,6 +22,7 @@
 .stage {
   position: absolute;
   inset: 0;
+  contain: layout style paint;
   opacity: 0;
   transition: opacity 600ms var(--ease-out);
 }
@@ -63,7 +65,8 @@
 /* ---- Islands ---- */
 .ports {
   position: absolute;
-  inset: 190px 12px 24px;
+  inset: 0;
+  padding: 190px 12px 24px;
   z-index: 1;
   display: grid;
   align-content: center;
@@ -112,6 +115,7 @@
 /* ---- Live: the scene moves each link to its island's shore ---- */
 .section[data-live] .ports {
   inset: 0;
+  padding: 0;
   display: block;
 }
 .section[data-live] .ports li {
@@ -191,6 +195,7 @@
   position: absolute;
   inset: 0;
   z-index: 2;
+  contain: layout style;
   visibility: hidden;
   pointer-events: none;
   transition: visibility 0s 160ms;
@@ -230,7 +235,7 @@
   border: 2.5px solid var(--line);
   border-radius: 10px;
   box-shadow: 4px 5px 0 var(--line);
-  transition: transform 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+  transition: transform 160ms var(--ease-out);
 }
 .ashore[data-on] a {
   pointer-events: auto;

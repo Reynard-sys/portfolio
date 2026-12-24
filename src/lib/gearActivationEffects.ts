@@ -20,13 +20,9 @@ import {
  * Gear 4 (Ink) parts cel-shaded smoke around a dark, outlined silhouette.
  */
 
-export const GEAR_ACTIVATION_DURATIONS = {
-  gear2: 1480,
-  gear3: 1180,
-  gear4: 1520,
-  gear5: 1280,
-  armament: 720,
-} as const;
+import { GEAR_ACTIVATION_DURATIONS } from "@/lib/perfConstants";
+
+export { GEAR_ACTIVATION_DURATIONS };
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;

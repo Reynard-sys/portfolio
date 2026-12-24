@@ -35,6 +35,7 @@ function classifyElement(el: HTMLElement): PlatformKind {
 
 function isElementVisible(el: HTMLElement): boolean {
   if (!el.isConnected) return false;
+  if (el.offsetWidth === 0 && el.offsetHeight === 0) return false;
   if (el.closest("[aria-hidden='true']")) return false;
   if (el.closest("[role='dialog']")) return false;
   const style = window.getComputedStyle(el);
@@ -54,20 +55,25 @@ export function scanDomPlatforms(
   getOffset?: (el: HTMLElement) => { tx: number; ty: number } | undefined
 ): DomPlatform[] {
   const seen = new Set<HTMLElement>();
+  const parentWidthCache = new Map<HTMLElement, number>();
   const nodes = Array.from(document.querySelectorAll<HTMLElement>(PLATFORM_SELECTOR));
   const sx = window.scrollX;
   const sy = window.scrollY;
+  const vwThreshold = window.innerWidth * 0.85;
   const platforms: DomPlatform[] = [];
   let nextId = 1;
 
   for (const el of nodes) {
     if (seen.has(el)) continue;
     // Skip nested .rubber-card inside an already-captured .bento-tile or .poster-swing
-    if (el.parentElement?.closest(PLATFORM_SELECTOR)) {
-      const parent = el.parentElement.closest<HTMLElement>(PLATFORM_SELECTOR);
-      if (parent && parent.tagName !== "FOOTER" && parent.getBoundingClientRect().width < window.innerWidth * 0.85) {
-        continue;
+    const parent = el.parentElement?.closest<HTMLElement>(PLATFORM_SELECTOR);
+    if (parent && parent.tagName !== "FOOTER") {
+      let pw = parentWidthCache.get(parent);
+      if (pw === undefined) {
+        pw = parent.getBoundingClientRect().width;
+        parentWidthCache.set(parent, pw);
       }
+      if (pw < vwThreshold) continue;
     }
     if (!isElementVisible(el)) continue;
     seen.add(el);

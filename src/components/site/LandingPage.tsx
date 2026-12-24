@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
 import { Github, Linkedin } from "lucide-react";
-import { GrandLineArcade } from "@/components/portfolio/GrandLineArcade";
 import { ArmamentShineOverlay } from "@/components/portfolio/HakiEffects";
 import { HeroPortraitFrame } from "@/components/portfolio/HeroPortraitFrame";
 import { HeroSeaStage } from "@/components/portfolio/HeroSeaStage";
@@ -17,9 +17,17 @@ import { PORTFOLIO_NOW_STATUS } from "@/components/portfolio/portfolioData";
 import { fireGear5Pop, scrollToSection } from "@/components/portfolio/sakugaHelpers";
 import type { SakugaButtonElement } from "@/types/sakuga";
 import { ContactLink } from "./ContactLink";
-import { LogPose } from "./LogPose";
 import { MOVED_SECTIONS } from "./siteNav";
 import { useSite } from "./SiteShell";
+
+const GrandLineArcade = dynamic(
+  () => import("@/components/portfolio/GrandLineArcade").then((m) => m.GrandLineArcade),
+  { ssr: true }
+);
+const LogPose = dynamic(
+  () => import("./LogPose").then((m) => m.LogPose),
+  { ssr: true }
+);
 
 const HEADLINE = ["FULL-STACK", "&", "AI", "SYSTEMS", "ENGINEER."];
 

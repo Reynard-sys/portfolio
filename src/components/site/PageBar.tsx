@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { chapterProbe } from "@/components/portfolio/RubberScroll";
 import { scrollToSection } from "@/components/portfolio/sakugaHelpers";
 import { useSite } from "./SiteShell";
@@ -9,7 +9,7 @@ import { useSite } from "./SiteShell";
  * Names the page and lists its sections. `sticky` keeps it under the masthead on
  * pages long enough to get lost in.
  */
-export function PageBar({
+export const PageBar = React.memo(function PageBar({
   title,
   sections,
   sticky = false,
@@ -24,26 +24,62 @@ export function PageBar({
   useEffect(() => {
     if (!sticky) return;
     let frame = 0;
+    let measureRaf = 0;
+    let cachedTops: Array<{ id: string; top: number }> = [];
+
+    const measure = () => {
+      const sy = window.scrollY;
+      cachedTops = sections.map(({ id }) => {
+        const el = document.getElementById(id);
+        return {
+          id,
+          top: el ? el.getBoundingClientRect().top + sy : Number.POSITIVE_INFINITY,
+        };
+      });
+    };
+
     const read = () => {
       frame = 0;
-      const probe = chapterProbe();
+      const probe = window.scrollY + chapterProbe();
       let next = sections[0].id;
-      for (const { id } of sections) {
-        const top = document.getElementById(id)?.getBoundingClientRect().top;
-        if (top !== undefined && top <= probe) next = id;
+      for (const item of cachedTops) {
+        if (item.top <= probe) next = item.id;
       }
       setCurrent(next);
     };
+
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(read);
     };
-    schedule();
+
+    const scheduleMeasure = () => {
+      if (document.documentElement.dataset.themeSwitching === "true") return;
+      if (measureRaf) return;
+      measureRaf = requestAnimationFrame(() => {
+        measureRaf = 0;
+        if (document.documentElement.dataset.themeSwitching === "true") return;
+        measure();
+        read();
+      });
+    };
+
+    measure();
+    read();
+
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(scheduleMeasure)
+        : null;
+    if (ro && document.body) ro.observe(document.body);
+
     window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule, { passive: true });
+    window.addEventListener("resize", scheduleMeasure, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(measureRaf);
+      ro?.disconnect();
       window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("resize", scheduleMeasure);
     };
   }, [sections, sticky]);
 
@@ -78,4 +114,4 @@ export function PageBar({
       </div>
     </div>
   );
-}
+});

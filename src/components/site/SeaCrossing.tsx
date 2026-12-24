@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { playSetSail } from "@/lib/sailAudio";
 import s from "./SeaCrossing.module.css";
 import type { SitePage } from "./siteNav";
@@ -74,14 +74,14 @@ function Swell({ className }: { className: string }) {
 }
 
 /** The sea closes over the page, the Thousand Sunny makes for the next island, and the water drops away. */
-export function SeaCrossing({ crossing, isDark }: { crossing: Crossing | null; isDark: boolean }) {
+export const SeaCrossing = React.memo(function SeaCrossing({ crossing, isDark }: { crossing: Crossing | null; isDark: boolean }) {
   if (!crossing) return null;
   return (
     <div className={s.sea} data-phase={crossing.phase} aria-hidden="true">
       <Swell className={s.far} />
       <div className={s.isle}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`/textures/scene-sea-${crossing.page.island}${isDark ? "-night" : ""}.webp`} alt="" />
+        <img src={`/textures/scene-sea-${crossing.page.island}${isDark ? "-night" : ""}.webp`} alt="" decoding="async" />
       </div>
       <p className={s.sign}>
         <span>Land ho!</span>
@@ -89,10 +89,10 @@ export function SeaCrossing({ crossing, isDark }: { crossing: Crossing | null; i
       </p>
       <div className={s.ship}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/images/thousand-sunny.png" alt="" />
+        <img src="/images/thousand-sunny.webp" alt="" decoding="async" />
       </div>
       <Swell className={s.mid} />
       <Swell className={s.close} />
     </div>
   );
-}
+});

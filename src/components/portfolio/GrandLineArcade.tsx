@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Play, Shuffle } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ARCADE_GAMES, type ArcadeGame } from "./arcadeGames";
 import { WanoArcadeStage } from "./WanoArcadeStage";
 import type { WanoArcadeHandle } from "./wanoArcadeScene";
@@ -19,6 +19,36 @@ const ROUND_BUTTON =
 function markReturnPoint() {
   window.history.replaceState(window.history.state, "", "#gl-arcade");
 }
+
+const ArcadeGameDossier = memo(function ArcadeGameDossier({
+  game,
+  active,
+  score,
+}: {
+  game: ArcadeGame;
+  active: boolean;
+  score: number;
+}) {
+  return (
+    <div
+      aria-hidden={!active}
+      data-active={active || undefined}
+      className="wano-dossier col-start-1 row-start-1 max-w-[44ch] lg:max-w-[37ch]"
+    >
+      <h3 className="font-display text-[26px] leading-tight font-extrabold tracking-[-0.02em] text-ink lg:text-[32px] landscape-phone:text-xl">
+        {game.title}
+      </h3>
+      <p className="mt-1 text-[15px] leading-relaxed font-medium text-ink lg:mt-2 lg:text-base landscape-phone:mt-0.5 landscape-phone:text-sm landscape-phone:leading-snug">
+        {game.detail}
+      </p>
+      {score > 0 && (
+        <p className="mt-1 text-sm font-bold text-accent tabular-nums lg:mt-2">
+          Your best: {game.record(score)}
+        </p>
+      )}
+    </div>
+  );
+});
 
 export function GrandLineArcade({
   isDark = false,
@@ -56,14 +86,17 @@ export function GrandLineArcade({
     };
   }, []);
 
-  const step = (dir: 1 | -1) => {
-    if (stageRef.current && has3D) stageRef.current.step(dir);
-    else setIndex((i) => (i + dir + COUNT) % COUNT);
-  };
-  const shuffle = () => {
+  const step = useCallback(
+    (dir: 1 | -1) => {
+      if (stageRef.current && has3D) stageRef.current.step(dir);
+      else setIndex((i) => (i + dir + COUNT) % COUNT);
+    },
+    [has3D]
+  );
+  const shuffle = useCallback(() => {
     if (stageRef.current && has3D) stageRef.current.shuffle();
     else setIndex((i) => (i + 1 + Math.floor(Math.random() * (COUNT - 1))) % COUNT);
-  };
+  }, [has3D]);
   const launch = useCallback(
     (picked: ArcadeGame) => {
       markReturnPoint();
@@ -115,24 +148,7 @@ export function GrandLineArcade({
             {/* Every game shares one grid cell, so switching never moves the page */}
             <div className="grid">
               {ARCADE_GAMES.map((g, i) => (
-                <div
-                  key={g.id}
-                  aria-hidden={i !== index}
-                  data-active={i === index || undefined}
-                  className="wano-dossier col-start-1 row-start-1 max-w-[44ch] lg:max-w-[37ch]"
-                >
-                  <h3 className="font-display text-[26px] leading-tight font-extrabold tracking-[-0.02em] text-ink lg:text-[32px] landscape-phone:text-xl">
-                    {g.title}
-                  </h3>
-                  <p className="mt-1 text-[15px] leading-relaxed font-medium text-ink lg:mt-2 lg:text-base landscape-phone:mt-0.5 landscape-phone:text-sm landscape-phone:leading-snug">
-                    {g.detail}
-                  </p>
-                  {scores[i] > 0 && (
-                    <p className="mt-1 text-sm font-bold text-accent tabular-nums lg:mt-2">
-                      Your best: {g.record(scores[i])}
-                    </p>
-                  )}
-                </div>
+                <ArcadeGameDossier key={g.id} game={g} active={i === index} score={scores[i] ?? 0} />
               ))}
             </div>
             <p aria-live="polite" className="sr-only">
@@ -179,7 +195,15 @@ export function GrandLineArcade({
           {!has3D && (
             <div className="absolute inset-0 grid place-items-center">
               <div className="relative h-full max-h-[460px] w-full max-w-[420px] overflow-hidden rounded-xl border-[3px] border-border-ink shadow-[6px_7px_0_var(--color-shadow-cel)]">
-                <Image src={game.art} fill alt="" sizes="420px" className="object-cover object-[80%_30%]" />
+                <Image
+                  src={game.art}
+                  fill
+                  alt=""
+                  sizes="420px"
+                  loading="lazy"
+                  decoding="async"
+                  className="object-cover object-[80%_30%]"
+                />
               </div>
             </div>
           )}

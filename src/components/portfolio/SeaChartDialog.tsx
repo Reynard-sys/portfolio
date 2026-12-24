@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { islandImage } from "./SeaChartPort";
 import { isPast, statusLabel, type Port } from "./seaChartRoute";
@@ -12,7 +12,7 @@ const slot = (item: string) => {
   return at < 0 ? ["", item] : [item.slice(0, at), item.slice(at + 3)];
 };
 
-export function SeaChartDialog({
+export const SeaChartDialog = memo(function SeaChartDialog({
   port,
   today,
   isDark,
@@ -64,7 +64,7 @@ export function SeaChartDialog({
           <div className={styles.scroll}>
             <div className={styles.banner}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={islandImage(port, isDark)} alt="" width={1120} height={1040} draggable={false} />
+              <img src={islandImage(port, isDark)} alt="" width={1120} height={1040} loading="lazy" decoding="async" draggable={false} />
               <span className={styles.name}>{port.islandName}</span>
             </div>
 
@@ -141,4 +141,4 @@ export function SeaChartDialog({
       )}
     </dialog>
   );
-}
+});

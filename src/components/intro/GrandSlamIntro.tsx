@@ -9,6 +9,7 @@ import { clamp } from "./toonHelpers";
 import { DURATION, paintCut, SNATCH, WIPE } from "./introCut";
 import type { Scene } from "./rubberRunwayHelper";
 import { beginIntroPerfGuard, endIntroPerfGuard, releaseIntroOpaqueGuard } from "@/lib/theme";
+import { getCanvasDpr } from "@/lib/perfProfile";
 
 export interface IntroStageProps {
   progress: number;
@@ -155,12 +156,10 @@ export function GrandSlamIntro({
     if (!canvas || climaxStarted) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const isCoarse = window.matchMedia("(pointer: coarse)").matches;
     const paint = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const maxDpr = isCoarse || w < 768 ? 1.5 : 2;
-      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+      const dpr = getCanvasDpr(1.75);
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -201,7 +200,7 @@ export function GrandSlamIntro({
     const measure = (): Scene => {
       const w = window.innerWidth,
         h = window.innerHeight;
-      const ratio = Math.min(window.devicePixelRatio || 1, w < 768 ? 1.5 : 2);
+      const ratio = getCanvasDpr(1.75);
       for (const pen of [bg, c]) {
         pen.canvas.width = Math.round(w * ratio);
         pen.canvas.height = Math.round(h * ratio);
@@ -319,7 +318,7 @@ export function GrandSlamIntro({
       </div>
 
       {/* Center Stage */}
-      <div className="relative z-10 flex -translate-y-8 flex-col items-center justify-center will-change-transform">
+      <div className="relative z-10 flex -translate-y-8 flex-col items-center justify-center">
         <div
           ref={emblemGroupRef}
           className="relative grid h-[270px] w-[270px] place-items-center will-change-transform sm:h-[320px] sm:w-[320px]"
@@ -335,7 +334,7 @@ export function GrandSlamIntro({
           </div>
         </div>
 
-        <div className="relative z-20 mt-4 flex w-[min(86vw,360px)] flex-col items-center will-change-transform">
+        <div className="relative z-20 mt-4 flex w-[min(86vw,360px)] flex-col items-center">
           <div
             ref={barTrackRef}
             role="progressbar"

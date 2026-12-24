@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import type { NakamaFriend, PreviewStyleKind } from "./nakama-mockups/nakamaMockData";
 
 /* ============================================================================
@@ -189,12 +189,46 @@ function paintFlag(ctx: Ctx, friend: NakamaFriend) {
   ctx.restore();
 }
 
-export function CrewFlag({ friend, className }: { friend: NakamaFriend; className?: string }) {
+const flagCache = new Map<string, HTMLCanvasElement>();
+
+function getCachedFlag(friend: NakamaFriend): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  const key = `${friend.previewStyle}:${friend.accentHex}`;
+  const existing = flagCache.get(key);
+  if (existing) return existing;
+  const offscreen = document.createElement("canvas");
+  offscreen.width = 160;
+  offscreen.height = 128;
+  const ctx = offscreen.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "#1a1328";
+  ctx.fillRect(0, 0, 160, 128);
+  ctx.fillStyle = friend.accentHex;
+  ctx.fillRect(0, 116, 160, 12);
+  ctx.translate(80, 63);
+  ctx.scale(0.29, 0.29);
+  paintFlag(ctx, friend);
+  flagCache.set(key, offscreen);
+  return offscreen;
+}
+
+export const CrewFlag = memo(function CrewFlag({
+  friend,
+  className,
+}: {
+  friend: NakamaFriend;
+  className?: string;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const ctx = ref.current?.getContext("2d");
     if (!ctx) return;
+    const cached = getCachedFlag(friend);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (cached) {
+      ctx.drawImage(cached, 0, 0);
+      return;
+    }
     ctx.fillStyle = "#1a1328";
     ctx.fillRect(0, 0, 160, 128);
     ctx.fillStyle = friend.accentHex;
@@ -204,4 +238,4 @@ export function CrewFlag({ friend, className }: { friend: NakamaFriend; classNam
     paintFlag(ctx, friend);
   }, [friend]);
   return <canvas ref={ref} width={160} height={128} aria-hidden="true" className={className} />;
-}
+});

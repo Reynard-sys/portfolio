@@ -30,11 +30,13 @@ export function CommentsSection({
 }) {
   // Saved comments load after mount so the first render matches the server's
   const [mine, setMine] = useState<PortfolioComment[]>([]);
+  const mineRef = useRef<PortfolioComment[]>([]);
+  mineRef.current = mine;
   const [likes, setLikes] = useState<ReturnType<typeof loadCheersState>>({ extra: {}, liked: {} });
   const [index, setIndex] = useState(0);
   const [launchId, setLaunchId] = useState<string | null>(null);
   const [open, setOpen] = useState<"composer" | "all" | null>(null);
-  const [draft, setDraft] = useState(EMPTY_DRAFT);
+  const draftRef = useRef(EMPTY_DRAFT);
   const [removed, setRemoved] = useState<PortfolioComment | null>(null);
   const [restored, setRestored] = useState(false);
   const [spoken, setSpoken] = useState(false);
@@ -94,10 +96,10 @@ export function CommentsSection({
 
   const remove = useCallback(
     (id: string) => {
-      setRemoved(mine.find((c) => c.id === id) ?? null);
+      setRemoved(mineRef.current.find((c) => c.id === id) ?? null);
       save((was) => was.filter((c) => c.id !== id));
     },
-    [mine, save]
+    [save]
   );
 
   useEffect(() => {
@@ -106,13 +108,48 @@ export function CommentsSection({
     return () => window.clearTimeout(timer);
   }, [removed]);
 
-  const noteProps = (comment: PortfolioComment) => ({
-    comment,
-    cheers: likesOf(comment),
-    cheered: Boolean(likes.liked[comment.id]),
-    onCheer: toggleLike,
-    onDelete: remove,
-  });
+  const renderStreamNote = useCallback(
+    (comment: PortfolioComment, isFront: boolean, size: { w: number; h: number }) => (
+      <CommentNote
+        comment={comment}
+        cheers={likesOf(comment)}
+        cheered={Boolean(likes.liked[comment.id])}
+        onCheer={toggleLike}
+        onDelete={remove}
+        idle={!isFront}
+        messageSize={messageSize(comment.message.length, size.w, size.h)}
+      />
+    ),
+    [likesOf, likes.liked, toggleLike, remove]
+  );
+
+  const renderGridNote = useCallback(
+    (comment: PortfolioComment) => (
+      <CommentNote
+        comment={comment}
+        cheers={likesOf(comment)}
+        cheered={Boolean(likes.liked[comment.id])}
+        onCheer={toggleLike}
+        onDelete={remove}
+      />
+    ),
+    [likesOf, likes.liked, toggleLike, remove]
+  );
+
+  const onDraftChange = useCallback((next: typeof EMPTY_DRAFT) => {
+    draftRef.current = next;
+  }, []);
+
+  const onComposerClosed = useCallback(() => setOpen(null), []);
+
+  const onPostComment = useCallback(
+    (comment: PortfolioComment) => {
+      save((was) => [comment, ...was]);
+      setLaunchId(comment.id);
+      draftRef.current = EMPTY_DRAFT;
+    },
+    [save]
+  );
 
   const step = (dir: 1 | -1) => {
     setSpoken(true);
@@ -166,13 +203,7 @@ export function CommentsSection({
           isDark={isDark}
           frameRef={frameRef}
           handleRef={streamRef}
-          renderNote={(comment, isFront, size) => (
-            <CommentNote
-              {...noteProps(comment)}
-              idle={!isFront}
-              messageSize={messageSize(comment.message.length, size.w, size.h)}
-            />
-          )}
+          renderNote={renderStreamNote}
         />
 
         <div className={`voyage-content ${s.content}`}>
@@ -227,23 +258,19 @@ export function CommentsSection({
 
       {open === "composer" && (
         <CommentComposer
-          draft={draft}
-          onDraft={setDraft}
-          onClosed={() => setOpen(null)}
-          onPost={(comment) => {
-            save((was) => [comment, ...was]);
-            setLaunchId(comment.id);
-            setDraft(EMPTY_DRAFT);
-          }}
+          initialDraft={draftRef.current}
+          onDraft={onDraftChange}
+          onClosed={onComposerClosed}
+          onPost={onPostComment}
         />
       )}
       {open === "all" && (
         <AllComments
           comments={comments}
           likesOf={likesOf}
-          onClosed={() => setOpen(null)}
+          onClosed={onComposerClosed}
           footer={undo}
-          renderNote={(comment) => <CommentNote {...noteProps(comment)} />}
+          renderNote={renderGridNote}
         />
       )}
     </>

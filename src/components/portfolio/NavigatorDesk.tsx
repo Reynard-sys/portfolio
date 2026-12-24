@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { memo, type CSSProperties, type ReactNode } from "react";
 
 /* Everything on the desk is lit from the top left, like the relief textures. */
 
@@ -29,6 +29,17 @@ function Tool({
 
 const BOXWOOD = { fill: "#e9bd6c", stroke: "#6b4116", strokeWidth: 2 } as const;
 
+const RULER_TICKS_D = Array.from(
+  { length: 27 },
+  (_, i) => `M52 ${18 + i * 10}h-${i % 5 ? 9 : 17}`
+).join("");
+
+const PROTRACTOR_TICKS_D = Array.from({ length: 17 }, (_, i) => {
+  const a = ((i + 1) * 10 * Math.PI) / 180;
+  const r = i % 3 === 2 ? 80 : 87;
+  return `M${(105 - Math.cos(a) * 95).toFixed(1)} ${(108 - Math.sin(a) * 95).toFixed(1)}L${(105 - Math.cos(a) * r).toFixed(1)} ${(108 - Math.sin(a) * r).toFixed(1)}`;
+}).join("");
+
 function CrumpledPaper({ className }: { className: string }) {
   return (
     <Tool className={className} viewBox="0 0 80 74">
@@ -57,9 +68,13 @@ function Tangerine({ className }: { className: string }) {
  * tools and discarded drafts. Decorative only, so it is hidden from assistive
  * tech and ignores the pointer.
  */
-export function NavigatorDesk() {
+export const NavigatorDesk = memo(function NavigatorDesk() {
   return (
-    <div aria-hidden="true" className="op-navigator-desk pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+    <div
+      aria-hidden="true"
+      style={{ contain: "layout style paint" }}
+      className="op-navigator-desk pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+    >
       {CHARTS.map((chart, i) => (
         <div
           key={i}
@@ -87,22 +102,14 @@ export function NavigatorDesk() {
       {/* Ruler, right of the book */}
       <Tool className="top-[60%] right-[8%] hidden w-[46px] rotate-[-5deg] xl:block" viewBox="0 0 56 300">
         <rect x="4" y="4" width="48" height="292" rx="3" {...BOXWOOD} />
-        <path d={Array.from({ length: 27 }, (_, i) => `M52 ${18 + i * 10}h-${i % 5 ? 9 : 17}`).join("")} stroke="#6b4116" strokeWidth="1.6" />
+        <path d={RULER_TICKS_D} stroke="#6b4116" strokeWidth="1.6" />
         <circle cx="18" cy="24" r="5" fill="#6b3418" />
       </Tool>
 
       {/* Protractor, bottom left */}
       <Tool className="bottom-[3%] left-[25%] hidden w-[170px] rotate-[-12deg] md:block" viewBox="0 0 210 116">
         <path fillRule="evenodd" d="M6 108a99 99 0 0 1 198 0ZM52 90h106a55 55 0 0 0-106 0Z" {...BOXWOOD} strokeLinejoin="round" />
-        <path
-          d={Array.from({ length: 17 }, (_, i) => {
-            const a = ((i + 1) * 10 * Math.PI) / 180;
-            const r = i % 3 === 2 ? 80 : 87;
-            return `M${(105 - Math.cos(a) * 95).toFixed(1)} ${(108 - Math.sin(a) * 95).toFixed(1)}L${(105 - Math.cos(a) * r).toFixed(1)} ${(108 - Math.sin(a) * r).toFixed(1)}`;
-          }).join("")}
-          stroke="#6b4116"
-          strokeWidth="1.6"
-        />
+        <path d={PROTRACTOR_TICKS_D} stroke="#6b4116" strokeWidth="1.6" />
       </Tool>
 
       {/* Ink bottle and quill, bottom right */}
@@ -125,4 +132,4 @@ export function NavigatorDesk() {
       <div className="op-desk-light absolute inset-0" />
     </div>
   );
-}
+});

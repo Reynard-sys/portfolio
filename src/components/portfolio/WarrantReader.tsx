@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Copy, X } from "lucide-react";
 import type { PortfolioCertificate } from "./portfolioData";
 import { WaxSeal, tidyTitle, warrantLabel } from "./Warrant";
@@ -13,7 +13,7 @@ const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matche
  * One warrant held up to the light. It lifts from the sheet that was picked,
  * and swiping, arrow keys or the arrows move through the rest.
  */
-export function WarrantReader({
+export const WarrantReader = memo(function WarrantReader({
   certs,
   index,
   sheetAt,
@@ -127,14 +127,15 @@ export function WarrantReader({
     const dy = e.clientY - g.y;
     if (!g.axis && Math.hypot(dx, dy) > 9) {
       g.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      paper.style.willChange = "transform";
       e.currentTarget.setPointerCapture(e.pointerId);
     }
     if (g.axis === "x") {
       const blocked = (dx > 0 && index === 0) || (dx < 0 && index === certs.length - 1);
       const shift = blocked ? dx * 0.22 : dx * 0.85;
-      paper.style.transform = `translateX(${shift}px) rotate(${shift * 0.018}deg)`;
+      paper.style.transform = `translate3d(${shift}px, 0, 0) rotate(${shift * 0.018}deg)`;
     } else if (g.axis === "y") {
-      paper.style.transform = `translateY(${dy > 0 ? dy : dy * 0.18}px)`;
+      paper.style.transform = `translate3d(0, ${dy > 0 ? dy : dy * 0.18}px, 0)`;
     }
   };
   const onUp = (e: React.PointerEvent) => {
@@ -144,6 +145,7 @@ export function WarrantReader({
     if (!g?.axis || !paper) return;
     const from = paper.style.transform;
     paper.style.transform = "";
+    paper.style.willChange = "";
     const dx = e.clientX - g.x;
     const dy = e.clientY - g.y;
     if (e.type === "pointerup" && g.axis === "x" && Math.abs(dx) > 56) {
@@ -253,4 +255,4 @@ export function WarrantReader({
       </article>
     </dialog>
   );
-}
+});

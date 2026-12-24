@@ -1,5 +1,6 @@
 import { ACTION_TIMING } from "./actionTiming";
 import type { RubberDomController } from "./rubberDom";
+import type { DomPlatform } from "./types";
 
 interface DustParticle {
   x: number;
@@ -400,7 +401,10 @@ export class Gear5VfxLayer {
     rubber: RubberDomController,
     now: number,
     pointerX: number,
-    pointerY: number
+    pointerY: number,
+    platformByEl?: Map<HTMLElement, DomPlatform>,
+    scrollX = 0,
+    scrollY = 0
   ) {
     const nowSec = now / 1000;
     const vh = window.innerHeight;
@@ -420,7 +424,19 @@ export class Gear5VfxLayer {
         s.hakiUntil > now;
       if (!hasAny || !s.el.isConnected) continue;
 
-      const r = s.el.getBoundingClientRect();
+      // Derive viewport bounds from cached platform terrain + live rubber offset
+      // instead of calling getBoundingClientRect() on every active card every frame.
+      const plat = platformByEl?.get(s.el);
+      const r = plat
+        ? {
+            left: plat.left - scrollX + s.tx,
+            right: plat.right - scrollX + s.tx,
+            top: plat.top - scrollY + s.ty,
+            bottom: plat.bottom - scrollY + s.ty,
+            width: plat.width,
+            height: plat.height,
+          }
+        : s.el.getBoundingClientRect();
       if (r.bottom < -90 || r.top > vh + 90) continue;
 
       // 0. Anime Rubber Wobble Motion Brackets `((  ))` when card is jiggling hard!

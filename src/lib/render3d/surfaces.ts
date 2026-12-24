@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { getPerfTier } from "@/lib/perfProfile";
 import { getDetailTexture, type DetailKind } from "./noiseTextures";
 import type { RenderTracker } from "./tracker";
 
@@ -103,6 +104,25 @@ const FRAG_PARS = /* glsl */ `
   }
 `;
 
+const FRAG_PARS_LITE = /* glsl */ `
+  uniform sampler2D uDetailTex;
+  uniform vec4 uDetail;
+  varying vec3 vSurfP;
+  varying vec3 vSurfN;
+  vec4 surfD;
+
+  vec2 surfProject(vec3 p, vec3 a) {
+    return a.y > max(a.x, a.z) ? p.xz : (a.x > a.z ? p.zy : p.xy);
+  }
+  void surfSample(vec3 p, vec3 n) {
+    vec3 a = abs(n);
+    vec2 uvS = surfProject(p, a) * uDetail.x;
+    vec2 gx = surfProject(dFdx(p), a) * uDetail.x;
+    vec2 gy = surfProject(dFdy(p), a) * uDetail.x;
+    surfD = textureGrad(uDetailTex, uvS, gx, gy);
+  }
+`;
+
 export function createSurface(
   tracker: RenderTracker,
   kind: SurfaceKind,
@@ -126,6 +146,7 @@ export function createSurface(
     preset.rough
   );
   const swizzle = GRAIN_SWIZZLE[grain];
+  const lite = getPerfTier() === "low";
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uDetailTex = { value: detailTex };
@@ -140,7 +161,10 @@ export function createSurface(
         `#include <begin_vertex>\nvSurfP = position.${swizzle};\nvSurfN = normal.${swizzle};`
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${FRAG_PARS}`)
+      .replace(
+        "#include <common>",
+        `#include <common>\n${lite ? FRAG_PARS_LITE : FRAG_PARS}`
+      )
       .replace(
         "#include <map_fragment>",
         `#include <map_fragment>
@@ -151,12 +175,14 @@ export function createSurface(
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor + (surfD.b - 0.5) * uDetail.w, 0.04, 1.0);`
-      )
-      .replace(
+      );
+    if (!lite) {
+      shader.fragmentShader = shader.fragmentShader.replace(
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
         normal = surfBump(-vViewPosition, normal, faceDirection);`
       );
+    }
     if (matte) {
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <lights_physical_fragment>",
@@ -167,7 +193,8 @@ export function createSurface(
       );
     }
   };
-  mat.customProgramCacheKey = () => `surface:${grain}${matte ? ":matte" : ""}`;
+  mat.customProgramCacheKey = () =>
+    `surface:${grain}${matte ? ":matte" : ""}${lite ? ":lite" : ""}`;
 
   return tracker.trackMat(mat);
 }

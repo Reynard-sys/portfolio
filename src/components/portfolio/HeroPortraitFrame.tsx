@@ -73,6 +73,13 @@ function PortraitImageStack({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const xrayImgRef = useRef<HTMLImageElement | null>(null);
+  // Lazy-mount the Armament portrait layer only once Armament Haki is toggled ON
+  // so initial page load never fetches/decodes unused portrait variants.
+  const [armamentMounted, setArmamentMounted] = useState(armamentOn);
+
+  useEffect(() => {
+    if (armamentOn) setArmamentMounted(true);
+  }, [armamentOn]);
 
   const armamentSrc = baseIsGear5
     ? PORTRAIT_GEAR5_ARMAMENT
@@ -102,6 +109,14 @@ function PortraitImageStack({
     let pointerY = -9999;
     let pointerActive = false;
     let rafId = 0;
+    let moveRafId = 0;
+    let cachedRect: DOMRect | null = null;
+    let cachedMatrix: { a: number; b: number; c: number; d: number } | null = null;
+
+    const invalidateGeometry = () => {
+      cachedRect = null;
+      cachedMatrix = null;
+    };
 
     const hideLayer = () => {
       const node = xrayImgRef.current;
@@ -113,12 +128,16 @@ function PortraitImageStack({
     const syncClip = () => {
       const container = containerRef.current;
       const node = xrayImgRef.current;
-      if (!container || !node || !pointerActive) {
+      if (!container || !node || !pointerActive || document.hidden) {
         hideLayer();
         return false;
       }
 
-      const rect = container.getBoundingClientRect();
+      // Only re-measure rect & ancestor transform matrix per frame when Drum Sway is active;
+      // otherwise reuse cached geometry until scroll/resize invalidates it.
+      const rect = drumsOn
+        ? container.getBoundingClientRect()
+        : (cachedRect ??= container.getBoundingClientRect());
       const pad = XRAY_LENS_RADIUS + 8;
       const inRange =
         pointerX >= rect.left - pad &&
@@ -131,7 +150,9 @@ function PortraitImageStack({
         return false;
       }
 
-      const { a, b, c, d } = getCumulativeLinearMatrix(container);
+      const { a, b, c, d } = drumsOn
+        ? getCumulativeLinearMatrix(container)
+        : (cachedMatrix ??= getCumulativeLinearMatrix(container));
       const det = a * d - b * c;
       const dx = pointerX - (rect.left + rect.width / 2);
       const dy = pointerY - (rect.top + rect.height / 2);
@@ -160,11 +181,19 @@ function PortraitImageStack({
         cancelAnimationFrame(rafId);
         rafId = 0;
       }
+      if (moveRafId) {
+        cancelAnimationFrame(moveRafId);
+        moveRafId = 0;
+      }
     };
 
     const ensureSwaySync = () => {
       if (!drumsOn || rafId) return;
       const tick = () => {
+        if (document.hidden) {
+          rafId = 0;
+          return;
+        }
         const stillInRange = syncClip();
         if (stillInRange && drumsOn) {
           rafId = requestAnimationFrame(tick);
@@ -175,26 +204,28 @@ function PortraitImageStack({
       rafId = requestAnimationFrame(tick);
     };
 
+    const flushPointer = () => {
+      moveRafId = 0;
+      const inRange = syncClip();
+      if (inRange) {
+        ensureSwaySync();
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
     const onMove = (e: MouseEvent) => {
       pointerX = e.clientX;
       pointerY = e.clientY;
       pointerActive = true;
-      const inRange = syncClip();
-      if (inRange) {
-        ensureSwaySync();
-      } else {
-        stopRaf();
-      }
+      if (!moveRafId) moveRafId = requestAnimationFrame(flushPointer);
     };
 
     const onScroll = () => {
+      invalidateGeometry();
       if (!pointerActive) return;
-      const inRange = syncClip();
-      if (inRange) {
-        ensureSwaySync();
-      } else {
-        stopRaf();
-      }
+      if (!moveRafId) moveRafId = requestAnimationFrame(flushPointer);
     };
 
     const onLeave = () => {
@@ -205,12 +236,14 @@ function PortraitImageStack({
 
     window.addEventListener("mousemove", onMove, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", invalidateGeometry, { passive: true });
     document.addEventListener("mouseleave", onLeave);
 
     return () => {
       stopRaf();
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", invalidateGeometry);
       document.removeEventListener("mouseleave", onLeave);
     };
   }, [observationOn, drumsOn]);
@@ -233,23 +266,26 @@ function PortraitImageStack({
         className="h-full w-full object-cover object-top"
       />
 
-      {/* Top Layer: Matching Armament Haki Portrait — Smooth, fast bottom-to-top Busoshoku Koka wipe (zero bounce) */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={armamentSrc}
-        alt={
-          baseIsGear5
-            ? "Reynard John Rabanal — Gear 5 Armament Haki Portrait"
-            : "Reynard John Rabanal — Armament Haki Portrait"
-        }
-        width={780}
-        height={780}
-        decoding="async"
-        aria-hidden={!armamentOn}
-        className={`armament-wipe-layer pointer-events-none absolute inset-0 z-10 h-full w-full object-cover object-top ${
-          armamentOn ? "armament-wipe-active" : ""
-        }`}
-      />
+      {/* Top Layer: Matching Armament Haki Portrait — Lazily mounted on first Armament activation */}
+      {armamentMounted && (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={armamentSrc}
+          alt={
+            baseIsGear5
+              ? "Reynard John Rabanal — Gear 5 Armament Haki Portrait"
+              : "Reynard John Rabanal — Armament Haki Portrait"
+          }
+          width={780}
+          height={780}
+          loading="lazy"
+          decoding="async"
+          aria-hidden={!armamentOn}
+          className={`armament-wipe-layer pointer-events-none absolute inset-0 z-10 h-full w-full object-cover object-top ${
+            armamentOn ? "armament-wipe-active" : ""
+          }`}
+        />
+      )}
 
       {/* Observation Haki X-Ray Skeleton Layer — Clipped 1:1 inside the global 156px X-Ray cursor */}
       {observationOn && (
@@ -301,7 +337,7 @@ function PortraitImageStack({
  * - Gear 5: portrait-gear5.webp (swaps mid-cut during whole-site Vincent Chansard impact frames + Conqueror's Haki lightning)
  * - Armament Haki: portrait-armament.webp (fast, smooth bottom-to-top Busoshoku wipe with zero bounce)
  */
-export function HeroPortraitFrame({
+export const HeroPortraitFrame = React.memo(function HeroPortraitFrame({
   isDark,
   drumsOn,
   armamentOn = false,
@@ -317,21 +353,6 @@ export function HeroPortraitFrame({
   const prevDrumsRef = useRef(drumsOn);
   const prevArmamentRef = useRef(armamentOn);
   const timersRef = useRef<number[]>([]);
-
-  // Warm-cache all 6 compressed WebP portraits immediately on mount
-  useEffect(() => {
-    [
-      PORTRAIT_DEFAULT,
-      PORTRAIT_DEFAULT_ARMAMENT,
-      PORTRAIT_DEFAULT_OBSERVATION,
-      PORTRAIT_GEAR5,
-      PORTRAIT_GEAR5_ARMAMENT,
-      PORTRAIT_GEAR5_OBSERVATION,
-    ].forEach((src) => {
-      const img = new window.Image();
-      img.src = src;
-    });
-  }, []);
 
   // Synchronize Default <-> Gear 5 portrait swap with whole-site Chansard impact frames + Conqueror's lightning
   useEffect(() => {
@@ -540,4 +561,4 @@ export function HeroPortraitFrame({
       </div>
     </div>
   );
-}
+});
