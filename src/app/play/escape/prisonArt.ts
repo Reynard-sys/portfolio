@@ -109,6 +109,8 @@ const frames = {
   spring: ["props", 949, 972, 282, 233],
   coil: ["props", 995, 1056, 198, 99],
   piston: ["props", 950, 973, 280, 84],
+  saw: ["hardware", 24, 838, 360, 364],
+  shrine: ["hardware", 458, 834, 344, 384],
   sluice: ["hardware", 839, 972, 393, 149],
   grate: ["hardware", 839, 972, 393, 149],
 } as const;

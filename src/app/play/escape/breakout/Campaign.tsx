@@ -21,10 +21,10 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { Atlas } from "./Atlas";
+import { PrisonMap } from "./PrisonMap";
 import { draw, loadArt } from "./draw";
 import { Run, readSave, SAVE, type Save } from "./run";
-import { allies, cells, crests, floors, floorNumber, kit, rooms, roster, type Crest } from "./prison";
+import { crests, floorNumber, roster, world, type Crest } from "./world";
 import { GamepadTracker, readGamepads } from "../gamepad";
 import { soundBank } from "../sound";
 import s from "./campaign.module.css";
@@ -56,7 +56,6 @@ const binding: Record<string, string> = {
 const keys = [
   ["Move and aim", "WASD / Arrows", "Stick"],
   ["Jump · hold for height", "Space", "A"],
-  ["Drop through a ledge", "↓ + Space", "↓ + A"],
   ["Interact / Rest", "R", "↑"],
   ["Strike · hold to charge Rubber", "J", "X"],
   ["Pogo in air", "↓ + J", "↓ + X"],
@@ -111,137 +110,11 @@ function CrestIcon({ name }: { name: Crest }) {
     </span>
   );
 }
-function Chart({ g }: { g: Run }) {
-  const [floor, setFloor] = useState(g.room.floor);
-  const region = (n: number) => (n === 6 ? 5 : n);
-  const local = Object.values(rooms).filter((r) => region(r.floor) === region(floor));
-  const rest = cells.find((c) => c.item.id === g.cell)?.room.id ?? "dock";
-  return (
-    <div className={s.chart}>
-      <nav>
-        <button data-chosen={!floor} onClick={() => setFloor(0)}>
-          <MapIcon size={19} /> Entire prison
-        </button>
-        {floors.map(
-          (f, n) =>
-            n !== 0 &&
-            n !== 6 && (
-              <button key={f} data-chosen={region(floor) === n} onClick={() => setFloor(n)}>
-                <strong>{n > 7 ? "↑" : n === 5 ? "05" : "0" + floorNumber[n]}</strong>
-                {f}
-                {region(g.room.floor) === n ? " ◆" : ""}
-              </button>
-            ),
-        )}
-      </nav>
-      <section>
-        {!floor ? (
-          <>
-            <b>Impel Down　 /　 Sea level to −950 m</b>
-            <h2>Prison depths</h2>
-            <Atlas g={g} select={setFloor} />
-          </>
-        ) : (
-          <>
-            <b>{floor >= 8 ? "Act II  /  Red Alert" : "Act I  /  The Descent"}</b>
-            <h2>
-              {floors[region(floor)]}
-              {region(floor) === 5 ? " & Newkama Land" : ""}
-            </h2>
-            <svg viewBox="-70 -8 1140 288" className={s.map} role="img" aria-label="Room connections">
-              {local.flatMap((r) =>
-                r.links
-                  .filter(
-                    (l) =>
-                      local.includes(rooms[l.to]) &&
-                      !rooms[l.to].links.some(
-                        (v) =>
-                          v.to === r.id &&
-                          (v.need.length > l.need.length ||
-                            (v.need.length === l.need.length && r.id > l.to)),
-                      ),
-                  )
-                  .map((l) => {
-                    const end = rooms[l.to].map;
-                    const open =
-                      l.need.every(g.has) && (g.ready || (r !== g.room && rooms[l.to] !== g.room));
-                    return (
-                      <path
-                        key={r.id + l.to + l.x}
-                        d={`M${r.map.x} ${r.map.y} L${end.x} ${end.y}`}
-                        fill="none"
-                        stroke={open ? "#8bc6cc" : "#fa825e"}
-                        strokeWidth={3}
-                        strokeDasharray={open ? "" : "8 7"}
-                      />
-                    );
-                  }),
-              )}
-              {local.map((r) => (
-                <g key={r.id} transform={`translate(${r.map.x},${r.map.y})`}>
-                  {r.items.some((i) => i.type === "cell") && (
-                    <path d="M-10 -24 H10 L0 -34Z" fill="#8cebd2" />
-                  )}
-                  {r.items.some((i) => i.type === "ally" && !g.has(i.id)) && (
-                    <text y={-19} fontSize={24} textAnchor="middle" fill="#ffca77">
-                      ✦
-                    </text>
-                  )}
-                  <circle
-                    r={15}
-                    fill="#0e2336"
-                    stroke={r.id === rest ? "#67fad0" : g.seen.has(r.id) ? "#ffdc92" : "#7188a6"}
-                    strokeWidth={4}
-                  />
-                  <circle
-                    r={r.id === g.room.id ? 9 : 4}
-                    fill={r.id === g.room.id ? "#ffbe4c" : "#8eadbe"}
-                  />
-                  <text
-                    y={43}
-                    fill={g.seen.has(r.id) ? "#fff5d9" : "#a6bbca"}
-                    fontSize={20}
-                    fontWeight={800}
-                    textAnchor="middle"
-                    stroke="#0b1a2c"
-                    strokeWidth="6"
-                    paintOrder="stroke"
-                  >
-                    {r.name}
-                  </text>
-                </g>
-              ))}
-            </svg>
-            <div className={s.legend}>
-              ◆ You　 <span>◎ Retry point　▲ Den Den Mushi</span> ✦ Ally　 <em>┄ Locked passage</em>
-            </div>
-          </>
-        )}
-        <p>
-          {g.room.name} · {g.objective}
-        </p>
-        <div className={s.allies}>
-          {Object.entries(allies).map(([name, perk]) => (
-            <span key={name} title={perk} data-found={g.has(name)}>
-              {g.has(name) ? "✓" : "◇"} {name}
-            </span>
-          ))}
-        </div>
-        <small>
-          {[
-            "Heal",
-            "Parry",
-            ...Object.keys(kit)
-              .filter(g.has)
-              .map((k) => (k === "Double" ? "Double Jump" : k)),
-          ].join("   /   ")}
-        </small>
-      </section>
-    </div>
-  );
-}
 function Hud({ g, gamepad }: { g: Run; gamepad: boolean }) {
   const bosses = g.enemies.filter((e) => e.boss);
+  const depth = g.depthMeters;
+  const depthPct = Math.max(0, Math.min(100, (-depth / 950) * 100));
+  const ascending = g.zone.floor >= 8;
   return (
     <>
       <div className={s.health}>
@@ -308,6 +181,23 @@ function Hud({ g, gamepad }: { g: Run; gamepad: boolean }) {
               </div>
             </div>
           ))}
+        </div>
+      )}
+      <div className={s.depthGauge} data-ascent={ascending} aria-label={`Depth ${depth} meters`}>
+        <span className={s.depthCap}>0m</span>
+        <div className={s.depthTrack}>
+          <i className={s.depthFill} style={{ height: depthPct + "%" }} />
+          <em className={s.depthMarker} style={{ top: depthPct + "%" }} />
+        </div>
+        <span className={s.depthCap}>−950</span>
+        <strong className={s.depthReadout}>
+          {depth === 0 ? "0m" : depth + "m"} {ascending ? "▲" : "▼"}
+        </strong>
+      </div>
+      {g.floorBannerTimer > 0 && (
+        <div className={s.floorBanner} data-ascent={ascending} role="status">
+          <b>{g.floorBannerSub}</b>
+          <strong>{g.floorBanner}</strong>
         </div>
       )}
       {g.notice > 0 && (
@@ -611,7 +501,7 @@ export default function Campaign() {
             </div>
             {saved && (
               <small>
-                {cells.find((c) => c.item.id === saved.cell)?.room.name ?? "Infiltration Dock"} ·{" "}
+                {world.cells.find((c) => c.item.id === saved.cell)?.zone.name ?? "Infiltration Dock"} ·{" "}
                 {saved.crest} · {clock(saved.seconds)}
               </small>
             )}
@@ -653,14 +543,15 @@ export default function Campaign() {
         </>
       )}
       {screen !== "play" && screen !== "title" && (
-        <div className={s.overlay}>
+        <div className={s.overlay} data-map={screen === "chart"}>
           <section
             role="dialog"
             aria-modal="true"
-            aria-label={screen}
+            aria-label={screen === "chart" ? "Impel Down Prison Map" : screen}
             data-actions
             className={s.panel}
-            data-wide={screen === "cell" || screen === "chart"}
+            data-wide={screen === "cell"}
+            data-map={screen === "chart"}
           >
             {screen === "help" && (
               <>
@@ -693,31 +584,42 @@ export default function Campaign() {
             )}
             {g && screen === "chart" && (
               <>
-                <div className={s.actions}>
-                  <button className={s.primary} onClick={resume}>
-                    Resume
-                  </button>
-                  <button className={s.secondary} onClick={() => show("help")}>
-                    Controls
-                  </button>
-                  {audioButton}
-                  <button
-                    className={s.secondary}
-                    onClick={() => {
-                      g.persist(g.save());
-                      game.current = null;
-                      show("title");
-                    }}
-                  >
-                    Save & quit
-                  </button>
-                </div>
-                <Chart g={g} />
-                <small>
-                  Continue from{" "}
-                  {cells.find((c) => c.item.id === g.cell)?.room.name ?? "Infiltration Dock"}　 ·　{" "}
-                  {clock(g.seconds)}
-                </small>
+                <header className={s.mapHeader}>
+                  <div className={s.mapTitleGroup}>
+                    <b>Impel Down · Architectural Chart</b>
+                    <div className={s.mapRunMeta}>
+                      <span>{g.zone.name}</span>
+                      <i>·</i>
+                      <span>{g.depthMeters === 0 ? "0m Surface" : `${g.depthMeters}m`}</span>
+                      <i>·</i>
+                      <span>
+                        Retry: {world.cells.find((c) => c.item.id === g.cell)?.zone.name ?? "Infiltration Dock"}
+                      </span>
+                      <i>·</i>
+                      <span>{clock(g.seconds)}</span>
+                    </div>
+                  </div>
+                  <div className={s.mapHeaderActions}>
+                    <button className={s.primary} onClick={resume} autoFocus>
+                      Resume
+                    </button>
+                    <button className={s.secondary} onClick={() => show("help")}>
+                      Controls
+                    </button>
+                    {audioButton}
+                    <button
+                      className={s.secondary}
+                      onClick={() => {
+                        g.persist(g.save());
+                        game.current = null;
+                        show("title");
+                      }}
+                    >
+                      Save & quit
+                    </button>
+                  </div>
+                </header>
+                <PrisonMap g={g} />
               </>
             )}
             {g && screen === "cell" && (
@@ -769,7 +671,7 @@ export default function Campaign() {
                     resume();
                   }}
                 >
-                  Return to {cells.find((c) => c.item.id === g.cell)?.room.name ?? "the dock"}
+                  Return to {world.cells.find((c) => c.item.id === g.cell)?.zone.name ?? "the dock"}
                 </button>
               </>
             )}
