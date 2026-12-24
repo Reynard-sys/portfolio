@@ -2,27 +2,81 @@ import { loadHero } from "./gearFive";
 import type { Pen } from "./cel";
 import { BOSS_CONFIGS } from "./bosses";
 
+function makeImage(src?: string) {
+  const image = new Image();
+  image.decoding = "async";
+  if (src) {
+    image.src = src;
+    if (typeof image.decode === "function") {
+      image.decode().catch(() => {});
+    }
+  }
+  return image;
+}
+
 export function loadPrisonArt() {
-  const load = (name: string) => {
-    const image = new Image();
-    image.src = `/arcade/escape/${name}.webp`;
-    return image;
+  const load = (name: string) => makeImage(`/arcade/escape/${name}.webp`);
+  // Boss chambers & upper galleries are loaded lazily on demand to avoid
+  // decoding ~30 MB of unused RGBA backgrounds during initial startup.
+  const chamberSrcs = BOSS_CONFIGS.map(({ id }) => `/arcade/escape/${id}.webp`);
+  const chambers = BOSS_CONFIGS.map(() => makeImage());
+  const pumps = makeImage();
+  const crown = makeImage();
+  const onLoadCallbacks = new Set<() => void>();
+
+  const attachOnLoad = (img: HTMLImageElement) => {
+    img.onload = () => {
+      for (const cb of onLoadCallbacks) cb();
+    };
   };
-  const sunny = new Image();
-  sunny.src = "/images/thousand-sunny.png";
-  return {
-    sunny,
+
+  const ensureSrc = (img: HTMLImageElement, src: string) => {
+    if (img.dataset.requested) return;
+    img.dataset.requested = "1";
+    attachOnLoad(img);
+    img.src = src;
+    if (typeof img.decode === "function") {
+      img.decode().catch(() => {});
+    }
+  };
+
+  const art = {
+    sunny: makeImage("/images/thousand-sunny.png"),
     hero: loadHero(),
     keepers: load("keepers"),
     dock: load("dock"),
-    pumps: load("pumps"),
-    crown: load("crown"),
+    pumps,
+    crown,
     props: load("props"),
     hardware: load("hardware"),
     sailors: load("crew"),
     masonry: load("stone"),
-    chambers: BOSS_CONFIGS.map(({ id }) => load(id)),
+    chambers,
+    ensureChamber(index: number) {
+      const clamped = Math.max(0, Math.min(chamberSrcs.length - 1, index));
+      ensureSrc(chambers[clamped], chamberSrcs[clamped]);
+      return chambers[clamped];
+    },
+    ensureScene(scene: "pumps" | "crown") {
+      ensureSrc(scene === "pumps" ? pumps : crown, `/arcade/escape/${scene}.webp`);
+      return scene === "pumps" ? pumps : crown;
+    },
+    onAssetLoad(cb: () => void) {
+      onLoadCallbacks.add(cb);
+      return () => {
+        onLoadCallbacks.delete(cb);
+      };
+    },
   };
+
+  // Wire onload notifications on eagerly loaded core sheets.
+  for (const img of [art.sunny, ...art.hero, art.keepers, art.dock, art.props, art.hardware, art.sailors, art.masonry]) {
+    attachOnLoad(img);
+  }
+  // Eagerly fetch chamber 0 (Anchorworks / Blugori) since it's the first arena.
+  art.ensureChamber(0);
+
+  return art;
 }
 
 export type PrisonArt = ReturnType<typeof loadPrisonArt>;
@@ -95,17 +149,19 @@ export function ramp(kind: "x" | "y" | "radial", stops: Stops) {
   const key = kind + stops.join("|");
   const cached = ramps.get(key);
   if (cached) return cached;
-  const el = makeOffscreenCanvas(kind === "y" ? 1 : 192, kind === "x" ? 1 : 192);
+  const size = kind === "radial" ? 128 : 128;
+  const el = makeOffscreenCanvas(kind === "y" ? 1 : size, kind === "x" ? 1 : size);
   const g = el?.getContext("2d");
   if (!g || !el) return;
+  const half = size * 0.5;
   const gradient =
     kind === "radial"
-      ? g.createRadialGradient(96, 96, 0, 96, 96, 96)
-      : g.createLinearGradient(0, 0, kind === "x" ? 192 : 0, kind === "y" ? 192 : 0);
+      ? g.createRadialGradient(half, half, 0, half, half, half)
+      : g.createLinearGradient(0, 0, kind === "x" ? size : 0, kind === "y" ? size : 0);
   for (const [offset, color] of stops) gradient.addColorStop(offset, color);
   if (kind === "radial") {
     g.beginPath();
-    g.arc(96, 96, 96, 0, Math.PI * 2);
+    g.arc(half, half, half, 0, Math.PI * 2);
     g.clip();
   }
   g.fillStyle = gradient;
@@ -130,13 +186,37 @@ export function pool(c: Pen, x: number, y: number, width: number, height: number
   c.drawImage(image, x - width, y - height, width * 2, height * 2);
 }
 
+// Bake the directional arrow + its soft drop-shadow ONCE so runtime rendering
+// never invokes expensive Canvas2D shadowBlur on every lamp/signpost.
+const arrowCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+function getBakedArrow(art: PrisonArt): HTMLCanvasElement | null {
+  const img = art.props;
+  if (!img.naturalWidth) return null;
+  let cached = arrowCache.get(img);
+  if (cached) return cached;
+  const pad = 10;
+  const w = 76, h = 32;
+  const scale = 2;
+  const el = makeOffscreenCanvas((w + pad * 2) * scale, (h + pad * 2) * scale);
+  const g = el?.getContext("2d");
+  if (!el || !g) return null;
+  g.scale(scale, scale);
+  g.shadowColor = "#060b16df";
+  g.shadowOffsetY = 3;
+  g.shadowBlur = 5;
+  const [, sx, sy, sw, sh] = frames.arrow;
+  g.drawImage(img, sx, sy, sw, sh, pad, pad, w, h);
+  arrowCache.set(img, el);
+  return el;
+}
+
 export function arrow(c: Pen, art: PrisonArt, direction: number) {
   c.save();
   c.scale(direction, 1);
-  c.shadowColor = "#060b16df";
-  c.shadowOffsetY = 3;
-  c.shadowBlur = 5;
-  if (!sprite(c, art, "arrow", -38, -16, 76, 32)) {
+  const baked = getBakedArrow(art);
+  if (baked) {
+    c.drawImage(baked, -48, -26, 96, 52);
+  } else {
     c.fillStyle = "#ffda74";
     c.font = "bold 26px sans-serif";
     c.fillText("➜", -11, 8);

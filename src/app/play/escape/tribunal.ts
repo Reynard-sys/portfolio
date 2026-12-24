@@ -1,4 +1,5 @@
 import type { BossId, Escape } from "./engine";
+import { ramp } from "./prisonArt";
 
 type Pen = CanvasRenderingContext2D;
 
@@ -22,6 +23,11 @@ export function phaseColor(g: Escape) {
 // attack silhouettes, even where a diving enemy crosses the window.
 let plate: { art: HTMLImageElement; color: string; canvas: HTMLCanvasElement; halo: HTMLCanvasElement } | undefined;
 
+const mistStops = [
+  [0, "#05091b"],
+  [1, "#05091b00"],
+] as const;
+
 function tintedPlate(art: HTMLImageElement, color: string) {
   if (plate?.art === art && plate.color === color) return plate;
   const canvas = document.createElement("canvas");
@@ -44,14 +50,14 @@ function tintedPlate(art: HTMLImageElement, color: string) {
   c.fillStyle = wash;
   c.fillRect(0, 0, canvas.width, canvas.height);
   const halo = document.createElement("canvas");
-  halo.width = halo.height = 256;
+  halo.width = halo.height = 192;
   const light = halo.getContext("2d");
   if (!light) return;
-  const glow = light.createRadialGradient(128, 128, 0, 128, 128, 128);
+  const glow = light.createRadialGradient(96, 96, 0, 96, 96, 96);
   glow.addColorStop(0, color);
   glow.addColorStop(1, color + "00");
   light.fillStyle = glow;
-  light.fillRect(0, 0, 256, 256);
+  light.fillRect(0, 0, 192, 192);
   plate = { art, color, canvas, halo };
   return plate;
 }
@@ -78,11 +84,8 @@ export function drawTribunal(
   c.drawImage(bg, (w - bg.width * scale) / 2, dy * (dy > 0 ? .12 : .18), bg.width * scale, bg.height * scale);
 
   if (dy > 0) {
-    const mist = c.createLinearGradient(0,dy*.12,0,dy*.12+h*.23);
-    mist.addColorStop(0,"#05091b");
-    mist.addColorStop(1,"#05091b00");
-    c.fillStyle = mist;
-    c.fillRect(0,dy*.12-1,w,h*.23+1);
+    const mist = ramp("y", mistStops);
+    if (mist) c.drawImage(mist, 0, dy * 0.12 - 1, w, h * 0.23 + 1);
   }
 
   // Backlight through the lock responds to the phase change.
@@ -90,7 +93,7 @@ export function drawTribunal(
     y = h * 0.28;
   const intensity = g.bossLastPhase === 3 ? .34 : g.bossLastPhase === 2 ? .22 : .146;
   c.globalAlpha = blend * (intensity + .025 * Math.sin(t * 1.9) + g.bossRoar * .32);
-  const r = Math.min(h,w) * .59;
+  const r = Math.min(h, w) * .59;
   if (tinted) c.drawImage(tinted.halo, x - r, y - r, r * 2, r * 2);
   c.restore();
 }
@@ -108,11 +111,11 @@ export function drawRail(c: Pen, g: Escape, blend: number, t: number) {
   c.lineWidth = 4;
   c.setLineDash([6, 1.5]);
   c.beginPath();
+  c.fillStyle = "#070b1d";
   for (let i = 0; i <= 8; i++) {
     const x = span * i;
     if (i) c.quadraticCurveTo(x - span / 2, -4, x, -40);
     else c.moveTo(x, -40);
-    c.fillStyle = "#070b1d";
     c.fillRect(x - 5, -45, 10, 48);
     c.fillRect(x - 8, -44, 16, 5);
     c.fillRect(x - 9, -11, 18, 12);
