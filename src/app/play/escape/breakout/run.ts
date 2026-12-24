@@ -8,12 +8,11 @@ import {
   floorNumber,
   floors,
   hazardPos,
-  kit,
   retractState,
-  roster,
   springs,
   TILE,
   world,
+  roster,
   zoneAt,
   WORLD_H,
   WORLD_W,
@@ -28,6 +27,9 @@ import {
   type Zone,
 } from "./world";
 import type { Input, Cue } from "../engine";
+import { bodies, clamp, helpless, makeFoe, moveOf, setAct, stagger, stepFoe, type Foe } from "./foes";
+import { makeBolt, stepShots, strikeShots, type Bolt, type Shot } from "./shots";
+import { castArt, dropArt, finishArt, stepFlurry, stepStrike, stepVortex, strongArt } from "./crest";
 
 export type Controls = Input & { use?: boolean; claw?: boolean; clawHeld?: boolean; dashHeld?: boolean };
 export const SAVE = "arcade:escape:breakout:3";
@@ -62,41 +64,11 @@ export function readSave(raw: string | null): Save | null {
   return null;
 }
 
-export type Foe = Point & {
-  id: string;
-  kind: Kind;
-  hp: number;
-  max: number;
-  base: Point;
-  face: number;
-  boss: boolean;
-  phase: number;
-  wait: number;
-  wind: number;
-  attack: number;
-  move: number;
-  stun: number;
-  slow: number;
-  burn: number;
-  flash: number;
-  launch: number;
-  /** How far this foe may walk before it runs out of floor. */
-  lo: number;
-  hi: number;
-  arenaId?: string;
-};
+export type { Foe } from "./foes";
+export type { Bolt } from "./shots";
 
-export type Bolt = Point & {
-  dx: number;
-  dy: number;
-  life: number;
-  r: number;
-  color: string;
-  friendly: boolean;
-  fire: boolean;
-  pool: boolean;
-  hit: Set<Foe>;
-};
+/** What a fallen guard leaves for a moment: a body in the air. */
+export type Corpse = { foe: Foe; x: number; y: number; vx: number; vy: number; spin: number; angle: number; life: number; floor: number };
 
 export type Fx = Point & { color: string; life: number; radius: number };
 
@@ -199,29 +171,24 @@ export const PHYSICS = {
   SOAR_CLEARANCE: 40,
 } as const;
 
-export const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
+export { clamp };
 const near = (a: Point, b: Point, w = 72, h = 70) => Math.abs(a.x - b.x) < w && Math.abs(a.y - b.y) < h;
-
-/** The stretch of solid floor around a spawn, so no guard ever walks on air. */
-function patrol(x: number, y: number, flying: boolean) {
-  const { solid } = world.grid;
-  const footing = (px: number) => {
-    const c = Math.floor(px / TILE);
-    const r = Math.floor(y / TILE);
-    return flying || (solid[r * COLS + c] === 1 && solid[(r - 1) * COLS + c] === 0);
-  };
-  let lo = x;
-  let hi = x;
-  while (lo > x - 160 && footing(lo - 34)) lo -= 10;
-  while (hi < x + 160 && footing(hi + 34)) hi += 10;
-  return { lo, hi };
-}
 
 function approach(cur: number, target: number, maxDelta: number): number {
   if (cur < target) return Math.min(target, cur + maxDelta);
   if (cur > target) return Math.max(target, cur - maxDelta);
   return target;
 }
+
+/** Name and epithet for the card. */
+export const keeperNames: Partial<Record<Kind, readonly [string, string]>> = {
+  alpha: ["Blugori Alpha", "Axe of the Crimson Hell"],
+  bull: ["Minotaurus", "Jailer Beast of the Starvation Hell"],
+  rhino: ["Minorhinoceros", "Jailer Beast"],
+  hanny: ["Hannyabal", "Vice Warden of Impel Down"],
+  venom: ["Magellan", "Chief Warden of Impel Down"],
+  demon: ["Magellan", "Hell’s Judgment"],
+};
 
 export const story: Record<string, string> = {
   dock: "Ace’s Vivre Card is fading. Reach Level 6 before the transfer.",
@@ -295,6 +262,13 @@ export class Run {
 
   enemies: Foe[] = [];
   bolts: Bolt[] = [];
+  corpses: Corpse[] = [];
+  /** A line somebody is shouting, held above their head. */
+  shouts: { foe: Foe; text: string; life: number }[] = [];
+  /** Title card for a keeper's entrance. */
+  card?: { name: string; title: string; at: number };
+  /** Seconds during which the world runs at half speed. */
+  slowmo = 0;
   fx: Fx[] = [];
   particles: Particle[] = [];
   trail: Point[] = [];
@@ -420,6 +394,13 @@ export class Run {
   pogoStruck = new Set<string>();
   pending: Partial<Controls> = {};
   ending = 0;
+  private skip = false;
+  /** Seconds left of a Gatling. */
+  flurry = 0;
+  lastCast = NEVER;
+  burstAt = NEVER;
+  /** Keepers already introduced this session, so a retry gets to the fight. */
+  private met = new Set<Kind>();
 
   cue: (cue: Cue | "alert", step?: number) => void = () => {};
   persist: (save: Save | null) => void = () => {};
@@ -616,13 +597,13 @@ export class Run {
     y: number,
     count: number,
     color: string,
-    opts: { speed?: number; up?: number; size?: number; life?: number; gravity?: number; kind?: Particle["kind"]; spread?: number } = {},
+    opts: { speed?: number; up?: number; size?: number; life?: number; gravity?: number; kind?: Particle["kind"]; spread?: number; angle?: number } = {},
   ) {
     const spd = opts.speed ?? 160;
     const up = opts.up ?? 60;
     const spread = opts.spread ?? Math.PI * 2;
     for (let i = 0; i < count; i++) {
-      const a = (i / Math.max(1, count)) * spread + (Math.random() - 0.5) * 0.5;
+      const a = (opts.angle ?? 0) + (i / Math.max(1, count)) * spread + (Math.random() - 0.5) * 0.5;
       const mag = spd * (0.45 + Math.random() * 0.75);
       this.particles.push({
         x: x + (Math.random() - 0.5) * 8,
@@ -637,7 +618,7 @@ export class Run {
         kind: opts.kind ?? "dust",
       });
     }
-    if (this.particles.length > 160) this.particles.splice(0, this.particles.length - 160);
+    if (this.particles.length > 220) this.particles.splice(0, this.particles.length - 220);
   }
   effect(p: Point, color = "#ffe39c", radius = 55, stop = 0) {
     this.fx.push({ x: p.x, y: p.y - 30, color, radius, life: 0.34 });
@@ -667,6 +648,10 @@ export class Run {
 
     this.enemies = world.enemies.map((sp) => this.makeFoe(sp.id, sp.kind, sp.x, sp.y));
     this.bolts = [];
+    this.corpses = [];
+    this.shouts = [];
+    this.card = undefined;
+    this.slowmo = 0;
     this.fx = [];
     this.particles = [];
     this.orbPulses.clear();
@@ -688,31 +673,25 @@ export class Run {
   }
 
   makeFoe(id: string, kind: Kind, x: number, y: number, arenaId?: string): Foe {
-    const [row, hp] = roster[kind];
-    const boss = row <= 8 && !["white", "axe"].includes(kind);
-    return {
-      id,
-      kind,
-      hp,
-      max: hp,
-      x,
-      y,
-      base: { x, y },
-      face: -1,
-      boss,
-      phase: 1,
-      wait: boss ? 0.9 : 0.55,
-      wind: 0,
-      attack: 0,
-      move: 0,
-      stun: 0,
-      slow: 0,
-      burn: 0,
-      flash: 0,
-      launch: 0,
-      ...patrol(x, y, kind === "bat"),
-      arenaId,
-    };
+    return makeFoe(id, kind, x, y, arenaId);
+  }
+
+  /** Brings a foe into an arena the way it would arrive: a keeper with a roar, the rest with a drop. */
+  enter(kind: Kind, x: number, y: number, arenaId: string, i = 0): Foe {
+    const e = makeFoe(`arena:${arenaId}:${this.wave}:${kind}:${i}`, kind, x, y, arenaId);
+    e.awake = true;
+    e.face = Math.sign(this.x - x) || -1;
+    if (e.boss) {
+      const known = this.met.has(kind);
+      this.met.add(kind);
+      setAct(e, "intro", known ? 0.9 : 1.9);
+      if (!known) this.card = { name: keeperNames[kind]?.[0] ?? kind, title: keeperNames[kind]?.[1] ?? "", at: this.time };
+    } else if (kind !== "bat") {
+      e.y -= 260 + i * 46;
+      setAct(e, "notice", 0.62 + i * 0.12);
+    }
+    this.enemies.push(e);
+    return e;
   }
 
   respawn() {
@@ -754,7 +733,7 @@ export class Run {
     this.dash = this.dashCD = this.dashCarry = this.kick = this.recoil = this.swing = this.cool = 0;
     this.clawCD = this.clawVault = this.soar = this.soarCharge = this.freeze = 0;
     this.platVx = 0;
-    this.focus = this.charge = this.parry = this.parryCD = this.hurt = this.fury = 0;
+    this.focus = this.charge = this.parry = this.parryCD = this.hurt = this.fury = this.flurry = this.slowmo = 0;
     this.held = false;
     this.pending = {};
     this.dive = false;
@@ -934,15 +913,27 @@ export class Run {
     this.nextWave();
   }
 
+  /** Out of the room by some other way: the fight is off, and starts over when you return. */
+  private leaveArena() {
+    const a = this.activeArena;
+    if (!a || a.id === "lift" || (this.x > a.x - 260 && this.x < a.x + a.w + 260 && this.y > a.y - 420 && this.y < a.y + a.h + 260)) return;
+    this.enemies = this.enemies.filter((e) => e.arenaId !== a.id);
+    this.activeArena = undefined;
+    this.bolts = [];
+    this.pierGoes = 0;
+  }
+
   nextWave() {
     if (!this.activeArena) return;
     const a = this.activeArena;
     const pack = a.waves[this.wave++];
     const baseY = a.id === "lift" ? this.liftY : a.y + a.h;
     pack.forEach((k, i) => {
-      const sx = a.x + a.w * [0.76, 0.26, 0.54, 0.88][i % 4];
+      // Keepers wait across the room, in plain sight
+      const across = this.x < a.x + a.w / 2 ? 0.74 : 0.26;
+      const sx = a.x + a.w * (roster[k][0] <= 8 && k !== "white" && k !== "axe" ? (a.id === "gates" ? 0.5 : across) : [0.76, 0.26, 0.54, 0.88][i % 4]);
       const sy = k === "bat" ? baseY - 145 : baseY;
-      this.enemies.push(this.makeFoe(`arena:${a.id}:${this.wave}:${i}`, k, sx, sy, a.id));
+      this.enter(k, sx, sy, a.id, i);
     });
     this.waveDelay = 0;
     this.cue("shutter");
@@ -1016,26 +1007,119 @@ export class Run {
     }
   }
 
-  hit(e: Foe, n: number, melee = false) {
-    if (e.hp <= 0) return;
+  /** Lands a blow. `dir` is the way it was travelling. */
+  hit(e: Foe, n: number, melee = false, dir = Math.sign(e.x - this.x) || this.face) {
+    if (e.hp <= 0 || e.act === "dying" || (e.act === "intro" && e.boss)) return;
     e.hp -= n;
     e.flash = 0.13;
+    e.hitAt = this.time;
+    e.hitDir = dir;
+    e.awake = true;
+    const { heft, poise, h } = bodies[e.kind];
     if (melee) {
       this.gain(this.has("Inazuma") ? 1.2 : 1);
       if (this.crest === "Zoan") this.fury = Math.min(5, this.fury + 1);
       if (this.crest === "Ice") e.slow = 2;
       if (this.crest === "Flame") e.burn = 2;
-      if (this.crest === "Dark") e.x += (this.x - e.x) * 0.24;
-      if (this.strong && !e.boss) e.stun = 0.56;
-      if (!e.boss && !this.aim) e.launch = this.strike * (this.strong ? 640 : 400);
+      if (this.crest === "Dark" && !e.boss) e.x += (this.x - e.x) * 0.24;
     }
-    this.spawnBurst(e.x, e.y - 38, e.hp <= 0 ? 14 : 7, this.fruit.color, {
-      speed: e.hp <= 0 ? 270 : 190,
-      up: 70,
-      kind: "spark",
-    });
-    this.effect(e, this.fruit.color, e.hp <= 0 ? 86 : 47, e.hp <= 0 ? 4 : 2);
+    if (heft && !this.aim) e.launch = dir * heft * (this.strong ? 620 : 380);
+    if (e.boss) {
+      if (e.act !== "stagger" && e.act !== "down" && e.act !== "rise") {
+        e.poise += n / this.power;
+        if (e.hp > 0 && e.poise >= poise && e.y >= e.base.y - 2) stagger(e, this, 2.3);
+      }
+    } else if (this.strong && e.hp > 0) stagger(e, this, 0.62);
+    const fatal = e.hp <= 0;
+    const at = { x: e.x - dir * bodies[e.kind].w * 0.4, y: Math.min(e.y - 12, Math.max(e.y - h * 0.9, this.aim ? e.y - h * 0.5 : this.y - 36)) };
+    this.spawnBurst(at.x, at.y, fatal ? 16 : 8, this.fruit.color, { speed: fatal ? 340 : 230, up: 40, kind: "spark", spread: 1.6, angle: dir > 0 ? -0.8 : Math.PI - 0.8 });
+    this.sparks.push({ x: at.x, y: at.y, angle: this.aim ? (this.aim * Math.PI) / 2 : dir > 0 ? 0 : Math.PI, color: "#fff6df", life: SPARK, size: this.strong || fatal ? 1.5 : 1 });
+    this.freeze = Math.max(this.freeze, fatal ? 6 : this.strong ? 6 : 3);
+    this.addTrauma(fatal ? 0.34 : this.strong ? 0.4 : 0.16);
     this.cue("hit");
+  }
+
+  /** Dust, a jolt and a low note where something heavy came down. */
+  thud(x: number, y: number, dust: number, shake = 0.3) {
+    const close = clamp(1.5 - Math.hypot(x - this.x, y - this.y) / 700, 0, 1);
+    this.spawnBurst(x, y - 2, dust, "#d9c7ad", { speed: 120 + dust * 9, up: 70 + dust * 3, size: 4.4, life: 0.5, kind: "dust", gravity: 520 });
+    this.addTrauma(shake * close * (dust > 10 ? 1.5 : 0.7));
+    if (dust > 10 && close) this.cue("slam");
+  }
+  ring(x: number, y: number, color: string, radius: number) {
+    this.fx.push({ x, y, color, radius, life: 0.34 });
+  }
+  shout(foe: Foe, text: string) {
+    this.shouts = this.shouts.filter((l) => l.foe !== foe);
+    this.shouts.push({ foe, text, life: 1.7 });
+  }
+  shoot(s: Shot) {
+    if (this.bolts.length < 90) this.bolts.push(makeBolt(s));
+  }
+
+  /** A parry that meets steel: both sides ring, and only one is ready for it. */
+  clash(e: Foe) {
+    this.parry = 0;
+    this.parryCD = 0;
+    this.invuln = Math.max(this.invuln, 0.42);
+    this.gain(2);
+    this.vx = -this.face * 220;
+    this.recoil = 0.1;
+    this.freeze = Math.max(this.freeze, 9);
+    this.addTrauma(0.5);
+    e.flash = 0.13;
+    e.hitAt = this.time;
+    e.hitDir = Math.sign(e.x - this.x) || 1;
+    this.sparks.push({ x: (this.x + e.x) / 2, y: this.y - 38, angle: 0, color: "#bffcff", life: SPARK * 1.6, size: 2 });
+    this.spawnBurst((this.x + e.x) / 2, this.y - 40, 18, "#c9fdff", { speed: 380, up: 60, kind: "spark" });
+    this.cue("parryPerfect");
+    if (e.boss) {
+      e.poise += 3;
+      if (e.poise >= bodies[e.kind].poise && e.y >= e.base.y - 2) stagger(e, this, 2.3);
+      else {
+        // The combo ends here
+        e.beat = "rest";
+        e.clock = 0;
+        e.span = Math.max(moveOf(e)?.rest ?? 0.6, 0.75);
+      }
+    } else stagger(e, this, 1.15);
+  }
+  deflect(x: number, y: number) {
+    this.gain(1.5);
+    this.freeze = Math.max(this.freeze, 5);
+    this.addTrauma(0.3);
+    this.sparks.push({ x, y, angle: 0, color: "#bffcff", life: SPARK * 1.4, size: 1.5 });
+    this.cue("parryPerfect");
+  }
+
+  corpse(e: Foe) {
+    const dir = this.time - e.hitAt < 0.3 ? e.hitDir : -e.face;
+    this.corpses.push({ foe: { ...e, heads: [] }, x: e.x, y: e.y, vx: dir * (210 + Math.random() * 120), vy: -330, spin: dir * (5 + Math.random() * 4), angle: 0, life: 0.95, floor: e.kind === "bat" ? e.y + 260 : e.base.y });
+    this.spawnBurst(e.x, e.y - 34, 10, "#fff0cf", { speed: 220, up: 80, kind: "silk", gravity: 160, life: 0.5 });
+  }
+  /** The last breath of a keeper. */
+  felled(e: Foe) {
+    this.gain(this.maxHaki);
+    this.corpses = [];
+    void e;
+  }
+  private stepCorpses() {
+    for (const k of this.corpses) {
+      k.life -= dt;
+      k.vy += 1700 * dt;
+      k.x += k.vx * dt;
+      k.y += k.vy * dt;
+      k.angle += k.spin * dt;
+      if (k.y >= k.floor) {
+        k.y = k.floor;
+        k.vy = k.vy > 200 ? -k.vy * 0.32 : 0;
+        k.vx *= 0.6;
+        k.spin *= 0.4;
+      }
+    }
+    this.corpses = this.corpses.filter((k) => k.life > 0);
+    this.shouts = this.shouts.filter((l) => (l.life -= dt) > 0 && l.foe.hp > -1e5);
+    if (this.card && this.time - this.card.at > 3) this.card = undefined;
   }
 
   bounce(mult = 1, key = "foe", x = this.x, y = this.y + 14) {
@@ -1072,24 +1156,13 @@ export class Run {
     this.struck.clear();
     this.pogoStruck.clear();
     this.cue("slash");
+    if (strong) strongArt(this);
+    else if (aim > 0) dropArt(this);
+    else if (!aim && this.combo === 2) finishArt(this);
   }
 
   get reach() {
     return this.fruit.reach * (this.strong ? 1.55 : 1);
-  }
-
-  fire(
-    x: number,
-    y: number,
-    dx: number,
-    dy: number,
-    r: number,
-    color: string,
-    life: number,
-    friendly = false,
-    pool = false,
-  ) {
-    this.bolts.push({ x, y, dx, dy, r, color, life, friendly, fire: color === "#ff7d52", pool, hit: new Set() });
   }
 
   cast(aim: number) {
@@ -1105,69 +1178,7 @@ export class Run {
       return;
     }
     if (this.haki < 3) return;
-    if (aim < 0 && this.has("Burst")) {
-      this.haki -= 3;
-      this.effect(this, "#ffda78", 210, 4);
-      this.spawnBurst(this.x, this.y - 34, 22, "#ffdf85", { speed: 320, up: 60, kind: "silk", gravity: 60 });
-      this.cue("slam");
-      for (const e of this.enemies) {
-        if (Math.hypot(e.x - this.x, e.y - this.y) < 280) {
-          this.hit(e, this.power * 1.4);
-          e.stun = 1.6;
-        }
-      }
-      return;
-    }
-    this.haki -= 3;
-    this.skillFlash = 0.26;
-    this.cue("cast");
-    if (this.crest === "Ice" && !this.onGround) {
-      this.platforms.push({ x: this.x - 76, y: this.y + 8, w: 152, h: 28, kind: "ice", style: "crystal", timer: 4.5 });
-      this.vy = -120;
-      this.airDash = this.double = this.airClaw = true;
-      this.effect(this, "#83e6ff", 78, 1);
-      return;
-    }
-    if (this.crest === "Flame") {
-      this.fire(this.x + this.face * 32, this.y - 36, this.face * 760, 0, 26, "#ff7d52", 0.9, true);
-      if (!this.onGround) {
-        this.vx = -this.face * 240;
-        this.vy = -260;
-        this.recoil = 0.14;
-      }
-      return;
-    }
-    if (this.crest === "Light") {
-      this.fire(this.x + this.face * 34, this.y - 36, this.face * 1020, 0, 20, "#ffe888", 0.65, true);
-      return;
-    }
-    if (this.crest === "Dark") {
-      this.effect(this, "#cf89ff", 190, 3);
-      for (const e of this.enemies) {
-        if (Math.hypot(e.x - this.x, e.y - this.y) < 230) {
-          e.x += (this.x - e.x) * 0.4;
-          this.hit(e, this.power * 2.1);
-        }
-      }
-      return;
-    }
-    if (this.crest === "Zoan") {
-      this.vx = this.face * 740;
-      this.vy = -220;
-      this.kick = 0.2;
-      this.strikeNow(0, true);
-      return;
-    }
-    this.fire(
-      this.x + this.face * 38,
-      this.y - 36,
-      this.face * 680,
-      0,
-      this.crest === "Gear 5" ? 34 : 24,
-      this.fruit.color,
-      0.55,
-      true,
-    );
+    castArt(this, aim);
   }
 
   slam(hitSolid?: Solid) {
@@ -1180,7 +1191,7 @@ export class Run {
     for (const e of this.enemies) {
       if (Math.abs(e.x - this.x) < 175 && Math.abs(e.y - this.y) < 95) {
         this.hit(e, this.power * 1.9);
-        if (this.crest === "Gear 5" && !e.boss) e.stun = 0.9;
+        if (this.crest === "Gear 5" && !e.boss && e.hp > 0) stagger(e, this, 0.9);
       }
     }
     if (hitSolid && hitSolid.breakBy === "smash" && hitSolid.id && !this.has(hitSolid.id)) {
@@ -1234,33 +1245,8 @@ export class Run {
   }
 
   attack() {
+    stepStrike(this);
     const down = this.aim > 0;
-    const up = this.aim < 0;
-    for (const e of this.enemies) {
-      if (this.struck.has(e) || e.hp <= 0) continue;
-      const dx = (e.x - this.x) * this.strike;
-      const dy = e.y - this.y;
-      const hit = down
-        ? Math.abs(e.x - this.x) < 66 && dy > -20 && dy < this.reach + 14
-        : up
-          ? Math.abs(e.x - this.x) < 70 && dy < 18 && dy > -this.reach - 42
-          : dx > -24 && dx < this.reach && Math.abs(dy) < 76;
-      if (!hit) continue;
-      this.struck.add(e);
-      if (e.kind === "shield" && !this.strong && !down && !e.stun && e.face === -this.strike) {
-        this.cue("parryAttempt");
-        this.vx = -this.strike * 260;
-        this.recoil = 0.1;
-        continue;
-      }
-      this.hit(e, this.power * (this.strong ? 1.85 : 1), true);
-      if (down && !this.onGround) this.bounce(1, "foe", e.x, e.y - 40);
-      else if (!this.aim && !this.dash) {
-        // A blow that lands pushes back, so spacing resets by itself
-        this.vx = -this.strike * 160;
-        this.recoil = 0.06;
-      }
-    }
 
     // Silksong Down-Strike Pogo off Void Orbs, Wingmoulds, Patrolling Sawblades & Spikes!
     if (down && !this.onGround) {
@@ -1335,8 +1321,9 @@ export class Run {
     // Gear 5 pogo reflection on enemy bolts
     if (this.crest === "Gear 5" && down && !this.onGround) {
       for (const b of this.bolts) {
-        if (!b.friendly && near(this, b, 68, 78)) {
+        if (!b.friendly && !b.pool && near(this, b, 68, 78)) {
           b.friendly = true;
+          b.hit.clear();
           b.dx = -b.dx * 1.4 || this.face * 480;
           b.dy = -Math.abs(b.dy) - 80;
           this.bounce();
@@ -2228,155 +2215,6 @@ export class Run {
     this.dash = Math.max(0, this.dash - 1);
   }
 
-  stepEnemy(e: Foe) {
-    if (Math.hypot(e.x - this.x, e.y - this.y) > 1050 && !e.boss) return;
-    e.flash = Math.max(0, e.flash - dt);
-    if (e.burn > 0) {
-      e.burn -= dt;
-      e.hp -= 0.75 * dt;
-    }
-    if (e.slow > 0) e.slow -= dt;
-    const t = dt * (e.slow > 0 ? 0.55 : 1);
-    const k = e.kind;
-    if (e.launch) {
-      const pen = e.arenaId ? world.arenaById[e.arenaId] : undefined;
-      e.x = clamp(e.x + e.launch * dt, pen ? pen.x + 42 : e.lo, pen ? pen.x + pen.w - 42 : e.hi);
-      e.launch = Math.abs(e.launch) < 24 ? 0 : e.launch * 0.82;
-    }
-    const fly = k === "bat";
-    const wolf = k === "wolf" || k === "white";
-    const poison = k === "venom" || k === "demon";
-    const heavy = k === "alpha" || k === "bull" || k === "rhino";
-
-    if (e.arenaId === "lift" && !fly) {
-      e.y = this.liftY;
-      e.base.y = this.liftY;
-    }
-
-    if (k === "demon" && e.hp < e.max * 0.65 && e.phase === 1) {
-      e.phase = 2;
-      this.say("Venom Hydra!", 2.4);
-    } else if (k === "demon" && e.hp < e.max * 0.28 && e.phase === 2) {
-      e.phase = 3;
-      this.pierGoes = this.time + 1.4;
-      this.addTrauma(0.7);
-      this.cue("roar");
-      this.say("Hell’s Judgment · The dock edges are collapsing!", 3.2);
-    } else if (k === "hanny" && e.phase === 1 && e.hp <= e.max * 0.5) {
-      e.phase = 2;
-      this.enemies.push(
-        this.makeFoe("arena:duo:rhino", "rhino", world.metrics.duoRhino.x, world.metrics.duoRhino.y, "duo"),
-      );
-      this.say("Minorhinoceros enters the fray!", 2.6);
-    }
-
-    if (e.stun > 0) {
-      e.stun = Math.max(0, e.stun - dt);
-      e.wind = e.attack = 0;
-      e.wait = 0.36;
-      return;
-    }
-
-    const dx = this.x - e.x;
-    const range = heavy ? 116 : e.boss ? 102 : fly ? 44 : wolf ? 58 : 86;
-    const charge =
-      k === "rhino" ||
-      (k === "bull" && e.move % 2 === 0) ||
-      (k === "alpha" && e.move % 2 === 0);
-    const lunge = charge || wolf || fly || k === "hanny" || k === "shield" || (k === "demon" && e.phase === 3);
-
-    const arena = e.arenaId ? world.arenaById[e.arenaId] : undefined;
-    const lo = arena ? arena.x + 42 : e.lo;
-    const hi = arena ? arena.x + arena.w - 42 : e.hi;
-
-    if (e.wind > 0) {
-      e.wind = Math.max(0, e.wind - t);
-      if (!e.wind) {
-        e.attack = charge ? 0.72 : lunge ? 0.36 : 0.22;
-        this.cue("bossAttack");
-        if (k === "bull" && !charge) {
-          for (const s of [-1, 1]) this.fire(e.x, e.y - 16, s * 315, 0, 14, "#ffcd83", 1.9);
-        }
-        if (poison) {
-          const red = k === "demon" && e.phase === 3;
-          const color = red ? "#ff354e" : "#d071ff";
-          this.fire(e.x + e.face * 92, e.y - 6, 0, 0, 52, color, 3.8, false, true);
-          for (let i = 0; i < (e.phase >= 2 ? 3 : 2); i++)
-            this.fire(e.x, e.y - 45 - i * 86, e.face * (295 + i * 52), 0, 18, color, 2.8);
-        }
-      }
-    } else if (e.attack > 0) {
-      e.attack = Math.max(0, e.attack - t);
-      if (lunge) e.x += e.face * (charge ? 610 : fly ? 220 : 440) * t;
-      if (k === "hanny" && e.move % 2) e.y = e.base.y - 118 * Math.sin((e.attack / 0.36) * Math.PI);
-      if (fly) e.y += clamp(this.y - 48 - e.y, -190 * t, 190 * t);
-      if (near(this, e, range, fly ? 62 : 74) && (dx * e.face > -32 || lunge)) {
-        if (this.parry > 0) {
-          this.cue("parryPerfect");
-          this.gain(2);
-          e.stun = 1.05;
-          e.attack = 0;
-          this.hit(e, 3);
-          this.invuln = 0.48;
-          this.effect(e, "#99ffff", 118, 5);
-        } else {
-          this.damage(heavy ? 1.5 : 1, poison, false, e.x);
-        }
-      }
-      if (!e.attack) e.wait = k === "hanny" ? 0.4 : 0.84;
-    } else {
-      e.wait -= t;
-      e.face = Math.sign(dx) || 1;
-      if (fly) e.y += (e.base.y + Math.sin(this.time * 3) * 18 - e.y) * 0.09;
-      if (Math.abs(dx) > (poison ? 210 : range * 0.78) && Math.abs(dx) < (e.boss ? 860 : 380))
-        e.x += e.face * t * (wolf ? 155 : k === "hanny" ? 180 : fly ? 38 : 92);
-      if (
-        e.wait <= 0 &&
-        Math.abs(dx) < (poison || e.boss ? 840 : fly ? 180 : wolf ? 215 : 155) &&
-        Math.abs(this.y - e.y) < (e.boss ? 340 : 145)
-      ) {
-        e.move++;
-        e.wind = fly ? 0.36 : wolf ? 0.28 : heavy ? 0.66 : 0.52;
-        this.cue("telegraph");
-      }
-    }
-    e.x = clamp(e.x, lo, hi);
-  }
-
-  stepShots() {
-    for (const b of this.bolts) {
-      b.life -= dt;
-      b.x += b.dx * dt;
-      b.y += b.dy * dt;
-      // A shot bursts on stone. Poison pools lie on it, so they are left alone.
-      if (!b.pool && b.life > 0 && world.solids.some((s) => b.x > s.x && b.x < s.x + s.w && b.y > s.y + 4 && b.y < s.y + s.h - 4 && this.solidActive(s))) {
-        b.life = 0;
-        this.spawnBurst(b.x - Math.sign(b.dx) * 8, b.y, 10, b.color, { speed: 230, up: 60, kind: "spark" });
-        this.cue("clink");
-        continue;
-      }
-      if (b.friendly) {
-        for (const e of this.enemies) {
-          if (!b.hit.has(e) && e.hp > 0 && near(b, { x: e.x, y: e.y - 38 }, b.r + 36, b.r + 48)) {
-            b.hit.add(e);
-            this.hit(e, this.power * 1.45);
-            if (!b.fire) b.life = 0;
-          }
-        }
-      } else if (near(this, b, b.r + 18, b.pool ? 28 : b.r + 36)) {
-        if (this.parry > 0 && !b.pool) {
-          b.friendly = true;
-          b.dx = -b.dx * 1.3;
-          this.cue("parryPerfect");
-          this.gain(2);
-        } else {
-          this.damage(1, true, false, b.dx ? this.x - b.dx : b.x);
-        }
-      }
-    }
-    this.bolts = this.bolts.filter((b) => b.life > 0);
-  }
-
   stepHazardsAndChases(holdDown = false) {
     this.respite = Math.max(0, this.respite - dt);
 
@@ -2629,6 +2467,14 @@ export class Run {
         if (a[key]) this.pending[key] = true;
       return;
     }
+    if (this.slowmo > 0) {
+      this.slowmo -= dt;
+      this.skip = !this.skip;
+      if (this.skip) {
+        for (const key of ["jump", "cast", "parry", "dash", "use", "hit", "claw"] as const) if (a[key]) this.pending[key] = true;
+        return;
+      }
+    }
     a = { ...a, ...this.pending };
     this.pending = {};
     this.tickCount++;
@@ -2746,7 +2592,7 @@ export class Run {
     }
 
     if (a.parry && !this.parryCD) {
-      this.parry = 0.21;
+      this.parry = 0.18;
       this.parryCD = 0.48;
       this.cue("parryAttempt");
     }
@@ -2763,11 +2609,9 @@ export class Run {
       if (this.tickCount - this.lastStrikePressTick <= PHYSICS.STRIKE_BUFFER_TICKS) {
         this.strikeNow(this.strikeAim);
         this.lastStrikePressTick = NEVER;
-      } else if (a.hit && this.crest !== "Rubber") {
-        this.strikeNow(a.aim ?? 0);
       }
     }
-    this.charge = this.crest === "Rubber" && a.hit ? this.charge + dt : 0;
+    this.charge = a.hit ? this.charge + dt : 0;
     this.held = a.hit;
 
     if (a.heal && !a.hit && !a.dir && this.onGround && this.hp < this.maxHP && this.haki >= 3 && !this.hurt) {
@@ -2850,11 +2694,15 @@ export class Run {
     }
 
     if (this.swing) this.attack();
-    for (const e of this.enemies) this.stepEnemy(e);
-    this.enemies = this.enemies.filter((e) => e.hp > 0);
-    this.stepShots();
+    stepFlurry(this);
+    stepVortex(this);
+    for (const e of [...this.enemies]) stepFoe(e, this);
+    this.enemies = this.enemies.filter((e) => e.hp > 0 || (e.boss && e.hp > -1e5));
+    stepShots(this);
+    this.stepCorpses();
     this.stepHazardsAndChases((a.aim ?? 0) > 0);
 
+    this.leaveArena();
     if (this.activeArena && !this.enemies.some((e) => e.arenaId === this.activeArena!.id)) {
       this.clearArenaWave();
     }

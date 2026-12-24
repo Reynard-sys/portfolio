@@ -1,0 +1,1004 @@
+import { makeOffscreenCanvas, pool } from "../prisonArt";
+import type { Pen } from "../cel";
+import type { Bolt } from "./shots";
+import type { Run } from "./run";
+
+/*
+ * Effects are drawn once as cels (flat tones and an ink line), then played back at 15 to 30
+ * drawings a second. A frame of forty bolts is forty image copies.
+ *
+ * Colour language: whatever can hurt the hero carries a red hairline outside its ink. The
+ * hero's own arts have a pale one, and a shot that was sent back has a mint one.
+ */
+export const TAU = Math.PI * 2;
+export const rnd = (n: number) => {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+export const unit = (n: number) => Math.max(0, Math.min(1, n));
+const ink = "#0b0716";
+const foeRim = "#ff4a5e", ownRim = "#fff8e0", sentRim = "#89ffdc";
+
+/** Lighter above zero, darker below. */
+export function tone(hex: string, k: number) {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const to = k > 0 ? 255 : 0;
+  return "#" + [16, 8, 0].map((s) => {
+    const v = (n >> s) & 255;
+    return Math.round(v + (to - v) * Math.abs(k)).toString(16).padStart(2, "0");
+  }).join("");
+}
+
+// ---------------------------------------------------------------- cels
+export type Cel = { el: HTMLCanvasElement; x: number; y: number; w: number; h: number };
+const cels = new Map<string, Cel>();
+let inked = 0;
+
+/** A drawing made once. `box` is left, top, right, bottom around its own origin. */
+export function cel(key: string, box: readonly [number, number, number, number], draw: (g: Pen) => void, scale = 2) {
+  const had = cels.get(key);
+  if (had) return had;
+  const [x, y, r, b] = box;
+  const el = makeOffscreenCanvas((r - x) * scale, (b - y) * scale);
+  const g = el?.getContext("2d");
+  if (!el || !g) return;
+  // Colours come from the simulation, so keep a ceiling on what is kept
+  inked += el.width * el.height;
+  if (inked > 48e6) {
+    cels.clear();
+    inked = el.width * el.height;
+  }
+  g.scale(scale, scale);
+  g.translate(-x, -y);
+  g.lineJoin = "round";
+  draw(g);
+  const made = { el, x, y, w: r - x, h: b - y };
+  cels.set(key, made);
+  return made;
+}
+export function stamp(c: Pen, k?: Cel) {
+  if (k) c.drawImage(k.el, k.x, k.y, k.w, k.h);
+}
+
+/** The hero's sheets, for the fists. drawHero hands them over. */
+let sheets: HTMLImageElement[] = [];
+export function lendHero(images: HTMLImageElement[]) {
+  sheets = images;
+}
+const cuts = {
+  // sheet, source rectangle, quarter turns that make it point right
+  haki: [6, 790, 1352, 206, 172, -1],
+  bare: [6, 312, 1398, 112, 100, -1],
+} as const;
+/** A real drawn fist pointing right, `size` tall, its knuckles at x = 0. */
+export function drawnFist(which: keyof typeof cuts, size: number, tint?: string) {
+  const [sheet, sx, sy, sw, sh, turn] = cuts[which];
+  const image = sheets[sheet];
+  if (!image?.naturalWidth) return;
+  const long = (size * sh) / sw;
+  return cel(`fist-${which}-${size}-${tint}`, [-long - 2, -size / 2 - 2, 2, size / 2 + 2], (g) => {
+    g.save();
+    g.rotate((turn * Math.PI) / 2);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(image, sx, sy, sw, sh, -size / 2, -long, size, long);
+    g.restore();
+    if (tint) {
+      g.globalCompositeOperation = "source-atop";
+      g.fillStyle = tint;
+      g.fillRect(-long - 2, -size, long + 4, size * 2);
+    }
+  });
+}
+
+// ---------------------------------------------------------------- shapes
+export type V = readonly [number, number];
+/** Every shape winds the same way, so shapes laid over each other join instead of cutting. */
+function wound(pts: V[]) {
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+    area += x * y2 - x2 * y;
+  }
+  return area < 0 ? [...pts].reverse() : pts;
+}
+export function poly(p: Path2D, pts: V[]) {
+  wound(pts).forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y)));
+  p.closePath();
+}
+export function smooth(p: Path2D, pts: V[]) {
+  const q = wound(pts);
+  const mid = (a: V, b: V): V => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const s = mid(q[q.length - 1], q[0]);
+  p.moveTo(s[0], s[1]);
+  q.forEach((v, i) => {
+    const m = mid(v, q[(i + 1) % q.length]);
+    p.quadraticCurveTo(v[0], v[1], m[0], m[1]);
+  });
+  p.closePath();
+}
+export function puff(p: Path2D, x: number, y: number, r: number) {
+  if (r <= 0.3) return;
+  p.moveTo(x + r, y);
+  p.arc(x, y, r, 0, TAU);
+  p.closePath();
+}
+/** A tapered tongue from a round root to a point: flame, smoke, ooze, spray and speed lines. */
+export function lick(p: Path2D, x: number, y: number, a: number, len: number, w: number, bend = 0, belly = 0.25) {
+  const dx = Math.cos(a), dy = Math.sin(a);
+  const one: V[] = [], two: V[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const s = i / 12;
+    const half = w * (s < belly ? Math.sqrt(s / belly) : Math.pow((1 - s) / (1 - belly), 1.15));
+    const along = len * s, off = bend * s * s;
+    one.push([x + dx * along - dy * (off + half), y + dy * along + dx * (off + half)]);
+    two.push([x + dx * along - dy * (off - half), y + dy * along + dx * (off - half)]);
+  }
+  poly(p, [...one, ...two.reverse()]);
+}
+/** A blade of an arc, thin at both tips. `lead` above 1 puts the weight near its front end. */
+export function crescent(p: Path2D, rx: number, ry: number, a0: number, a1: number, thick: number, lead = 1) {
+  const out: V[] = [], back: V[] = [];
+  for (let i = 0; i <= 20; i++) {
+    const s = i / 20, a = a0 + (a1 - a0) * s;
+    const w = thick * Math.pow(Math.sin(Math.PI * Math.pow(s, lead)), 0.8);
+    out.push([Math.cos(a) * rx, Math.sin(a) * ry]);
+    back.push([Math.cos(a) * (rx - w), Math.sin(a) * (ry - w * (ry / rx))]);
+  }
+  poly(p, [...out, ...back.reverse()]);
+}
+/** A star with uneven rays. */
+export function star(p: Path2D, rx: number, ry: number, rays: number, waist: number, seed: number) {
+  const pts: V[] = [];
+  for (let i = 0; i < rays * 2; i++) {
+    const a = (i / (rays * 2)) * TAU + (rnd(seed + i) - 0.5) * 0.22;
+    const k = i % 2 ? waist * (0.8 + rnd(seed + i * 3) * 0.4) : 0.62 + rnd(seed + i * 7) * 0.38;
+    pts.push([Math.cos(a) * rx * k, Math.sin(a) * ry * k]);
+  }
+  poly(p, pts);
+}
+/** Forked lightning as one tapered shape. */
+export function fork(p: Path2D, x: number, y: number, a: number, len: number, w: number, seed: number, depth = 1) {
+  const n = 7, one: V[] = [], two: V[] = [];
+  for (let i = 0; i <= n; i++) {
+    const s = i / n, half = (w * (1 - s)) / 2;
+    const side = i && i < n ? (rnd(seed + i) - 0.5) * len * 0.2 : 0;
+    const qx = x + Math.cos(a) * len * s - Math.sin(a) * side, qy = y + Math.sin(a) * len * s + Math.cos(a) * side;
+    one.push([qx - Math.sin(a) * half, qy + Math.cos(a) * half]);
+    two.push([qx + Math.sin(a) * half, qy - Math.cos(a) * half]);
+    if (depth && (i === 2 || i === 4))
+      fork(p, qx, qy, a + (rnd(seed + i * 9) > 0.5 ? 0.7 : -0.7), len * 0.42, w * 0.55, seed + i * 31, depth - 1);
+  }
+  poly(p, [...one, ...two.reverse()]);
+}
+export const path = (make: (p: Path2D) => void) => {
+  const p = new Path2D();
+  make(p);
+  return p;
+};
+/** Rim, ink, then flat colour. The line sits outside, so the colour keeps its size. */
+export function paint(g: Pen, p: Path2D, fill: string, line = 2, rim = "", edge = ink) {
+  g.lineJoin = "round";
+  if (rim) {
+    g.strokeStyle = rim;
+    g.lineWidth = line * 2 + 2.6;
+    g.stroke(p);
+  }
+  if (line) {
+    g.strokeStyle = edge;
+    g.lineWidth = line * 2;
+    g.stroke(p);
+  }
+  g.fillStyle = fill;
+  g.fill(p);
+}
+
+// ---------------------------------------------------------------- materials
+export type Tongue = readonly [x: number, y: number, a: number, len: number, w: number, bend: number];
+export const fires = {
+  red: ["#4a0c14", "#f2481c", "#ffa62e", "#fff3b0"],
+  bug: ["#1f3d10", "#58b82a", "#c8f04a", "#fbffd0"],
+  dark: ["#d08bff", "#12081f", "#2b1246", "#5a2a8c"],
+  mint: ["#0c4a44", "#3ed6b0", "#a6ffe2", "#f4fffb"],
+  gold: ["#6a3a08", "#ffbe3c", "#ffe99a", "#fffdf0"],
+} as const;
+/** Tongues of one fire in flat tones, each inside the last. */
+export function fire(g: Pen, tongues: Tongue[], pal: readonly string[], line = 2, rim = "") {
+  for (const [k, w, tint] of [[1, 1, pal[1]], [0.72, 0.68, pal[2]], [0.46, 0.38, pal[3]]] as const) {
+    const p = path((q) => tongues.forEach(([x, y, a, len, wide, bend]) =>
+      lick(q, x + Math.cos(a) * wide * (1 - w) * 0.5, y + Math.sin(a) * wide * (1 - w) * 0.5, a, len * k, wide * w, bend * k * k)));
+    paint(g, p, tint, k === 1 ? line : 0, k === 1 ? rim : "", pal[0]);
+  }
+}
+/** One facet lit, one in shade. */
+export function crystal(g: Pen, x: number, y: number, a: number, len: number, w: number, line = 1.8, rim = "") {
+  const dx = Math.cos(a), dy = Math.sin(a);
+  const at = (s: number, o: number): V => [x + dx * len * s - dy * o, y + dy * len * s + dx * o];
+  paint(g, path((p) => poly(p, [at(0, 0), at(0.2, w * 0.7), at(0.62, w), at(1, 0), at(0.62, -w), at(0.2, -w * 0.7)])), "#8fe0ff", line, rim, "#0d2f5c");
+  g.fillStyle = "#e9fcff";
+  g.fill(path((p) => poly(p, [at(0, 0), at(0.2, -w * 0.7), at(0.62, -w), at(1, 0), at(0.55, -w * 0.15)])));
+  g.fillStyle = "#4d9fe0";
+  g.fill(path((p) => poly(p, [at(0.1, w * 0.3), at(0.62, w), at(0.9, w * 0.2), at(0.55, w * 0.45)])));
+}
+export function rubble(g: Pen, x: number, y: number, r: number, seed: number, fill = "#a08c7c", rim = "") {
+  const pts: V[] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU + rnd(seed + i) * 0.5, k = r * (0.78 + rnd(seed + i * 5) * 0.3);
+    pts.push([x + Math.cos(a) * k, y + Math.sin(a) * k]);
+  }
+  paint(g, path((p) => poly(p, pts)), fill, Math.min(2, r * 0.18), rim);
+  g.fillStyle = tone(fill, -0.42);
+  g.fill(path((p) => poly(p, [pts[0], pts[1], pts[2], pts[3], [x - r * 0.1, y + r * 0.28], [x + r * 0.35, y + r * 0.1]])));
+  g.fillStyle = tone(fill, 0.4);
+  g.fill(path((p) => poly(p, [pts[4], pts[5], pts[6], [x - r * 0.05, y - r * 0.3], [x - r * 0.4, y - r * 0.05]])));
+}
+function shade(p: Path2D, x: number, y: number, r: number) {
+  const pts: V[] = [], back: V[] = [];
+  for (let i = 0; i <= 8; i++) {
+    const a = 0.2 + (i / 8) * 2.4;
+    pts.push([x + Math.cos(a) * r, y + Math.sin(a) * r]);
+    back.push([x + Math.cos(a) * r * 0.7 - r * 0.08, y + Math.sin(a) * r * 0.7 - r * 0.12]);
+  }
+  poly(p, [...pts, ...back.reverse()]);
+}
+/** White cartoon cloud: one outline round all the lobes, one lilac shade under each. */
+export function cloud(g: Pen, lobes: (readonly [number, number, number])[], line = 2) {
+  paint(g, path((p) => lobes.forEach(([x, y, r]) => puff(p, x, y, r))), "#ffffff", line, "", "#5a4a94");
+  g.fillStyle = "#cfc6f4";
+  g.fill(path((p) => lobes.forEach(([x, y, r]) => r > 2 && shade(p, x, y, r * 0.82))));
+}
+
+// ---------------------------------------------------------------- memory of each bolt
+type Born = { x: number; y: number; seed: number; side: number };
+const born = new WeakMap<Bolt, Born>();
+let count = 0;
+function origin(g: Run, b: Bolt) {
+  let o = born.get(b);
+  if (!o) born.set(b, (o = { x: b.x, y: b.y, seed: ++count % 97, side: Math.sign(b.dx) || Math.sign(b.x - g.x) || 1 }));
+  return o;
+}
+const rimOf = (b: Bolt) => (!b.friendly ? foeRim : b.parry ? sentRim : ownRim);
+
+type Art = (c: Pen, b: Bolt, o: Born, f: number, g: Run, reduce: boolean) => void;
+/** Drawings per second. */
+const RATE = 18;
+
+// ---------------------------------------------------------------- hostile
+const shot: Art = (c, b, _o, f) => {
+  const r = b.r, i = f % 4, rim = rimOf(b);
+  c.rotate(Math.atan2(b.dy, b.dx));
+  const birth = unit(b.age / 0.07);
+  c.scale(0.4 + birth * 0.6, 1.5 - birth * 0.5);
+  stamp(c, cel(`shot-${b.color}-${r}-${rim}-${i}`, [-r * 5.4, -r * 2, r * 1.5 + 4, r * 2], (g) => {
+    const w = (n: number) => Math.sin((i / 4) * TAU + n) * r;
+    paint(g, path((p) => {
+      lick(p, r, 0, Math.PI, r * 5, r * 0.98, w(0) * 0.6, 0.2);
+      lick(p, r * 0.2, -r * 0.55, Math.PI + 0.3, r * 2.3 + w(1) * 0.4, r * 0.4, w(1) * 0.3);
+      lick(p, r * 0.2, r * 0.55, Math.PI - 0.3, r * 2.3 + w(3) * 0.4, r * 0.4, w(3) * 0.3);
+    }), b.color, 2, rim);
+    g.fillStyle = tone(b.color, 0.55);
+    g.fill(path((p) => lick(p, r * 0.78, -r * 0.08, Math.PI, r * 2.7, r * 0.6, w(0) * 0.25, 0.2)));
+    g.fillStyle = "#fffdf2";
+    g.fill(path((p) => lick(p, r * 0.62, -r * 0.14, Math.PI, r * 1.3, r * 0.34, 0, 0.25)));
+  }));
+};
+
+const blob: Art = (c, b, _o, f) => {
+  const r = b.r, i = f % 5, rim = rimOf(b);
+  c.rotate(Math.atan2(b.dy, b.dx));
+  // It swells out of the mouth and stretches with its speed
+  const birth = unit(b.age / 0.12), pull = Math.min(0.35, Math.hypot(b.dx, b.dy) / 2600);
+  c.scale((0.5 + birth * 0.5) * (1 + pull), (0.5 + birth * 0.5) * (1 - pull * 0.5));
+  stamp(c, cel(`blob-${b.color}-${r}-${rim}-${i}`, [-r * 3.6, -r * 1.6, r * 1.6, r * 1.6], (g) => {
+    const w = (n: number) => 1 + Math.sin((i / 5) * TAU + n) * 0.13;
+    paint(g, path((p) => {
+      smooth(p, [[r * 1.12 * w(0), 0], [r * 0.7, r * 0.95 * w(1)], [-r * 0.5, r * 0.98 * w(2)], [-r * 1.5 * w(3), r * 0.35], [-r * 1.5 * w(4), -r * 0.4], [-r * 0.4, -r * w(5)], [r * 0.7, -r * 0.95 * w(6)]]);
+      lick(p, -r * 0.7, r * 0.15, Math.PI, r * 2.1 * w(2), r * 0.45, r * 0.3 * (w(4) - 1) * 6);
+      puff(p, -r * 2.75, -r * 0.34 * w(1), r * 0.2 * w(3));
+    }), b.color, 2, rim);
+    g.fillStyle = tone(b.color, -0.42);
+    g.fill(path((p) => smooth(p, [[r * 0.8, r * 0.3], [r * 0.4, r * 0.85], [-r * 0.6, r * 0.86], [-r * 1.4, r * 0.3], [-r * 0.4, r * 0.42]])));
+    g.fillStyle = tone(b.color, 0.62);
+    g.fill(path((p) => { lick(p, r * 0.6, -r * 0.62, Math.PI, r * 1.1, r * 0.17, r * 0.12); puff(p, r * 0.72, -r * 0.18, r * 0.13); }));
+  }));
+};
+
+const isRed = (color: string) => {
+  const n = parseInt(color.slice(1, 7), 16);
+  return (n >> 16) > 190 && (n & 255) < 130;
+};
+/** Hell's Judgment does not pool, it grows. */
+function infection(g: Pen, r: number, i: number, n: number) {
+  const ph = (i / 8) * TAU;
+  paint(g, path((p) => {
+    for (let k = 0; k < n; k++) {
+      const u = (k + 0.5) / n, x = (u * 2 - 1) * r * 0.86;
+      lick(p, x, 1, -Math.PI / 2 + (u - 0.5) * 1.1 + Math.sin(ph + k * 2) * 0.09, 13 + rnd(k + r) * 13 * Math.sin(u * Math.PI), 6.5, Math.sin(ph + k) * 3, 0.1);
+    }
+    smooth(p, [[-r, 3], [-r * 0.8, -5], [0, -9], [r * 0.8, -5], [r, 3], [r * 0.7, 5], [-r * 0.7, 5]]);
+  }), "#c4102c", 2, "#ffb0a0", "#2c0209");
+  g.fillStyle = "#5e0416";
+  g.fill(path((p) => smooth(p, [[-r * 0.9, 3], [-r * 0.5, -1], [0, 0], [r * 0.5, -2], [r * 0.9, 3], [0, 5]])));
+  g.fillStyle = "#ff6a4c";
+  g.fill(path((p) => {
+    for (let k = 0; k < 4; k++) fork(p, (k - 1.5) * r * 0.42, 2, -Math.PI / 2 + (rnd(k + i) - 0.5) * 2, 12, 2.6, k + (i >> 1), 0);
+  }));
+  g.fillStyle = "#3a0713b0";
+  g.fill(path((p) => {
+    for (let k = 0; k < 3; k++) {
+      const s = (i / 8 + k / 3) % 1;
+      lick(p, (k - 1) * r * 0.55, -12 - s * 17, -Math.PI / 2, 15, 4.5 * Math.sin(s * Math.PI), Math.sin(ph + k) * 7);
+    }
+  }));
+}
+function venom(g: Pen, r: number, color: string, i: number, n: number) {
+  const ph = (i / 8) * TAU, s = i / 8, bx = (rnd(r) - 0.5) * r;
+  const top: V[] = [];
+  for (let k = 0; k <= n; k++) {
+    const u = k / n;
+    top.push([(u * 2 - 1) * r, -3 - 8 * Math.sin(u * Math.PI) ** 0.6 - Math.sin(ph + k * 1.9) * 2.2]);
+  }
+  paint(g, path((p) => {
+    smooth(p, [...top, [r, 3], [r * 0.7, 5], [-r * 0.7, 5], [-r, 3]]);
+    // Bubbles rise as domes and burst into a crown
+    puff(p, bx, -9, 3 + s * 5);
+    puff(p, -bx * 0.9 + 4, -7, i < 5 ? 2 + i : 0);
+    if (i > 5) for (const a of [-0.7, 0, 0.7]) lick(p, -bx * 0.9 + 4, -8, -Math.PI / 2 + a, 13, 2, a * 4);
+  }), color, 2, "#ff9ad8", "#1d0730");
+  g.fillStyle = tone(color, -0.5);
+  g.fill(path((p) => smooth(p, [[-r * 0.92, 3], [-r * 0.5, 0], [0, 2 + Math.sin(ph)], [r * 0.5, 0], [r * 0.92, 3], [0, 6]])));
+  g.fillStyle = tone(color, 0.55);
+  g.fill(path((p) => {
+    lick(p, -r * 0.55, -6.5, 0, r * 0.5, 1.7, 1);
+    lick(p, r * 0.62, -6, Math.PI, r * 0.3, 1.4, 1);
+    puff(p, bx - 2, -11 - s * 3, 1.2 + s);
+  }));
+}
+const spill: Art = (c, b, o, f) => {
+  const r = b.r * 0.94, i = (f + o.seed) % 8, bad = isRed(b.color), n = Math.max(5, Math.round(r / 8));
+  const open = unit((b.age - b.delay) / 0.13), dry = unit(b.life / 0.3);
+  // Dry venom is flat and thin, which also says it is safe to walk on
+  c.translate(0, 6);
+  c.scale((0.25 + open * 0.75) * (0.55 + dry * 0.45), (1.7 - open * 0.7) * (0.25 + dry * 0.75));
+  stamp(c, cel(`pool-${b.color}-${b.r}-${i}`, [-r - 8, bad ? -46 : -34, r + 8, 7], (g) => (bad ? infection(g, r, i, n) : venom(g, r, b.color, i, n))));
+};
+
+const chloro: Art = (c, b, o, f) => {
+  const r = b.r, i = (f + o.seed) % 8, rim = rimOf(b);
+  const grow = unit(b.age / 0.16), wob = Math.sin(b.age * 17) * 0.07;
+  c.scale((0.35 + grow * 0.65) * (1 + wob), (0.35 + grow * 0.65) * (1 - wob));
+  c.rotate(Math.atan2(b.dy, b.dx));
+  stamp(c, cel(`chloro-${b.color}-${r}-${rim}-${i}`, [-r * 2.5, -r * 1.5, r * 1.5, r * 1.5], (g) => {
+    const ph = (i / 8) * TAU;
+    const skin: V[] = [];
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * TAU, d = r * (1.06 + Math.sin(ph + a * 2) * 0.07 + (Math.cos(a) < -0.7 ? 0.2 : 0));
+      skin.push([Math.cos(a) * d, Math.sin(a) * d]);
+    }
+    // The pinched neck it was blown from still trails behind it
+    const body = path((p) => { smooth(p, skin); lick(p, -r * 0.7, 0, Math.PI, r * 1.5, r * 0.38, Math.sin(ph) * r * 0.5); });
+    paint(g, body, tone(b.color, -0.25) + "e8", 2, rim, "#0a2450");
+    g.save();
+    g.clip(body);
+    g.fillStyle = b.color;
+    g.fill(path((p) => { for (let k = 0; k < 4; k++) puff(p, Math.cos(ph + k * 1.6) * r * 0.45, Math.sin(ph + k * 1.6) * r * 0.45, r * 0.48); }));
+    g.fillStyle = tone(b.color, 0.45);
+    g.rotate(ph);
+    g.fill(path((p) => { crescent(p, r * 0.62, r * 0.62, 0, 2.6, r * 0.24, 1.6); crescent(p, r * 0.34, r * 0.34, 3, 5.6, r * 0.16, 1.6); }));
+    g.restore();
+    g.fillStyle = "#f6feff";
+    g.fill(path((p) => { crescent(p, r * 0.88, r * 0.88, -2.5, -1.35, r * 0.2); puff(p, r * 0.52, -r * 0.62, r * 0.09); crescent(p, r * 0.9, r * 0.9, 0.5, 1.2, r * 0.1); }));
+  }));
+};
+
+const gas: Art = (c, b, o, f, _g, reduce) => {
+  const r = b.r, open = unit(b.age / 0.22), end = 1 - unit(b.life / 0.4);
+  const i = reduce ? 0 : (f >> 1) % 8, d = Math.min(5, Math.floor(end * 6));
+  const grow = 0.35 + 0.65 * (1 - (1 - open) ** 3);
+  c.scale(grow * (o.seed % 2 ? 1 : -1), grow);
+  c.globalAlpha *= 0.8;
+  stamp(c, cel(`gas-${b.color}-${r}-${d ? "d" + d : i}`, [-r * 1.25, -r * 1.05, r * 1.25, r * 1.05], (g) => {
+    const ph = (i / 8) * TAU, k0 = d / 6;
+    // As it dies the lobes part and shrink
+    const lobes = Array.from({ length: 13 }, (_, k) => {
+      const a = (k / 10) * TAU + rnd(k) * 0.5, inner = k > 9 ? 0.25 : 1;
+      return [Math.cos(a) * r * 0.6 * inner * (1 + k0 * 0.55) + Math.sin(ph + k) * r * 0.035, Math.sin(a) * r * 0.4 * inner * (1 + k0 * 0.4) + Math.cos(ph + k * 2) * r * 0.035,
+        r * (0.27 + rnd(k + 4) * 0.12) * (1 - k0) * (k > 9 ? 1.3 : 1)] as const;
+    });
+    paint(g, path((p) => lobes.forEach(([x, y, q]) => puff(p, x, y, q))), tone(b.color, -0.35), 1.8, d ? "" : foeRim + "a0", tone(b.color, -0.78));
+    g.fillStyle = b.color;
+    g.fill(path((p) => lobes.forEach(([x, y, q]) => puff(p, x - q * 0.12, y - q * 0.2, q * 0.8))));
+    g.fillStyle = tone(b.color, 0.42);
+    g.fill(path((p) => lobes.forEach(([x, y, q], k) => { if (k % 3 === 0) puff(p, x - q * 0.25, y - q * 0.4, q * 0.42); })));
+    // Curls of ink, the way a fog is drawn on paper
+    g.fillStyle = tone(b.color, -0.6);
+    for (const [x, y, q, turn] of [[-0.3, 0.04, 0.2, 0], [0.32, -0.1, 0.17, 2], [0.02, 0.24, 0.13, 4]]) {
+      g.save();
+      g.translate(x * r, y * r);
+      g.rotate(turn + Math.sin(ph) * 0.3);
+      g.fill(path((p) => { crescent(p, q * r, q * r, 0, 4.4 * (1 - k0), 3.4 * (1 - k0), 1.5); crescent(p, q * r * 0.45, q * r * 0.45, 3.6, 6.4, 2.2 * (1 - k0)); }));
+      g.restore();
+    }
+  }, r > 80 ? 1.5 : 2));
+};
+
+const wave: Art = (c, b, o, f) => {
+  const h = Math.max(24, b.h), r = b.r, i = f % 4, rim = rimOf(b);
+  const open = unit(b.age / 0.08), end = unit(b.life / 0.16);
+  c.scale(o.side, (0.3 + open * 0.7) * end);
+  stamp(c, cel(`wave-${b.color}-${r}-${h}-${rim}-${i}`, [-r * 4.4, -h * 1.35, r * 2.4, 8], (g) => {
+    const w = (n: number) => Math.sin((i / 4) * TAU + n);
+    const curls = (k: number) => path((p) => {
+      lick(p, -r * 0.55, 6, -Math.PI / 2 - 0.35, h * 1.1 * k, r * 0.95 * k, r * (1.35 + w(0) * 0.14), 0.12);
+      lick(p, -r * 1.45, 6, -Math.PI / 2 - 0.35, h * (0.74 + w(1) * 0.08) * k, r * 0.72 * k, r * 0.95, 0.12);
+      lick(p, -r * 2.25, 6, -Math.PI / 2 - 0.3, h * (0.46 + w(2) * 0.08) * k, r * 0.6 * k, r * 0.7, 0.12);
+      lick(p, r * 0.25, 5, -0.32, r * 1.1 * k, r * 0.4 * k, -r * 0.2);
+    });
+    paint(g, curls(1), b.color, 2.2, rim);
+    g.fillStyle = tone(b.color, 0.45);
+    g.fill(curls(0.7));
+    g.fillStyle = "#fffdf4";
+    g.fill(path((p) => lick(p, -r * 0.28, 2, -Math.PI / 2 - 0.35, h * 0.66, r * 0.26, r * 0.8, 0.1)));
+    // Broken floor rides in front of it and dust hangs behind
+    for (let k = 0; k < 4; k++) rubble(g, r * (0.9 - k * 0.95), -h * (0.1 + rnd(k + i * 3) * 0.55) - (k ? 0 : 4), 3 + rnd(k) * 3, k * 9 + 2);
+    paint(g, path((p) => { for (let k = 0; k < 4; k++) puff(p, -r * (1.6 + k * 0.62), 1 - rnd(k + i) * 5, 7.5 - k * 1.5); }), "#cdb9a8", 1.4);
+  }));
+};
+
+const wheel: Art = (c, b, o, f, _g, reduce) => {
+  const r = b.r, i = f % 6, rim = rimOf(b), spin = b.age * 19 * o.side;
+  const open = unit(b.age / 0.1);
+  c.scale(open, open);
+  c.save();
+  c.scale(o.side, 1);
+  stamp(c, cel(`wheel-fire-${r}-${rim}-${i}`, [-r * 2.9, -r * 1.75, r * 1.75, r * 1.5], (g) => {
+    const ph = (i / 6) * TAU, tongues: Tongue[] = [];
+    for (let k = 0; k < 13; k++) {
+      const a = (k / 13) * TAU + ph / 13, back = Math.cos(a) < 0 ? 1.25 : 0.82;
+      tongues.push([Math.cos(a) * r * 0.68, Math.sin(a) * r * 0.68, a - 1.05, r * (0.62 + rnd(k + i * 5) * 0.4) * back, r * 0.33, r * 0.16]);
+    }
+    // Fire dragged off the back as it runs
+    for (let k = 0; k < 3; k++) tongues.push([-r * 0.6, r * (0.75 - k * 0.55), Math.PI + 0.12 * k, r * (1.5 + rnd(k + i) * 0.6), r * 0.3, -r * 0.35 * Math.sin(ph + k)]);
+    fire(g, tongues, fires.red, 2.2, rim);
+    g.fillStyle = "#3d0a10";
+    g.fill(path((p) => puff(p, 0, 0, r * 0.62)));
+    g.fillStyle = "#a3240f";
+    g.rotate(ph / 3);
+    g.fill(path((p) => { for (let k = 0; k < 3; k++) { const q = r * (0.58 - k * 0.13); crescent(p, q, q, k * 2, k * 2 + 2.7, r * 0.12, 1.8); } }));
+  }));
+  c.restore();
+  c.rotate(reduce ? spin * 0.4 : Math.round(spin * 4) / 4);
+  c.scale(o.side, 1);
+  stamp(c, cel(`wheel-blade-${r}`, [-r * 1.3, -r * 1.3, r * 1.3, r * 1.3], (g) => {
+    for (const s of [1, -1]) {
+      g.save();
+      g.scale(s, s);
+      g.fillStyle = "#ffe9a0";
+      g.fill(path((p) => crescent(p, r * 1.05, r * 1.05, -1.5, -0.08, r * 0.3, 2.2)));
+      paint(g, path((p) => poly(p, [[r * 0.24, -3], [r * 0.7, -5.5], [r * 1.14, -9], [r * 1.02, 0], [r * 0.6, 4], [r * 0.24, 3.4]])), "#dfe8f5", 1.6);
+      g.fillStyle = "#8492ad";
+      g.fill(path((p) => poly(p, [[r * 0.24, 1], [r * 0.6, 1], [r * 1.03, -2.4], [r * 0.6, 4], [r * 0.24, 3.4]])));
+      paint(g, path((p) => poly(p, [[r * 0.16, -7], [r * 0.25, -7], [r * 0.25, 7], [r * 0.16, 7]])), "#ffd15b", 1.3);
+      g.restore();
+    }
+    paint(g, path((p) => poly(p, [[-r * 0.17, -3], [r * 0.17, -3], [r * 0.17, 3], [-r * 0.17, 3]])), "#7c2fae", 1.3);
+  }));
+};
+
+const axe: Art = (c, b, o, _f, _g, reduce) => {
+  const r = b.r, rim = rimOf(b);
+  const turn = b.age * (reduce ? 9 : 21) * o.side;
+  c.rotate(Math.round(turn * 3.2) / 3.2);
+  c.scale(o.side, 1);
+  stamp(c, cel(`axe-${r}-${rim}`, [-r * 1.5, -r * 1.5, r * 1.5, r * 1.5], (g) => {
+    // The path the edge has just cut
+    paint(g, path((p) => { crescent(p, r * 1.2, r * 1.2, -3.5, -1.15, r * 0.34, 2.4); crescent(p, r * 1.05, r * 1.05, 0.3, 1.9, r * 0.13, 2); }), "#f1f5ff", 0, rim);
+    g.fillStyle = "#9db1d8";
+    g.fill(path((p) => crescent(p, r * 0.95, r * 0.95, -3.1, -1.3, r * 0.16, 2.2)));
+    paint(g, path((p) => poly(p, [[-3, -r * 0.7], [3, -r * 0.7], [3.6, r * 1.1], [-3.6, r * 1.1]])), "#8b5a35", 1.8, rim);
+    g.fillStyle = "#e4c08a";
+    for (const y of [0.25, 0.5, 0.75]) g.fillRect(-3.4, r * y, 6.8, 3.4);
+    const bit = (s: number) => path((p) => {
+      p.moveTo(s * 3, -r * 0.88);
+      p.quadraticCurveTo(s * r * 0.45, -r * 0.86, s * r * 0.8, -r * 1.2);
+      p.quadraticCurveTo(s * r * 1.12, -r * 0.62, s * r * 0.76, -r * 0.02);
+      p.quadraticCurveTo(s * r * 0.45, -r * 0.4, s * 3, -r * 0.42);
+      p.closePath();
+    });
+    for (const s of [1, -1]) {
+      paint(g, bit(s), s > 0 ? "#c9d3e6" : "#8593af", 2, rim);
+      g.fillStyle = s > 0 ? "#ffffff" : "#c9d3e6";
+      g.fill(path((p) => poly(p, [[s * r * 0.8, -r * 1.16], [s * r * 0.95, -r * 0.62], [s * r * 0.76, -r * 0.08], [s * r * 0.8, -r * 0.62]])));
+    }
+    paint(g, path((p) => poly(p, [[-6, -r * 0.95], [6, -r * 0.95], [7, -r * 0.36], [-7, -r * 0.36]])), "#e2a53c", 1.6);
+  }));
+};
+
+/** Where a stone will land: a patch of shadow that closes to its true width. */
+function fallMark(c: Pen, b: Bolt, reduce: boolean) {
+  if (b.floor > 1e8) return;
+  const u = b.age < b.delay ? unit(b.age / b.delay) : 1, i = reduce ? 0 : Math.floor(b.age * 12) % 3;
+  c.save();
+  c.translate(b.x, b.floor);
+  c.scale(0.35 + u * 0.65, 0.7 + u * 0.3);
+  stamp(c, cel(`mark-${b.r}-${i}`, [-b.r * 2.2, -16, b.r * 2.2, 8], (g) => {
+    const r = b.r * 1.35;
+    paint(g, path((p) => smooth(p, [[-r, 0], [-r * 0.6, -3.4], [r * 0.1, -4], [r * 0.7, -3], [r, 0], [r * 0.5, 3.4], [-r * 0.5, 3]])), "#12060ed8", 0, foeRim);
+    g.fillStyle = "#e6d3bf";
+    g.fill(path((p) => { for (const s of [-1, 1]) for (let k = 0; k < 3; k++) lick(p, s * r * (0.95 - k * 0.3), -2, -Math.PI / 2 + s * (0.8 - k * 0.2), 6 + rnd(k + i * 7 + s) * 8, 2, s * 3); }));
+  }));
+  c.restore();
+}
+const rock: Art = (c, b, o) => {
+  const r = b.r, k = o.seed % 3;
+  c.save();
+  c.scale(1, 0.3 + unit(b.dy / 900));
+  stamp(c, cel(`rock-air-${r}`, [-r * 1.4, -r * 5, r * 1.4, r], (g) => {
+    paint(g, path((p) => { for (const [x, l, w] of [[-0.75, 3, 0.16], [-0.25, 4.6, 0.24], [0.3, 3.6, 0.2], [0.78, 2.4, 0.14]]) lick(p, x * r, -r * 0.2, -Math.PI / 2, l * r, w * r, 0, 0.1); }), "#e9dccb", 0, "#5b3d3a80");
+  }));
+  c.restore();
+  c.rotate(Math.round(b.age * 14) / 2 * (o.seed % 2 ? 1 : -1));
+  stamp(c, cel(`rock-${r}-${b.color}-${k}`, [-r * 1.4, -r * 1.4, r * 1.4, r * 1.4], (g) => rubble(g, 0, 0, r * 1.05, k * 40, b.color, foeRim)));
+};
+
+// ---------------------------------------------------------------- the hero's arts
+/** A rubber arm from (x, y) to (x2, y2): skin at the shoulder, wider at the wrist. */
+export function stretchArm(c: Pen, x: number, y: number, x2: number, y2: number, w: number, w2: number, sway: number) {
+  if (x2 - x < 4) return;
+  const mx = (x + x2) / 2, my = (y + y2) / 2 + Math.sin(sway * 30) * Math.min(5, (x2 - x) * 0.02), wide = (w + w2) * 0.4;
+  for (const [k, tint] of [[1.8, ink], [0, "#ffb374"]] as const) {
+    c.beginPath();
+    c.moveTo(x, y - w - k);
+    c.quadraticCurveTo(mx, my - wide - k, x2, y2 - w2 - k);
+    c.lineTo(x2, y2 + w2 + k);
+    c.quadraticCurveTo(mx, my + wide + k, x, y + w + k);
+    c.fillStyle = tint;
+    c.fill();
+  }
+  c.beginPath();
+  c.moveTo(x, y + w * 0.3);
+  c.quadraticCurveTo(mx, my + w * 0.35, x2, y2 + w2 * 0.3);
+  c.lineTo(x2, y2 + w2);
+  c.quadraticCurveTo(mx, my + wide, x, y + w);
+  c.fillStyle = "#e0854a";
+  c.fill();
+}
+/** Gear 5: the arm really is that long, and it comes home. */
+const fist: Art = (c, b, o, f, g, reduce) => {
+  const s = o.side, size = b.h * 2.1, i = f % 4;
+  const pop = b.age < 0.1 ? 0.35 + (b.age / 0.1) * 0.85 : 1 + 0.2 * Math.exp(-(b.age - 0.1) * 16) * Math.cos((b.age - 0.1) * 42);
+  const home = unit(1 - b.life / 0.14);
+  const hand = (g.x + s * 14 - b.x) * s, reach = b.r * (1 - home) + (hand + 30) * home;
+  const k = pop * (1 - home * 0.62);
+  c.scale(s, 1);
+  stretchArm(c, hand, g.y - 38 - b.y, reach - size * 0.62 * k, 0, 6, size * 0.2 * k, b.age);
+  c.translate(reach, 0);
+  c.scale(k * (1 + (1 - pop) * 0.4), k);
+  if (!home) stamp(c, cel(`fist-wind-${b.h}-${i}`, [-size * 1.9, -size * 0.95, size * 0.45, size * 0.95], (p) => {
+    const ph = (i / 4) * TAU, lobes: [number, number, number][] = [];
+    for (const t of [-1, 1])
+      for (let n = 0; n < 5; n++) lobes.push([-size * (0.22 + n * 0.27), t * size * (0.5 + 0.1 * Math.sin(n * 1.5 + ph) - n * 0.03), size * (0.2 - n * 0.03)]);
+    cloud(p, lobes);
+  }));
+  stamp(c, drawnFist("haki", size));
+  if (!reduce && !home) stamp(c, cel(`fist-press-${b.h}-${f % 2}`, [-size, -size * 0.8, size * 0.5, size * 0.8], (p) =>
+    paint(p, path((q) => crescent(q, size * 0.32, size * 0.66, -1.2 + (f % 2) * 0.1, 1.2, size * 0.09)), "#ffffff", 1.4, "", "#6d5bb0")));
+};
+const gatling: Art = (c, b, o) => {
+  c.scale(o.side, 1);
+  c.translate(b.r, 0);
+  stamp(c, drawnFist("bare", b.r * 2));
+};
+
+const HIKEN = 330;
+const hiken: Art = (c, b, o, f) => {
+  const r = b.r, i = f % 6, travel = Math.abs(b.x - o.x), end = unit(1 - b.life / 0.14);
+  c.scale(o.side, 1);
+  const swell = 0.55 + 0.45 * unit(b.age / 0.07) + 0.18 * Math.exp(-b.age * 14);
+  c.save();
+  // The column thins and tears away from the back once it is spent
+  c.scale(Math.min(1, (travel + 70) / HIKEN) * (1 - end * 0.35), swell * (1 - end * 0.72));
+  stamp(c, cel(`hiken-${r}-${i}`, [-HIKEN - 10, -r * 2.1, r * 1.5, r * 2.1], (p) => {
+    const ph = (i / 6) * TAU, tongues: Tongue[] = [[r * 0.9, 0, Math.PI, HIKEN * 0.92, r * 0.98, Math.sin(ph) * 10]];
+    for (let k = 0; k < 9; k++)
+      for (const s of [-1, 1])
+        tongues.push([r * 0.5 - k * 31 - (i / 6) * 31, s * r * (0.62 - k * 0.035), Math.PI + s * (0.42 - k * 0.02), 58 + rnd(k * 3 + s + (i >> 1)) * 40, 15 - k * 0.9, -s * (18 + 10 * Math.sin(ph + k))]);
+    fire(p, tongues, fires.red, 2.4, ownRim);
+    p.fillStyle = "#fff3b0";
+    p.fill(path((q) => { for (let k = 0; k < 4; k++) lick(q, r * 0.3 - k * 46 - i * 7, (rnd(k + 2) - 0.5) * r, Math.PI, 66, 5, k % 2 ? 9 : -9); }));
+  }, 1.6));
+  c.restore();
+  if (end >= 0.75) return;
+  const k = swell * (1 - end * 0.5);
+  c.translate(r * 1.12, 0);
+  c.scale(k, k);
+  stamp(c, drawnFist("bare", r * 1.7, "#ff7a10a8"));
+  stamp(c, cel(`hiken-cap-${r}-${i}`, [-r * 2.1, -r * 1.5, r * 0.5, r * 1.5], (p) => {
+    const ph = (i / 6) * TAU, tongues: Tongue[] = [];
+    for (const s of [-1, 1]) for (let n = 0; n < 3; n++) tongues.push([-r * (0.12 + n * 0.3), s * r * (0.72 + n * 0.1), Math.PI + s * 0.35, r * (0.9 + 0.25 * Math.sin(ph + n * 2)), r * 0.2, -s * r * 0.24]);
+    fire(p, tongues, fires.red, 1.6);
+    p.fillStyle = "#fff6c4";
+    p.fill(path((q) => crescent(q, r * 0.22, r * 0.86, -1.15, 1.15, r * 0.12)));
+  }));
+};
+
+const firefly: Art = (c, b, o, f, _g, reduce) => {
+  const r = b.r, i = (f + o.seed) % 6;
+  const beat = reduce ? 1 : 0.86 + 0.18 * Math.sin(b.age * 26 + o.seed), open = unit(b.age / 0.08);
+  pool(c, 0, 0, r * 2.5 * beat, r * 2.5 * beat, "#b8ff4a66");
+  c.rotate(Math.atan2(b.dy, b.dx) * 0.35);
+  c.scale(open, open);
+  stamp(c, cel(`firefly-${r}-${i}`, [-r * 2.6, -r * 1.9, r * 2.6, r * 1.6], (g) => {
+    const s = Math.sin((i / 6) * TAU), up = -Math.PI / 2;
+    // Two beating wings of flame and an ember for a body
+    fire(g, [[0, r * 0.1, up - 0.85, r * (1.5 + 0.3 * s), r * 0.4, -r * 0.5], [0, r * 0.1, up + 0.85, r * (1.5 - 0.3 * s), r * 0.4, r * 0.5],
+      [0, r * 0.75, up, r * 1.9, r * 0.74, s * r * 0.4]], fires.bug, 1.8, ownRim);
+    g.fillStyle = "#ffffff";
+    g.fill(path((p) => star(p, r * 0.7, r * 0.7, 4, 0.2, 3)));
+  }));
+};
+
+const pillar: Art = (c, b, o, f) => {
+  const r = b.r, h = b.h * 2, i = (f + o.seed) % 6, age = b.age - b.delay, up = -Math.PI / 2;
+  c.translate(0, b.h - 10);
+  if (age < 0) {
+    // The floor splits a moment before
+    const u = unit(b.age / b.delay);
+    c.scale(0.3 + u * 0.7, u);
+    stamp(c, cel(`pillar-seed-${r}`, [-r * 1.4, -20, r * 1.4, 7], (g) => fire(g, [[0, 3, -0.12, r * 1.2, 4, 0], [0, 3, Math.PI + 0.12, r * 1.2, 4, 0], [0, 3, up, 17, 6, 3]], fires.red, 1.4)));
+    return;
+  }
+  const rise = 1 - (1 - unit(age / 0.09)) ** 2, end = unit(1 - b.life / 0.2);
+  c.scale((1.5 - 0.5 * unit(age / 0.12)) * (1 - end * 0.85), rise * (1 + end * 0.16));
+  stamp(c, cel(`pillar-${r}-${h}-${i}`, [-r * 2.1, -h * 1.2, r * 2.1, 9], (g) => {
+    const tongues: Tongue[] = [[0, 4, up, h * 1.12, r * 0.98, Math.sin((i / 6) * TAU) * 12]];
+    for (let k = 0; k < 7; k++)
+      for (const s of [-1, 1])
+        tongues.push([s * r * 0.55, 4 - ((k + i / 6) / 7) * h * 0.8, up + s * 0.5, 32 + rnd(k + s * 4 + (i >> 1)) * 22, 9, -s * 12]);
+    tongues.push([-r * 0.6, 4, Math.PI + 0.25, r * 1.1, 8, 5], [r * 0.6, 4, -0.25, r * 1.1, 8, -5]);
+    fire(g, tongues, fires.red, 2.2, ownRim);
+    // Bands that climb it, so it reads as rising rather than standing
+    g.fillStyle = "#ffd75e";
+    g.fill(path((p) => { for (let k = 0; k < 4; k++) lick(p, r * 0.5 * (k % 2 ? 1 : -1), -((k + i / 6) / 4) * h * 0.86, up + (k % 2 ? -0.7 : 0.7), r * 1.3, 4.5, 0); }));
+  }));
+};
+
+const blade: Art = (c, b, _o, f) => {
+  const h = Math.max(b.r, b.h) * 1.08, i = f % 3;
+  c.rotate(Math.atan2(b.dy, b.dx));
+  const open = unit(b.age / 0.06), end = unit(b.life / 0.12);
+  c.scale((0.5 + open * 0.5) * (0.35 + end * 0.65), (0.6 + open * 0.4) * (1.15 - end * 0.15));
+  stamp(c, cel(`crescent-${b.color}-${h}-${i}`, [-h * 1.9, -h * 1.25, h * 0.8, h * 1.25], (g) => {
+    g.translate(-h * 0.2, 0);
+    // Slivers of cut air peel off behind the edge
+    paint(g, path((p) => {
+      for (const [x, y, l] of [[-0.45, -0.8, 1], [-0.1, -0.35, 1.3], [-0.15, 0.3, 1.1], [-0.5, 0.78, 0.9]]) lick(p, x * h, y * h + (i - 1) * 2, Math.PI, l * h * (0.8 + rnd(i + y) * 0.4), h * 0.045);
+      crescent(p, h * 0.42, h * 0.8, -1.3, 1.3, h * 0.1);
+    }), b.color, 0, tone(b.color, -0.55));
+    paint(g, path((p) => crescent(p, h * 0.72, h * 1.08, -1.42, 1.42, h * 0.36)), b.color, 2, ownRim);
+    g.fillStyle = "#ffffff";
+    g.fill(path((p) => crescent(p, h * 0.72, h * 1.04, -1.3, 1.3, h * 0.2)));
+  }));
+};
+
+const beam: Art = (c, b, o, _f, g) => {
+  const s = o.side;
+  c.scale(s, 1);
+  if (b.age < b.delay) {
+    // First only a line of light and the point it has already reached
+    const u = unit(b.age / b.delay);
+    c.fillStyle = "#fffbe0";
+    c.beginPath();
+    c.moveTo((g.x - b.x) * s + 20, -1);
+    c.lineTo(0, -5 * u);
+    c.lineTo(16 * u, 0);
+    c.lineTo(0, 5 * u);
+    c.fill();
+    c.scale(0.2 + u * 0.4, 0.2 + u * 0.4);
+    stamp(c, cel("beam-glint", [-60, -60, 60, 60], (p) => {
+      paint(p, path((q) => star(q, 56, 56, 4, 0.09, 5)), "#ffd95a", 0);
+      p.fillStyle = "#fff";
+      p.fill(path((q) => star(q, 38, 38, 4, 0.1, 5)));
+    }));
+    return;
+  }
+  stamp(c, blast(b.r * 1.12, b.h * 1.12, Math.min(7, Math.floor(unit((b.age - b.delay) / (b.span - b.delay)) * 8))));
+};
+/** A burst of light that opens at full size, hollows out and splinters. Frame 0 to 7. */
+function blast(rx: number, ry: number, i: number) {
+  return cel(`blast-${rx}-${i}`, [-rx * 2, -ry * 1.5, rx * 2, ry * 1.5], (g) => {
+    const u = i / 7;
+    const lance = (p: Path2D, len: number, w: number) => { lick(p, 0, 0, 0, len, w, 0, 0.05); lick(p, 0, 0, Math.PI, len, w, 0, 0.05); };
+    if (i < 3) {
+      const k = [0.8, 1.12, 1.05][i];
+      paint(g, path((p) => { star(p, rx * k, ry * k, 11, 0.56, 4 + i); lance(p, rx * 1.9 * k, 9); }), "#ffb928", 2.4, ownRim, "#7a3c08");
+      g.fillStyle = "#ffef9e";
+      g.fill(path((p) => star(p, rx * 0.82 * k, ry * 0.82 * k, 11, 0.6, 4 + i)));
+      g.fillStyle = "#ffffff";
+      g.fill(path((p) => { star(p, rx * (0.6 - i * 0.16), ry * (0.6 - i * 0.16), 9, 0.55, 9 + i); lance(p, rx * 1.6, 3); }));
+      return;
+    }
+    paint(g, path((p) => {
+      for (let k = 0; k < 13; k++) {
+        const a = (k / 13) * TAU + rnd(k) * 0.3, d = 0.5 + u * 0.5;
+        lick(p, Math.cos(a) * rx * d, Math.sin(a) * ry * d, a, rx * (0.75 - u * 0.4) * (0.6 + rnd(k + 3) * 0.6), 9 * (1.1 - u), 0, 0.35);
+      }
+    }), i < 5 ? "#ffe47c" : "#ffc23a", 1.8, "", "#7a3c08");
+  }, 1.6);
+}
+
+const magatama: Art = (c, b, o, f) => {
+  const r = b.r, age = b.age - b.delay;
+  c.rotate(Math.atan2(b.dy, b.dx));
+  c.save();
+  c.scale(unit(age / 0.1), 1);
+  stamp(c, cel(`magatama-tail-${r}`, [-r * 6, -r, r, r], (g) => {
+    paint(g, path((p) => lick(p, 0, 0, Math.PI, r * 5.6, r * 0.62, 0, 0.1)), "#ffcf3e", 0, "#fff3b8");
+    g.fillStyle = "#ffffff";
+    g.fill(path((p) => lick(p, 0, 0, Math.PI, r * 3.4, r * 0.26, 0, 0.1)));
+  }));
+  c.restore();
+  c.rotate((f + o.seed) * 1.1);
+  const k = 1.5 - 0.5 * unit(age / 0.08);
+  c.scale(k, k);
+  stamp(c, cel(`magatama-${r}`, [-r * 1.8, -r * 1.8, r * 1.8, r * 1.8], (g) => {
+    paint(g, path((p) => { puff(p, 0, -r * 0.35, r * 0.78); lick(p, r * 0.2, -r * 0.3, Math.PI / 2 + 0.05, r * 1.75, r * 0.62, r * 0.95, 0.05); }), "#ffe46a", 1.8, "#fff", "#8a5208");
+    g.fillStyle = "#fffdf0";
+    g.fill(path((p) => crescent(p, r * 0.62, r * 0.8, -2.8, -0.6, r * 0.3)));
+    g.fillStyle = "#8a5208";
+    g.fill(path((p) => puff(p, 0, -r * 0.38, r * 0.22)));
+  }));
+};
+
+const bird: Art = (c, b, o, _f, _g, reduce) => {
+  const r = b.r, i = reduce ? 1 : [0, 1, 2, 3, 2, 1][Math.floor(b.age * 15) % 6];
+  const open = 0.35 + 0.65 * unit(b.age / 0.12), end = unit(b.life / 0.12);
+  c.scale(o.side * open, open * (0.4 + 0.6 * end));
+  if (!reduce) c.translate(0, Math.sin(b.age * 15) * 3);
+  stamp(c, cel(`bird-${r}-${i}`, [-r * 2.7, -r * 1.75, r * 1.45, r * 1.5], (g) => pheasant(g, r, i / 3), 1.6));
+};
+/** Aokiji's Pheasant Beak: a hunting bird made of slabs of ice. `flap` 0 is wings up. */
+function pheasant(g: Pen, r: number, flap: number) {
+  const wing = (x: number, y: number, far: boolean) => {
+    const up = -1.95 - (far ? 0.25 : 0) + flap * (far ? -2 : -2.5);
+    for (let k = 5; k >= 0; k--) crystal(g, x - k * 3.4, y, up - k * (0.24 - flap * 0.02), r * (1.45 - k * 0.12), r * 0.13, 1.5, k ? "" : ownRim);
+  };
+  wing(r * 0.12, -r * 0.16, true);
+  for (let k = 0; k < 5; k++) crystal(g, -r * 0.45, r * 0.05, Math.PI + (k - 2) * 0.17 + flap * 0.12, r * (2 - Math.abs(k - 2) * 0.32), r * 0.1, 1.5);
+  // Breast and neck
+  paint(g, path((p) => poly(p, [[-r * 0.8, r * 0.02], [-r * 0.3, -r * 0.34], [r * 0.3, -r * 0.42], [r * 0.62, -r * 0.62], [r * 0.95, -r * 0.42], [r * 0.7, -r * 0.05], [r * 0.4, r * 0.36], [-r * 0.2, r * 0.42]])), "#8fe0ff", 2, ownRim, "#0d2f5c");
+  g.fillStyle = "#4d9fe0";
+  g.fill(path((p) => poly(p, [[-r * 0.8, r * 0.04], [r * 0.1, r * 0.06], [r * 0.66, -r * 0.08], [r * 0.4, r * 0.34], [-r * 0.2, r * 0.4]])));
+  g.fillStyle = "#eefdff";
+  g.fill(path((p) => poly(p, [[-r * 0.28, -r * 0.3], [r * 0.3, -r * 0.38], [r * 0.6, -r * 0.56], [r * 0.4, -r * 0.18], [-r * 0.1, -r * 0.1]])));
+  // Open beak, crest and a hard little eye
+  paint(g, path((p) => { poly(p, [[r * 0.84, -r * 0.6], [r * 1.34, -r * 0.42], [r * 0.9, -r * 0.36]]); poly(p, [[r * 0.84, -r * 0.34], [r * 1.18, -r * 0.18], [r * 0.76, -r * 0.16]]); }), "#e9fcff", 1.8, ownRim, "#0d2f5c");
+  for (let k = 0; k < 3; k++) crystal(g, r * 0.6, -r * 0.52, -2.35 - k * 0.32, r * (0.62 - k * 0.1), r * 0.07, 1.4);
+  g.fillStyle = "#0b2145";
+  g.fill(path((p) => poly(p, [[r * 0.68, -r * 0.5], [r * 0.86, -r * 0.42], [r * 0.7, -r * 0.38]])));
+  wing(r * 0.06, -r * 0.1, false);
+}
+
+const partisan: Art = (c, b) => {
+  const r = b.r, open = unit(b.age / 0.08);
+  c.rotate(Math.atan2(b.dy, b.dx));
+  c.scale(0.3 + open * 0.7, 1.5 - open * 0.5);
+  stamp(c, cel(`partisan-${r}`, [-r * 5.6, -r * 1.3, r * 1.8, r * 1.3], (g) => {
+    g.fillStyle = "#d8f6ffb0";
+    g.fill(path((p) => { lick(p, -r, -r * 0.6, Math.PI, r * 3.4, 2); lick(p, -r * 0.6, r * 0.7, Math.PI, r * 4.2, 2); }));
+    crystal(g, -r * 4.2, 0, 0, r * 4.6, r * 0.2, 1.8, ownRim);
+    for (const s of [-1, 1]) crystal(g, -r * 0.5, s * r * 0.1, s * 0.62, r * 1.25, r * 0.22, 1.7, ownRim);
+    crystal(g, -r * 0.7, 0, 0, r * 2.3, r * 0.34, 1.8, ownRim);
+    for (const s of [-1, 1]) crystal(g, -r * 0.72, 0, s * 1.9, r * 0.7, r * 0.15, 1.4);
+  }));
+};
+
+/** Smoky arms falling into a hole. */
+export function swirl(g: Pen, r: number, flat: number, ph: number) {
+  const arms = (k: number) => path((p) => {
+    for (let n = 0; n < 5; n++) {
+      const a = (n / 5) * TAU + ph, one: V[] = [], two: V[] = [];
+      for (let j = 0; j <= 14; j++) {
+        const s = j / 14, d = r * (0.18 + 1.05 * s), q = a + s * 2.3, w = r * 0.17 * k * Math.sin(Math.min(1, (1 - s) * 1.25 + 0.02) * Math.PI * 0.5);
+        one.push([Math.cos(q) * (d + w), Math.sin(q) * (d + w) * flat]);
+        two.push([Math.cos(q) * Math.max(0, d - w), Math.sin(q) * Math.max(0, d - w) * flat]);
+      }
+      poly(p, [...one, ...two.reverse()]);
+    }
+  });
+  const hole = (k: number) => path((p) => smooth(p, Array.from({ length: 9 }, (_, n) => {
+    const a = (n / 9) * TAU + ph, d = r * k * (1 + 0.12 * (n % 2));
+    return [Math.cos(a) * d, Math.sin(a) * d * flat] as V;
+  })));
+  const all = arms(1);
+  all.addPath(hole(0.5));
+  paint(g, all, "#1b0b2e", 2.2, "", "#c07cff");
+  g.fillStyle = "#6a35a8";
+  g.fill(arms(0.42));
+  g.fillStyle = "#04010a";
+  g.fill(hole(0.36));
+}
+/** Kurouzu: a palm-sized drain that pulls the light in with it. */
+const kurouzu: Art = (c, b, o, f) => {
+  const r = b.r, i = f % 6, u = 1 - b.life / b.span;
+  const k = (0.55 + 0.6 * unit(u * 4)) * (1 - unit((u - 0.6) / 0.4) * 0.75);
+  c.scale(o.side * k, k);
+  stamp(c, cel(`kurouzu-${r}-${i}`, [-r * 1.5, -r * 1.5, r * 3.1, r * 1.5], (g) => {
+    g.fillStyle = "#b98af0";
+    g.fill(path((p) => { for (let n = 0; n < 6; n++) { const a = (n - 2.5) * 0.24; lick(p, Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9, a, r * (2 - ((i + n * 2) % 6) * 0.22), 3.4, 0, 0.12); } }));
+    swirl(g, r, 1, -(i / 6) * (TAU / 5));
+  }));
+};
+/** Black Hole: darkness poured over the floor, with fingers. */
+const blackHole: Art = (c, b, o, f, _g, reduce) => {
+  const r = b.r, i = reduce ? 0 : (f + o.seed) % 6, u = 1 - b.life / b.span;
+  const open = 1 - (1 - unit(u / 0.2)) ** 3, shut = unit((u - 0.86) / 0.14);
+  c.translate(0, 4);
+  c.scale(open * (1 - shut * 0.8), (0.4 + 0.6 * open) * (1 + shut * 0.3));
+  stamp(c, cel(`hole-${r}-${i}`, [-r * 1.12, -b.h * 1.15, r * 1.12, r * 0.34], (g) => {
+    const ph = (i / 6) * TAU, tongues: Tongue[] = [];
+    for (let k = 0; k < 13; k++) {
+      const s = (k / 12) * 2 - 1, up = Math.sqrt(1 - s * s * 0.86);
+      tongues.push([s * r * 0.94, 2, -Math.PI / 2 - s * 0.55, b.h * (0.5 + rnd(k) * 0.55) * up * (1 + 0.16 * Math.sin(ph + k * 2)), 12, -s * 34 + Math.sin(ph + k) * 9]);
+    }
+    fire(g, tongues, fires.dark, 1.8);
+    swirl(g, r * 0.84, 0.26, -(i / 6) * (TAU / 5));
+    // Light and grit going in
+    g.fillStyle = "#e6c8ff";
+    g.fill(path((p) => { for (let k = 0; k < 7; k++) { const a = k * 0.9 + 0.3, d = r * (1 - ((i + k * 2) % 6) / 8); lick(p, Math.cos(a) * d, Math.sin(a) * d * 0.26, Math.atan2(Math.sin(a) * 0.26, Math.cos(a)), 17, 1.7, 0, 0.1); } }));
+  }, 1.5));
+};
+const vortex: Art = (c, b, o, f, g, reduce) => (b.r < 100 ? kurouzu : blackHole)(c, b, o, f, g, reduce);
+
+/** Liberation: everything swallowed comes back up. */
+const debris: Art = (c, b, _o, f) => {
+  const age = b.age - b.delay;
+  c.translate(0, b.h * 0.52);
+  if (age >= 0) return erupt(c, b, Math.floor(age * 30));
+  if (age < -0.16) return;
+  const k = unit((age + 0.16) / 0.16), i = f % 2;
+  c.scale(1.3 - k * 0.5, k);
+  stamp(c, cel(`debris-swell-${b.r}-${i}`, [-b.r * 0.7, -40, b.r * 0.7, 9], (g) =>
+    fire(g, [-2, -1, 0, 1, 2].map((n) => [n * b.r * 0.2, 4, -Math.PI / 2 + n * 0.16, 34 - Math.abs(n) * 7 + i * 4, 15, n * 3] as const), fires.dark, 1.8)));
+};
+function erupt(c: Pen, b: Bolt, i: number) {
+  if (i > 13) return;
+  const r = b.r, h = b.h * 2;
+  stamp(c, cel(`debris-${r}-${i}`, [-r * 1.35, -h * 1.25, r * 1.35, 14], (g) => {
+    const t = (i + 1) / 14, up = 1 - (1 - Math.min(1, t * 2.6)) ** 2, thin = 1 - unit((t - 0.45) / 0.55);
+    if (thin > 0) {
+      const tongues: Tongue[] = [];
+      for (let k = 0; k < 9; k++) {
+        const s = k / 4 - 1;
+        tongues.push([s * r * 0.34, 5, -Math.PI / 2 + s * 0.52, h * (0.98 - Math.abs(s) * 0.32) * up * (0.84 + rnd(k + (i >> 1)) * 0.24), r * 0.2 * (0.25 + thin * 0.75), s * 28]);
+      }
+      fire(g, tongues, fires.dark, 2.2, thin > 0.5 ? ownRim : "");
+    }
+    for (let k = 0; k < 15; k++) {
+      const s = (k / 14) * 2 - 1 + (rnd(k) - 0.5) * 0.2, v = 1.5 + rnd(k + 7) * 1.1;
+      const y = -h * (v * t * 1.5 - 2.875 * t * t);
+      if (y < 6) rubble(g, s * r * (0.3 + t * 0.85), y, 6 + rnd(k + 3) * 9, k * 13 + (i >> 1), k % 3 ? "#8d7b92" : "#c9b3a0");
+    }
+  }, 1.5));
+}
+
+const arts: Record<Bolt["kind"], Art> = {
+  shot, blob, pool: spill, chloro, gas, wave, wheel, axe, rock,
+  fist, gatling, hiken, firefly, pillar, crescent: blade, beam, magatama, bird, partisan, vortex, debris,
+};
+/** These show themselves before they bite. */
+const early = new Set<Bolt["kind"]>(["pillar", "beam", "debris"]);
+
+/** Draws one technique or projectile at its place in the world. */
+export function drawShot(c: Pen, g: Run, b: Bolt, _t: number, reduce: boolean) {
+  const o = origin(g, b);
+  if (b.kind === "rock") fallMark(c, b, reduce);
+  if (b.age < b.delay && !early.has(b.kind)) return;
+  if (b.x < g.camX - 500 || b.x > g.camX + 1700) return;
+  c.save();
+  c.translate(b.x, b.y);
+  arts[b.kind](c, b, o, Math.floor(b.age * (reduce ? 8 : RATE)), g, reduce);
+  c.restore();
+}
+
+// ---------------------------------------------------------------- how each of them ends
+type Ghost = { b: Bolt; x: number; y: number; at: number };
+const ghosts = new WeakMap<Run, { live: Bolt[]; dead: Ghost[]; time: number }>();
+const LAST = 8, SPEED = 45;
+/** A bolt leaves the list the tick it lands, so its last drawings are played from here. */
+export function drawEndings(c: Pen, g: Run) {
+  let m = ghosts.get(g);
+  if (!m) ghosts.set(g, (m = { live: [], dead: [], time: g.time }));
+  if (g.time !== m.time) {
+    const now = new Set(g.bolts);
+    for (const b of m.live) if (!now.has(b) && b.age >= b.delay) m.dead.push({ b, x: b.x, y: b.y, at: g.time });
+    m.live = [...g.bolts];
+    m.dead = m.dead.filter((d) => g.time - d.at < LAST / SPEED && g.time >= d.at);
+    m.time = g.time;
+  }
+  for (const d of m.dead) {
+    c.save();
+    c.translate(d.x, d.y);
+    ending(c, d.b, Math.min(LAST - 1, Math.floor((g.time - d.at) * SPEED)));
+    c.restore();
+  }
+}
+type Break = "splash" | "ice" | "fire" | "bug" | "light" | "rubble" | "bubble" | "wind" | "cloud";
+const breaks: Partial<Record<Bolt["kind"], Break>> = {
+  shot: "light", blob: "splash", chloro: "bubble", wave: "wind", wheel: "fire", rock: "rubble", gatling: "cloud",
+  hiken: "fire", firefly: "bug", crescent: "wind", magatama: "light", bird: "ice", partisan: "ice",
+};
+function ending(c: Pen, b: Bolt, i: number) {
+  if (b.kind === "debris") {
+    c.translate(0, b.h * 0.52);
+    erupt(c, b, 8 + Math.floor(i * 0.8));
+    return;
+  }
+  const how = breaks[b.kind];
+  if (!how) return;
+  if (b.kind === "rock") c.translate(0, b.floor < 1e8 ? b.floor - b.y : 0);
+  const r = b.kind === "firefly" ? 34 : Math.max(16, Math.min(54, b.r * 1.5));
+  if (how !== "rubble" && how !== "splash") c.rotate(Math.atan2(b.dy, b.dx));
+  stamp(c, shatter(how, b.color, r, i));
+}
+type Shatter = (g: Pen, r: number, u: number, color: string, i: number) => void;
+const ray = (k: number, n: number, r: number) => (k / n) * TAU + rnd(k + r) * 0.5;
+const ease = (u: number) => 1 - (1 - u) ** 3;
+const burn = (pal: readonly string[]): Shatter => (g, r, u) => {
+  const tongues: Tongue[] = [];
+  for (let k = 0; k < 9; k++) {
+    const a = ray(k, 9, r), d = r * ease(u) * 1.15;
+    tongues.push([Math.cos(a) * d, Math.sin(a) * d - u * r * 0.3, a, r * (1.05 - u * 0.75), r * 0.34 * (1 - u) + 0.4, (k % 2 ? 1 : -1) * r * 0.25]);
+  }
+  fire(g, tongues, pal, 1.8 * (1 - u) + 0.4);
+};
+const shatters: Record<Break, Shatter> = {
+  fire: burn(fires.red),
+  bug: burn(fires.bug),
+  ice(g, r, u) {
+    for (let k = 0; k < 9; k++) {
+      const a = ray(k, 9, r), d = r * 1.7 * ease(u) * (0.5 + rnd(k) * 0.6);
+      crystal(g, Math.cos(a) * d, Math.sin(a) * d + r * u * u * 0.7, a + u * 3 * (k % 2 ? 1 : -1), r * 0.8 * (1 - u) + 2, r * 0.17 * (1 - u) + 0.6, 1.4);
+    }
+  },
+  rubble(g, r, u, color, i) {
+    paint(g, path((p) => { for (let k = 0; k < 8; k++) { const s = (k / 7) * 2 - 1; puff(p, s * r * (0.7 + ease(u) * 1.1), -r * 0.2 - rnd(k) * r * 0.5 * ease(u), r * 0.4 * (1 - u) * (1.2 - Math.abs(s) * 0.4)); } }), "#d8c6b2", 1.6, "", "#4a372f");
+    for (let k = 0; k < 7; k++) {
+      const s = (k / 6) * 2 - 1, y = -r * (2.6 + rnd(k)) * u + r * 3 * u * u;
+      if (y < 0) rubble(g, s * r * 1.9 * u, y, r * 0.26 * (0.7 + rnd(k + 2) * 0.6), k * 11 + i, color);
+    }
+  },
+  splash(g, r, u, color) {
+    paint(g, path((p) => {
+      for (let k = 0; k < 7; k++) {
+        const s = (k / 6) * 2 - 1, a = -Math.PI / 2 + s * 1.15, d = r * 0.9 * ease(u);
+        lick(p, Math.cos(a) * d * 0.5, Math.sin(a) * d * 0.5 + r * 0.3, a, r * (1.3 - u * 0.6), r * 0.22 * (1 - u) + 0.5, s * r * 0.5 * u);
+        puff(p, Math.cos(a) * d * 1.9, Math.sin(a) * d * 1.7 + r * 1.5 * u * u, r * 0.13 * (1 - u));
+      }
+    }), color, 1.8, "", "#1d0730");
+  },
+  bubble(g, r, u) {
+    // The skin tears into petals
+    paint(g, path((p) => {
+      for (let k = 0; k < 6; k++) {
+        const a = ray(k, 6, r), d = r * (0.75 + ease(u) * 0.7);
+        crescent(p, d, d, a, a + 0.75 * (1 - u) + 0.1, r * 0.22 * (1 - u));
+        lick(p, Math.cos(a) * r * (0.9 + ease(u)), Math.sin(a) * r * (0.9 + ease(u)), a, r * 0.6 * (1 - u), r * 0.08);
+      }
+    }), "#d6f3ff", 1.6, "", "#0a2450");
+  },
+  cloud(g, r, u) {
+    cloud(g, Array.from({ length: 8 }, (_, k) => { const a = ray(k, 8, r); return [Math.cos(a) * r * (0.4 + ease(u) * 1.1), Math.sin(a) * r * (0.4 + ease(u) * 0.9), r * 0.42 * (1 - u)] as const; }), 1.8);
+  },
+  wind(g, r, u, color) {
+    paint(g, path((p) => { for (let k = 0; k < 6; k++) lick(p, r * (0.2 + ease(u)) * (0.6 + rnd(k) * 0.4), (k / 5 - 0.5) * r * 2.2, (k / 5 - 0.5) * 0.8, r * 1.1 * (1 - u), r * 0.1 * (1 - u) + 0.3); }), "#ffffff", 0, tone(color, -0.2));
+  },
+  light(g, r, u, color, i) {
+    paint(g, path((p) => { for (let k = 0; k < 8; k++) { const a = ray(k, 8, r), d = r * ease(u) * 0.9; lick(p, Math.cos(a) * d, Math.sin(a) * d, a, r * (k % 2 ? 0.6 : 1.15) * (1 - u), r * 0.16 * (1 - u) + 0.4, 0, 0.35); } }), tone(color, 0.35), 1.4, "", tone(color, -0.75));
+    if (i > 1) return;
+    g.fillStyle = "#fffdf0";
+    g.fill(path((p) => star(p, r * 0.7, r * 0.7, 6, 0.4, 2)));
+  },
+};
+function shatter(how: Break, color: string, r: number, i: number) {
+  return cel(`end-${how}-${color}-${r}-${i}`, [-r * 2.4, -r * 2.4, r * 2.4, r * 2.4], (g) => shatters[how](g, r, (i + 1) / LAST, color, i));
+}

@@ -30,6 +30,7 @@ import { crests, floorNumber, world, type Crest } from "./world";
 import { GamepadTracker, readGamepads, rumble } from "../gamepad";
 import { soundBank } from "../sound";
 import { ambience } from "./score";
+import { combatAudio, voices } from "./voices";
 import s from "./campaign.module.css";
 
 const binding: Record<string, string> = {
@@ -147,7 +148,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
       <div className={s.health}>
         <CrestIcon name={g.crest} />
         <div>
-          <div className={s.hearts} aria-label={g.hp + " of " + g.maxHP + " health"}>
+          <div className={s.hearts} data-low={g.hp > 0 && g.hp <= 1} aria-label={g.hp + " of " + g.maxHP + " health"}>
             {Array.from({ length: g.maxHP }, (_, i) => (
               <span key={i}>
                 <Heart fill="#302238" />
@@ -245,13 +246,20 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
       {bosses.length > 0 && (
         <div className={s.boss}>
           {bosses.map((e) => (
-            <div key={e.id}>
-              {BOSS_NAMES[e.kind] ?? e.kind} {e.phase > 1 ? " / " + e.phase : ""}
-              <div className={s.meter}>
-                <i style={{ width: (100 * e.hp) / e.max + "%" }} />
+            <div key={e.id} data-open={e.act === "stagger"}>
+              {BOSS_NAMES[e.kind] ?? e.kind}
+              <div className={s.meter} role="meter" aria-label={`${BOSS_NAMES[e.kind] ?? e.kind} health`} aria-valuenow={Math.max(0, Math.round((100 * e.hp) / e.max))}>
+                <em style={{ width: Math.max(0, (100 * e.hp) / e.max) + "%" }} />
+                <i style={{ width: Math.max(0, (100 * e.hp) / e.max) + "%" }} />
               </div>
             </div>
           ))}
+        </div>
+      )}
+      {g.card && (
+        <div className={s.card} key={g.card.at} role="status">
+          <small>{g.card.title}</small>
+          <strong>{g.card.name}</strong>
         </div>
       )}
       <div className={s.depthGauge} data-ascent={ascending} data-quiet={g.floorBannerTimer <= 0 && !urgent} aria-label={`Depth ${depth} meters`}>
@@ -272,7 +280,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
         </div>
       )}
       {g.notice > 0 && !prompt && (
-        <div className={s.toast} data-boss={bosses.length > 0} role="status">
+        <div className={s.toast} data-boss={bosses.length > 0} data-card={Boolean(g.card)} role="status">
           {g.message}
         </div>
       )}
@@ -298,6 +306,11 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
   );
 }
 
+const LAB = process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_ESCAPE_LAB === "1";
+const lab: { run?: Run; hold?: boolean } = {};
+if (LAB && typeof window !== "undefined")
+  (window as unknown as { __escape: typeof lab }).__escape = lab;
+
 export default function Campaign() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const root = useRef<HTMLElement>(null);
@@ -316,12 +329,15 @@ export default function Campaign() {
     taps = useRef(new Set<string>());
   const bank = useRef<ReturnType<typeof soundBank> | null>(null);
   const score = useRef<ReturnType<typeof ambience> | null>(null);
+  const combat = useRef<ReturnType<typeof combatAudio> | null>(null);
+  const redraw = useRef<(() => void) | null>(null);
   const audio = useRef<AudioContext | null>(null),
     alert = useRef<HTMLAudioElement | null>(null);
   function show(next: Screen) {
     current.current = next;
     setScreen(next);
-    down.current.clear();
+    // Movement keys still held when a menu opens should still count when it closes
+    if (next !== "play" && next !== "chart" && next !== "cell") down.current.clear();
     taps.current.clear();
     if (next !== "play") alert.current?.pause();
     if (game.current && next !== "help" && next !== "title" && next !== "restart")
@@ -333,8 +349,14 @@ export default function Campaign() {
     const g = game.current;
     if (!g) return score.current?.({ biome: "dock", danger: 0, playing: false });
     const chase = g.abyssActive || g.venomActive || g.sphinxActive;
+    const keeper = g.enemies.find((e) => e.boss && e.arenaId);
     score.current?.({
       biome: g.zone.biome,
+      boss: keeper?.kind,
+      phase: keeper?.phase,
+      stagger: keeper?.act === "stagger",
+      hush: keeper?.act === "dying",
+      low: g.hp > 0 && g.hp <= 1,
       danger: chase || g.enemies.some((e) => e.boss && e.arenaId) ? 2 : g.activeArena ? 1 : 0,
       playing: current.current === "play" && !silent.current,
     });
@@ -345,6 +367,7 @@ export default function Campaign() {
         audio.current = new AudioContext();
         bank.current = soundBank(audio.current);
         score.current = ambience(audio.current);
+        combat.current = combatAudio(voices(audio.current));
       }
       void audio.current.resume();
     } catch {}
@@ -356,6 +379,7 @@ export default function Campaign() {
       const thump = THUMP[cue];
       if (thump && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) rumble(...thump);
       if (silent.current) return;
+      if (combat.current?.cue(cue, g)) return;
       if (cue === "alert") {
         const siren = (alert.current ??= new Audio("/arcade/escape/alert.mp3"));
         siren.currentTime = 0;
@@ -392,6 +416,8 @@ export default function Campaign() {
       }
     };
     game.current = g;
+    // Lets the playtest rig hold the clock and look at single ticks. Never in a normal build.
+    if (LAB) lab.run = g;
     g.persist(g.save());
     show("play");
   }
@@ -505,7 +531,7 @@ export default function Campaign() {
         return;
       }
       if (poll.menuDy === -1 && !poll.justPressed.jump && !poll.justPressed.skill && !poll.justPressed.claw) pressed.add("use");
-      acc += elapsed;
+      acc += LAB && lab.hold ? 0 : elapsed;
       while (acc >= 1 / 60) {
         acc -= 1 / 60;
         const pad = tracker.consumeGameplayInput();
@@ -525,6 +551,7 @@ export default function Campaign() {
           clawHeld: keys.has("claw") || Boolean(pad.clawHeld),
           use: pressed.has("use"),
         });
+        if (!silent.current) combat.current?.watch(g);
         pressed.clear();
         if (g.panel !== "play") {
           show(g.panel);
@@ -532,6 +559,14 @@ export default function Campaign() {
         }
         frame++;
       }
+      paint(g, elapsed);
+      if (frame >= stamp + 4) {
+        stamp = frame;
+        music();
+        refresh(frame);
+      }
+    }
+    function paint(g: Run, elapsed: number) {
       const ratio = Math.min(window.devicePixelRatio || 1, 1.75);
       const width = surface.clientWidth,
         height = surface.clientHeight;
@@ -544,15 +579,17 @@ export default function Campaign() {
       }
       c.setTransform(surface.width / w, 0, 0, surface.height / h, 0, 0);
       draw(c, g, art, w, h, reduce.matches, elapsed, acc * 60);
-      if (frame >= stamp + 4) {
-        stamp = frame;
-        music();
-        refresh(frame);
-      }
     }
+    // A paused room still has to fit the window it is shown in
+    redraw.current = () => {
+      if (current.current !== "play" && game.current) paint(game.current, 0);
+    };
+    const watcher = new ResizeObserver(() => redraw.current?.());
+    watcher.observe(surface);
     request = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(request);
+      watcher.disconnect();
       window.removeEventListener("keydown", key);
       window.removeEventListener("keyup", key);
       window.removeEventListener("blur", blur);
@@ -560,6 +597,7 @@ export default function Campaign() {
       void audio.current?.close();
       audio.current = null;
       score.current = null;
+      combat.current = null;
       alert.current?.pause();
     };
   }, []);

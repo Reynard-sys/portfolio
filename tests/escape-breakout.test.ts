@@ -321,8 +321,9 @@ test("Safe Cell persistence, save/load v3, and Gates of Justice endings", () => 
     boss.hp = boss.max * 0.2;
     tick(g);
     assert.ok(g.pierGoes > 0 && !g.phase3);
+    // He gets a death scene before the ending rolls
     boss.hp = 0;
-    tick(g, 240);
+    tick(g, 480);
     assert.equal(g.panel, "end");
     assert.equal(g.trueEnding, all);
   }
@@ -777,7 +778,7 @@ test("the last fight warns before the pier falls and keeps you inside the arena"
   g.invuln = 99;
   g.step(ctrl({}));
   assert.ok(g.pierGoes > g.time + 1 && !g.phase3);
-  for (let i = 0; i < 95; i++) g.step(ctrl({}));
+  for (let i = 0; i < 150; i++) g.step(ctrl({}));
   assert.ok(g.phase3);
   assert.ok(g.ledge.x > 8480);
 

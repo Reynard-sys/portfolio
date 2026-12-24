@@ -5,7 +5,7 @@ export const crests = {
     delay: 0.36,
     bounce: 780,
     art: "Gear Shift",
-    hint: "Hold Strike and release a giant fist. Cast for a rapid flurry.",
+    hint: "Pistol, Pistol, Stamp. Hold for a Gigant Pistol. Cast: Gatling.",
   },
   Zoan: {
     color: "#ffb163",
@@ -13,7 +13,7 @@ export const crests = {
     delay: 0.24,
     bounce: 750,
     art: "Feral Instinct",
-    hint: "Chain claw strikes to build Fury. Cast to pounce.",
+    hint: "Fast claws build Fury, then Rankyaku flies. Hold for Rokuogan. Cast: Kamisori.",
   },
   Light: {
     color: "#ffe888",
@@ -21,7 +21,7 @@ export const crests = {
     delay: 0.25,
     bounce: 830,
     art: "Mirror Blink",
-    hint: "Dash through shields, shots and lasers. Cast for a light blade.",
+    hint: "A sword of light. Hold for a light-speed kick. Cast: Yasakani no Magatama.",
   },
   Ice: {
     color: "#83e6ff",
@@ -29,7 +29,7 @@ export const crests = {
     delay: 0.34,
     bounce: 800,
     art: "Ice Platform",
-    hint: "Strikes slow targets. Cast in midair for a fresh foothold.",
+    hint: "Ice Saber slows. Hold for Partisans. Cast: Pheasant Beak, or a foothold in midair.",
   },
   "Gear 5": {
     color: "#fff4de",
@@ -37,7 +37,7 @@ export const crests = {
     delay: 0.38,
     bounce: 980,
     art: "Toon Force",
-    hint: "Pogo to reflect shots. Slam to launch foes. Cast a giant fist.",
+    hint: "Down-strikes bat shots back. Hold for Dawn Whip. Cast: a giant fist.",
   },
   Flame: {
     color: "#ff7d52",
@@ -45,7 +45,7 @@ export const crests = {
     delay: 0.39,
     bounce: 875,
     art: "Fire Fist",
-    hint: "Strikes ignite. Cast a piercing blast with aerial recoil.",
+    hint: "Strikes burn. Hold for Hibashira. Cast: Hiken, and ride its recoil.",
   },
   Dark: {
     color: "#cf89ff",
@@ -53,7 +53,7 @@ export const crests = {
     delay: 0.49,
     bounce: 790,
     art: "Black Vortex",
-    hint: "Pull attacks inward and cast to explode. Take 25% more damage.",
+    hint: "Slow, crushing blows. Hold for Kurouzu. Cast: Black Hole. Take 25% more damage.",
   },
 } as const;
 export type Crest = keyof typeof crests;
@@ -111,19 +111,19 @@ export const floorNumber = [
 
 /** Enemy roster: [spriteRow, maxHP, drawHeight, patrolSpeed] */
 export const roster = {
-  guard: [9, 3, 76, 86],
-  shield: [10, 5, 86, 62],
-  wolf: [11, 4, 72, 162],
-  bat: [12, 2, 54, 134],
-  white: [1, 4, 78, 92],
-  axe: [0, 6, 92, 74],
-  alpha: [0, 14, 136, 95],
-  bull: [4, 30, 152, 108],
-  rhino: [2, 22, 144, 102],
+  guard: [9, 6, 76, 86],
+  shield: [10, 9, 86, 62],
+  wolf: [11, 6, 72, 162],
+  bat: [12, 4, 54, 134],
+  white: [1, 8, 78, 92],
+  axe: [0, 13, 92, 74],
+  alpha: [0, 56, 136, 95],
+  bull: [4, 88, 152, 108],
+  rhino: [2, 64, 144, 102],
   sphinx: [3, 24, 198, 128],
-  hanny: [5, 30, 132, 126],
-  venom: [6, 36, 166, 96],
-  demon: [6, 44, 192, 118],
+  hanny: [5, 112, 132, 126],
+  venom: [6, 124, 166, 96],
+  demon: [6, 210, 192, 118],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type Kind = keyof typeof roster;
 
