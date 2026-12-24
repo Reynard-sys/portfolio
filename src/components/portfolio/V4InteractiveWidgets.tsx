@@ -39,12 +39,15 @@ export function Gear5HeaderControl({
   audioState = "playing",
   onToggleGear5,
   onToggleSound,
+  labelled = false,
 }: {
   gearMode: GearLevel;
   soundOn: boolean;
   audioState?: AudioPlaybackState;
   onToggleGear5: (el: Element | null) => void;
   onToggleSound: () => void;
+  /** Spell every control out, for the navigation menu where there is room. */
+  labelled?: boolean;
 }) {
   const isGear5 = gearMode === 5;
   const beatSpanRef = useRef<HTMLSpanElement | null>(null);
@@ -58,7 +61,7 @@ export function Gear5HeaderControl({
       if (document.hidden) return;
       const el = beatSpanRef.current;
       if (el) {
-        el.textContent = `GEAR 5 · ${DRUM_BEAT_WORDS[step]}!`;
+        el.textContent = `${DRUM_BEAT_WORDS[step]}!`;
       }
       step = (step + 1) % 4;
     }, 259);
@@ -85,7 +88,7 @@ export function Gear5HeaderControl({
     : "Play background music";
 
   return (
-    <div className="inline-flex items-center gap-1">
+    <div className={`inline-flex items-center ${labelled ? "flex-wrap gap-3" : "gap-1"}`}>
       <sakuga-tooltip
         wrap="true"
         placement="bottom"
@@ -96,17 +99,24 @@ export function Gear5HeaderControl({
           type="button"
           role="switch"
           aria-checked={isGear5}
+          aria-label="Gear 5"
           onClick={(e) => onToggleGear5(e.currentTarget)}
-          className={`rubber-pill inline-flex min-h-[38px] items-center gap-1.5 rounded-full border-2 px-3 py-1 font-mono text-xs font-extrabold transition-colors ${
+          className={`rubber-pill inline-flex min-h-[38px] max-xl:min-h-11 whitespace-nowrap items-center gap-1.5 rounded-full border-2 px-3 py-1 font-mono text-xs font-extrabold transition-colors ${
             isGear5
               ? "border-border-ink bg-accent text-on-accent shadow-[3px_3px_0_var(--color-shadow-cel)]"
               : "border-border-ink bg-surface text-ink shadow-[2px_2px_0_var(--color-shadow-cel)] hover:bg-surface-alt"
           }`}
         >
           <Drum className={`h-3.5 w-3.5 ${isGear5 ? "animate-g5-boing" : "text-punch"}`} />
-          <span ref={beatSpanRef} className="hidden sm:inline">
-            {isGear5 ? "GEAR 5 · DOOM!" : "GEAR 5"}
-          </span>
+          {isGear5 ? (
+            <span>
+              {/* The beat alone is no wider than "GEAR 5", so the tight header never grows. */}
+              <span className={labelled ? undefined : "hidden lg:max-xl:inline"}>GEAR 5 · </span>
+              <span ref={beatSpanRef}>DOOM!</span>
+            </span>
+          ) : (
+            <span>GEAR 5</span>
+          )}
         </button>
       </sakuga-tooltip>
 
@@ -121,7 +131,9 @@ export function Gear5HeaderControl({
           onClick={onToggleSound}
           aria-label={soundAriaLabel}
           aria-pressed={isAudiblyOn}
-          className="rubber-pill grid h-[38px] w-[38px] place-items-center rounded-full border-2 border-border-ink bg-surface text-ink shadow-[2px_2px_0_var(--color-shadow-cel)] hover:bg-surface-alt"
+          className={`rubber-pill inline-flex min-h-[38px] min-w-[38px] items-center justify-center gap-1.5 rounded-full border-2 border-border-ink bg-surface font-mono text-xs font-extrabold text-ink shadow-[2px_2px_0_var(--color-shadow-cel)] hover:bg-surface-alt max-xl:min-h-11 max-xl:min-w-11 ${
+            labelled ? "px-3" : ""
+          }`}
         >
           {isAudiblyOn ? (
             <Volume2 className="h-3.5 w-3.5 text-punch" />
@@ -130,6 +142,7 @@ export function Gear5HeaderControl({
           ) : (
             <VolumeX className="h-3.5 w-3.5 text-muted" />
           )}
+          {labelled && <span>{isAudiblyOn ? "SOUND · ON" : "SOUND · OFF"}</span>}
         </button>
       </sakuga-tooltip>
     </div>

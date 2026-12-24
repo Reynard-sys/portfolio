@@ -19,9 +19,12 @@ import {
 export function Gear5CompanionHeaderToggle({
   enabled,
   onToggle,
+  labelled = false,
 }: {
   enabled: boolean;
   onToggle: () => void;
+  /** Always show the text label, for the navigation menu where there is room. */
+  labelled?: boolean;
 }) {
   return (
     <sakuga-tooltip
@@ -40,7 +43,7 @@ export function Gear5CompanionHeaderToggle({
             : "Gear 5 Luffy off — click to summon playable Luffy"
         }
         onClick={onToggle}
-        className={`rubber-pill inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-2 px-2.5 py-1 font-mono text-xs font-extrabold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-punch ${
+        className={`rubber-pill inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap max-xl:min-h-11 max-xl:min-w-11 rounded-full border-2 px-2.5 py-1 font-mono text-xs font-extrabold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-punch ${
           enabled
             ? "border-border-ink bg-gradient-to-r from-[#6D28D9] to-[#D91B7A] text-white shadow-[3px_3px_0_var(--color-shadow-cel)]"
             : "border-border-ink bg-surface text-ink shadow-[2px_2px_0_var(--color-shadow-cel)] hover:bg-surface-alt"
@@ -51,7 +54,7 @@ export function Gear5CompanionHeaderToggle({
             enabled ? "text-[#FDE047] animate-g5-boing" : "text-accent"
           }`}
         />
-        <span className="hidden xl:inline">
+        <span className={labelled ? undefined : "hidden lg:max-xl:inline min-[90rem]:inline"}>
           {enabled ? "LUFFY · ON" : "PLAY LUFFY"}
         </span>
       </button>
