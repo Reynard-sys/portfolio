@@ -11,6 +11,18 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { createCinematicPipeline } from "@/lib/render3d/pipeline";
+import {
+  createPrintedSurface,
+  createSurface,
+  retireInkOutline,
+} from "@/lib/render3d/surfaces";
+import {
+  createAtmosphereState,
+  createOcean,
+  createSkyDome,
+} from "@/lib/render3d/atmosphere";
 import gsap from "gsap";
 import {
   ChevronLeft,
@@ -29,7 +41,6 @@ import {
 import {
   ResourceTracker,
   createScreentonePortalMaterial,
-  createToonGradientMap,
   fillRoundRect,
   supportsWebGL,
   wrapCanvasText,
@@ -333,96 +344,6 @@ class SunnyDockAudio {
 /* ============================================================================
    CUSTOM GLSL SKY DOME: WATER 7 GOLDEN SUNSET <-> ONIGASHIMA GIANT FULL MOON
    ============================================================================ */
-
-const SUNNY_SKY_VS = `
-  varying vec3 vDir;
-  void main() {
-    vDir = normalize(position);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const SUNNY_SKY_FS = `
-  uniform float uTime;
-  uniform float uMoon;   // 0 = Water 7 Golden Sunset, 1 = Onigashima Giant Full Moon
-  uniform float uBurst;  // 0..1 Coup de Burst crimson-gold overdrive flush
-  varying vec3 vDir;
-
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-  }
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-      u.y
-    );
-  }
-
-  void main() {
-    vec3 dir = normalize(vDir);
-    float up = clamp(dir.y, 0.0, 1.0);
-
-    // Water 7 Golden Sunset Palette
-    vec3 sunHoriz  = vec3(1.00, 0.78, 0.42);
-    vec3 sunMid    = vec3(0.92, 0.36, 0.34);
-    vec3 sunZenith = vec3(0.16, 0.14, 0.38);
-    vec3 sunsetCol = mix(sunHoriz, sunMid, smoothstep(0.0, 0.28, up));
-    sunsetCol = mix(sunsetCol, sunZenith, smoothstep(0.22, 0.80, up));
-
-    // Onigashima Giant Full Moon Night Palette
-    vec3 moonHoriz  = vec3(0.46, 0.12, 0.34);
-    vec3 moonMid    = vec3(0.16, 0.06, 0.28);
-    vec3 moonZenith = vec3(0.04, 0.02, 0.10);
-    vec3 nightCol = mix(moonHoriz, moonMid, smoothstep(0.0, 0.30, up));
-    nightCol = mix(nightCol, moonZenith, smoothstep(0.24, 0.82, up));
-
-    vec3 col = mix(sunsetCol, nightCol, uMoon);
-
-    // Iconic Giant Celestial Disc behind the Soldier Dock (-Z)
-    vec3 orbDir = normalize(vec3(0.0, mix(0.22, 0.30, uMoon), -1.0));
-    float orbDot = max(dot(dir, orbDir), 0.0);
-    float discSize = mix(0.968, 0.962, uMoon);
-    float disc = smoothstep(discSize, discSize + 0.0055, orbDot);
-    float halo = pow(orbDot, 11.0) * mix(0.68, 0.52, uMoon);
-
-    vec2 orbLocal = (dir.xy - orbDir.xy) * 14.0;
-    float crater = noise(orbLocal * 2.2) * 0.16 * uMoon;
-
-    vec3 sunDiscCol  = vec3(1.00, 0.95, 0.72);
-    vec3 moonDiscCol = vec3(0.99, 0.96, 0.84) - vec3(crater * 0.55, crater * 0.5, crater * 0.28);
-    vec3 orbCol = mix(sunDiscCol, moonDiscCol, uMoon);
-
-    vec3 haloCol = mix(vec3(1.0, 0.68, 0.28), vec3(0.86, 0.42, 0.96), uMoon);
-    col += haloCol * halo;
-    col = mix(col, orbCol, disc);
-
-    // Stylized 2-Band Anime Cloud Ribbons
-    vec2 cUv = dir.xz / (abs(dir.y) + 0.32) * 1.1 + vec2(uTime * 0.022, -uTime * 0.01);
-    float cn = noise(cUv * 1.5) * 0.65 + noise(cUv * 3.2 + 2.4) * 0.35;
-    float cMask = smoothstep(0.46, 0.55, cn) * smoothstep(0.02, 0.24, up) * smoothstep(0.75, 0.35, up);
-    vec3 cSunset = vec3(1.0, 0.72, 0.56);
-    vec3 cNight  = vec3(0.28, 0.10, 0.36);
-    col = mix(col, mix(cSunset, cNight, uMoon), cMask * mix(0.55, 0.68, uMoon));
-
-    // Twinkling stars in upper Onigashima night sky
-    if (uMoon > 0.05 && up > 0.22) {
-      vec2 starGrid = floor(dir.xz / (dir.y + 0.4) * 42.0);
-      float sRand = hash(starGrid);
-      float twinkle = 0.6 + 0.4 * sin(uTime * 3.0 + sRand * 50.0);
-      float star = step(0.992, sRand) * twinkle * smoothstep(0.22, 0.48, up) * (1.0 - disc);
-      col += vec3(1.0, 0.95, 0.85) * star * uMoon;
-    }
-
-    // Coup de Burst Crimson-Gold Energy Flush
-    col = mix(col, col * vec3(1.18, 0.68, 0.76) + vec3(0.28, 0.05, 0.08), uBurst * 0.62);
-
-    gl_FragColor = vec4(col, 1.0);
-  }
-`;
 
 /* ============================================================================
    HIGH-RES 1024×1320 WANTED-POSTER × REAL GAME ARTWORK TEXTURE
@@ -1148,8 +1069,8 @@ interface GameMonolithRig {
   group: THREE.Group;
   frontMat: THREE.ShaderMaterial;
   backMat: THREE.MeshBasicMaterial;
-  slabMat: THREE.MeshToonMaterial;
-  trimMat: THREE.MeshBasicMaterial;
+  slabMat: THREE.MeshStandardMaterial;
+  trimMat: THREE.MeshStandardMaterial;
   glowMat: THREE.MeshBasicMaterial;
   redrawPoster: (bestScore: number) => void;
   hoverAmount: number;
@@ -1410,10 +1331,6 @@ export function SunnyGameDockStage({
     const initW = Math.max(280, host.clientWidth || 960);
     const initH = Math.max(360, host.clientHeight || 680);
 
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.NoToneMapping;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.setSize(initW, initH, false);
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
@@ -1482,33 +1399,18 @@ export function SunnyGameDockStage({
     coreLight.position.set(0, 2.1, 0.8);
     scene.add(coreLight);
 
-    const toonGradient = createToonGradientMap(tracker);
-    const inkMat = tracker.trackMat(
-      new THREE.MeshBasicMaterial({ color: 0x160b24, side: THREE.BackSide })
+    const inkMat = retireInkOutline(
+      tracker.trackMat(
+        new THREE.MeshBasicMaterial({ color: 0x160b24, side: THREE.BackSide })
+      )
     );
 
     /* ------------------------------------------------------------------------
        1. WATER 7 GOLDEN SUNSET <-> ONIGASHIMA FULL MOON GLSL SKY DOME
        ------------------------------------------------------------------------ */
-    const skyUniforms = {
-      uTime: { value: 0 },
-      uMoon: { value: moonRef.current ? 1 : 0 },
-      uBurst: { value: 0 },
-    };
-    const skyDome = new THREE.Mesh(
-      tracker.trackGeo(new THREE.SphereGeometry(84, 36, 22)),
-      tracker.trackMat(
-        new THREE.ShaderMaterial({
-          vertexShader: SUNNY_SKY_VS,
-          fragmentShader: SUNNY_SKY_FS,
-          uniforms: skyUniforms,
-          side: THREE.BackSide,
-          depthWrite: false,
-          fog: false,
-        })
-      )
-    );
-    scene.add(skyDome);
+    const atmosphere = createAtmosphereState(tracker, "harbor");
+    const skyDome = createSkyDome(tracker, atmosphere, 84);
+    scene.add(skyDome.mesh);
 
     /* ------------------------------------------------------------------------
        2. DISTANT WATER 7 ARCHES & CRIMSON TORII SILHOUETTES + HARBOR SHEEN
@@ -1516,44 +1418,21 @@ export function SunnyGameDockStage({
     const horizonGroup = new THREE.Group();
     scene.add(horizonGroup);
 
-    const silhouetteMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({
-        color: 0x3c1e3b,
-        gradientMap: toonGradient,
-      })
-    );
-    const crimsonToriiMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({
-        color: 0xb91c1c,
-        gradientMap: toonGradient,
-      })
-    );
-    const goldMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({
-        color: 0xf59e0b,
-        gradientMap: toonGradient,
-      })
-    );
-    const brassMat = tracker.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xfbbf24,
-        emissive: 0x92400e,
-        emissiveIntensity: 0.35,
-        roughness: 0.25,
-        metalness: 0.85,
-      })
-    );
+    const silhouetteMat = createSurface(tracker, "rock", { color: 0x3c1e3b });
+    const crimsonToriiMat = createSurface(tracker, "lacquer", { color: 0xb91c1c });
+    const goldMat = createSurface(tracker, "gold", { color: 0xf59e0b });
+    const brassMat = createSurface(tracker, "brass", { color: 0xd9a441 });
 
-    const harborMat = tracker.trackMat(
-      new THREE.MeshBasicMaterial({ color: 0x1c2548 })
-    );
-    const harborDisk = new THREE.Mesh(
-      tracker.trackGeo(new THREE.CircleGeometry(74, 48)),
-      harborMat
-    );
-    harborDisk.rotation.x = -Math.PI / 2;
-    harborDisk.position.y = -2.2;
-    horizonGroup.add(harborDisk);
+    // Live harbor water that mirrors the sunset or the full moon
+    const harborSea = createOcean(tracker, {
+      set: "harbor",
+      y: -1.75,
+      wakeRadius: 7.9,
+    });
+    harborSea.uniforms.uAmp.value = 0.24;
+    harborSea.uniforms.uDawn.value = 1;
+    harborSea.uniforms.uFogDensity.value = 0.012;
+    horizonGroup.add(harborSea.mesh);
 
     const buildToriiGate = (x: number, z: number, rotY: number, scale: number) => {
       const g = new THREE.Group();
@@ -1562,7 +1441,7 @@ export function SunnyGameDockStage({
       g.scale.setScalar(scale);
 
       const pillarGeo = tracker.trackGeo(
-        new THREE.CylinderGeometry(0.28, 0.36, 7.6, 10)
+        new THREE.CylinderGeometry(0.28, 0.36, 7.6, 28)
       );
       [-2.1, 2.1].forEach((px) => {
         const p = new THREE.Mesh(pillarGeo, crimsonToriiMat);
@@ -1570,19 +1449,19 @@ export function SunnyGameDockStage({
         g.add(p);
       });
       const topBeam = new THREE.Mesh(
-        tracker.trackGeo(new THREE.BoxGeometry(6.8, 0.56, 0.65)),
+        tracker.trackGeo(new RoundedBoxGeometry(6.8, 0.56, 0.65, 3, 0.07)),
         crimsonToriiMat
       );
       topBeam.position.set(0, 7.6, 0);
       g.add(topBeam);
       const topCap = new THREE.Mesh(
-        tracker.trackGeo(new THREE.BoxGeometry(7.3, 0.26, 0.78)),
+        tracker.trackGeo(new RoundedBoxGeometry(7.3, 0.26, 0.78, 3, 0.07)),
         silhouetteMat
       );
       topCap.position.set(0, 7.98, 0);
       g.add(topCap);
       const subBeam = new THREE.Mesh(
-        tracker.trackGeo(new THREE.BoxGeometry(5.6, 0.38, 0.44)),
+        tracker.trackGeo(new RoundedBoxGeometry(5.6, 0.38, 0.44, 3, 0.05)),
         crimsonToriiMat
       );
       subBeam.position.set(0, 6.3, 0);
@@ -1604,7 +1483,7 @@ export function SunnyGameDockStage({
       ag.position.set(x, -2.2, z);
       ag.rotation.y = rotY;
       const archRing = new THREE.Mesh(
-        tracker.trackGeo(new THREE.TorusGeometry(4.2, 0.52, 8, 22, Math.PI)),
+        tracker.trackGeo(new THREE.TorusGeometry(4.2, 0.52, 20, 64, Math.PI)),
         silhouetteMat
       );
       archRing.position.y = 4.6;
@@ -1627,19 +1506,13 @@ export function SunnyGameDockStage({
     scene.add(dockGroup);
 
     const outerRimR = Math.max(turntableRadius + 0.95, 6.4);
-    const outerBaseMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({ color: 0x26142c, gradientMap: toonGradient })
-    );
-    const sunnyCrimsonMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({ color: 0xb91c1c, gradientMap: toonGradient })
-    );
-    const sunnyIvoryMat = tracker.trackMat(
-      new THREE.MeshToonMaterial({ color: 0xfef3c7, gradientMap: toonGradient })
-    );
+    const outerBaseMat = createSurface(tracker, "wood", { color: 0x26142c });
+    const sunnyCrimsonMat = createSurface(tracker, "lacquer", { color: 0xb91c1c });
+    const sunnyIvoryMat = createSurface(tracker, "paintedWood", { color: 0xfef3c7 });
 
     const outerFloor = new THREE.Mesh(
       tracker.trackGeo(
-        new THREE.CylinderGeometry(outerRimR + 0.5, outerRimR + 0.85, 1.45, 56)
+        new THREE.CylinderGeometry(outerRimR + 0.5, outerRimR + 0.85, 1.45, 96)
       ),
       outerBaseMat
     );
@@ -1648,7 +1521,7 @@ export function SunnyGameDockStage({
 
     // Bold Red & Ink Thousand Sunny Bulkhead Collar Ring
     const collarTorus = new THREE.Mesh(
-      tracker.trackGeo(new THREE.TorusGeometry(outerRimR + 0.15, 0.24, 10, 64)),
+      tracker.trackGeo(new THREE.TorusGeometry(outerRimR + 0.15, 0.24, 24, 128)),
       sunnyCrimsonMat
     );
     collarTorus.rotation.x = Math.PI / 2;
@@ -1668,7 +1541,7 @@ export function SunnyGameDockStage({
       new THREE.MeshStandardMaterial({
         color: 0xfef08a,
         emissive: 0xf59e0b,
-        emissiveIntensity: 1.8,
+        emissiveIntensity: 2.6,
         roughness: 0.2,
       })
     );
@@ -1678,21 +1551,21 @@ export function SunnyGameDockStage({
       const pz = -Math.cos(a) * (outerRimR + 0.12);
 
       const pylon = new THREE.Mesh(
-        tracker.trackGeo(new THREE.CylinderGeometry(0.16, 0.24, 0.7, 10)),
+        tracker.trackGeo(new THREE.CylinderGeometry(0.16, 0.24, 0.7, 24)),
         sunnyIvoryMat
       );
       pylon.position.set(px, 0.36, pz);
       dockGroup.add(pylon);
 
       const cap = new THREE.Mesh(
-        tracker.trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.14, 10)),
+        tracker.trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.14, 24)),
         goldMat
       );
       cap.position.set(px, 0.75, pz);
       dockGroup.add(cap);
 
       const orb = new THREE.Mesh(
-        tracker.trackGeo(new THREE.SphereGeometry(0.12, 10, 8)),
+        tracker.trackGeo(new THREE.SphereGeometry(0.12, 20, 16)),
         pylonBeaconMat
       );
       orb.position.set(px, 0.91, pz);
@@ -1706,14 +1579,14 @@ export function SunnyGameDockStage({
 
     const gearTorus = new THREE.Mesh(
       tracker.trackGeo(
-        new THREE.TorusGeometry(turntableRadius + 0.28, 0.095, 8, 60)
+        new THREE.TorusGeometry(turntableRadius + 0.28, 0.095, 16, 128)
       ),
       brassMat
     );
     gearTorus.rotation.x = Math.PI / 2;
     gearRingGroup.add(gearTorus);
 
-    const toothGeo = tracker.trackGeo(new THREE.BoxGeometry(0.26, 0.12, 0.34));
+    const toothGeo = tracker.trackGeo(new RoundedBoxGeometry(0.26, 0.12, 0.34, 2, 0.025));
     for (let t = 0; t < 28; t++) {
       const a = (t / 28) * Math.PI * 2;
       const tooth = new THREE.Mesh(toothGeo, brassMat);
@@ -1740,18 +1613,14 @@ export function SunnyGameDockStage({
       new THREE.CircleGeometry(turntableRadius, 64)
     );
     dockDiskGeo.rotateX(-Math.PI / 2);
-    const dockDiskMat = tracker.trackMat(
-      new THREE.MeshBasicMaterial({ map: dockTex })
-    );
+    const dockDiskMat = createSurface(tracker, "lacquer", {
+      map: dockTex,
+      roughness: 0.34,
+      detailBump: 0.004,
+    });
     turntablePivot.add(new THREE.Mesh(dockDiskGeo, dockDiskMat));
 
-    const dockRimMat = tracker.trackMat(
-      new THREE.MeshBasicMaterial({
-        color: 0xfbbf24,
-        transparent: true,
-        opacity: 0.88,
-      })
-    );
+    const dockRimMat = createSurface(tracker, "brass", { color: 0xfbbf24 });
     const dockRimTorus = new THREE.Mesh(
       tracker.trackGeo(
         new THREE.TorusGeometry(turntableRadius * 0.99, 0.056, 8, 64)
@@ -1798,7 +1667,7 @@ export function SunnyGameDockStage({
     dockGroup.add(logPoseRoot);
 
     const plinthBase = new THREE.Mesh(
-      tracker.trackGeo(new THREE.CylinderGeometry(1.26, 1.48, 0.36, 24)),
+      tracker.trackGeo(new THREE.CylinderGeometry(1.26, 1.48, 0.36, 64)),
       sunnyCrimsonMat
     );
     plinthBase.position.y = 0.18;
@@ -1811,14 +1680,14 @@ export function SunnyGameDockStage({
     logPoseRoot.add(plinthBaseOut);
 
     const plinthCollar = new THREE.Mesh(
-      tracker.trackGeo(new THREE.CylinderGeometry(0.98, 1.12, 0.4, 24)),
+      tracker.trackGeo(new THREE.CylinderGeometry(0.98, 1.12, 0.4, 64)),
       brassMat
     );
     plinthCollar.position.y = 0.54;
     logPoseRoot.add(plinthCollar);
 
     // Thousand Sunny Lion-Mane Sun Crest Petals
-    const petalGeo = tracker.trackGeo(new THREE.ConeGeometry(0.25, 0.66, 6));
+    const petalGeo = tracker.trackGeo(new THREE.ConeGeometry(0.25, 0.66, 20));
     petalGeo.rotateX(Math.PI / 2);
     const maneGroup = new THREE.Group();
     maneGroup.position.y = 0.44;
@@ -1871,33 +1740,36 @@ export function SunnyGameDockStage({
     logPoseRoot.add(astrolabeGroup);
 
     const armillaryOuter = new THREE.Mesh(
-      tracker.trackGeo(new THREE.TorusGeometry(0.98, 0.048, 10, 40)),
+      tracker.trackGeo(new THREE.TorusGeometry(0.98, 0.048, 16, 96)),
       brassMat
     );
     armillaryOuter.rotation.x = 0.55;
     astrolabeGroup.add(armillaryOuter);
 
     const armillaryInner = new THREE.Mesh(
-      tracker.trackGeo(new THREE.TorusGeometry(0.8, 0.038, 10, 36)),
+      tracker.trackGeo(new THREE.TorusGeometry(0.8, 0.038, 16, 96)),
       goldMat
     );
     armillaryInner.rotation.y = 0.7;
     astrolabeGroup.add(armillaryInner);
 
     const domeMat = tracker.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xe0f2fe,
+      new THREE.MeshPhysicalMaterial({
+        color: 0xe8f6ff,
         emissive: 0x38bdf8,
-        emissiveIntensity: 0.36,
+        emissiveIntensity: 0.12,
         transparent: true,
-        opacity: 0.4,
-        roughness: 0.08,
-        metalness: 0.15,
+        opacity: 0.26,
+        roughness: 0.03,
+        clearcoat: 1,
+        clearcoatRoughness: 0.02,
+        envMapIntensity: 2.4,
+        depthWrite: false,
       })
     );
     astrolabeGroup.add(
       new THREE.Mesh(
-        tracker.trackGeo(new THREE.SphereGeometry(0.62, 24, 18)),
+        tracker.trackGeo(new THREE.SphereGeometry(0.62, 48, 32)),
         domeMat
       )
     );
@@ -2232,13 +2104,13 @@ export function SunnyGameDockStage({
     drumAnchor.add(drumGroup);
 
     const slabGeo = tracker.trackGeo(
-      new THREE.BoxGeometry(cardW + 0.18, cardH + 0.18, 0.14)
+      new RoundedBoxGeometry(cardW + 0.16, cardH + 0.16, 0.15, 4, 0.045)
     );
     const outlineGeo = tracker.trackGeo(
       new THREE.BoxGeometry(cardW + 0.28, cardH + 0.28, 0.22)
     );
     const trimGeo = tracker.trackGeo(
-      new THREE.BoxGeometry(cardW + 0.22, cardH + 0.22, 0.088)
+      new RoundedBoxGeometry(cardW + 0.26, cardH + 0.26, 0.09, 4, 0.04)
     );
     const glowGeo = tracker.trackGeo(
       new THREE.PlaneGeometry(cardW + 0.62, cardH + 0.62)
@@ -2275,24 +2147,14 @@ export function SunnyGameDockStage({
       cardGroup.rotation.y = baseTheta;
       drumGroup.add(cardGroup);
 
-      const slabMat = tracker.trackMat(
-        new THREE.MeshToonMaterial({
-          color: 0x26140c,
-          gradientMap: toonGradient,
-          transparent: true,
-          opacity: 1,
-        })
-      );
+      const slabMat = createSurface(tracker, "wood", { color: 0x5a3018 });
       cardGroup.add(new THREE.Mesh(slabGeo, slabMat));
       cardGroup.add(new THREE.Mesh(outlineGeo, inkMat));
 
-      const trimMat = tracker.trackMat(
-        new THREE.MeshBasicMaterial({
-          color: new THREE.Color(game.accentHex),
-          transparent: true,
-          opacity: 0.94,
-        })
-      );
+      const trimMat = createSurface(tracker, "brass", {
+        color: new THREE.Color(game.accentHex),
+        roughness: 0.34,
+      });
       const trimMesh = new THREE.Mesh(trimGeo, trimMat);
       trimMesh.position.z = 0.028;
       cardGroup.add(trimMesh);
@@ -2424,6 +2286,17 @@ export function SunnyGameDockStage({
         phase: Math.random() * Math.PI * 2,
       });
     }
+
+    const pipeline = createCinematicPipeline({
+      renderer,
+      scene,
+      camera,
+      sky: skyDome.mesh,
+      keyLight,
+      shadowRadius: 9,
+      bloom: 0.2,
+    });
+    pipeline.setSize(initW, initH);
 
     /* ------------------------------------------------------------------------
        8. PHYSICS ENGINE (1:1 DRAG, MAGNETIC DETENTS & COUP DE BURST ROULETTE)
@@ -2897,8 +2770,7 @@ export function SunnyGameDockStage({
       }
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-      renderer.setSize(w, h, false);
+      pipeline.setSize(w, h);
       cachedRect = domEl.getBoundingClientRect();
     });
     resizeObserver.observe(host);
@@ -2912,11 +2784,7 @@ export function SunnyGameDockStage({
     let elapsed = 0;
     let moonProgress = moonRef.current ? 1 : 0;
 
-    const cFogSunset = new THREE.Color(0x6b2f45);
-    const cFogMoon = new THREE.Color(0x1f0b2e);
     const cBurstRed = new THREE.Color(0x9f1239);
-    const cHarborSun = new THREE.Color(0x283558);
-    const cHarborMoon = new THREE.Color(0x130824);
     const cPetalSun = new THREE.Color(0xfbcfe8);
     const cPetalMoon = new THREE.Color(0xfde047);
     const cKeySun = new THREE.Color(0xfff1cc);
@@ -3006,16 +2874,22 @@ export function SunnyGameDockStage({
       const targetMoon = moonRef.current ? 1 : 0;
       moonProgress +=
         (targetMoon - moonProgress) * (reduced ? 1 : 1 - Math.exp(-3.2 * dt));
-      skyUniforms.uTime.value = elapsed;
-      skyUniforms.uMoon.value = moonProgress;
-      skyUniforms.uBurst.value = burstIntensity;
+      atmosphere.apply(1, moonProgress);
+      skyDome.uniforms.uTime.value = elapsed;
+      skyDome.uniforms.uHeat.value = burstIntensity;
+      harborSea.uniforms.uTime.value = elapsed * 0.6;
+      harborSea.uniforms.uDark.value = moonProgress;
+      pipeline.setMood(1, moonProgress);
 
-      fog.color.lerpColors(cFogSunset, cFogMoon, moonProgress);
+      fog.color.copy(atmosphere.haze);
       if (burstIntensity > 0.01) fog.color.lerp(cBurstRed, burstIntensity * 0.3);
-      harborMat.color.lerpColors(cHarborSun, cHarborMoon, moonProgress);
       petalMat.color.lerpColors(cPetalSun, cPetalMoon, moonProgress);
 
       keyLight.color.lerpColors(cKeySun, cKeyMoon, moonProgress);
+      keyLight.intensity = THREE.MathUtils.lerp(2.9, 2.1, moonProgress);
+      hemiLight.intensity = THREE.MathUtils.lerp(0.6, 0.45, moonProgress);
+      rimLight.intensity = 3;
+      rimLight.position.copy(atmosphere.sunDir).multiplyScalar(20);
       rimLight.color.lerpColors(cRimSun, cRimMoon, moonProgress);
       if (burstIntensity > 0.01) rimLight.color.lerp(cCrimson, burstIntensity * 0.78);
 
@@ -3030,7 +2904,7 @@ export function SunnyGameDockStage({
         dockRimMat.color.copy(cCrimson).lerp(cGold, 0.35);
         ptrMat.color.copy(cRose);
         coreLight.color.copy(cCrimson);
-        coreLight.intensity = 3.4 + burstIntensity * 2.6;
+        coreLight.intensity = 6 + burstIntensity * 16;
       } else {
         dockRimMat.color
           .set(frontGame ? frontGame.accentHex : "#FBBF24")
@@ -3039,7 +2913,7 @@ export function SunnyGameDockStage({
         coreLight.color
           .set(frontGame ? frontGame.accentHex : "#FBBF24")
           .lerp(cGold, 0.5);
-        coreLight.intensity = 2.4;
+        coreLight.intensity = 3.2;
       }
 
       // 4. Animate Eternal Log Pose Astrolabe & Live 3D Magnetic Needle
@@ -3115,8 +2989,6 @@ export function SunnyGameDockStage({
         rig.frontMat.uniforms.uOpacity.value = opacity;
         rig.frontMat.uniforms.uGear2.value = burstIntensity;
         rig.backMat.opacity = opacity;
-        rig.slabMat.opacity = opacity;
-        rig.trimMat.opacity = opacity;
 
         const targetScale =
           (n <= 4 ? 0.92 : 0.88) +
@@ -3246,7 +3118,7 @@ export function SunnyGameDockStage({
       camera.position.set(sx, camY + sy, baseCamDist);
       camera.lookAt(lookTarget);
 
-      renderer.render(scene, camera);
+      pipeline.render(dt);
     };
 
     const startLoop = () => {
@@ -3298,6 +3170,7 @@ export function SunnyGameDockStage({
       domEl.removeEventListener("wheel", onWheel);
       domEl.removeEventListener("webglcontextlost", onContextLost);
       domEl.removeEventListener("webglcontextrestored", onContextRestored);
+      pipeline.dispose();
       tracker.disposeAll();
       scene.clear();
       renderer.dispose();

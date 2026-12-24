@@ -222,6 +222,7 @@ export function PinnedPosterCard({
   return (
     <div
       style={{ "--poster-tilt": `${tiltDeg}deg` } as CSSProperties}
+      data-relief-tilt={observationOn ? undefined : ""}
       className="op-poster-tilt-wrap g3-stack-item h-full"
     >
       <article
@@ -405,7 +406,10 @@ export function PoneglyphSlab({
   const runeRows = buildRuneRows(glyphSeed, glyphTick);
 
   return (
-    <div className="g3-stack-item h-full">
+    <div
+      data-relief-tilt={observationOn ? undefined : ""}
+      className="g3-stack-item h-full"
+    >
       <article
         ref={slabRef}
         data-dominion=""
@@ -502,7 +506,10 @@ export function MarineWarrantCard({
   children: ReactNode;
 }) {
   return (
-    <div className="g3-stack-item h-full">
+    <div
+      data-relief-tilt={observationOn ? undefined : ""}
+      className="g3-stack-item h-full"
+    >
       <article
         data-dominion=""
         data-accredited={isAccredited || undefined}

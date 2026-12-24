@@ -1,0 +1,102 @@
+# 3D and realism guide
+
+How the portfolio's 3D works, why it looks the way it does, and what to follow when adding to it. `DESIGN.md` still owns colour, type and motion; this covers materials, light and WebGL.
+
+## What the audit found
+
+| Area | Before | Now |
+|---|---|---|
+| Hero | No 3D | Thousand Sunny under sail on a live sea |
+| Lighting | Four-band toon shading, no cast shadows | Physically based materials, shadows, reflections |
+| Edges | Black ink shell around every mesh | Edges defined by light and rounded bevels |
+| Sea and sky | Flat harbour disk, a different sky in each stage | One sky and ocean system shared by all four stages |
+| Cards | Unlit flat slabs | Printed paper in lacquer or brass frames |
+| Page props | CSS dots and stripes | Cork, oak, parchment and basalt relief |
+
+## Art direction
+
+**A film-quality model of the One Piece world.** Shapes stay iconic and slightly exaggerated. Surfaces and light behave like the real thing.
+
+- **Dawn (light theme):** warm low sun, cream haze, teal water, long soft shadows.
+- **Eclipse (dark theme):** ring of fire behind black cloud, violet fill, amber lanterns.
+- **Interface chrome stays manga.** Panels, buttons and pills keep ink strokes and hard cel shadows. Realism belongs to the world behind and to physical props, which keeps controls easy to spot.
+- **Plain at rest still applies.** Water, cloth and lanterns move slowly. Big motion waits for an action.
+
+## Where things live
+
+| File | Job |
+|---|---|
+| `src/lib/render3d/pipeline.ts` | Shadows, reflections, bloom, colour grade, quality tiers |
+| `src/lib/render3d/surfaces.ts` | Material presets: wood, brass, cloth, rock, printed paper and more |
+| `src/lib/render3d/atmosphere.ts` | Sky dome, ocean and their colour moods |
+| `src/lib/render3d/shapes.ts` | Cliffs and clouds |
+| `src/lib/render3d/sunnyShip.ts` | The Thousand Sunny |
+| `src/components/portfolio/HeroSeaStage.tsx` | Loads and unloads the hero scene |
+| `src/components/portfolio/useReliefTilt.ts` | Pointer lean on posters, slabs and warrants |
+| `src/app/globals.css`, "RELIEF" section | Physical materials for page props |
+| `scripts/generate-relief-textures.mjs` | Rebuilds `public/textures` (needs ffmpeg) |
+
+## Rules
+
+### Materials
+1. Use `createSurface(tracker, kind, options)` for anything solid. Do not add `MeshToonMaterial` or `MeshBasicMaterial` props.
+2. Use `createPrintedSurface` for anything with text. It is partly self-lit so words stay readable in a storm.
+3. Round your edges with `RoundedBoxGeometry`. Sharp boxes catch no highlight and look fake.
+4. Reuse a colour map as its own `bumpMap` when it contains grooves, such as planks.
+
+### Light
+1. One shadow-casting key light per scene, with a rim light aligned to `atmosphere.sunDir`.
+2. Take fog colour from `atmosphere.haze` every frame so the horizon never shows a seam.
+3. Only lamps, sun and lightning should exceed 1.0 brightness. That is what triggers bloom, so white paper must stay below it.
+4. Custom shaders output linear colour and end with `#include <tonemapping_fragment>` and `#include <colorspace_fragment>`.
+
+### Page props
+1. Relief tiles are neutral grey. Tint them with a colour underneath and `background-blend-mode: hard-light`.
+2. Text always wins. If a texture competes with body copy, weaken the texture.
+3. Add `data-relief-tilt` to a plain wrapper, never to an element that already uses the CSS `rotate` property.
+4. Do not tilt while a Gear or Haki is active. They animate the same elements, and the X-ray lens needs flat 2D coordinates.
+
+## Performance
+
+| Tier | Pixel ratio | Shadow map | Shadow redraw | Bloom |
+|---|---|---|---|---|
+| High | up to 1.5 | 2048 | Every frame | On |
+| Medium | 1 | 1024 | Every 2 frames | On |
+| Low | 0.85 | 1024 | Every 30 frames | Off |
+
+- A stage steps down after two slow readings in a row (median frame above 21 ms), or straight to Low above 45 ms. It climbs back after five smooth readings, but a tier that fails twice is not retried that session. The current tier is on the canvas as `data-render-tier`.
+- Tiers must never change which shaders a material needs. Switching shadows or post effects off recompiles the whole scene and freezes the page.
+- Shaders compile in parallel before the first frame is drawn.
+- Stages mount near the viewport and unmount when far away. Do not keep more than two WebGL contexts alive.
+- Merge static repeated geometry, as the ship's rigging does.
+
+## Adding a scene
+
+```ts
+const atmosphere = createAtmosphereState(tracker);
+const sky = createSkyDome(tracker, atmosphere);
+scene.add(sky.mesh);
+const pipeline = createCinematicPipeline({ renderer, scene, camera, sky: sky.mesh, keyLight });
+pipeline.setSize(width, height);
+
+// every frame
+atmosphere.apply(dawn, dark);
+fog.color.copy(atmosphere.haze);
+pipeline.setMood(dawn, dark);
+pipeline.render(dt);
+
+// after adding meshes later
+pipeline.refreshShadows(newGroup);
+
+// on unmount
+pipeline.dispose();
+```
+
+## Review checklist
+
+- [ ] Both themes, at 1440 px and 390 px wide
+- [ ] Text on cards and props is easy to read
+- [ ] Reduced motion shows a still, complete scene
+- [ ] The page is complete without WebGL
+- [ ] No console errors, and scrolling into the stage does not freeze the page
+- [ ] Gears 2 to 5 and all three Haki still work on props you touched

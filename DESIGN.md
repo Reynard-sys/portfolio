@@ -365,6 +365,9 @@ Instead of blurry gray SaaS drop shadows, depth uses **two-tone anime cel shadin
 - **Level 3 (Active Press / Hover Lift):** On hover, a manga card lifts `-3px, -3px` while its hard cel shadow expands to `9px 10px 0`; on active press, it snaps down `+3px, +3px` compressing the shadow to `2px 2px 0` with spring rebound.
 - **Level 4 (Overlay Modal & Toast):** Centered dialog over tinted scrim (`rgba(27,17,54,0.56)` Light / `rgba(4,2,10,0.78)` Dark), thick `3px` ink stroke, and solid `10px 10px 0` cel shadow.
 
+### Realistic World, Manga Interface
+WebGL scenes and physical props (corkboard, wanted posters, warrants, scrolls, poneglyphs, treasure chest) use realistic materials, soft directional light and layered shadows. The cel-shading levels above apply to interface chrome: panels, buttons, pills, overlays. Rules, material presets and quality tiers are in `docs/render-3d-realism.md`.
+
 ## 6. Shapes, Motion & Sakuga VFX Rules
 
 ### Physical Geometry
@@ -374,7 +377,7 @@ Instead of blurry gray SaaS drop shadows, depth uses **two-tone anime cel shadin
 
 ### Toon-Force & Yami-Gura Motion Physics
 Every custom animation follows the core rules of `.agents/skills/sakuga-vfx/SKILL.md`:
-1. **Two Tones and a Line:** Drawn clouds, smoke puffs, impact stars, and quake shards use one flat fill, one flat shadow tone, and one crisp ink stroke. Zero Gaussian blur, zero soft CSS radial glow blobs.
+1. **Two Tones and a Line (2D effects only; 3D scenes follow `docs/render-3d-realism.md`):** Drawn clouds, smoke puffs, impact stars, and quake shards use one flat fill, one flat shadow tone, and one crisp ink stroke. Zero Gaussian blur, zero soft CSS radial glow blobs.
 2. **Shrink to Exit, Never Fade:** Canvas VFX particles leave by shrinking, thinning, or popping out cleanly, never by dull alpha fading.
 3. **Volume-Preserving Squash & Stretch:** When a button or card squashes vertically on press (`scaleY: 0.85`), it expands horizontally (`scaleX: 1.15`) to preserve cartoon volume, then overshoots tall on spring release.
 4. **Dual-Mode Spring Tuning:** Gear 5 Light Mode uses bouncier springs (`stiffness: 340, damping: 16`) with billowing cumulus smoke donuts and `ドン!` impact bursts. Blackbeard Dark Mode tightens damping (`stiffness: 260, damping: 22`) for heavier gravitational weight, firing dark smoke puffs, jagged Gura fracture shards, and `ゴゴゴゴ` rumble lettering.

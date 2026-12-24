@@ -2,6 +2,13 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { createCinematicPipeline } from "@/lib/render3d/pipeline";
+import {
+  createPrintedSurface,
+  createSurface,
+  retireInkOutline,
+} from "@/lib/render3d/surfaces";
 import gsap from "gsap";
 import {
   ArrowUpRight,
@@ -456,7 +463,7 @@ interface PortalRig {
   baseY: number;
   tier: 0 | 1 | 2;
   group: THREE.Group;
-  trimMat: THREE.MeshBasicMaterial;
+  trimMat: THREE.MeshStandardMaterial;
   auraMat: THREE.MeshBasicMaterial;
   beamMesh: THREE.Mesh;
   beamMat: THREE.MeshBasicMaterial;
@@ -877,10 +884,6 @@ export function Barrel3DWebGL({
     }
 
     setWebglStatus("ready");
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.NoToneMapping;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.setSize(host.clientWidth || 800, host.clientHeight || 580, false);
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
@@ -987,12 +990,14 @@ export function Barrel3DWebGL({
     const raycastTargets: THREE.Object3D[] = [barrelRig.hitMesh];
 
     const { cardW, cardH } = layout;
-    const slabGeo = tracker.trackGeo(new THREE.BoxGeometry(cardW, cardH, 0.14));
+    const slabGeo = tracker.trackGeo(
+      new RoundedBoxGeometry(cardW + 0.02, cardH + 0.02, 0.14, 3, 0.035)
+    );
     const slabOutlineGeo = tracker.trackGeo(
       new THREE.BoxGeometry(cardW + 0.1, cardH + 0.1, 0.22)
     );
     const trimFrameGeo = tracker.trackGeo(
-      new THREE.BoxGeometry(cardW + 0.055, cardH + 0.055, 0.095)
+      new RoundedBoxGeometry(cardW + 0.075, cardH + 0.075, 0.07, 3, 0.03)
     );
     const screenGeo = tracker.trackGeo(
       new THREE.PlaneGeometry(cardW - 0.1, cardH - 0.1)
@@ -1015,14 +1020,9 @@ export function Barrel3DWebGL({
     const auraTex = tracker.trackTex(new THREE.CanvasTexture(auraCanvas));
     auraTex.needsUpdate = true;
 
-    const slabMatShared = tracker.trackMat(
-      new THREE.MeshToonMaterial({ color: 0x161026, gradientMap: toonGradient })
-    );
-    const cardInkOutlineMat = tracker.trackMat(
-      new THREE.MeshBasicMaterial({
-        color: 0x090512,
-        side: THREE.BackSide,
-      })
+    const slabMatShared = createSurface(tracker, "lacquer", { color: 0x161026 });
+    const cardInkOutlineMat = retireInkOutline(
+      tracker.trackMat(new THREE.MeshBasicMaterial({ color: 0x090512 }))
     );
 
     crew.forEach((friend, index) => {
@@ -1044,10 +1044,11 @@ export function Barrel3DWebGL({
       pGroup.add(new THREE.Mesh(slabGeo, slabMatShared));
       pGroup.add(new THREE.Mesh(slabOutlineGeo, cardInkOutlineMat));
 
-      // Bright glowing accent trim frame (unlit so it pops through storm rain!)
-      const trimMat = tracker.trackMat(
-        new THREE.MeshBasicMaterial({ color: new THREE.Color(friend.accentHex) })
-      );
+      // Lacquered accent frame that picks up lantern light and sky reflections
+      const trimMat = createSurface(tracker, "lacquer", {
+        color: new THREE.Color(friend.accentHex),
+        metalness: 0.35,
+      });
       const trimMesh = new THREE.Mesh(trimFrameGeo, trimMat);
       trimMesh.position.z = 0.028;
       pGroup.add(trimMesh);
@@ -1075,9 +1076,10 @@ export function Barrel3DWebGL({
         maxAnisotropy,
         tracker
       );
-      const frontMat = tracker.trackMat(
-        new THREE.MeshBasicMaterial({ map: frontTex })
-      );
+      const frontMat = createPrintedSurface(tracker, frontTex, {
+        glow: 0.68,
+        gloss: 0.6,
+      });
       const screenFront = new THREE.Mesh(screenGeo, frontMat);
       screenFront.position.z = 0.078;
       screenFront.userData = { kind: "portal", friendId: friend.id };
@@ -1090,9 +1092,7 @@ export function Barrel3DWebGL({
         maxAnisotropy,
         tracker
       );
-      const backMat = tracker.trackMat(
-        new THREE.MeshBasicMaterial({ map: backTex })
-      );
+      const backMat = createPrintedSurface(tracker, backTex, { glow: 0.4 });
       const screenBack = new THREE.Mesh(screenGeo, backMat);
       screenBack.position.z = -0.078;
       screenBack.rotation.y = Math.PI;
@@ -1169,6 +1169,17 @@ export function Barrel3DWebGL({
     );
     tetherPulseOrb.visible = false;
     portalsGroup.add(tetherPulseOrb);
+
+    const pipeline = createCinematicPipeline({
+      renderer,
+      scene,
+      camera,
+      sky: skyRig.dome,
+      keyLight,
+      shadowRadius: 8.5,
+      bloom: 0.34,
+    });
+    pipeline.setSize(host.clientWidth || 800, host.clientHeight || 580);
 
     /* ------------------------------------------------------------------------
        D. CAMERA ORBIT STATE + STOMP IMPACT BRIDGE (GSAP FOV PUNCH + KURO-KOMA!)
@@ -1459,8 +1470,7 @@ export function Barrel3DWebGL({
       camera.fov = currentBaseFov;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-      renderer.setSize(w, h, false);
+      pipeline.setSize(w, h);
       cachedRect = renderer.domElement.getBoundingClientRect();
     });
     resizeObserver.observe(host);
@@ -1471,11 +1481,6 @@ export function Barrel3DWebGL({
     let elapsed = 0;
 
     // Pre-allocated scratch colors (zero GC churn inside RAF)
-    const cStormFogLight = new THREE.Color(0x213666);
-    const cStormFogDark = new THREE.Color(0x1b0e36);
-    const cDawnFogLight = new THREE.Color(0xf6c878);
-    const cDawnFogDark = new THREE.Color(0x361452);
-
     const cKeyStorm = new THREE.Color(0xdbeafe);
     const cKeyDawnLight = new THREE.Color(0xfff3c4);
     const cKeyDawnDark = new THREE.Color(0xfbbf24);
@@ -1524,36 +1529,36 @@ export function Barrel3DWebGL({
       flashLight.intensity = stormFlash * 4.5;
 
       // 3. Horizon-Matched Fog & Cel Lighting
-      tmpCol.lerpColors(cStormFogLight, cStormFogDark, darkProgress);
-      tmpCol2.lerpColors(cDawnFogLight, cDawnFogDark, darkProgress);
-      fog.color.lerpColors(tmpCol, tmpCol2, dawnProgress);
-      fog.density = THREE.MathUtils.lerp(0.022, 0.012, dawnProgress);
+      fog.density = THREE.MathUtils.lerp(0.017, 0.01, dawnProgress);
 
       tmpCol.lerpColors(cKeyDawnLight, cKeyDawnDark, darkProgress);
       keyLight.color.lerpColors(cKeyStorm, tmpCol, dawnProgress);
       keyLight.intensity = THREE.MathUtils.lerp(
-        1.35 - darkProgress * 0.14,
-        1.9,
+        2.5 - darkProgress * 0.5,
+        3.3,
         dawnProgress
       );
 
       tmpCol.lerpColors(cRimDawnLight, cRimDawnDark, darkProgress);
       rimLight.color.lerpColors(cRimStorm, tmpCol, dawnProgress);
-      rimLight.intensity = THREE.MathUtils.lerp(0.95, 1.58, dawnProgress);
+      rimLight.intensity = THREE.MathUtils.lerp(1.6, 3.4, dawnProgress);
 
       tmpCol.lerpColors(cHemiDawnLight, cHemiDawnDark, darkProgress);
       hemiLight.color.lerpColors(cHemiStorm, tmpCol, dawnProgress);
-      hemiLight.intensity = THREE.MathUtils.lerp(0.88, 1.18, dawnProgress);
+      hemiLight.intensity = THREE.MathUtils.lerp(0.75, 0.7, dawnProgress);
 
       lanternLight.intensity = THREE.MathUtils.lerp(
-        1.85 + darkProgress * 0.5,
-        1.05,
+        16 + darkProgress * 7,
+        5,
         dawnProgress
       );
 
       // 4. Grand Line Sky Dome + Red Line Cliffs + Sunbeams + Seagulls
       skyRig.uniforms.uFlash.value = stormFlash;
       skyRig.update(elapsed, dt, dawnProgress, darkProgress, reduced);
+      fog.color.copy(skyRig.atmosphere.haze);
+      rimLight.position.copy(skyRig.atmosphere.sunDir).multiplyScalar(20);
+      pipeline.setMood(dawnProgress, darkProgress);
 
       // 5. Cel-Shaded Gerstner Anime Ocean (CPU-synced with Ship Heave/Roll!)
       const oceanAmp = THREE.MathUtils.lerp(0.84, 0.42, dawnProgress);
@@ -1720,7 +1725,7 @@ export function Barrel3DWebGL({
       );
       camera.lookAt(lookTarget);
 
-      renderer.render(scene, camera);
+      pipeline.render(dt);
     };
 
     const startLoop = () => {
@@ -1773,6 +1778,7 @@ export function Barrel3DWebGL({
       domEl.removeEventListener("webglcontextlost", onContextLost);
       domEl.removeEventListener("webglcontextrestored", onContextRestored);
 
+      pipeline.dispose();
       tracker.disposeAll();
       scene.clear();
       renderer.dispose();
