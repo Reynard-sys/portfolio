@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArcadePage } from "@/components/site/InnerPages";
+import { ArcadePage } from "@/components/site/pages/ArcadePageClient";
 
 export const metadata: Metadata = {
   title: "Grand Line Arcade",

@@ -8,6 +8,7 @@
  *   - 4 subtle real-world ocean animals (manta rays, reef shark, sea turtle) for eerie scale
  */
 
+import { getPerfTier } from "@/lib/perfProfile";
 import type {
   AbyssalShadowSpecies,
   OceanAbyssalShadow,
@@ -207,6 +208,16 @@ const INITIAL_ACTORS: Omit<
 export class AbyssalShadowsController {
   private actors: AbyssalActor[];
   private outBuffer: OceanAbyssalShadow[] = [];
+  // Pre-allocated shadow slots to eliminate per-frame object allocations
+  private shadowPool: OceanAbyssalShadow[] = Array.from({ length: 6 }, () => ({
+    x: 0,
+    y: 0,
+    angle: 0,
+    phase: 0,
+    species: 0 as AbyssalShadowSpecies,
+    scale: 1,
+    depth: 0.35,
+  }));
   private initializedWorld = false;
 
   constructor() {
@@ -270,6 +281,7 @@ export class AbyssalShadowsController {
     }
 
     const mobileScale = stageW < 640 ? 0.72 : 1.0;
+    const maxVisible = getPerfTier() === "low" ? 4 : 6;
     this.outBuffer.length = 0;
 
     for (let i = 0; i < this.actors.length; i++) {
@@ -321,16 +333,17 @@ export class AbyssalShadowsController {
       if (sy < -cullMargin || sy > stageH + cullMargin) continue;
       if (sx < -cullMargin || sx > stageW + cullMargin) continue;
 
-      if (this.outBuffer.length < 6) {
-        this.outBuffer.push({
-          x: sx,
-          y: sy,
-          angle: a.angle,
-          phase: a.swimPhase,
-          species: a.species,
-          scale: a.scale * mobileScale,
-          depth: a.depth,
-        });
+      const slotIdx = this.outBuffer.length;
+      if (slotIdx < maxVisible) {
+        const slot = this.shadowPool[slotIdx];
+        slot.x = sx;
+        slot.y = sy;
+        slot.angle = a.angle;
+        slot.phase = a.swimPhase;
+        slot.species = a.species;
+        slot.scale = a.scale * mobileScale;
+        slot.depth = a.depth;
+        this.outBuffer.push(slot);
       }
     }
 

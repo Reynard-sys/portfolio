@@ -100,6 +100,7 @@
   background: var(--color-bg-surface);
   box-shadow: 5px 6px 0 var(--color-shadow-cel);
   color: var(--color-text-primary);
+  contain: layout style;
 }
 .frame {
   grid-area: frame;
@@ -270,11 +271,15 @@
   visibility: hidden;
   cursor: pointer;
   pointer-events: auto;
+  contain: layout style;
+}
+.section[data-dragging] .sail,
+.section[data-moving] .sail {
+  will-change: transform;
 }
 .cloth {
   position: absolute;
   inset: 0;
-  rotate: var(--swing, 0deg);
   transform-origin: 50% -8%;
   transition: translate 220ms var(--ease-out), scale 220ms var(--ease-out);
 }
@@ -322,7 +327,7 @@
   background: #fff7e2;
   color: #1b1136;
   text-align: left;
-  opacity: var(--out, 0);
+  opacity: 0;
 }
 .section[data-named] .name {
   display: flex;
@@ -377,9 +382,9 @@
   .github:hover {
     background: var(--color-bg-surface-alt);
   }
-  .sail:hover .cloth {
-    translate: 0 calc(var(--out, 0) * -8px);
-    scale: calc(1 + var(--out, 0) * 0.05);
+  .sail[data-out="1"]:hover .cloth {
+    translate: 0 -8px;
+    scale: 1.05;
   }
 }
 
@@ -517,6 +522,10 @@
   .cloth {
     transition: none;
   }
+}
+
+:global([data-perf-tier="low"]) .cloth::before {
+  box-shadow: none;
 }
 
 /* The narrowest phones */

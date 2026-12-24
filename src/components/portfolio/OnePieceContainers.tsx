@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useRef,
@@ -9,16 +10,84 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import dynamic from "next/dynamic";
+import { Star } from "lucide-react";
 import {
   ArmamentShineOverlay,
   ObservationFutureSightOverlay,
 } from "./HakiEffects";
-import { PaperFlipLogbook } from "./PaperFlipLogbook";
+import { ProjectOnePieceIcon } from "./OnePieceArt";
+import type { PortfolioProject, ProjectCategory } from "./portfolioData";
+import wallStyles from "./BountyWall.module.css";
+
+const PaperFlipLogbook = dynamic(
+  () => import("./PaperFlipLogbook").then((m) => m.PaperFlipLogbook),
+  { ssr: true }
+);
+
+export type BoardFilter = "All" | ProjectCategory;
+export const BOARD_FILTERS: BoardFilter[] = [
+  "All",
+  "Full-Stack",
+  "AI & Vision",
+  "Web3 & Security",
+  "Mobile",
+];
+
+const SMALL_POSTER_LEANS = [-1.1, 0.8, -0.6, 1.0, -0.8, 0.7];
+
+/** A poster as it looks from across the room, hung on the page itself (phones). */
+export const SmallPoster = memo(function SmallPoster({
+  project,
+  index,
+  isDark,
+  armamentOn,
+  observationOn,
+  onPick,
+}: {
+  project: PortfolioProject;
+  index: number;
+  isDark: boolean;
+  armamentOn: boolean;
+  observationOn: boolean;
+  onPick: (project: PortfolioProject) => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={`${project.title}, view case study`}
+      onClick={() => onPick(project)}
+      className={`op-poster-tilt-wrap ${wallStyles.small}`}
+      style={
+        { "--poster-tilt": `${SMALL_POSTER_LEANS[index % SMALL_POSTER_LEANS.length]}deg` } as CSSProperties
+      }
+    >
+      <span
+        data-dominion=""
+        data-hardened={armamentOn || undefined}
+        className={`op-pinned-poster rubber-card gear-reactive-frame ${wallStyles.smallSheet} ${
+          armamentOn ? "haki-armament-surface" : observationOn ? "haki-observation-surface" : ""
+        }`}
+      >
+        <PosterPin pinStyle={index < 3 ? "wax" : "pushpin"} isDark={isDark} />
+        <span className={wallStyles.portrait}>
+          <ProjectOnePieceIcon kind={project.kind} isDark={armamentOn} className={wallStyles.icon} />
+        </span>
+        <span className={wallStyles.title}>{project.title}</span>
+        <span className={wallStyles.kind}>
+          {project.isEmperorTier ? <Star aria-hidden="true" className={wallStyles.star} /> : null}
+          {project.category}
+        </span>
+      </span>
+    </button>
+  );
+});
 
 /**
  * Wooden/brass corner rivet for physical board and desk containers.
  */
-function CornerRivet({
+const CornerRivet = memo(function CornerRivet({
   position,
   isDark,
   className = "",
@@ -44,14 +113,14 @@ function CornerRivet({
       } ${className}`}
     />
   );
-}
+});
 
 /**
  * 1. Tavern / Marine Bounty Corkboard Container.
  * Houses pinned project posters with a timber/obsidian frame, corner rivets,
  * a wooden/brass header plaque, and an integrated filter rail.
  */
-export function BountyBoardContainer({
+export const BountyBoardContainer = memo(function BountyBoardContainer({
   plaqueTitle,
   plaqueSubtitle,
   filterRail,
@@ -131,12 +200,12 @@ export function BountyBoardContainer({
       </div>
     </div>
   );
-}
+});
 
 /**
  * Decorative Pin / Seal at the top of a PinnedPosterCard.
  */
-export function PosterPin({
+export const PosterPin = memo(function PosterPin({
   pinStyle,
   isDark,
 }: {
@@ -196,14 +265,14 @@ export function PosterPin({
       <span className="absolute top-0.5 left-1 h-1.5 w-1.5 rounded-full bg-white/75" />
     </span>
   );
-}
+});
 
 /**
  * 2. Pinned Poster Card for the Bounty Corkboard.
  * Isolates resting tilt on an outer wrapper so Gear 0–5, Haki, and Gear 5
  * Companion animations operate conflict-free on the poster surface itself.
  */
-export function PinnedPosterCard({
+export const PinnedPosterCard = memo(function PinnedPosterCard({
   tiltDeg = 0,
   pinStyle = "pushpin",
   isDark,
@@ -224,7 +293,7 @@ export function PinnedPosterCard({
 }) {
   return (
     <div
-      style={{ "--poster-tilt": `${tiltDeg}deg` } as CSSProperties}
+      style={{ "--poster-tilt": `${tiltDeg}deg`, contain: "layout style" } as CSSProperties}
       data-relief-tilt={observationOn ? undefined : ""}
       className="op-poster-tilt-wrap g3-stack-item h-full"
     >
@@ -257,7 +326,7 @@ export function PinnedPosterCard({
       </article>
     </div>
   );
-}
+});
 
 export interface LogbookSpread {
   id: string;
@@ -271,7 +340,7 @@ export interface LogbookSpread {
  * Supports flipping between two-page spreads with multi-strip curved 3D paper
  * physics, organic non-repeating variations, corner-peel drag, and paper foley.
  */
-export function CaptainLogbookContainer({
+export const CaptainLogbookContainer = memo(function CaptainLogbookContainer({
   isDark,
   spreads,
   soundOn = true,
@@ -296,14 +365,14 @@ export function CaptainLogbookContainer({
       obsBurstKey={obsBurstKey}
     />
   );
-}
+});
 
 /**
  * 4. Road Poneglyph: a great cut cube of slate-blue stone standing in the grass.
  * The bezel is clipped to the cube's outline (front plus one receding side), so
  * Gear 2–5 and Haki rims and glows hug the whole block.
  */
-export function PoneglyphSlab({
+export const PoneglyphSlab = memo(function PoneglyphSlab({
   isDark,
   decipherDelayMs = 1250,
   glyphSeed = 1,
@@ -379,6 +448,7 @@ export function PoneglyphSlab({
 
   return (
     <div
+      style={{ contain: "layout style" }}
       data-relief-tilt={observationOn ? undefined : ""}
       className="g3-stack-item relative h-full"
     >
@@ -427,14 +497,14 @@ export function PoneglyphSlab({
       <div aria-hidden="true" className="op-poneglyph-grass" />
     </div>
   );
-}
+});
 
 /**
  * 6. Den Den Mushi Transponder Dispatch Desk Container.
  * Framed signal station console that elevates cleanly in Dark Mode and
  * responds to Gear 0–5, Armament, Observation, and Conqueror's Haki.
  */
-export function DispatchDeskContainer({
+export const DispatchDeskContainer = memo(function DispatchDeskContainer({
   isDark,
   armamentOn = false,
   observationOn = false,
@@ -487,12 +557,12 @@ export function DispatchDeskContainer({
       </div>
     </div>
   );
-}
+});
 
 /**
  * 7. Navigator's Parchment Chart Desk Container (for /lab).
  */
-export function NavigatorChartDesk({
+export const NavigatorChartDesk = memo(function NavigatorChartDesk({
   isDark,
   title,
   subtitle,
@@ -524,4 +594,4 @@ export function NavigatorChartDesk({
       {children}
     </div>
   );
-}
+});

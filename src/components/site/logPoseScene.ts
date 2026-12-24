@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { getAmbientFrameIntervalMs, getPerfTier } from "@/lib/perfProfile";
 import { createAtmosphereState, createOcean, createSkyDome } from "@/lib/render3d/atmosphere";
 import { Fittings, V, white } from "@/lib/render3d/goingMerry";
 import { createCinematicPipeline } from "@/lib/render3d/pipeline";
@@ -79,33 +80,47 @@ const GLASS_FRAG = /* glsl */ `
   }
 `;
 
+let dialCanvasCache: HTMLCanvasElement | null = null;
+
 /** The printed card under each needle. */
 function paintDial(tracker: ResourceTracker) {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#f6e8c8";
-  g.fillRect(0, 0, 256, 256);
-  g.translate(128, 128);
-  g.strokeStyle = g.fillStyle = "#4a2f1c";
-  for (const [r, w] of [[116, 5], [84, 2]]) {
-    g.lineWidth = w;
-    g.beginPath();
-    g.arc(0, 0, r, 0, Math.PI * 2);
-    g.stroke();
+  if (!dialCanvasCache) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#f6e8c8";
+    g.fillRect(0, 0, 256, 256);
+    g.translate(128, 128);
+    g.strokeStyle = g.fillStyle = "#4a2f1c";
+    for (const [r, w] of [[116, 5], [84, 2]]) {
+      g.lineWidth = w;
+      g.beginPath();
+      g.arc(0, 0, r, 0, Math.PI * 2);
+      g.stroke();
+    }
+    for (let i = 0; i < 32; i++) {
+      g.fillRect(-1.5, -112, i % 4 ? 2 : 4, i % 4 ? 12 : 24);
+      g.rotate(Math.PI / 16);
+    }
+    dialCanvasCache = c;
   }
-  for (let i = 0; i < 32; i++) {
-    g.fillRect(-1.5, -112, i % 4 ? 2 : 4, i % 4 ? 12 : 24);
-    g.rotate(Math.PI / 16);
-  }
-  const map = tracker.trackTex(new THREE.CanvasTexture(c));
+  const map = tracker.trackTex(new THREE.CanvasTexture(dialCanvasCache));
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
+  map.anisotropy = getPerfTier() === "low" ? 2 : 4;
   return map;
 }
 
 /** A New World Log Pose: three globes on one strap, each needle drawn to its own island. */
 function createLogPose(tracker: ResourceTracker) {
+  const tier = getPerfTier();
+  const boxSegs = tier === "high" ? 6 : tier === "medium" ? 4 : 3;
+  const torusRad = tier === "high" ? 14 : tier === "medium" ? 12 : 10;
+  const torusTub = tier === "high" ? 56 : tier === "medium" ? 42 : 32;
+  const discSegs = tier === "high" ? 48 : tier === "medium" ? 36 : 28;
+  const glassW = tier === "high" ? 48 : tier === "medium" ? 32 : 24;
+  const glassH = tier === "high" ? 32 : tier === "medium" ? 24 : 18;
+  const studSegs = tier === "high" ? 14 : tier === "medium" ? 10 : 8;
+
   const group = new THREE.Group();
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D = group) => {
     const mesh = new THREE.Mesh(tracker.trackGeo(geo), mat);
@@ -116,17 +131,18 @@ function createLogPose(tracker: ResourceTracker) {
   const leather = createSurface(tracker, "leather", { color: 0x7a3f22, detailBump: 0.006 });
   const card = tracker.trackMat(new THREE.MeshStandardMaterial({ map: paintDial(tracker), roughness: 0.8 }));
 
-  add(new RoundedBoxGeometry(GAP * 2 + 2.9, 0.34, 2.36, 6, 0.17), brass).position.y = -0.36;
-  add(new RoundedBoxGeometry(GAP * 2 + 2.6, 0.2, 2.08, 5, 0.1), leather).position.y = -0.2;
+  add(new RoundedBoxGeometry(GAP * 2 + 2.9, 0.34, 2.36, boxSegs, 0.17), brass).position.y = -0.36;
+  add(new RoundedBoxGeometry(GAP * 2 + 2.6, 0.2, 2.08, Math.max(2, boxSegs - 1), 0.1), leather).position.y = -0.2;
   // The strap runs off both ends and round the rail
   for (const s of [-1, 1]) {
     const strap = new THREE.CatmullRomCurve3([V(s * 3.4, -0.36), V(s * 4.5, -0.42), V(s * 5.5, -0.9), V(s * 6, -2)]);
-    const geo = new THREE.TubeGeometry(strap, 20, 1, 4);
+    const beltSteps = tier === "low" ? 12 : 20;
+    const geo = new THREE.TubeGeometry(strap, beltSteps, 1, 4);
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * 0.85);
     // Flatten the tube into a belt
-    const flat = strap.getSpacedPoints(20);
-    for (let i = 0; i <= 20; i++) {
+    const flat = strap.getSpacedPoints(beltSteps);
+    for (let i = 0; i <= beltSteps; i++) {
       for (let j = 0; j <= 4; j++) {
         const k = i * 5 + j;
         const o = flat[i];
@@ -135,18 +151,19 @@ function createLogPose(tracker: ResourceTracker) {
     }
     geo.computeVertexNormals();
     add(geo, leather);
-    for (const z of [-0.86, 0.86]) add(new THREE.SphereGeometry(0.1, 14, 10), brass).position.set(s * 3.72, -0.2, z);
+    for (const z of [-0.86, 0.86]) add(new THREE.SphereGeometry(0.1, studSegs, Math.max(6, studSegs - 2)), brass).position.set(s * 3.72, -0.2, z);
   }
 
   const red = tracker.trackMat(new THREE.MeshStandardMaterial({ color: 0xd8262c, roughness: 0.32, metalness: 0.15, emissive: 0xff2a1f, emissiveIntensity: 0.1 }));
+  const needleTailMat = createSurface(tracker, "iron", { color: 0xeceae6, metalness: 0.4 });
   const globes = [-1, 0, 1].map((side) => {
     const globe = new THREE.Group();
     globe.position.set(side * GAP, 0.72, 0);
     group.add(globe);
-    add(new THREE.TorusGeometry(0.93, 0.13, 14, 56).rotateX(Math.PI / 2), brass, globe).position.y = -0.62;
-    add(new THREE.CylinderGeometry(0.8, 0.86, 0.12, 48), brass, globe).position.y = -0.7;
-    add(new THREE.CircleGeometry(0.79, 48).rotateX(-Math.PI / 2), card, globe).position.y = -0.63;
-    add(new THREE.CylinderGeometry(0.025, 0.04, 0.6, 10), brass, globe).position.y = -0.33;
+    add(new THREE.TorusGeometry(0.93, 0.13, torusRad, torusTub).rotateX(Math.PI / 2), brass, globe).position.y = -0.62;
+    add(new THREE.CylinderGeometry(0.8, 0.86, 0.12, discSegs), brass, globe).position.y = -0.7;
+    add(new THREE.CircleGeometry(0.79, discSegs).rotateX(-Math.PI / 2), card, globe).position.y = -0.63;
+    add(new THREE.CylinderGeometry(0.025, 0.04, 0.6, tier === "low" ? 6 : 10), brass, globe).position.y = -0.33;
 
     const needle = new THREE.Group();
     globe.add(needle);
@@ -154,8 +171,8 @@ function createLogPose(tracker: ResourceTracker) {
     tracker.trackMat(tip);
     const cone = () => new THREE.ConeGeometry(0.17, 0.74, 4).scale(1, 1, 0.55).translate(0, 0.37, 0);
     add(cone().rotateX(-Math.PI / 2), tip, needle);
-    add(cone().rotateX(Math.PI / 2), createSurface(tracker, "iron", { color: 0xeceae6, metalness: 0.4 }), needle);
-    add(new THREE.SphereGeometry(0.095, 16, 12), brass, needle);
+    add(cone().rotateX(Math.PI / 2), needleTailMat, needle);
+    add(new THREE.SphereGeometry(0.095, studSegs, Math.max(6, studSegs - 2)), brass, needle);
 
     const uniforms = {
       uSky: { value: new THREE.Color() },
@@ -163,7 +180,7 @@ function createLogPose(tracker: ResourceTracker) {
       uGlow: { value: 0 },
     };
     const glass = add(
-      new THREE.SphereGeometry(1, 48, 32),
+      new THREE.SphereGeometry(1, glassW, glassH),
       tracker.trackMat(
         new THREE.ShaderMaterial({
           uniforms,
@@ -177,14 +194,26 @@ function createLogPose(tracker: ResourceTracker) {
       globe
     );
     glass.renderOrder = 5;
-    return { globe, needle, tip, uniforms, turn: side * -1.5, spin: 0, lit: 0 };
+    return {
+      globe,
+      needle,
+      tip,
+      uniforms,
+      turn: side * -1.5,
+      spin: 0,
+      lit: 0,
+      sx: 0,
+      sy: 0,
+      lastX: Number.NaN,
+      lastY: Number.NaN,
+    };
   });
   return { group, globes };
 }
 
 /** Moves an element with the 3D view without asking React to render. */
 const place = (el: HTMLElement | null | undefined, x: number, y: number) => {
-  if (el) el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  if (el) el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
 };
 
 export function mountLogPose(
@@ -201,9 +230,13 @@ export function mountLogPose(
   }
 ): LogPoseHandle | null {
   if (!supportsWebGL()) return null;
+  const tier = getPerfTier();
   let renderer: THREE.WebGLRenderer;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({
+      antialias: tier !== "low",
+      powerPreference: tier === "high" ? "high-performance" : "default",
+    });
   } catch {
     return null;
   }
@@ -236,7 +269,7 @@ export function mountLogPose(
     new Promise<THREE.Texture>((done, fail) =>
       loader.load(url, (t) => {
         t.colorSpace = THREE.SRGBColorSpace;
-        t.anisotropy = 4;
+        t.anisotropy = tier === "low" ? 2 : 4;
         done(tracker.trackTex(t));
       }, undefined, fail)
     ).catch(async (error) => {
@@ -272,7 +305,7 @@ export function mountLogPose(
     mesh.scale.setScalar(NEAR);
     mesh.renderOrder = 1;
     scene.add(mesh);
-    return { name, bearing, mesh, uniforms, lit: 0 };
+    return { name, bearing, mesh, uniforms, lit: 0, sx: 0, sy: 0, lastX: Number.NaN, lastY: Number.NaN };
   });
 
   /* ---- The rail of the ship, with the Log Pose strapped to it ---- */
@@ -310,12 +343,15 @@ export function mountLogPose(
   const hemiNight = new THREE.Color(0x7a5cc0);
 
   let w = 1, h = 1, ppu = 1, horizon = 0, shiftY = 0;
+  let winW = window.innerWidth || 1;
+  let lastLayoutW = 0, lastLayoutH = 0;
   let wide = true;
   let index = opts.index;
   let dark = opts.isDark() ? 1 : 0;
   let look = 0, pull = 0, glance = 0, glanceTo = 0;
   let elapsed = 3, last = 0, raf = 0;
   let burst = -1;
+  let interactiveUntil = 0;
   let visible = true, lost = false, loaded = false, announced = false;
 
   const texture = async (night: boolean) => {
@@ -337,8 +373,14 @@ export function mountLogPose(
   );
 
   const layout = () => {
-    w = Math.max(1, host.clientWidth);
-    h = Math.max(1, host.clientHeight);
+    winW = window.innerWidth || 1;
+    const nw = Math.max(1, host.clientWidth);
+    const nh = Math.max(1, host.clientHeight);
+    if (nw === lastLayoutW && nh === lastLayoutH) return;
+    lastLayoutW = nw;
+    lastLayoutH = nh;
+    w = nw;
+    h = nh;
     // A phone on its side shows all three islands too, only smaller
     const short = h < 400;
     const squat = !short && h < 600;
@@ -357,10 +399,17 @@ export function mountLogPose(
     hand.scale.setScalar(r / unit);
     hand.userData.y = -(h - r * (short ? 1.4 : wide ? 1.6 : 1.85) + shiftY - h / 2) / unit;
     hand.position.set(0, hand.userData.y, -REACH);
+    for (let i = 0; i < isles.length; i++) {
+      isles[i].lastX = Number.NaN;
+      isles[i].lastY = Number.NaN;
+    }
+    for (let i = 0; i < pose.globes.length; i++) {
+      pose.globes[i].lastX = Number.NaN;
+      pose.globes[i].lastY = Number.NaN;
+    }
   };
 
   const p = new THREE.Vector3();
-  const project = (x: number, y: number) => [(x * 0.5 + 0.5) * w, (-y * 0.5 + 0.5) * h] as const;
 
   const draw = (dt: number) => {
     const still = motion.matches;
@@ -368,6 +417,9 @@ export function mountLogPose(
     const ready = night ? isles[0].uniforms.uNight.value !== blank : isles[0].uniforms.uDay.value !== blank;
     if (!ready) ensure(night).catch(() => undefined);
     const want = ready ? Number(night) : dark;
+    if (Math.abs(dark - want) > 0.01) {
+      interactiveUntil = performance.now() + 900;
+    }
     dark = still ? want : damp(dark, want, 4, dt);
     atmosphere.apply(1, dark);
     sky.uniforms.uTime.value = elapsed;
@@ -384,6 +436,9 @@ export function mountLogPose(
     const dash = burst < 0 ? 0 : clamp(burst / DASH, 0, 1);
     const rush = dash * dash * dash;
     const turn = wide && burst < 0 ? chosen.bearing * 0.05 : chosen.bearing;
+    if (Math.abs(look - turn) > 0.002 || Math.abs(pull) > 0.001) {
+      interactiveUntil = performance.now() + 900;
+    }
     look = still ? turn : damp(look, turn, burst < 0 ? 5 : 9, dt);
     glance = damp(glance, glanceTo, 3, dt);
     camera.rotation.y = -(look + pull * STEP + (wide ? glance * 0.035 : 0));
@@ -396,27 +451,28 @@ export function mountLogPose(
     hand.rotation.z = Math.sin(elapsed * 0.7 + 0.6) * 0.012 * sway;
     camera.updateMatrixWorld(true);
 
-    isles.forEach((isle, i) => {
+    for (let i = 0; i < isles.length; i++) {
+      const isle = isles[i];
       isle.lit = still ? Number(i === index) : damp(isle.lit, Number(i === index), 7, dt);
       isle.uniforms.uLit.value = isle.lit;
       isle.uniforms.uDark.value = dark;
       isle.mesh.scale.setScalar(NEAR * (1 + isle.lit * 0.055));
       p.copy(isle.mesh.position).project(camera);
-      const [x, y] = project(p.x, p.y);
-      isle.mesh.userData.y = y;
-      isle.mesh.userData.x = x;
-    });
+      isle.sx = (p.x * 0.5 + 0.5) * w;
+      isle.sy = (-p.y * 0.5 + 0.5) * h;
+    }
 
-    pose.globes.forEach((g, i) => {
+    for (let i = 0; i < pose.globes.length; i++) {
+      const g = pose.globes[i];
       g.lit = still ? Number(i === index) : damp(g.lit, Number(i === index), 8, dt);
       g.uniforms.uGlow.value = g.lit * lerp(1, 0.6, dark) * (0.75 + Math.sin(elapsed * 3) * 0.12 * sway);
       (g.uniforms.uSky.value as THREE.Color).copy(atmosphere.skyColor).lerp(atmosphere.haze, 0.5);
       g.tip.emissiveIntensity = 0.12 + g.lit * lerp(0.55, 1, dark);
       g.globe.getWorldPosition(p).project(camera);
-      const [x, y] = project(p.x, p.y);
-      g.globe.userData.at = [x, y];
+      g.sx = (p.x * 0.5 + 0.5) * w;
+      g.sy = (-p.y * 0.5 + 0.5) * h;
       // Magnetism, not machinery: overshoot, tremble, settle
-      const aim = -Math.atan2((isles[i].mesh.userData.x as number) - x, h * 0.42);
+      const aim = -Math.atan2(isles[i].sx - g.sx, h * 0.42);
       if (still) g.turn = aim;
       else {
         g.spin += ((aim - g.turn) * 52 - g.spin * 4.6) * dt;
@@ -425,15 +481,29 @@ export function mountLogPose(
       g.needle.rotation.y = g.turn + Math.sin(elapsed * (11 + i * 3)) * 0.012 * (1 + g.lit * 2 + dash * 14) * sway;
       g.needle.rotation.x = Math.sin(elapsed * 1.7 + i * 2) * 0.035 * sway;
       g.needle.position.y = Math.sin(elapsed * 1.3 + i) * 0.015 * sway;
-    });
+    }
     lamp.position.x = damp(lamp.position.x, (index - 1) * GAP, 8, dt);
     lamp.intensity = lerp(0.3, 1.1, dark);
 
     const drawn = pipeline.render(dt) && loaded;
     // The links belong to the painted sea until the live one is on screen
     if (drawn && burst < 0) {
-      isles.forEach(({ mesh }, i) => place(opts.ports(i), mesh.userData.x, mesh.userData.y));
-      pose.globes.forEach(({ globe }, i) => place(opts.dials(i), globe.userData.at[0], globe.userData.at[1]));
+      for (let i = 0; i < isles.length; i++) {
+        const isle = isles[i];
+        if (Math.abs(isle.sx - isle.lastX) >= 0.1 || Math.abs(isle.sy - isle.lastY) >= 0.1 || Number.isNaN(isle.lastX)) {
+          isle.lastX = isle.sx;
+          isle.lastY = isle.sy;
+          place(opts.ports(i), isle.sx, isle.sy);
+        }
+      }
+      for (let i = 0; i < pose.globes.length; i++) {
+        const g = pose.globes[i];
+        if (Math.abs(g.sx - g.lastX) >= 0.1 || Math.abs(g.sy - g.lastY) >= 0.1 || Number.isNaN(g.lastX)) {
+          g.lastX = g.sx;
+          g.lastY = g.sy;
+          place(opts.dials(i), g.sx, g.sy);
+        }
+      }
     }
     if (drawn && !announced) {
       announced = true;
@@ -444,6 +514,18 @@ export function mountLogPose(
   const tick = (now: number) => {
     raf = 0;
     if (!visible || document.hidden || lost || gone) return;
+    const frameInterval = getAmbientFrameIntervalMs();
+    if (
+      announced &&
+      !motion.matches &&
+      burst < 0 &&
+      frameInterval > 0 &&
+      now > interactiveUntil &&
+      now - last < frameInterval
+    ) {
+      raf = requestAnimationFrame(tick);
+      return;
+    }
     const dt = clamp((now - last) / 1000, 0.001, 0.05);
     last = now;
     if (!motion.matches || !announced) raf = requestAnimationFrame(tick);
@@ -452,6 +534,7 @@ export function mountLogPose(
     draw(dt);
   };
   function wake() {
+    interactiveUntil = performance.now() + 900;
     if (raf || !visible || document.hidden || lost || gone) return;
     last = performance.now();
     raf = requestAnimationFrame(tick);
@@ -469,7 +552,10 @@ export function mountLogPose(
   });
   io.observe(host);
   const onPointer = (e: PointerEvent) => {
-    if (e.pointerType === "mouse") glanceTo = e.clientX / window.innerWidth - 0.5;
+    if (e.pointerType === "mouse") {
+      glanceTo = e.clientX / winW - 0.5;
+      interactiveUntil = performance.now() + 900;
+    }
   };
   const release = () =>
     isles.forEach((_, i) => {

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -12,8 +13,13 @@ import {
   type RefObject,
 } from "react";
 import { ChevronLeft, ChevronRight, Minimize2, Star } from "lucide-react";
+import { isLowEndDevice } from "@/lib/perfProfile";
 import { ProjectOnePieceIcon } from "./OnePieceArt";
-import { PosterPin } from "./OnePieceContainers";
+import {
+  BOARD_FILTERS,
+  SmallPoster,
+  type BoardFilter,
+} from "./OnePieceContainers";
 import {
   cameraAt,
   clampCamera,
@@ -25,17 +31,10 @@ import {
   type Camera,
   type WallLayout,
 } from "./bountyWallCamera";
-import type { PortfolioProject, ProjectCategory } from "./portfolioData";
+import type { PortfolioProject } from "./portfolioData";
 import s from "./BountyWall.module.css";
 
-export type BoardFilter = "All" | ProjectCategory;
-export const BOARD_FILTERS: BoardFilter[] = [
-  "All",
-  "Full-Stack",
-  "AI & Vision",
-  "Web3 & Security",
-  "Mobile",
-];
+export { BOARD_FILTERS, SmallPoster, type BoardFilter };
 
 const OPEN_MS = 820;
 const CLOSE_MS = 640;
@@ -81,7 +80,13 @@ function pageSlots(board: HTMLElement) {
 }
 
 /** The big print: picture, name and field. */
-function FacePrint({ project, hardened }: { project: PortfolioProject; hardened: boolean }) {
+const FacePrint = memo(function FacePrint({
+  project,
+  hardened,
+}: {
+  project: PortfolioProject;
+  hardened: boolean;
+}) {
   return (
     <>
       <span className={s.portrait}>
@@ -94,46 +99,68 @@ function FacePrint({ project, hardened }: { project: PortfolioProject; hardened:
       </span>
     </>
   );
-}
+});
 
-/** A poster as it looks from across the room, hung on the page itself. */
-export function SmallPoster({
+/** One memoized poster cell inside the full-screen wall so changing focus only re-renders the 2 changed cells. */
+const BountyWallCell = memo(function BountyWallCell({
   project,
   index,
-  isDark,
+  at,
+  spotX,
+  spotY,
+  hasSpot,
+  isFocus,
+  anyFocused,
   armamentOn,
-  observationOn,
-  onPick,
+  renderPoster,
+  onPickCell,
 }: {
   project: PortfolioProject;
   index: number;
-  isDark: boolean;
+  at: number;
+  spotX: number;
+  spotY: number;
+  hasSpot: boolean;
+  isFocus: boolean;
+  anyFocused: boolean;
   armamentOn: boolean;
-  observationOn: boolean;
-  onPick: () => void;
+  renderPoster: (project: PortfolioProject, index: number) => ReactNode;
+  onPickCell: (at: number) => void;
 }) {
   return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      aria-label={`${project.title}, view case study`}
-      onClick={onPick}
-      className={`op-poster-tilt-wrap ${s.small}`}
-      style={{ "--poster-tilt": `${LEANS[index % LEANS.length]}deg` } as CSSProperties}
+    <div
+      data-wall-cell={project.id}
+      data-focused={isFocus || undefined}
+      data-off={at < 0 || undefined}
+      inert={at < 0}
+      tabIndex={-1}
+      role="group"
+      aria-label={project.title}
+      className={s.cell}
+      style={
+        hasSpot
+          ? { transform: `translate3d(${spotX}px, ${spotY}px, 0) scale(1)` }
+          : undefined
+      }
     >
-      <span
-        data-dominion=""
-        data-hardened={armamentOn || undefined}
-        className={`op-pinned-poster rubber-card gear-reactive-frame ${s.smallSheet} ${
-          armamentOn ? "haki-armament-surface" : observationOn ? "haki-observation-surface" : ""
-        }`}
+      <div className={s.poster} inert={!isFocus}>
+        {renderPoster(project, index)}
+      </div>
+      <button
+        type="button"
+        data-face=""
+        aria-label={`Step closer to ${project.title}`}
+        tabIndex={anyFocused ? -1 : 0}
+        inert={isFocus}
+        onClick={() => onPickCell(at)}
+        className={s.face}
+        style={{ "--lean": `${LEANS[index % LEANS.length]}deg` } as CSSProperties}
       >
-        <PosterPin pinStyle={index < 3 ? "wax" : "pushpin"} isDark={isDark} />
         <FacePrint project={project} hardened={armamentOn} />
-      </span>
-    </button>
+      </button>
+    </div>
   );
-}
+});
 
 /**
  * The bounty board, full screen. Opening zooms the page until the board's frame
@@ -180,10 +207,14 @@ export function BountyWall({
     layout: null as WallLayout | null,
     poster: { w: 385, h: 435 },
     view: { w: 1, h: 1 },
+    stageSize: { w: 0, h: 0 },
     center: { x: 0, y: 0 },
     cam: { x: 0, y: 0, z: 1 } as Camera,
+    targetCam: null as Camera | null,
     raf: 0,
     rest: 0,
+    moving: false,
+    level: "wall" as "near" | "wall",
     phase: "opening" as "opening" | "open" | "closing",
     holdLevel: false,
     focus: -1,
@@ -198,15 +229,24 @@ export function BountyWall({
     if (!world || !L.layout) return;
     const { x, y, z } = L.cam;
     // A layer while moving, plain page at rest, so text settles razor sharp.
-    world.style.willChange = "transform";
-    window.clearTimeout(L.rest);
+    if (!L.moving) {
+      L.moving = true;
+      world.style.willChange = "transform";
+    }
+    if (L.rest) window.clearTimeout(L.rest);
     L.rest = window.setTimeout(() => {
-      world.style.willChange = "auto";
+      L.rest = 0;
+      L.moving = false;
+      if (worldRef.current) worldRef.current.style.willChange = "auto";
     }, 160);
     world.style.transform = `translate3d(${L.center.x - x * z}px, ${L.center.y - y * z}px, 0) scale(${z})`;
     if (!L.holdLevel) {
       const mid = Math.sqrt(L.layout.wall.z * L.layout.nearZoom);
-      world.dataset.level = z > mid ? "near" : "wall";
+      const nextLevel = z > mid ? "near" : "wall";
+      if (L.level !== nextLevel) {
+        L.level = nextLevel;
+        world.dataset.level = nextLevel;
+      }
     }
   }, []);
 
@@ -214,22 +254,37 @@ export function BountyWall({
     (to: Camera, ms: number) => {
       const L = live.current;
       cancelAnimationFrame(L.raf);
+      L.raf = 0;
+      L.targetCam = { ...to };
       const from = { ...L.cam };
       const hops = L.layout
         ? Math.hypot((to.x - from.x) / L.layout.pitchX, (to.y - from.y) / L.layout.pitchY)
         : 0;
       const lean = Math.min(0.3, Math.max(0, hops - 1.2) * 0.12);
-      if (reducedMotion() || ms <= 0) {
+      if (reducedMotion() || document.hidden || ms <= 0) {
         L.cam = { ...to };
+        L.targetCam = null;
         paint();
         return;
       }
       const start = performance.now();
       const step = (now: number) => {
+        if (document.hidden) {
+          L.raf = 0;
+          L.cam = { ...to };
+          L.targetCam = null;
+          paint();
+          return;
+        }
         const t = Math.min(1, Math.max(0, (now - start) / ms));
         L.cam = cameraAt(from, to, glide(t), lean);
         paint();
-        if (t < 1) L.raf = requestAnimationFrame(step);
+        if (t < 1) {
+          L.raf = requestAnimationFrame(step);
+        } else {
+          L.raf = 0;
+          L.targetCam = null;
+        }
       };
       L.raf = requestAnimationFrame(step);
     },
@@ -291,6 +346,7 @@ export function BountyWall({
 
     L.poster = { w, h };
     L.view = view;
+    L.stageSize = { w: stage.clientWidth, h: stage.clientHeight };
     L.center = { x: pad.l + view.w / 2, y: pad.t + view.h / 2 };
     L.layout = layoutWall(L.shown.length, L.poster, view);
     // Titles on the wall keep a readable size on screen however small the sheet.
@@ -324,13 +380,21 @@ export function BountyWall({
     const running: Animation[] = [];
     let timer = 0;
 
-    if (reducedMotion()) {
+    if (reducedMotion() || isLowEndDevice()) {
       paint();
-      running.push(dialog.animate({ opacity: [0, 1] }, { duration: 160 }));
+      const openAnim = dialog.animate(
+        {
+          opacity: [0, 1],
+          transform: reducedMotion() ? ["none", "none"] : ["scale(0.97)", "scale(1)"],
+        },
+        { duration: reducedMotion() ? 160 : 240, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" }
+      );
+      running.push(openAnim);
       L.phase = "open";
     } else {
       // Posters set off showing the same face they have on the page.
       L.holdLevel = true;
+      L.level = face;
       world.dataset.level = face;
       paint();
       timer = window.setTimeout(() => {
@@ -427,9 +491,14 @@ export function BountyWall({
       board.scrollIntoView({ block: "end", behavior: "instant" });
     }
 
-    if (reducedMotion()) {
-      dialog.animate({ opacity: [1, 0] }, { duration: 140, fill: "forwards" }).onfinish =
-        onClosed;
+    if (reducedMotion() || isLowEndDevice()) {
+      dialog.animate(
+        {
+          opacity: [1, 0],
+          transform: reducedMotion() ? ["none", "none"] : ["scale(1)", "scale(0.97)"],
+        },
+        { duration: reducedMotion() ? 140 : 180, easing: "ease-out", fill: "forwards" }
+      ).onfinish = onClosed;
       return;
     }
 
@@ -500,18 +569,60 @@ export function BountyWall({
 
   useEffect(() => {
     firstLayout.current = false;
-    const onResize = () => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    let resizeRaf = 0;
+
+    const handleResize = () => {
       if (live.current.phase === "closing") return;
+      if (
+        stage.clientWidth === live.current.stageSize.w &&
+        stage.clientHeight === live.current.stageSize.h
+      ) {
+        return;
+      }
       measure();
       const to = cameraFor(live.current.focus);
       if (to) flyTo(to, 0);
     };
-    window.addEventListener("resize", onResize);
+
+    const scheduleResize = () => {
+      if (resizeRaf) return;
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        handleResize();
+      });
+    };
+
+    const onVisibility = () => {
+      const L = live.current;
+      if (document.hidden && L.raf) {
+        cancelAnimationFrame(L.raf);
+        L.raf = 0;
+        if (L.targetCam) {
+          L.cam = { ...L.targetCam };
+          L.targetCam = null;
+          paint();
+        }
+      }
+    };
+
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(scheduleResize)
+        : null;
+    ro?.observe(stage);
+    window.addEventListener("resize", scheduleResize, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
+
     return () => {
       firstLayout.current = true;
-      window.removeEventListener("resize", onResize);
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      ro?.disconnect();
+      window.removeEventListener("resize", scheduleResize);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [cameraFor, flyTo, measure]);
+  }, [cameraFor, flyTo, measure, paint]);
 
   /* ---- Drag, swipe, pinch, wheel and keys ---- */
   useEffect(() => {
@@ -759,10 +870,10 @@ export function BountyWall({
     };
 
     const still = (e: Event) => e.preventDefault();
-    stage.addEventListener("pointerdown", onDown);
-    stage.addEventListener("pointermove", onMove);
-    stage.addEventListener("pointerup", onUp);
-    stage.addEventListener("pointercancel", onUp);
+    stage.addEventListener("pointerdown", onDown, { passive: true });
+    stage.addEventListener("pointermove", onMove, { passive: true });
+    stage.addEventListener("pointerup", onUp, { passive: true });
+    stage.addEventListener("pointercancel", onUp, { passive: true });
     stage.addEventListener("click", onClickCapture, true);
     stage.addEventListener("click", onClick);
     stage.addEventListener("dragstart", still);
@@ -792,6 +903,12 @@ export function BountyWall({
     else setFilter(next);
   };
   const focused = focusIndex >= 0 ? shown[focusIndex] : null;
+  const anyFocused = focused !== null;
+  const shownIndexById = useMemo(() => {
+    const map = new Map<string, number>();
+    for (let i = 0; i < shown.length; i++) map.set(shown[i].id, i);
+    return map;
+  }, [shown]);
 
   return (
     <dialog
@@ -816,42 +933,24 @@ export function BountyWall({
         <div ref={stageRef} className={s.stage}>
           <div ref={worldRef} className={s.world} data-level="wall">
             {projects.map((project, i) => {
-              const at = shown.indexOf(project);
-              const spot = layout?.cells[at];
+              const at = shownIndexById.get(project.id) ?? -1;
+              const spot = at >= 0 ? layout?.cells[at] : undefined;
               const isFocus = at >= 0 && at === focusIndex;
               return (
-                <div
+                <BountyWallCell
                   key={project.id}
-                  data-wall-cell={project.id}
-                  data-focused={isFocus || undefined}
-                  data-off={at < 0 || undefined}
-                  inert={at < 0}
-                  tabIndex={-1}
-                  role="group"
-                  aria-label={project.title}
-                  className={s.cell}
-                  style={
-                    spot && {
-                      transform: `translate(${spot.x}px, ${spot.y}px) scale(1)`,
-                    }
-                  }
-                >
-                  <div className={s.poster} inert={!isFocus}>
-                    {renderPoster(project, i)}
-                  </div>
-                  <button
-                    type="button"
-                    data-face=""
-                    aria-label={`Step closer to ${project.title}`}
-                    tabIndex={focused ? -1 : 0}
-                    inert={isFocus}
-                    onClick={() => goTo(at)}
-                    className={s.face}
-                    style={{ "--lean": `${LEANS[i % LEANS.length]}deg` } as CSSProperties}
-                  >
-                    <FacePrint project={project} hardened={armamentOn} />
-                  </button>
-                </div>
+                  project={project}
+                  index={i}
+                  at={at}
+                  spotX={spot?.x ?? 0}
+                  spotY={spot?.y ?? 0}
+                  hasSpot={Boolean(spot)}
+                  isFocus={isFocus}
+                  anyFocused={anyFocused}
+                  armamentOn={armamentOn}
+                  renderPoster={renderPoster}
+                  onPickCell={goTo}
+                />
               );
             })}
           </div>
@@ -943,7 +1042,7 @@ const resist = (px: number, limit: number) =>
 const LEANS = [-1.1, 0.8, -0.6, 1.0, -0.8, 0.7];
 
 /** The wall in miniature, with the poster you are standing at filled in. */
-function WallMap({ layout, at }: { layout: WallLayout | null; at: number }) {
+const WallMap = memo(function WallMap({ layout, at }: { layout: WallLayout | null; at: number }) {
   if (!layout) return null;
   const w = 5;
   const h = 6;
@@ -967,7 +1066,7 @@ function WallMap({ layout, at }: { layout: WallLayout | null; at: number }) {
       ))}
     </svg>
   );
-}
+});
 
 /** Offsets that put the full-screen frame on top of the page board's own frame. */
 function frameShift(

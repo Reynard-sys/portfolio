@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { getPerfTier } from "@/lib/perfProfile";
 import { getWaterTexture } from "./noiseTextures";
 import type { RenderTracker } from "./tracker";
 
@@ -181,12 +182,15 @@ export function createKnockUpStream(tracker: RenderTracker): KnockUpStream {
     uPixels: { value: 1000 },
   };
 
-  const profile = Array.from({ length: 57 }, (_, i) => {
+  const tier = getPerfTier();
+  const rings = tier === "high" ? 48 : tier === "medium" ? 36 : 24;
+  const radial = tier === "high" ? 64 : tier === "medium" ? 44 : 32;
+  const profile = Array.from({ length: rings + 1 }, (_, i) => {
     // More rings near the foot, where the curve is tight
-    const t = Math.pow(i / 56, 1.4);
+    const t = Math.pow(i / rings, 1.4);
     return new THREE.Vector2(radiusAt(t), THREE.MathUtils.lerp(FOOT, CROWN, t));
   });
-  const geo = tracker.trackGeo(new THREE.LatheGeometry(profile, 72));
+  const geo = tracker.trackGeo(new THREE.LatheGeometry(profile, radial));
   // Lathe spaces v by point; the shader wants it by height
   const uv = geo.attributes.uv;
   const pos = geo.attributes.position;
@@ -210,7 +214,12 @@ export function createKnockUpStream(tracker: RenderTracker): KnockUpStream {
     group.add(mesh);
   });
 
-  const kinds = [420, 460, 46];
+  const kinds =
+    tier === "high"
+      ? [420, 460, 46]
+      : tier === "medium"
+        ? [260, 280, 30]
+        : [140, 160, 18];
   const total = kinds.reduce((a, b) => a + b, 0);
   const seeds = new Float32Array(total * 4);
   let i = 0;

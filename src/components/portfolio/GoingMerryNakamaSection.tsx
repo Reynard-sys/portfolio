@@ -1,10 +1,11 @@
 "use client";
 
 import { ArrowUpRight, ChevronLeft, ChevronRight, Github } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { getAmbientFrameIntervalMs } from "@/lib/perfProfile";
 import { CrewFlag } from "./CrewFlag";
 import { PortfolioSitePreview } from "./nakama-mockups/PortfolioSitePreview";
-import { NAKAMA_MOCK_CREW } from "./nakama-mockups/nakamaMockData";
+import { NAKAMA_MOCK_CREW, type NakamaFriend } from "./nakama-mockups/nakamaMockData";
 import { crewIndex, layoutRing, placesFrom, ringPose, ringTransform, settle, type RingView } from "./nakamaRing";
 import type { NakamaSea } from "./nakamaSeaScene";
 import s from "./Nakama.module.css";
@@ -12,6 +13,48 @@ import s from "./Nakama.module.css";
 const CREW = NAKAMA_MOCK_CREW.slice(0, 9);
 const COUNT = CREW.length;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
+const NakamaSail = memo(function NakamaSail({
+  friend,
+  i,
+  isFront,
+  onPick,
+  setRef,
+}: {
+  friend: NakamaFriend;
+  i: number;
+  isFront: boolean;
+  onPick: (index: number) => void;
+  setRef: (index: number, el: HTMLButtonElement | null) => void;
+}) {
+  return (
+    <button
+      ref={(el) => setRef(i, el)}
+      type="button"
+      aria-label={
+        isFront ? `Visit ${friend.domainLabel} (opens in a new tab)` : `Show ${friend.name}, ${friend.crewRole}`
+      }
+      className={s.sail}
+      style={{ "--accent": friend.accentHex } as CSSProperties}
+      onClick={() => onPick(i)}
+    >
+      <span className={s.cloth}>
+        <span className={s.print}>
+          <span className={s.page}>
+            <PortfolioSitePreview friend={friend} compact showChrome={false} />
+          </span>
+        </span>
+        <span className={s.name}>
+          <CrewFlag friend={friend} />
+          <span>
+            <strong>{friend.name}</strong>
+            <span>{friend.crewRole}</span>
+          </span>
+        </span>
+      </span>
+    </button>
+  );
+});
 
 /**
  * Sail With My Nakama: aboard the Going Merry on an open sea. Every friend has a
@@ -40,6 +83,8 @@ export function GoingMerryNakamaSection({
   const frameRef = useRef<HTMLDivElement>(null);
   const visitRef = useRef<HTMLAnchorElement>(null);
   const sails = useRef<(HTMLButtonElement | null)[]>([]);
+  const cloths = useRef<(HTMLSpanElement | null)[]>([]);
+  const sailNames = useRef<(HTMLSpanElement | null)[]>([]);
   const lines = useRef<(SVGPathElement | null)[]>([]);
 
   const dark = useRef(isDark);
@@ -47,6 +92,7 @@ export function GoingMerryNakamaSection({
   const view = useRef<RingView | null>(null);
   const sea = useRef<NakamaSea | null>(null);
   const still = useRef<MediaQueryList | null>(null);
+  const winWidth = useRef(1280);
   // The cursor keeps counting past the end of the crew, so the ring never rewinds
   const move = useRef({
     cursor: 0,
@@ -57,17 +103,27 @@ export function GoingMerryNakamaSection({
     look: 0,
     /** 0 while the sails are furled at the yard, 1 once they are all out. */
     open: 0,
+    canOpen: false,
     settled: false,
   });
-  const loop = useRef({ raf: 0, last: 0, visible: true, painted: false });
+  const loop = useRef({
+    raf: 0,
+    lastDraw: 0,
+    visible: true,
+    painted: false,
+    announcedReady: false,
+    wasMoving: false,
+    lastDark: isDark,
+  });
 
   const place = useCallback(() => {
     const v = view.current;
     if (!v) return;
     const m = move.current;
     const yard = loop.current.painted ? sea.current?.yardarms() : undefined;
-    sails.current.forEach((el, i) => {
-      if (!el) return;
+    for (let i = 0; i < COUNT; i++) {
+      const el = sails.current[i];
+      if (!el) continue;
       const rel = placesFrom(i, m.cursor, COUNT);
       const pose = ringPose(rel, COUNT, v);
       const out = Math.min(1, Math.abs(rel));
@@ -82,31 +138,58 @@ export function GoingMerryNakamaSection({
         pose.scale *= 0.25 + 0.75 * run;
         pose.opacity *= clamp(run * 3, 0, 1);
       }
-      const bob = Math.sin(m.time * 1.1 + i * 1.9) * 4 * out;
-      el.style.visibility = pose.opacity > 0.01 ? "visible" : "hidden";
-      el.style.opacity = pose.opacity < 1 ? pose.opacity.toFixed(3) : "";
-      el.style.zIndex = String(20 - Math.round(Math.abs(rel) * 2));
-      // Loose sails ride the swell; the docked one holds still so it can be read
-      el.style.transform = ringTransform(pose, v, bob);
-      el.style.setProperty("--out", clamp(out * 1.6 - 0.3, 0, 1).toFixed(3));
-      // Cloth on a rope: it swings with the ship, and trails behind when the ring turns
-      const swing = Math.sin(m.time * 0.83 + i * 2.3) * 1.3 + clamp(m.velocity * 1.6, -7, 7);
-      el.style.setProperty("--swing", `${(swing * out).toFixed(2)}deg`);
 
       const line = lines.current[i];
-      if (!line) return;
+      if (pose.opacity <= 0.01) {
+        if (el.style.visibility !== "hidden") el.style.visibility = "hidden";
+        if (line && line.style.opacity !== "0") line.style.opacity = "0";
+        continue;
+      }
+
+      const bob = Math.sin(m.time * 1.1 + i * 1.9) * 4 * out;
+      if (el.style.visibility !== "visible") el.style.visibility = "visible";
+      const opStr = pose.opacity < 1 ? pose.opacity.toFixed(3) : "";
+      if (el.style.opacity !== opStr) el.style.opacity = opStr;
+      const zStr = String(20 - Math.round(Math.abs(rel) * 2));
+      if (el.style.zIndex !== zStr) el.style.zIndex = zStr;
+      // Loose sails ride the swell; the docked one holds still so it can be read
+      const trStr = ringTransform(pose, v, bob);
+      if (el.style.transform !== trStr) el.style.transform = trStr;
+      // Write directly to leaf/child elements instead of inherited CSS vars on .sail
+      // to avoid cascading style recalculation through every PortfolioSitePreview descendant.
+      const outVal = clamp(out * 1.6 - 0.3, 0, 1);
+      const outStr = outVal.toFixed(2);
+      const nameEl = sailNames.current[i];
+      if (nameEl && nameEl.style.opacity !== outStr) {
+        nameEl.style.opacity = outStr;
+      }
+      const isOut = outVal > 0.35;
+      if (el.dataset.out !== (isOut ? "1" : "0")) {
+        el.dataset.out = isOut ? "1" : "0";
+      }
+      // Cloth on a rope: it swings with the ship, and trails behind when the ring turns
+      const swing = Math.sin(m.time * 0.83 + i * 2.3) * 1.3 + clamp(m.velocity * 1.6, -7, 7);
+      const swingStr = `${(swing * out).toFixed(1)}deg`;
+      const clothEl = cloths.current[i];
+      if (clothEl && clothEl.style.rotate !== swingStr) {
+        clothEl.style.rotate = swingStr;
+      }
+
+      if (!line) continue;
       const slack = tip && Math.abs(rel) < 4.6 ? pose.opacity * clamp(out * 2 - 1, 0, 1) : 0;
-      line.style.opacity = slack.toFixed(2);
-      if (!tip || !slack) return;
+      const lineOp = slack.toFixed(2);
+      if (line.style.opacity !== lineOp) line.style.opacity = lineOp;
+      if (!tip || !slack) continue;
       const w = v.w * pose.scale * 0.36 * Math.cos((pose.yaw * Math.PI) / 180);
       const top = pose.y + bob - (v.h * pose.scale) / 2 - 2;
       const ring = top - Math.min(16, w * 0.35);
       const sag = Math.hypot(pose.x - tip.x, ring - tip.y) * 0.09;
-      line.setAttribute(
-        "d",
-        `M${tip.x.toFixed(1)} ${tip.y.toFixed(1)}Q${((tip.x + pose.x) / 2).toFixed(1)} ${((tip.y + ring) / 2 + sag).toFixed(1)} ${pose.x.toFixed(1)} ${ring.toFixed(1)}L${(pose.x - w).toFixed(1)} ${top.toFixed(1)}M${pose.x.toFixed(1)} ${ring.toFixed(1)}L${(pose.x + w).toFixed(1)} ${top.toFixed(1)}`
-      );
-    });
+      const pathD = `M${tip.x.toFixed(1)} ${tip.y.toFixed(1)}Q${((tip.x + pose.x) / 2).toFixed(1)} ${((tip.y + ring) / 2 + sag).toFixed(1)} ${pose.x.toFixed(1)} ${ring.toFixed(1)}L${(pose.x - w).toFixed(1)} ${top.toFixed(1)}M${pose.x.toFixed(1)} ${ring.toFixed(1)}L${(pose.x + w).toFixed(1)} ${top.toFixed(1)}`;
+      if (line.dataset.prevD !== pathD) {
+        line.dataset.prevD = pathD;
+        line.setAttribute("d", pathD);
+      }
+    }
   }, []);
 
   const tick = useCallback(
@@ -115,9 +198,25 @@ export function GoingMerryNakamaSection({
       const m = move.current;
       l.raf = 0;
       if (!l.visible || document.hidden || !view.current) return;
-      const dt = clamp((now - l.last) / 1000, 0.001, 0.045);
-      l.last = now;
+
       const calm = Boolean(still.current?.matches);
+      const moving = m.mode !== "rest" || (m.settled && m.open < 1);
+      if (moving !== l.wasMoving) {
+        l.wasMoving = moving;
+        rootRef.current?.toggleAttribute("data-moving", moving);
+      }
+
+      const interactive = moving || !l.painted || l.lastDark !== dark.current;
+      const ambientInterval = interactive ? 0 : getAmbientFrameIntervalMs();
+      if (ambientInterval > 0 && now - l.lastDraw < ambientInterval) {
+        const flowing = sea.current && (!calm || !l.painted);
+        if (flowing || moving) l.raf = requestAnimationFrame(tick);
+        return;
+      }
+
+      const dt = clamp((now - l.lastDraw) / 1000, 0.001, ambientInterval > 0 ? 0.06 : 0.045);
+      l.lastDraw = now;
+      l.lastDark = dark.current;
       if (!calm) m.time += dt;
 
       if (m.mode === "spring") {
@@ -126,9 +225,10 @@ export function GoingMerryNakamaSection({
           m.velocity = 0;
         }
         const steps = Math.ceil(dt / 0.004);
+        const h = dt / steps;
         for (let i = 0; i < steps; i++) {
-          m.velocity += (-90 * (m.cursor - m.target) - 18 * m.velocity) * (dt / steps);
-          m.cursor += m.velocity * (dt / steps);
+          m.velocity += (-90 * (m.cursor - m.target) - 18 * m.velocity) * h;
+          m.cursor += m.velocity * h;
         }
         if (Math.abs(m.cursor - m.target) < 0.0015 && Math.abs(m.velocity) < 0.02) {
           m.cursor = m.target;
@@ -137,10 +237,9 @@ export function GoingMerryNakamaSection({
         }
       }
 
-      // The crew runs out its sails once the ship can be seen
-      if (m.open < 1 && m.settled && (l.painted || !sea.current)) {
-        const top = rootRef.current?.getBoundingClientRect().top ?? 0;
-        if (m.open > 0 || top < window.innerHeight * 0.55) m.open = calm ? 1 : Math.min(1, m.open + dt / 1.5);
+      // The crew runs out its sails once the ship can be seen (driven by IntersectionObserver, zero rAF layout reads)
+      if (m.open < 1 && m.settled && (l.painted || !sea.current) && (m.open > 0 || m.canOpen)) {
+        m.open = calm ? 1 : Math.min(1, m.open + dt / 1.5);
       }
 
       place();
@@ -153,7 +252,10 @@ export function GoingMerryNakamaSection({
           lean: calm ? 0 : clamp(m.velocity * 0.22, -1, 1),
           look: calm ? 0 : m.look,
         });
-        if (l.painted) setReady(true);
+        if (l.painted && !l.announcedReady) {
+          l.announcedReady = true;
+          setReady(true);
+        }
       }
       // Water never rests, but a still scene draws only when something changes
       const flowing = sea.current && (!calm || !l.painted);
@@ -165,7 +267,7 @@ export function GoingMerryNakamaSection({
   const wake = useCallback(() => {
     const l = loop.current;
     if (l.raf || !l.visible || document.hidden) return;
-    l.last = performance.now();
+    l.lastDraw = performance.now();
     l.raf = requestAnimationFrame(tick);
   }, [tick]);
 
@@ -180,20 +282,32 @@ export function GoingMerryNakamaSection({
     [wake]
   );
 
-  const step = (dir: 1 | -1) => {
-    setSpoken(true);
-    goTo(move.current.target + dir);
-  };
+  const step = useCallback(
+    (dir: 1 | -1) => {
+      setSpoken(true);
+      goTo(move.current.target + dir);
+    },
+    [goTo]
+  );
 
-  const pick = (i: number) => {
-    const places = Math.round(placesFrom(i, move.current.target, COUNT));
-    if (places === 0) {
-      visitRef.current?.click();
-      return;
-    }
-    setSpoken(true);
-    goTo(move.current.target + places);
-  };
+  const pick = useCallback(
+    (i: number) => {
+      const places = Math.round(placesFrom(i, move.current.target, COUNT));
+      if (places === 0) {
+        visitRef.current?.click();
+        return;
+      }
+      setSpoken(true);
+      goTo(move.current.target + places);
+    },
+    [goTo]
+  );
+
+  const setSailRef = useCallback((i: number, el: HTMLButtonElement | null) => {
+    sails.current[i] = el;
+    cloths.current[i] = el ? el.querySelector<HTMLSpanElement>(`.${s.cloth}`) : null;
+    sailNames.current[i] = el ? el.querySelector<HTMLSpanElement>(`.${s.name}`) : null;
+  }, []);
 
   /* ---- Size and visibility ---- */
   useEffect(() => {
@@ -206,6 +320,7 @@ export function GoingMerryNakamaSection({
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     still.current = motion;
     const layout = () => {
+      winWidth.current = window.innerWidth || 1280;
       const a = root.getBoundingClientRect();
       if (!a.width || !a.height) return;
       const box = (el: HTMLElement) => {
@@ -226,14 +341,23 @@ export function GoingMerryNakamaSection({
     layout();
     const resize = new ResizeObserver(layout);
     [root, title, panel, frame].forEach((el) => resize.observe(el));
-    const seen = new IntersectionObserver((entries) => {
-      const entry = entries.at(-1);
-      l.visible = Boolean(entry?.isIntersecting);
-      wake();
-    });
+    const seen = new IntersectionObserver(
+      (entries) => {
+        const entry = entries.at(-1);
+        l.visible = Boolean(entry?.isIntersecting);
+        if (
+          entry?.isIntersecting &&
+          (entry.intersectionRatio >= 0.35 || entry.boundingClientRect.top < window.innerHeight * 0.55)
+        ) {
+          move.current.canOpen = true;
+        }
+        wake();
+      },
+      { threshold: [0, 0.2, 0.35, 0.5] }
+    );
     seen.observe(root);
     const approach = new IntersectionObserver((entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)), {
-      rootMargin: "500px 0px",
+      rootMargin: "120px 0px",
     });
     approach.observe(root);
     document.addEventListener("visibilitychange", wake);
@@ -260,15 +384,20 @@ export function GoingMerryNakamaSection({
         sea.current = mountNakamaSea(host, {
           dark: dark.current,
           wide: view.current.width >= 960,
-          onLost: () => setReady(false),
+          onLost: () => {
+            loop.current.announcedReady = false;
+            setReady(false);
+          },
           onRestored: () => {
             loop.current.painted = false;
+            loop.current.announcedReady = false;
             wake();
           },
         });
         sea.current?.resize(view.current);
         move.current.settled = true;
         loop.current.painted = false;
+        loop.current.announcedReady = false;
         wake();
       })
       // The CSS sea underneath is a complete fallback
@@ -283,6 +412,7 @@ export function GoingMerryNakamaSection({
       cancelled = true;
       sea.current?.dispose();
       sea.current = null;
+      loop.current.announcedReady = false;
       setReady(false);
     };
   }, [near, wake]);
@@ -308,7 +438,7 @@ export function GoingMerryNakamaSection({
   const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
     const d = drag.current;
     const m = move.current;
-    if (e.pointerType === "mouse") m.look = (e.clientX / window.innerWidth) * 2 - 1;
+    if (e.pointerType === "mouse") m.look = (e.clientX / winWidth.current) * 2 - 1;
     if (e.pointerId !== d.id) return;
     if (!d.moved) {
       const dx = Math.abs(e.clientX - d.x);
@@ -451,34 +581,14 @@ export function GoingMerryNakamaSection({
           ))}
         </svg>
         {CREW.map((friend, i) => (
-          <button
+          <NakamaSail
             key={friend.id}
-            ref={(el) => {
-              sails.current[i] = el;
-            }}
-            type="button"
-            aria-label={
-              i === index ? `Visit ${friend.domainLabel} (opens in a new tab)` : `Show ${friend.name}, ${friend.crewRole}`
-            }
-            className={s.sail}
-            style={{ "--accent": friend.accentHex } as CSSProperties}
-            onClick={() => pick(i)}
-          >
-            <span className={s.cloth}>
-              <span className={s.print}>
-                <span className={s.page}>
-                  <PortfolioSitePreview friend={friend} compact showChrome={false} />
-                </span>
-              </span>
-              <span className={s.name}>
-                <CrewFlag friend={friend} />
-                <span>
-                  <strong>{friend.name}</strong>
-                  <span>{friend.crewRole}</span>
-                </span>
-              </span>
-            </span>
-          </button>
+            friend={friend}
+            i={i}
+            isFront={i === index}
+            onPick={pick}
+            setRef={setSailRef}
+          />
         ))}
       </div>
     </section>

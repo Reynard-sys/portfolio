@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useRef, useState, type CSSProperties } from "react";
+import { memo, useRef, useState, type CSSProperties } from "react";
 import {
   COMMENT_ACCENT_PALETTE,
   MAX_MESSAGE_LEN,
@@ -24,18 +24,23 @@ export const EMPTY_DRAFT: CommentDraft = { author: "", role: "", project: "", me
 
 type Errors = Partial<Record<"author" | "message", string>>;
 
-/** A blank note to write on. The draft lives with the caller, so closing keeps it. */
-export function CommentComposer({
-  draft,
+/**
+ * A blank note to write on. Typing updates local state inside the dialog and
+ * mirrors to the caller's draft ref via `onDraft`, so keystrokes never trigger
+ * re-renders of the comment stream behind the modal.
+ */
+export const CommentComposer = memo(function CommentComposer({
+  initialDraft,
   onDraft,
   onPost,
   onClosed,
 }: {
-  draft: CommentDraft;
+  initialDraft: CommentDraft;
   onDraft: (draft: CommentDraft) => void;
   onPost: (comment: PortfolioComment) => void;
   onClosed: () => void;
 }) {
+  const [draft, setDraft] = useState<CommentDraft>(initialDraft);
   const posted = useRef<PortfolioComment | null>(null);
   const { dialogRef, close, dialogProps } = useModal(() => {
     onClosed();
@@ -47,8 +52,20 @@ export function CommentComposer({
   const left = MAX_MESSAGE_LEN - draft.message.length;
 
   const set = (patch: Partial<CommentDraft>) => {
-    onDraft({ ...draft, ...patch });
+    setDraft((was) => {
+      const next = { ...was, ...patch };
+      onDraft(next);
+      return next;
+    });
     setErrors((was) => {
+      let changed = false;
+      for (const key of Object.keys(patch)) {
+        if (key in was) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed) return was;
       const next = { ...was };
       for (const key of Object.keys(patch)) delete next[key as keyof Errors];
       return next;
@@ -203,4 +220,4 @@ export function CommentComposer({
       </form>
     </dialog>
   );
-}
+});

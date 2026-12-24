@@ -1,8 +1,12 @@
 import * as THREE from "three";
+import { getPerfTier } from "@/lib/perfProfile";
 
 /** Unit mesa with ledges and gullies, scaled per instance. */
 export function createCliffGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.CylinderGeometry(0.62, 1.05, 1, 128, 56);
+  const tier = getPerfTier();
+  const radial = tier === "high" ? 96 : tier === "medium" ? 64 : 44;
+  const height = tier === "high" ? 40 : tier === "medium" ? 28 : 18;
+  const geo = new THREE.CylinderGeometry(0.62, 1.05, 1, radial, height);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const v = new THREE.Vector3();
   // Sedimentary strata, darker in the gullies
@@ -25,7 +29,10 @@ export function createCliffGeometry(): THREE.BufferGeometry {
       Math.sin(warp * 21 + 1.3) * 0.13 +
       Math.sin(warp * 97) * 0.05;
     const shade = 0.86 + band - (0.2 - gully) * 0.5;
-    tint.set([shade * 1.06, shade, shade * 0.96], i * 3);
+    const o = i * 3;
+    tint[o] = shade * 1.06;
+    tint[o + 1] = shade;
+    tint[o + 2] = shade * 0.96;
     pos.setXYZ(
       i,
       v.x * k,
@@ -40,7 +47,9 @@ export function createCliffGeometry(): THREE.BufferGeometry {
 
 /** Soft cumulus lump: overlapping spherical lobes pushed out of one sphere. */
 export function createCloudPuffGeometry(seed = 1): THREE.BufferGeometry {
-  const geo = new THREE.IcosahedronGeometry(1, 12);
+  const tier = getPerfTier();
+  const detail = tier === "high" ? 8 : tier === "medium" ? 6 : 4;
+  const geo = new THREE.IcosahedronGeometry(1, detail);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const lobes = Array.from({ length: 18 }, (_, i) => {
     const y = 1 - (i / 17) * 1.5;
@@ -56,15 +65,22 @@ export function createCloudPuffGeometry(seed = 1): THREE.BufferGeometry {
     v.fromBufferAttribute(pos, i).normalize();
     let bump = 0;
     normal.copy(v);
-    lobes.forEach((l) => {
+    for (let j = 0; j < lobes.length; j++) {
+      const l = lobes[j];
       const d = Math.max(0, v.dot(l) - 0.78) / 0.22;
-      bump = Math.max(bump, Math.sqrt(d));
-      if (d > 0) normal.addScaledVector(n.copy(v).sub(l), 1.1 * d);
-    });
+      if (d > 0) {
+        const s = Math.sqrt(d);
+        if (s > bump) bump = s;
+        normal.addScaledVector(n.copy(v).sub(l), 1.1 * d);
+      }
+    }
     normal.normalize();
     const k = 0.84 + bump * 0.24;
     pos.setXYZ(i, v.x * k, v.y * k * (v.y < 0 ? 0.55 : 1), v.z * k);
-    normals.set([normal.x, normal.y, normal.z], i * 3);
+    const o = i * 3;
+    normals[o] = normal.x;
+    normals[o + 1] = normal.y;
+    normals[o + 2] = normal.z;
   }
   geo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
   return geo;

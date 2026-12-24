@@ -1,4 +1,11 @@
 import * as THREE from "three";
+import {
+  getCanvasDpr,
+  getPerfTier,
+  stepDownPerfTier,
+  subscribePerfTier,
+  type PerfTier,
+} from "@/lib/perfProfile";
 import { LINING_W, OPEN_PITCH, shapeChest, type ChestShape } from "@/lib/render3d/chestShape";
 import {
   createTreasureChest,
@@ -60,6 +67,18 @@ const mix = THREE.MathUtils.lerp;
 const LID_REST = PI / 2 + OPEN_PITCH;
 const CLOSED = { yaw: -0.52, pitch: 0.3, dist: 15 };
 
+const BUDGET_BY_TIER: Record<PerfTier, number> = {
+  high: 2.6e6,
+  medium: 1.45e6,
+  low: 0.85e6,
+};
+
+const SHADOW_SIZE_BY_TIER: Record<PerfTier, number> = {
+  high: 1024,
+  medium: 512,
+  low: 512,
+};
+
 export type ChestPart = "gold" | "chest";
 
 export interface ChestScene {
@@ -79,6 +98,10 @@ export interface ChestScene {
   dispose: () => void;
 }
 
+function emptyShot(): Shot {
+  return { target: new THREE.Vector3(), pitch: 0, yaw: 0, dist: 10, ppu: 100, cx: 0, cy: 0 };
+}
+
 /** Soft boxes in a dim room: brass and gold need something to reflect. */
 function reflectionRoom(dark: boolean) {
   const room = new THREE.Scene();
@@ -91,7 +114,7 @@ function reflectionRoom(dark: boolean) {
     room.add(panel);
   };
   const wall = new THREE.Mesh(
-    new THREE.SphereGeometry(20, 24, 16),
+    new THREE.SphereGeometry(20, 16, 12),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       uniforms: {
@@ -119,26 +142,33 @@ function reflectionRoom(dark: boolean) {
   };
 }
 
-function radialTexture(tracker: ResourceTracker, stops: Array<[number, string]>) {
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
-  const g = c.getContext("2d")!;
-  const fill = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  stops.forEach(([at, color]) => fill.addColorStop(at, color));
-  g.fillStyle = fill;
-  g.fillRect(0, 0, 128, 128);
+const radialCanvasCache = new Map<string, HTMLCanvasElement>();
+
+function radialTexture(tracker: ResourceTracker, key: string, stops: Array<[number, string]>) {
+  let c = radialCanvasCache.get(key);
+  if (!c) {
+    c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const g = c.getContext("2d")!;
+    const fill = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    for (let i = 0; i < stops.length; i++) fill.addColorStop(stops[i][0], stops[i][1]);
+    g.fillStyle = fill;
+    g.fillRect(0, 0, 128, 128);
+    radialCanvasCache.set(key, c);
+  }
   const tex = tracker.trackTex(new THREE.CanvasTexture(c));
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 export function createChestScene(opts: { dark: boolean; onLost: () => void }): ChestScene | null {
+  let tier: PerfTier = getPerfTier();
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: tier !== "low",
       alpha: true,
-      powerPreference: "high-performance",
+      powerPreference: tier === "low" ? "default" : "high-performance",
     });
   } catch {
     return null;
@@ -148,6 +178,8 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // Demand-driven shadow updates: only redraw the shadow map when geometry moves.
+  renderer.shadowMap.autoUpdate = false;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
@@ -156,25 +188,95 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
   const hemi = new THREE.HemisphereLight(0xdcecff, 0x6b4a2c, 0.9);
   const key = new THREE.DirectionalLight(0xfff0d4, 3.1);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
   key.shadow.bias = -0.0005;
   key.shadow.normalBias = 0.03;
-  key.shadow.radius = 4;
   const rim = new THREE.DirectionalLight(0xffd9a0, 1.2);
   rim.position.set(6, 5, -7);
   const glow = new THREE.PointLight(0xffb545, 0, 9, 1.7);
   scene.add(hemi, key, key.target, rim, glow);
 
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  let shadowDirty = true;
+  let lastShadowLidX = NaN;
+  let lastShadowHoardY = NaN;
+  let lastShadowSquash = NaN;
+
+  const applyShadowTier = (t: PerfTier) => {
+    const size = SHADOW_SIZE_BY_TIER[t];
+    if (key.shadow.mapSize.x !== size || key.shadow.mapSize.y !== size) {
+      key.shadow.mapSize.set(size, size);
+      key.shadow.map?.dispose();
+      key.shadow.map = null;
+    }
+    key.shadow.radius = t === "low" ? 2 : t === "medium" ? 3 : 3.5;
+    shadowDirty = true;
+  };
+  applyShadowTier(tier);
+
+const liteEnvCanvasCache = new Map<string, HTMLCanvasElement>();
+
+/** Lightweight studio reflection gradient for low-tier GPUs (zero PMREM compile stall). */
+function liteEnvTexture(dark: boolean): THREE.CanvasTexture {
+  const key = dark ? "dark" : "light";
+  let c = liteEnvCanvasCache.get(key);
+  if (!c) {
+    c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 64;
+    const g = c.getContext("2d")!;
+    const bg = g.createLinearGradient(0, 0, 0, 64);
+    if (dark) {
+      bg.addColorStop(0, "#5c4a8c");
+      bg.addColorStop(0.45, "#422a3a");
+      bg.addColorStop(1, "#1c0e0c");
+    } else {
+      bg.addColorStop(0, "#fff2d6");
+      bg.addColorStop(0.45, "#f5d39a");
+      bg.addColorStop(1, "#6e4322");
+    }
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 128, 64);
+    // Warm specular studio softboxes for brass & coin glints
+    const box = (x: number, y: number, r: number, col: string) => {
+      const rg = g.createRadialGradient(x, y, 0, x, y, r);
+      rg.addColorStop(0, col);
+      rg.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = rg;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    box(32, 16, 22, dark ? "rgba(205,184,255,0.85)" : "rgba(255,248,230,0.95)");
+    box(96, 24, 18, dark ? "rgba(255,172,82,0.85)" : "rgba(255,255,255,0.9)");
+    liteEnvCanvasCache.set(key, c);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  return tex;
+}
+
+  let pmrem: THREE.PMREMGenerator | null = null;
   let envTarget: THREE.WebGLRenderTarget | null = null;
+  let liteEnvTex: THREE.CanvasTexture | null = null;
   let dark = opts.dark;
   const applyMood = () => {
-    const { room, dispose } = reflectionRoom(dark);
-    const next = pmrem.fromScene(room, 0.03);
-    dispose();
-    envTarget?.dispose();
-    envTarget = next;
-    scene.environment = next.texture;
+    if (tier === "low") {
+      envTarget?.dispose();
+      envTarget = null;
+      liteEnvTex?.dispose();
+      liteEnvTex = liteEnvTexture(dark);
+      scene.environment = liteEnvTex;
+    } else {
+      if (!pmrem) pmrem = new THREE.PMREMGenerator(renderer);
+      const { room, dispose } = reflectionRoom(dark);
+      const next = pmrem.fromScene(room, 0.03);
+      dispose();
+      liteEnvTex?.dispose();
+      liteEnvTex = null;
+      envTarget?.dispose();
+      envTarget = next;
+      scene.environment = next.texture;
+    }
     scene.environmentIntensity = dark ? 0.62 : 0.78;
     hemi.color.set(dark ? 0x7a6bc0 : 0xdcecff);
     hemi.groundColor.set(dark ? 0x2a1610 : 0x6b4a2c);
@@ -197,7 +299,11 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
   scene.add(root);
 
   const release = () => {
-    root.traverse((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose());
+    root.traverse((o) => {
+      if ((o as THREE.InstancedMesh).isInstancedMesh) {
+        (o as THREE.InstancedMesh).dispose();
+      }
+    });
     root.clear();
     tracker.disposeAll();
   };
@@ -205,7 +311,7 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
     release();
     tracker = new ResourceTracker();
     shape = next;
-    chest = createTreasureChest(tracker, next);
+    chest = createTreasureChest(tracker, next, tier);
     root.add(chest.group);
 
     const ground = new THREE.Mesh(
@@ -221,7 +327,12 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
       tracker.trackGeo(new THREE.PlaneGeometry(next.w * 1.5, next.d * 1.75)),
       tracker.trackMat(
         new THREE.MeshBasicMaterial({
-          map: radialTexture(tracker, [[0, "rgba(16,6,1,1)"], [0.6, "rgba(16,6,1,0.92)"], [0.76, "rgba(16,6,1,0.42)"], [1, "rgba(16,6,1,0)"]]),
+          map: radialTexture(tracker, "vault-contact", [
+            [0, "rgba(16,6,1,1)"],
+            [0.6, "rgba(16,6,1,0.92)"],
+            [0.76, "rgba(16,6,1,0.42)"],
+            [1, "rgba(16,6,1,0)"],
+          ]),
           transparent: true,
           depthWrite: false,
           toneMapped: false,
@@ -235,7 +346,11 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
     haze = new THREE.Sprite(
       tracker.trackMat(
         new THREE.SpriteMaterial({
-          map: radialTexture(tracker, [[0, "rgba(255,206,104,0.9)"], [0.4, "rgba(255,180,64,0.32)"], [1, "rgba(255,170,50,0)"]]),
+          map: radialTexture(tracker, "vault-haze", [
+            [0, "rgba(255,206,104,0.9)"],
+            [0.4, "rgba(255,180,64,0.32)"],
+            [1, "rgba(255,170,50,0)"],
+          ]),
           blending: THREE.AdditiveBlending,
           transparent: true,
           depthWrite: false,
@@ -258,68 +373,68 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
     key.position.set(-5.5, 9, 4.6).normalize().multiplyScalar(reach * 2 + 4).add(key.target.position);
     glow.position.set(0, next.h + 0.35, next.d * 0.12);
     glow.distance = next.d * 1.3 + 4;
+    shadowDirty = true;
   };
 
-  /* ---- Camera ---- */
+  /* ---- Camera (all scratch objects pre-allocated for zero GC per frame) ---- */
   let frame: ChestFrame | null = null;
-  let openShot!: Shot;
-  let closedShot!: Shot;
-  let diveShot!: Shot;
+  const openShot = emptyShot();
+  const closedShot = emptyShot();
+  const diveShot = emptyShot();
+  const fromShot = emptyShot();
+  const shotA = emptyShot();
+  const shotB = emptyShot();
 
   const frameShots = () => {
     if (!frame || !shape) return;
     const { board, stage, w, h, floorY } = frame;
     const s = shape;
     // Straight on to the raised lining, so the warrants sit on it undistorted
-    openShot = {
-      target: new THREE.Vector3(
-        0,
-        s.h + cos(OPEN_PITCH) * (s.d / 2) + sin(OPEN_PITCH) * 0.035,
-        -s.d / 2 - sin(OPEN_PITCH) * (s.d / 2) + cos(OPEN_PITCH) * 0.035
-      ),
-      pitch: OPEN_PITCH,
-      yaw: 0,
-      dist: s.dist,
-      ppu: board.w / LINING_W,
-      cx: board.x + board.w / 2,
-      cy: board.y + board.h / 2,
-    };
+    openShot.target.set(
+      0,
+      s.h + cos(OPEN_PITCH) * (s.d / 2) + sin(OPEN_PITCH) * 0.035,
+      -s.d / 2 - sin(OPEN_PITCH) * (s.d / 2) + cos(OPEN_PITCH) * 0.035
+    );
+    openShot.pitch = OPEN_PITCH;
+    openShot.yaw = 0;
+    openShot.dist = s.dist;
+    openShot.ppu = board.w / LINING_W;
+    openShot.cx = board.x + board.w / 2;
+    openShot.cy = board.y + board.h / 2;
+
     const tall = s.h + s.arch + 0.15;
     const wide = s.w * cos(CLOSED.yaw) + s.d * Math.abs(sin(CLOSED.yaw));
     const high = tall * cos(CLOSED.pitch) + s.d * sin(CLOSED.pitch) * 1.35;
     const room = floorY - stage.y;
-    const ppu = min((stage.w * 0.84) / wide, (room * 0.8) / high, 210);
-    closedShot = {
-      target: new THREE.Vector3(0, tall * 0.46, 0),
-      pitch: CLOSED.pitch,
-      yaw: CLOSED.yaw,
-      dist: CLOSED.dist + s.d,
-      ppu,
-      cx: stage.x + stage.w / 2,
-      cy: stage.y + room * 0.56,
-    };
+    closedShot.target.set(0, tall * 0.46, 0);
+    closedShot.pitch = CLOSED.pitch;
+    closedShot.yaw = CLOSED.yaw;
+    closedShot.dist = CLOSED.dist + s.d;
+    closedShot.ppu = min((stage.w * 0.84) / wide, (room * 0.8) / high, 210);
+    closedShot.cx = stage.x + stage.w / 2;
+    closedShot.cy = stage.y + room * 0.56;
+
     // Looking straight down, close enough that the rim meets the screen edges
-    diveShot = {
-      target: new THREE.Vector3(0, s.h, 0),
-      pitch: PI / 2,
-      yaw: 0,
-      dist: 9,
-      ppu: max(w / s.w, h / s.d) * 1.03,
-      cx: w / 2,
-      cy: h / 2,
-    };
+    diveShot.target.set(0, s.h, 0);
+    diveShot.pitch = PI / 2;
+    diveShot.yaw = 0;
+    diveShot.dist = 9;
+    diveShot.ppu = max(w / s.w, h / s.d) * 1.03;
+    diveShot.cx = w / 2;
+    diveShot.cy = h / 2;
   };
 
   const geometric = (a: number, b: number, t: number) => exp(mix(log(a), log(b), t));
-  const blend = (a: Shot, b: Shot, t: number): Shot => ({
-    target: a.target.clone().lerp(b.target, t),
-    pitch: mix(a.pitch, b.pitch, t),
-    yaw: mix(a.yaw, b.yaw, t),
-    dist: geometric(a.dist, b.dist, t),
-    ppu: geometric(a.ppu, b.ppu, t),
-    cx: mix(a.cx, b.cx, t),
-    cy: mix(a.cy, b.cy, t),
-  });
+  const blendInto = (out: Shot, a: Shot, b: Shot, t: number): Shot => {
+    out.target.lerpVectors(a.target, b.target, t);
+    out.pitch = mix(a.pitch, b.pitch, t);
+    out.yaw = mix(a.yaw, b.yaw, t);
+    out.dist = geometric(a.dist, b.dist, t);
+    out.ppu = geometric(a.ppu, b.ppu, t);
+    out.cx = mix(a.cx, b.cx, t);
+    out.cy = mix(a.cy, b.cy, t);
+    return out;
+  };
   const aim = (shot: Shot) => {
     const { w, h } = frame!;
     camera.rotation.set(-shot.pitch, shot.yaw, 0);
@@ -340,11 +455,14 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
     life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), s: new THREE.Vector3(),
   }));
   let airborne = false;
+  let activeSpray = 0;
   const dummy = new THREE.Object3D();
   const toss = (strength = 1) => {
     if (!shape || !chest) return;
     const { w, d, h } = shape;
-    const n = Math.round(SPRAY_COUNT * min(1, strength));
+    const scale = tier === "low" ? 0.65 : 1;
+    const n = Math.round(SPRAY_COUNT * min(1, strength) * scale);
+    activeSpray = max(activeSpray, n);
     for (let i = 0; i < n; i++) {
       const c = flying[i];
       const x = (Math.random() * 2 - 1) * w * 0.34;
@@ -356,13 +474,15 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
       c.r.set(Math.random() * 6, Math.random() * 6, 0);
       c.s.set(Math.random() * 16 - 8, Math.random() * 10 - 5, Math.random() * 16 - 8);
     }
-    airborne = true;
-    chest.spray.visible = true;
+    airborne = n > 0;
+    chest.spray.visible = airborne;
   };
   const fly = (dt: number) => {
     if (!airborne || !chest || !shape) return;
     airborne = false;
-    flying.forEach((c, i) => {
+    const floorY = shape.h - 0.16;
+    for (let i = 0; i < activeSpray; i++) {
+      const c = flying[i];
       if (c.life > 0) {
         c.v.y -= 11.5 * dt;
         c.p.addScaledVector(c.v, dt);
@@ -370,18 +490,19 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
         c.r.y += c.s.y * dt;
         c.r.z += c.s.z * dt;
         // Back among the rest, or away past the deck
-        const landed = c.v.y < 0 && c.p.y < shape!.h - 0.16;
+        const landed = c.v.y < 0 && c.p.y < floorY;
         c.life = landed ? 0 : c.life;
-        airborne ||= c.life > 0;
+        if (c.life > 0) airborne = true;
       }
       dummy.position.copy(c.p);
       dummy.rotation.copy(c.r);
       dummy.scale.setScalar(c.life > 0 ? 1 : 0);
       dummy.updateMatrix();
-      chest!.spray.setMatrixAt(i, dummy.matrix);
-    });
+      chest.spray.setMatrixAt(i, dummy.matrix);
+    }
     chest.spray.instanceMatrix.needsUpdate = true;
     chest.spray.visible = airborne;
+    if (!airborne) activeSpray = 0;
   };
 
   /* A slammed lid makes the whole box give and recover. */
@@ -395,15 +516,24 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
     chest?.group.scale.set(1 + squash * 0.45, 1 - squash, 1 + squash * 0.45);
   };
 
-  /* ---- Sharpness: step down once if this device cannot keep up ---- */
-  let budget = 3.4e6;
+  /* ---- Sharpness: tiered DPR cap + adaptive pixel budget ---- */
+  let budget = BUDGET_BY_TIER[tier];
   let slow = 0;
   const applySize = () => {
     if (!frame) return;
-    const dpr = min(window.devicePixelRatio || 1, 2, Math.sqrt(budget / (frame.w * frame.h)));
+    const tierDpr = getCanvasDpr(1.75);
+    const budgetDpr = Math.sqrt(budget / max(1, frame.w * frame.h));
+    const dpr = min(tierDpr, budgetDpr);
     renderer.setPixelRatio(dpr);
     renderer.setSize(frame.w, frame.h, true);
   };
+
+  const unsubTier = subscribePerfTier((nextTier) => {
+    tier = nextTier;
+    budget = min(budget, BUDGET_BY_TIER[nextTier]);
+    applyShadowTier(nextTier);
+    applySize();
+  });
 
   let lost = false;
   const handleLost = (e: Event) => {
@@ -416,6 +546,11 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
   const lift = new THREE.Matrix4();
   const flat = new THREE.Matrix4();
   const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const toCam = new THREE.Vector3();
+  const centre = new THREE.Vector3();
+  const diff = new THREE.Vector3();
+  const hits: THREE.Intersection[] = [];
 
   return {
     attach: (host) => {
@@ -449,9 +584,16 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
       chest.lid.rotation.x = -(swing * LID_REST + ajar + deep * 0.3);
       chest.hoard.position.y = -0.2 * shut;
 
-      const from = { ...closedShot, yaw: closedShot.yaw + state.yaw };
-      const shot = blend(from, openShot, 1 - shut);
-      aim(state.dive > 0 ? blend(shot, diveShot, deep) : shot);
+      fromShot.target.copy(closedShot.target);
+      fromShot.pitch = closedShot.pitch;
+      fromShot.yaw = closedShot.yaw + state.yaw;
+      fromShot.dist = closedShot.dist;
+      fromShot.ppu = closedShot.ppu;
+      fromShot.cx = closedShot.cx;
+      fromShot.cy = closedShot.cy;
+
+      const shot = blendInto(shotA, fromShot, openShot, 1 - shut);
+      aim(state.dive > 0 ? blendInto(shotB, shot, diveShot, deep) : shot);
 
       const light = min(1, swing * 1.4 + state.peek * 0.55);
       glow.intensity = light * (dark ? 11 : 6.5) * mix(1, 0.8, deep);
@@ -463,14 +605,34 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
 
       settle(dt);
       fly(dt);
+
+      // Demand-driven shadow update: skip full shadow pass when chest geometry didn't move
+      const lidEps = tier === "low" ? 0.012 : 0.0005;
+      if (
+        shadowDirty ||
+        Math.abs(chest.lid.rotation.x - lastShadowLidX) > lidEps ||
+        Math.abs(chest.hoard.position.y - lastShadowHoardY) > 0.001 ||
+        Math.abs(squash - lastShadowSquash) > 0.001
+      ) {
+        renderer.shadowMap.needsUpdate = true;
+        lastShadowLidX = chest.lid.rotation.x;
+        lastShadowHoardY = chest.hoard.position.y;
+        lastShadowSquash = squash;
+        shadowDirty = false;
+      }
+
       const started = performance.now();
       renderer.render(scene, camera);
       // Long frames in a row while moving mean fewer pixels, not fewer frames
-      slow = dt > 0.03 || performance.now() - started > 24 ? slow + 1 : max(0, slow - 1);
-      if (slow > 14 && budget > 1.2e6) {
-        budget *= 0.55;
+      slow = dt > 0.032 || performance.now() - started > 24 ? slow + 1 : max(0, slow - 1);
+      if (slow > 12) {
         slow = 0;
-        applySize();
+        if (tier !== "low") {
+          stepDownPerfTier();
+        } else if (budget > 0.55e6) {
+          budget = max(0.55e6, budget * 0.6);
+          applySize();
+        }
         renderer.render(scene, camera);
       }
       return airborne || squash !== 0;
@@ -479,9 +641,10 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
       if (!frame || !chest || !shape) return null;
       chest.lid.updateWorldMatrix(true, false);
       const { board, w, h } = frame;
-      const toCam = new THREE.Vector3(0, -1, 0).transformDirection(chest.lid.matrixWorld);
-      const centre = new THREE.Vector3(0, chest.liningY, shape.d / 2).applyMatrix4(chest.lid.matrixWorld);
-      if (toCam.dot(camera.position.clone().sub(centre)) <= 0) return null;
+      toCam.set(0, -1, 0).transformDirection(chest.lid.matrixWorld);
+      centre.set(0, chest.liningY, shape.d / 2).applyMatrix4(chest.lid.matrixWorld);
+      diff.subVectors(camera.position, centre);
+      if (toCam.dot(diff) <= 0) return null;
       // Board pixels to the cloth: the top edge is the front of the shut lid
       const sx = LINING_W / board.w;
       const sz = shape.liningD / board.h;
@@ -496,23 +659,28 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
         .multiply(chest.lid.matrixWorld)
         .multiply(flat);
       const e = lift.elements;
-      const col = (i: number) => {
-        const [x, y, q] = [e[i], e[i + 1], e[i + 3]];
-        return [(x / 2 + q / 2) * w - board.x * q, (q / 2 - y / 2) * h - board.y * q, q];
-      };
-      const [a, b, c] = [col(0), col(4), col(12)];
-      const n = (v: number) => (v / c[2]).toFixed(9);
-      return `matrix3d(${n(a[0])},${n(a[1])},0,${n(a[2])},${n(b[0])},${n(b[1])},0,${n(b[2])},0,0,1,0,${n(c[0])},${n(c[1])},0,1)`;
+      const cq = e[15];
+      const invCq = 1 / cq;
+      const aq = e[3];
+      const a0 = ((e[0] * 0.5 + aq * 0.5) * w - board.x * aq) * invCq;
+      const a1 = ((aq * 0.5 - e[1] * 0.5) * h - board.y * aq) * invCq;
+      const a2 = aq * invCq;
+      const bq = e[7];
+      const b0 = ((e[4] * 0.5 + bq * 0.5) * w - board.x * bq) * invCq;
+      const b1 = ((bq * 0.5 - e[5] * 0.5) * h - board.y * bq) * invCq;
+      const b2 = bq * invCq;
+      const c0 = ((e[12] * 0.5 + cq * 0.5) * w - board.x * cq) * invCq;
+      const c1 = ((cq * 0.5 - e[13] * 0.5) * h - board.y * cq) * invCq;
+      return `matrix3d(${a0.toFixed(9)},${a1.toFixed(9)},0,${a2.toFixed(9)},${b0.toFixed(9)},${b1.toFixed(9)},0,${b2.toFixed(9)},0,0,1,0,${c0.toFixed(9)},${c1.toFixed(9)},0,1)`;
     },
     pick: (x, y) => {
       if (!frame || !chest) return null;
-      ray.setFromCamera(
-        new THREE.Vector2((x / frame.w) * 2 - 1, 1 - (y / frame.h) * 2),
-        camera
-      );
-      const hit = ray.intersectObject(chest.group, true)[0];
-      if (!hit) return null;
-      let node: THREE.Object3D | null = hit.object;
+      ndc.set((x / frame.w) * 2 - 1, 1 - (y / frame.h) * 2);
+      ray.setFromCamera(ndc, camera);
+      hits.length = 0;
+      ray.intersectObject(chest.group, true, hits);
+      if (hits.length === 0) return null;
+      let node: THREE.Object3D | null = hits[0].object;
       while (node && node !== chest.hoard) node = node.parent;
       return node ? "gold" : "chest";
     },
@@ -527,10 +695,12 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
       squash = 0.001;
     },
     dispose: () => {
+      unsubTier();
       canvas.removeEventListener("webglcontextlost", handleLost);
       release();
       envTarget?.dispose();
-      pmrem.dispose();
+      liteEnvTex?.dispose();
+      pmrem?.dispose();
       key.shadow.map?.dispose();
       scene.clear();
       renderer.dispose();

@@ -2,7 +2,7 @@
 
 import { Cloud, Flame } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { PORTFOLIO_GEARS } from "@/components/portfolio/portfolioData";
 import { GEAR_EFFECT, HAKI, PANEL_ID, type PowersProps } from "./PowersMenu";
 
@@ -10,7 +10,7 @@ import { GEAR_EFFECT, HAKI, PANEL_ID, type PowersProps } from "./PowersMenu";
  * Powers within reach on every page, next to the full menu in the header. With room in the
  * right margin it is a dock with one button per power; otherwise a button that opens the menu.
  */
-export function PowersDock({
+export const PowersDock = React.memo(function PowersDock({
   gearMode,
   onSelectGear,
   activeHaki,
@@ -123,4 +123,4 @@ export function PowersDock({
       </button>
     </>
   );
-}
+});

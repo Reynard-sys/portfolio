@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   Copy,
@@ -33,7 +33,7 @@ import type {
    ========================================================= */
 const DRUM_BEAT_WORDS = ["DOOM", "DUT", "DA", "DA"] as const;
 
-export function Gear5HeaderControl({
+export const Gear5HeaderControl = memo(function Gear5HeaderControl({
   gearMode,
   soundOn,
   audioState = "playing",
@@ -147,13 +147,17 @@ export function Gear5HeaderControl({
       </sakuga-tooltip>
     </div>
   );
-}
+});
 
 /* =========================================================
    5. CREW GUESTBOOK WIDGET + "VIEW ALL MESSAGES" ARCHIVE MODAL
    Shows latest 3 messages on card + searchable full Ship's Logbook modal!
    ========================================================= */
-export function CrewGuestbookWidget({ armamentOn = false }: { armamentOn?: boolean }) {
+export const CrewGuestbookWidget = memo(function CrewGuestbookWidget({
+  armamentOn = false,
+}: {
+  armamentOn?: boolean;
+}) {
   const [entries, setEntries] = useState<GuestbookEntry[]>([]);
   const [name, setName] = useState("");
   const [msg, setMsg] = useState("");
@@ -187,15 +191,17 @@ export function CrewGuestbookWidget({ armamentOn = false }: { armamentOn?: boole
     setMsg("");
   };
 
-  const previewEntries = entries.slice(0, 3);
-  const q = searchQuery.trim().toLowerCase();
-  const filteredEntries = q
-    ? entries.filter((entry) =>
-        `${entry.name} ${entry.role} ${entry.msg} ${entry.crewTag ?? ""}`
-          .toLowerCase()
-          .includes(q)
-      )
-    : entries;
+  const previewEntries = useMemo(() => entries.slice(0, 3), [entries]);
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return q
+      ? entries.filter((entry) =>
+          `${entry.name} ${entry.role} ${entry.msg} ${entry.crewTag ?? ""}`
+            .toLowerCase()
+            .includes(q)
+        )
+      : entries;
+  }, [entries, searchQuery]);
 
   return (
     <>
@@ -455,12 +461,12 @@ export function CrewGuestbookWidget({ armamentOn = false }: { armamentOn?: boole
       )}
     </>
   );
-}
+});
 
 /* =========================================================
    7. CONTACT AND CREW
    ========================================================= */
-export function FusedBigNewsDenDenContactSection({
+export const FusedBigNewsDenDenContactSection = memo(function FusedBigNewsDenDenContactSection({
   sectionId,
   isDark,
   drumsOn,
@@ -479,9 +485,16 @@ export function FusedBigNewsDenDenContactSection({
   const nameRef = useRef<SakugaInputElement | null>(null);
   const emailRef = useRef<SakugaInputElement | null>(null);
   const toastRef = useRef<SakugaToastElement | null>(null);
+  const ringTimerRef = useRef<number>(0);
 
   const [snailRinging, setSnailRinging] = useState(false);
   const [brief, setBrief] = useState("");
+
+  useEffect(() => {
+    return () => {
+      if (ringTimerRef.current) window.clearTimeout(ringTimerRef.current);
+    };
+  }, []);
 
   const handleDispatch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -490,7 +503,8 @@ export function FusedBigNewsDenDenContactSection({
     onImpact?.(submitBtnRef.current, "BIG NEWS!!");
     toastRef.current?.show("PURU PURU PURU... GACHA! Big News dispatch transmitted!");
     setBrief("");
-    window.setTimeout(() => setSnailRinging(false), 1800);
+    if (ringTimerRef.current) window.clearTimeout(ringTimerRef.current);
+    ringTimerRef.current = window.setTimeout(() => setSnailRinging(false), 1800);
   };
 
   return (
@@ -563,7 +577,8 @@ export function FusedBigNewsDenDenContactSection({
                           sfxText: "PURU PURU PURU!",
                           withDonut: true,
                         });
-                        window.setTimeout(() => setSnailRinging(false), 1400);
+                        if (ringTimerRef.current) window.clearTimeout(ringTimerRef.current);
+                        ringTimerRef.current = window.setTimeout(() => setSnailRinging(false), 1400);
                       }}
                       className="cursor-pointer transition-transform hover:scale-105"
                       aria-label="Ring the Straw Hat Den Den Mushi"
@@ -701,12 +716,12 @@ export function FusedBigNewsDenDenContactSection({
       </div>
     </section>
   );
-}
+});
 
 /* =========================================================
    8. QUICK COPY EMAIL PILL
    ========================================================= */
-export function QuickCopyEmailPill({
+export const QuickCopyEmailPill = memo(function QuickCopyEmailPill({
   armamentOn = false,
   compact = false,
 }: {
@@ -714,6 +729,13 @@ export function QuickCopyEmailPill({
   compact?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
+  }, []);
 
   return (
     <sakuga-tooltip
@@ -735,7 +757,8 @@ export function QuickCopyEmailPill({
             sfxText: "COUP DE BURST!",
             withDonut: true,
           });
-          window.setTimeout(() => setCopied(false), 1800);
+          if (timerRef.current) window.clearTimeout(timerRef.current);
+          timerRef.current = window.setTimeout(() => setCopied(false), 1800);
         }}
         className={`rubber-pill inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border-2 font-mono font-extrabold transition-colors ${
           compact ? "px-3 py-1 text-[11px]" : "px-3.5 py-1.5 text-xs"
@@ -763,4 +786,4 @@ export function QuickCopyEmailPill({
       </button>
     </sakuga-tooltip>
   );
-}
+});

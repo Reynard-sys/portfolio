@@ -91,11 +91,11 @@ export default function RootLayout({
         </a>
         <ThemeProvider>{children}</ThemeProvider>
 
-        {/* Active Sakuga VFX single-file custom elements (unused toggle/tabs removed: saves ~539 KB) */}
+        {/* Active Sakuga VFX single-file custom elements: button & tooltip hydrate early; input & toast wait until idle */}
         <Script src="/sakuga/button.js" strategy="afterInteractive" />
-        <Script src="/sakuga/input.js" strategy="afterInteractive" />
-        <Script src="/sakuga/toast.js" strategy="afterInteractive" />
         <Script src="/sakuga/tooltip.js" strategy="afterInteractive" />
+        <Script src="/sakuga/input.js" strategy="lazyOnload" />
+        <Script src="/sakuga/toast.js" strategy="lazyOnload" />
       </body>
     </html>
   );

@@ -1,11 +1,12 @@
 "use client";
 
-import { forwardRef, useEffect, useRef, type CSSProperties } from "react";
+import { forwardRef, memo, useEffect, useRef, type CSSProperties } from "react";
 import type { Port } from "./seaChartRoute";
 import styles from "./SeaChart.module.css";
 
 /** Title, position and the stops. `--route` is written every frame by the chart. */
-export const SeaChartRouteBar = forwardRef<
+export const SeaChartRouteBar = memo(
+  forwardRef<
   HTMLDivElement,
   {
     ports: Port[];
@@ -34,7 +35,7 @@ export const SeaChartRouteBar = forwardRef<
         <h2 id={headingId} className="font-display text-[17px] leading-tight font-extrabold tracking-[-0.015em] text-ink lg:text-[21px]">
           Voyage Sea Chart
         </h2>
-        <p className="truncate text-[13px] leading-snug font-medium text-muted lg:text-sm">
+        <p className="h-[18px] min-w-0 truncate text-[13px] leading-[18px] font-medium text-muted lg:h-[20px] lg:text-sm lg:leading-[20px]">
           {docked >= 0
             ? `Docked at ${ports[docked].islandName}`
             : `Day ${day}, bound for ${ports[next].islandName}`}
@@ -70,4 +71,5 @@ export const SeaChartRouteBar = forwardRef<
       </nav>
     </div>
   );
-});
+})
+);

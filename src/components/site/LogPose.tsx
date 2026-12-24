@@ -43,7 +43,7 @@ export function LogPose() {
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const io = new IntersectionObserver((entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)), { rootMargin: "500px 0px" });
+    const io = new IntersectionObserver((entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)), { rootMargin: "160px 0px" });
     io.observe(el);
     return () => io.disconnect();
   }, []);
@@ -154,7 +154,7 @@ export function LogPose() {
         <p>Every island is a page. Look through the pictures, then set sail.</p>
       </div>
 
-      <ul className={s.ports}>
+      <ul key={live ? "live" : "fallback"} className={s.ports}>
         {ports.map((port, i) => (
           <li key={port.href} ref={(el) => { portEls.current[i] = el; }} data-active={i === index || undefined}>
             <Link
@@ -176,6 +176,7 @@ export function LogPose() {
                 width={1120}
                 height={1040}
                 loading="lazy"
+                decoding="async"
                 draggable={false}
               />
               <span className={s.name}>
@@ -213,7 +214,7 @@ export function LogPose() {
             <li key={shot}>
               <Link href={href} draggable={false} onClick={(event) => depart(event, i, href)}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/images/ashore/${shot}${isDark ? "-night" : ""}.webp`} alt="" width={560} height={315} draggable={false} />
+                <img src={`/images/ashore/${shot}${isDark ? "-night" : ""}.webp`} alt="" width={560} height={315} loading="lazy" decoding="async" draggable={false} />
                 <strong>{title}</strong>
                 <span>{detail}</span>
               </Link>

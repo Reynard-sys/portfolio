@@ -7,6 +7,13 @@
  * endless, scroll-synced open ocean (no pond rim, rocks, flowers, koi, or ducks).
  */
 
+import {
+  getPerfTier,
+  setSessionPerfTier,
+  subscribePerfTier,
+  type PerfTier,
+} from "@/lib/perfProfile";
+
 export interface OceanIslandAnchor {
   /** Screen-space X inside the stage (CSS px) */
   x: number;
@@ -75,6 +82,7 @@ export interface OceanFrameParams {
 interface CompiledProgram {
   program: WebGLProgram;
   uniforms: Record<string, WebGLUniformLocation | null>;
+  posLoc: number;
 }
 
 interface RenderTarget {
@@ -174,6 +182,7 @@ uniform vec2 u_res;
 uniform float u_camY;
 uniform float u_time;
 uniform float u_night;
+uniform float u_quality;
 uniform vec4 u_islands[6]; // xy = stage px, z = shoal radius px, w = emphasis
 uniform int u_islandCount;
 uniform vec2 u_ship;
@@ -202,12 +211,16 @@ float fbm(vec2 p) {
   float v = 0.0;
   float a = 0.5;
   mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+  int octaves = u_quality > 1.5 ? 4 : (u_quality > 0.5 ? 3 : 2);
   for (int i = 0; i < 4; i++) {
+    if (i >= octaves) break;
     v += a * noise(p);
     p = rot * p * 2.03 + vec2(17.1, 31.7);
     a *= 0.5;
   }
-  return v;
+  // Keep luminance & contrast identical across 4/3/2 octaves
+  float norm = u_quality > 1.5 ? 1.0 : (u_quality > 0.5 ? 1.0714 : 1.25);
+  return v * norm;
 }
 
 float sdSegment(vec2 p, vec2 a, vec2 b) {
@@ -426,7 +439,9 @@ void main() {
   vec2 drift = vec2(u_time * 0.022, -u_time * 0.015);
   float warp1 = fbm(q + drift);
   float warp2 = fbm(q * 1.45 + vec2(warp1 * 1.8, -warp1 * 1.3) - drift * 0.7);
-  float detail = fbm(wp * 0.0068 + vec2(warp2 * 2.2) + vec2(u_time * 0.018, u_time * 0.011));
+  float detail = u_quality > 0.5
+    ? fbm(wp * 0.0068 + vec2(warp2 * 2.2) + vec2(u_time * 0.018, u_time * 0.011))
+    : warp2;
 
   // Broad pelagic depth bands (deeper toward left/right edges, brighter sunlit sea corridor)
   float xEdge = abs(v_uv.x - 0.5) * 2.0;
@@ -436,7 +451,11 @@ void main() {
   float swellWave1 = 0.5 + 0.5 * sin(wp.y * 0.011 + wp.x * 0.0055 + warp1 * 3.8 - u_time * 0.42);
   float swellWave2 = 0.5 + 0.5 * sin(wp.y * 0.019 - wp.x * 0.009 + warp2 * 3.2 - u_time * 0.58 + 1.4);
   float currentBand = swellWave1 * 0.62 + swellWave2 * 0.38;
-  float fineRippleTex = fbm(wp * 0.018 + vec2(detail * 1.4, -u_time * 0.035));
+  float fineRippleTex = u_quality > 1.5
+    ? fbm(wp * 0.018 + vec2(detail * 1.4, -u_time * 0.035))
+    : (u_quality > 0.5
+        ? noise(wp * 0.018 + vec2(detail * 1.4, -u_time * 0.035))
+        : 0.5 * (warp1 + currentBand));
 
   // Day ocean palette: rich sunlit tropical Grand Line ocean
   // Luminous & crystal-clear like Catherine's water, deepened into open marine cerulean & turquoise
@@ -593,6 +612,7 @@ uniform vec2 u_cur;
 uniform vec2 u_ship;
 uniform float u_shipSpeed;
 uniform float u_reduced;
+uniform float u_quality;
 
 float decodeH(float v) {
   return mix(v, (v - 0.5) * 4.0, u_encoded);
@@ -601,9 +621,12 @@ float decodeH(float v) {
 // Catherine's iconic tiling underwater caustic web (tuned crispness for sunlit sea)
 float caustic(vec2 p, float t) {
   vec2 i = p;
-  float c = 1.0;
+  int iters = u_quality > 1.5 ? 5 : (u_quality > 0.5 ? 4 : 3);
+  // Scale initial accumulator with iters so c / iters keeps exact 0.2 baseline across tiers
+  float c = float(iters) * 0.2;
   float inten = 0.005;
   for (int n = 0; n < 5; n++) {
+    if (n >= iters) break;
     float tt = t * (1.0 - (3.5 / float(n + 1)));
     i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
     c += 1.0 / length(vec2(
@@ -611,9 +634,10 @@ float caustic(vec2 p, float t) {
       p.y / (cos(i.y + tt) / inten)
     ));
   }
-  c /= 5.0;
+  c /= float(iters);
   c = 1.17 - pow(c, 1.4);
-  return pow(abs(c), 8.6);
+  float expPow = u_quality > 1.5 ? 8.6 : (u_quality > 0.5 ? 8.0 : 7.2);
+  return pow(abs(c), expPow);
 }
 
 float hash(vec2 p) {
@@ -641,21 +665,26 @@ vec3 oceanSwell(vec2 wp, float t) {
   h += s2 * 0.26;
   g += k2 * c2 * 0.26;
 
-  // Wave 3: medium choppy ocean wavelets
-  vec2 k3 = vec2(0.032, -0.028);
-  float p3 = dot(wp, k3) + t * 1.95 + 2.7;
-  float s3 = sin(p3);
-  float c3 = cos(p3);
-  h += s3 * 0.14;
-  g += k3 * c3 * 0.14;
+  if (u_quality > 0.5) {
+    // Wave 3: medium choppy ocean wavelets
+    vec2 k3 = vec2(0.032, -0.028);
+    float p3 = dot(wp, k3) + t * 1.95 + 2.7;
+    float s3 = sin(p3);
+    float c3 = cos(p3);
+    h += s3 * 0.14;
+    g += k3 * c3 * 0.14;
 
-  // Wave 4: fine sunlit wind ripples
-  vec2 k4 = vec2(-0.044, -0.038);
-  float p4 = dot(wp, k4) - t * 2.45 + 0.8;
-  float s4 = sin(p4);
-  float c4 = cos(p4);
-  h += s4 * 0.08;
-  g += k4 * c4 * 0.08;
+    // Wave 4: fine sunlit wind ripples
+    vec2 k4 = vec2(-0.044, -0.038);
+    float p4 = dot(wp, k4) - t * 2.45 + 0.8;
+    float s4 = sin(p4);
+    float c4 = cos(p4);
+    h += s4 * 0.08;
+    g += k4 * c4 * 0.08;
+  } else {
+    h *= 1.14;
+    g *= 1.12;
+  }
 
   // Scale gradients into heightfield-compatible slope space (negate Y because wp.y grows downward while UV.y grows upward)
   return vec3(vec2(g.x, -g.y) * 1.65, h * 0.18);
@@ -697,8 +726,15 @@ void main() {
   vec2 wCaus = wp + (gSim * 680.0 + gSwell * 145.0) * u_refr;
   vec2 cp = wCaus / (128.0 * u_causSize) - 250.0;
   float ca = caustic(cp, animT * 0.46 + 23.0);
-  float ca2 = caustic(cp * 1.34 + 1.7, animT * 0.34 + 11.0);
-  float cs = clamp(ca * 0.72 + ca2 * 0.50, 0.0, 1.65);
+  float cs;
+  if (u_quality > 0.5) {
+    float ca2 = caustic(cp * 1.34 + 1.7, animT * 0.34 + 11.0);
+    cs = clamp(ca * 0.72 + ca2 * 0.50, 0.0, 1.65);
+  } else {
+    // Low tier: 1 rich caustic layer + cheap phase-shifted harmonic modulation (>65% caustic ALU saved!)
+    float modWave = 0.55 + 0.45 * sin(cp.x * 2.1 + animT * 0.55) * cos(cp.y * 2.1 - animT * 0.42);
+    cs = clamp(ca * (0.96 + 0.34 * modWave), 0.0, 1.65);
+  }
 
   // Crisp luminous caustic lace: slightly brighter over shallow island reefs, rich & lacy across deep sea
   float causticLift = mix(0.90, 1.26, shoalFactor);
@@ -841,7 +877,69 @@ void main() {
 }`;
 
 const MAX_DROPS = 24;
-const SIM_STEP_DT = 1 / 180; // ~3 substeps at 60Hz, ~1.5 substeps at 120Hz -> identical wave speed!
+const FRAME_SAMPLE_WINDOW = 36;
+const SETTLE_SECONDS = 1.5;
+const DOWNGRADE_MEDIAN_MS = 22;
+
+interface TierConfig {
+  qualityUniform: number;
+  maxDpr: number;
+  minDpr: number;
+  bedScale: number;
+  simMaxW: number;
+  simMaxH: number;
+  simCellDesktop: number;
+  simCellMobile: number;
+  simStepDt: number;
+  simMaxSubsteps: number;
+  simDamp: number;
+  halfRateBed: boolean;
+}
+
+const TIER_CONFIG: Record<PerfTier, TierConfig> = {
+  high: {
+    qualityUniform: 2.0,
+    maxDpr: 1.5,
+    minDpr: 1.0,
+    bedScale: 0.65,
+    simMaxW: 384,
+    simMaxH: 288,
+    simCellDesktop: 3.2,
+    simCellMobile: 3.8,
+    simStepDt: 1 / 180,
+    simMaxSubsteps: 3,
+    simDamp: 0.976,
+    halfRateBed: false,
+  },
+  medium: {
+    qualityUniform: 1.0,
+    maxDpr: 1.0,
+    minDpr: 0.9,
+    bedScale: 0.5,
+    simMaxW: 256,
+    simMaxH: 192,
+    simCellDesktop: 4.5,
+    simCellMobile: 4.8,
+    simStepDt: 1 / 150,
+    simMaxSubsteps: 3,
+    simDamp: 0.9712,
+    halfRateBed: true,
+  },
+  low: {
+    qualityUniform: 0.0,
+    maxDpr: 0.8,
+    minDpr: 0.65,
+    bedScale: 0.4,
+    simMaxW: 192,
+    simMaxH: 144,
+    simCellDesktop: 6.0,
+    simCellMobile: 6.2,
+    simStepDt: 1 / 120,
+    simMaxSubsteps: 2,
+    simDamp: 0.9642,
+    halfRateBed: true,
+  },
+};
 
 export class OceanWaterEngine {
   private canvas: HTMLCanvasElement;
@@ -857,6 +955,10 @@ export class OceanWaterEngine {
   private simA: RenderTarget | null = null;
   private simB: RenderTarget | null = null;
 
+  private tier: PerfTier;
+  private unsubscribeTier: (() => void) | null = null;
+  private lastRawDpr = 1;
+
   private width = 1;
   private height = 1;
   private simW = 1;
@@ -866,12 +968,23 @@ export class OceanWaterEngine {
   private simType: number;
   private simFilter: number;
 
-  private drops: number[] = [];
+  // Pre-allocated uniform buffers — zero per-frame GC allocations
   private dropCount = 0;
   private dropBuf = new Float32Array(MAX_DROPS * 4);
   private islandBuf = new Float32Array(6 * 4);
   private shadowPosBuf = new Float32Array(6 * 4);
   private shadowMetaBuf = new Float32Array(6 * 4);
+
+  // Live frame-time monitor for automatic GPU tier downgrade
+  private lastRenderNow = 0;
+  private settleElapsed = 0;
+  private frameTimes = new Float32Array(FRAME_SAMPLE_WINDOW);
+  private frameTimesScratch = new Float32Array(FRAME_SAMPLE_WINDOW);
+  private frameSampleCount = 0;
+
+  // Half-rate Pass 2 seabed state (medium/low tiers)
+  private bedFrameToggle = false;
+  private bedDirty = true;
 
   private simAccum = 0;
   private nightK = 0;
@@ -903,6 +1016,7 @@ export class OceanWaterEngine {
   ) {
     this.canvas = canvas;
     this.gl = gl;
+    this.tier = getPerfTier();
     this.nightK = initialDark ? 1 : 0;
     this.initializedNight = true;
 
@@ -944,6 +1058,56 @@ export class OceanWaterEngine {
       new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
       gl.STATIC_DRAW
     );
+
+    this.unsubscribeTier = subscribePerfTier((nextTier) => {
+      this.applyTier(nextTier);
+    });
+  }
+
+  getQualityTier(): PerfTier {
+    return this.tier;
+  }
+
+  private applyTier(nextTier: PerfTier) {
+    if (this.disposed || this.tier === nextTier) return;
+    this.tier = nextTier;
+    this.settleElapsed = 0;
+    this.frameSampleCount = 0;
+    this.bedDirty = true;
+    if (this.sceneRT && this.width > 1 && this.height > 1) {
+      this.resize(this.width, this.height, this.lastRawDpr, true);
+    }
+  }
+
+  private monitorFrameTime(reducedMotion: boolean) {
+    const now = performance.now();
+    const prev = this.lastRenderNow;
+    this.lastRenderNow = now;
+    if (prev === 0 || reducedMotion || this.tier === "low") return;
+
+    const rawMs = now - prev;
+    // Ignore tab-resume / off-screen pause gaps
+    if (rawMs <= 0.5 || rawMs > 120) return;
+
+    if (this.settleElapsed < SETTLE_SECONDS) {
+      this.settleElapsed += rawMs * 0.001;
+      return;
+    }
+
+    this.frameTimes[this.frameSampleCount++] = rawMs;
+    if (this.frameSampleCount < FRAME_SAMPLE_WINDOW) return;
+
+    this.frameTimesScratch.set(this.frameTimes);
+    this.frameTimesScratch.sort();
+    const mid = FRAME_SAMPLE_WINDOW >> 1;
+    const medianMs = (this.frameTimesScratch[mid - 1] + this.frameTimesScratch[mid]) * 0.5;
+    this.frameSampleCount = 0;
+
+    if (medianMs > DOWNGRADE_MEDIAN_MS) {
+      const nextTier: PerfTier = this.tier === "high" ? "medium" : "low";
+      this.applyTier(nextTier);
+      setSessionPerfTier(nextTier);
+    }
   }
 
   private compileShader(type: number, src: string): WebGLShader {
@@ -984,7 +1148,8 @@ export class OceanWaterEngine {
         uniforms[info.name.replace("[0]", "")] = gl.getUniformLocation(program, info.name);
       }
     }
-    return { program, uniforms };
+    const posLoc = gl.getAttribLocation(program, "a_pos");
+    return { program, uniforms, posLoc };
   }
 
   private createRT(
@@ -1036,20 +1201,28 @@ export class OceanWaterEngine {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  resize(cssWidth: number, cssHeight: number, dpr: number) {
+  resize(cssWidth: number, cssHeight: number, dpr: number, force = false) {
     if (this.disposed) return;
+    this.lastRawDpr = dpr;
+    const cfg = TIER_CONFIG[this.tier];
     const w = Math.max(1, Math.round(cssWidth));
     const h = Math.max(1, Math.round(cssHeight));
-    const clampedDpr = Math.max(1, Math.min(1.5, dpr));
+    const clampedDpr = Math.max(cfg.minDpr, Math.min(cfg.maxDpr, dpr));
     const pixelW = Math.max(1, Math.round(w * clampedDpr));
     const pixelH = Math.max(1, Math.round(h * clampedDpr));
 
+    const bedW = Math.max(64, Math.round(pixelW * cfg.bedScale));
+    const bedH = Math.max(64, Math.round(pixelH * cfg.bedScale));
+
     if (
+      !force &&
       this.sceneRT &&
       this.width === w &&
       this.height === h &&
       this.canvas.width === pixelW &&
-      this.canvas.height === pixelH
+      this.canvas.height === pixelH &&
+      this.sceneRT.w === bedW &&
+      this.sceneRT.h === bedH
     ) {
       return;
     }
@@ -1059,17 +1232,19 @@ export class OceanWaterEngine {
     this.canvas.width = pixelW;
     this.canvas.height = pixelH;
 
-    // Match Catherine's cell = 2.6 ratio, capped gently for crisp 60/120fps performance
-    const cell = w < 768 ? 3.2 : 2.6;
-    this.simW = Math.max(64, Math.min(640, Math.round(w / cell)));
-    this.simH = Math.max(64, Math.min(480, Math.round(h / cell)));
+    // Tier-scaled wave simulation grid (bilinear filtering keeps ripples silky smooth)
+    const cell = w < 768 ? cfg.simCellMobile : cfg.simCellDesktop;
+    this.simW = Math.max(64, Math.min(cfg.simMaxW, Math.round(w / cell)));
+    this.simH = Math.max(64, Math.min(cfg.simMaxH, Math.round(h / cell)));
 
     const gl = this.gl;
     this.destroyRT(this.sceneRT);
     this.destroyRT(this.simA);
     this.destroyRT(this.simB);
 
-    this.sceneRT = this.createRT(pixelW, pixelH, gl.RGBA8, gl.UNSIGNED_BYTE, gl.LINEAR);
+    // Pass 2 seabed/shadows renders underwater & refracted: 0.65x / 0.5x / 0.4x cuts GPU fill 2.4x–6.25x
+    this.sceneRT = this.createRT(bedW, bedH, gl.RGBA8, gl.UNSIGNED_BYTE, gl.LINEAR);
+    this.bedDirty = true;
 
     let simA = this.createRT(
       this.simW,
@@ -1120,10 +1295,10 @@ export class OceanWaterEngine {
     const radiusNorm = radiusPx / Math.max(1, this.height);
 
     const idx = this.dropCount * 4;
-    this.drops[idx] = u;
-    this.drops[idx + 1] = v;
-    this.drops[idx + 2] = radiusNorm;
-    this.drops[idx + 3] = strength;
+    this.dropBuf[idx] = u;
+    this.dropBuf[idx + 1] = v;
+    this.dropBuf[idx + 2] = radiusNorm;
+    this.dropBuf[idx + 3] = strength;
     this.dropCount++;
   }
 
@@ -1134,17 +1309,22 @@ export class OceanWaterEngine {
     this.addDrop(stageX, stageY, 13.0 * scale, 1.28 * scale);
   }
 
-  private bindQuad(program: WebGLProgram) {
+  private bindQuad(compiled: CompiledProgram) {
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
-    const loc = gl.getAttribLocation(program, "a_pos");
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(compiled.posLoc);
+    gl.vertexAttribPointer(compiled.posLoc, 2, gl.FLOAT, false, 0, 0);
   }
 
   render(params: OceanFrameParams) {
     if (this.disposed || !this.sceneRT || !this.simA || !this.simB) return;
+
+    this.monitorFrameTime(params.reducedMotion);
+    // Re-read RTs after monitorFrameTime in case a live downgrade triggered resize()
+    if (!this.sceneRT || !this.simA || !this.simB) return;
+
     const gl = this.gl;
+    const cfg = TIER_CONFIG[this.tier];
     const sceneRT = this.sceneRT;
     let simA: RenderTarget = this.simA;
     let simB: RenderTarget = this.simB;
@@ -1167,13 +1347,20 @@ export class OceanWaterEngine {
     } = params;
 
     // Smooth day <-> night ocean transition (just like Catherine's moon toggle!)
+    let nightCrossfading = false;
     if (!this.initializedNight) {
       this.nightK = isDark ? 1 : 0;
       this.initializedNight = true;
     } else {
       const targetNight = isDark ? 1 : 0;
-      this.nightK += (targetNight - this.nightK) * Math.min(1, dt * 3.2);
-      if (Math.abs(targetNight - this.nightK) < 0.002) this.nightK = targetNight;
+      const diffNight = targetNight - this.nightK;
+      if (Math.abs(diffNight) >= 0.002) {
+        nightCrossfading = true;
+        this.nightK += diffNight * Math.min(1, dt * 3.2);
+        if (Math.abs(targetNight - this.nightK) < 0.002) this.nightK = targetNight;
+      } else {
+        this.nightK = targetNight;
+      }
     }
 
     this.curOn += ((pointerActive ? 1 : 0) - this.curOn) * Math.min(1, dt * 4.5);
@@ -1182,23 +1369,24 @@ export class OceanWaterEngine {
     // PASS 1: 2D Wave-Equation Ripple Simulation (fixed-step for 60/120Hz)
     // ------------------------------------------------------------------
     if (!reducedMotion) {
-      this.simAccum = Math.min(SIM_STEP_DT * 4, this.simAccum + dt);
-      let substeps = Math.floor(this.simAccum / SIM_STEP_DT);
+      const stepDt = cfg.simStepDt;
+      this.simAccum = Math.min(stepDt * cfg.simMaxSubsteps, this.simAccum + dt);
+      let substeps = Math.floor(this.simAccum / stepDt);
       if (substeps < 1 && (this.dropCount > 0 || Math.abs(deltaCamY) > 0.05)) {
         substeps = 1;
       }
       if (substeps > 0) {
-        this.simAccum = Math.max(0, this.simAccum - substeps * SIM_STEP_DT);
-        substeps = Math.min(4, substeps);
+        this.simAccum = Math.max(0, this.simAccum - substeps * stepDt);
+        substeps = Math.min(cfg.simMaxSubsteps, substeps);
 
         gl.disable(gl.BLEND);
         gl.useProgram(this.programs.sim.program);
-        this.bindQuad(this.programs.sim.program);
+        this.bindQuad(this.programs.sim);
         gl.viewport(0, 0, this.simW, this.simH);
 
         const us = this.programs.sim.uniforms;
         gl.uniform2f(us.u_texel, 1 / this.simW, 1 / this.simH);
-        gl.uniform1f(us.u_damp, 0.976);
+        gl.uniform1f(us.u_damp, cfg.simDamp);
         gl.uniform1f(us.u_aspect, this.width / Math.max(1, this.height));
         gl.uniform1f(us.u_encoded, this.encodedSim ? 1.0 : 0.0);
 
@@ -1207,10 +1395,6 @@ export class OceanWaterEngine {
         for (let s = 0; s < substeps; s++) {
           const n = s === 0 ? this.dropCount : 0;
           if (n > 0) {
-            this.dropBuf.fill(0);
-            for (let i = 0; i < n * 4; i++) {
-              this.dropBuf[i] = this.drops[i];
-            }
             gl.uniform4fv(us.u_drops, this.dropBuf);
           }
           gl.uniform1i(us.u_dropCount, n);
@@ -1235,50 +1419,61 @@ export class OceanWaterEngine {
 
     // ------------------------------------------------------------------
     // PASS 2: Painterly Ocean Bed + Island Shoals + Submerged Chart Grid
+    // Half-rate (30Hz) on medium/low unless scrolling fast or crossfading!
     // ------------------------------------------------------------------
-    gl.disable(gl.BLEND);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneRT.fb);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.useProgram(this.programs.bed.program);
-    this.bindQuad(this.programs.bed.program);
-
-    const ub = this.programs.bed.uniforms;
-    gl.uniform2f(ub.u_res, this.width, this.height);
-    gl.uniform1f(ub.u_camY, camY);
-    gl.uniform1f(ub.u_time, reducedMotion ? 10.0 : time);
-    gl.uniform1f(ub.u_night, this.nightK);
-    gl.uniform2f(ub.u_ship, shipX, shipY);
-
-    const islCount = Math.min(6, islands.length);
-    this.islandBuf.fill(0);
-    for (let i = 0; i < islCount; i++) {
-      const isl = islands[i];
-      this.islandBuf[i * 4] = isl.x;
-      this.islandBuf[i * 4 + 1] = isl.y;
-      this.islandBuf[i * 4 + 2] = isl.radius;
-      this.islandBuf[i * 4 + 3] = isl.emphasis;
+    let shouldRenderBed = true;
+    if (cfg.halfRateBed && !this.bedDirty && Math.abs(deltaCamY) <= 1.5 && !nightCrossfading) {
+      this.bedFrameToggle = !this.bedFrameToggle;
+      shouldRenderBed = this.bedFrameToggle;
     }
-    gl.uniform4fv(ub.u_islands, this.islandBuf);
-    gl.uniform1i(ub.u_islandCount, islCount);
-    const shList = shadows ?? [];
-    const shCount = Math.min(6, shList.length);
-    this.shadowPosBuf.fill(0);
-    this.shadowMetaBuf.fill(0);
-    for (let i = 0; i < shCount; i++) {
-      const sh = shList[i];
-      this.shadowPosBuf[i * 4] = sh.x;
-      this.shadowPosBuf[i * 4 + 1] = sh.y;
-      this.shadowPosBuf[i * 4 + 2] = sh.angle;
-      this.shadowPosBuf[i * 4 + 3] = sh.phase;
-      this.shadowMetaBuf[i * 4] = sh.species;
-      this.shadowMetaBuf[i * 4 + 1] = sh.scale;
-      this.shadowMetaBuf[i * 4 + 2] = sh.depth;
-      this.shadowMetaBuf[i * 4 + 3] = 1.0;
+
+    if (shouldRenderBed) {
+      this.bedDirty = false;
+      gl.disable(gl.BLEND);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sceneRT.fb);
+      gl.viewport(0, 0, sceneRT.w, sceneRT.h);
+      gl.useProgram(this.programs.bed.program);
+      this.bindQuad(this.programs.bed);
+
+      const ub = this.programs.bed.uniforms;
+      gl.uniform2f(ub.u_res, this.width, this.height);
+      gl.uniform1f(ub.u_camY, camY);
+      gl.uniform1f(ub.u_time, reducedMotion ? 10.0 : time);
+      gl.uniform1f(ub.u_night, this.nightK);
+      gl.uniform1f(ub.u_quality, cfg.qualityUniform);
+      gl.uniform2f(ub.u_ship, shipX, shipY);
+
+      const islCount = Math.min(6, islands.length);
+      for (let i = 0; i < islCount; i++) {
+        const isl = islands[i];
+        const base = i * 4;
+        this.islandBuf[base] = isl.x;
+        this.islandBuf[base + 1] = isl.y;
+        this.islandBuf[base + 2] = isl.radius;
+        this.islandBuf[base + 3] = isl.emphasis;
+      }
+      gl.uniform4fv(ub.u_islands, this.islandBuf);
+      gl.uniform1i(ub.u_islandCount, islCount);
+
+      const shList = shadows ?? [];
+      const shCount = Math.min(6, shList.length);
+      for (let i = 0; i < shCount; i++) {
+        const sh = shList[i];
+        const base = i * 4;
+        this.shadowPosBuf[base] = sh.x;
+        this.shadowPosBuf[base + 1] = sh.y;
+        this.shadowPosBuf[base + 2] = sh.angle;
+        this.shadowPosBuf[base + 3] = sh.phase;
+        this.shadowMetaBuf[base] = sh.species;
+        this.shadowMetaBuf[base + 1] = sh.scale;
+        this.shadowMetaBuf[base + 2] = sh.depth;
+        this.shadowMetaBuf[base + 3] = 1.0;
+      }
+      gl.uniform4fv(ub.u_shadowPos, this.shadowPosBuf);
+      gl.uniform4fv(ub.u_shadowMeta, this.shadowMetaBuf);
+      gl.uniform1i(ub.u_shadowCount, shCount);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    gl.uniform4fv(ub.u_shadowPos, this.shadowPosBuf);
-    gl.uniform4fv(ub.u_shadowMeta, this.shadowMetaBuf);
-    gl.uniform1i(ub.u_shadowCount, shCount);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     // ------------------------------------------------------------------
     // PASS 3: Surface Refraction + Dual Caustics + Specular + Glints + Night Moon
@@ -1286,7 +1481,7 @@ export class OceanWaterEngine {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.useProgram(this.programs.out.program);
-    this.bindQuad(this.programs.out.program);
+    this.bindQuad(this.programs.out);
 
     const uo = this.programs.out.uniforms;
     gl.activeTexture(gl.TEXTURE0);
@@ -1315,6 +1510,7 @@ export class OceanWaterEngine {
     gl.uniform2f(uo.u_ship, shipX, shipY);
     gl.uniform1f(uo.u_shipSpeed, shipSpeedNorm);
     gl.uniform1f(uo.u_reduced, reducedMotion ? 1.0 : 0.0);
+    gl.uniform1f(uo.u_quality, cfg.qualityUniform);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     // ------------------------------------------------------------------
@@ -1325,7 +1521,7 @@ export class OceanWaterEngine {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
       gl.useProgram(this.programs.sun.program);
-      this.bindQuad(this.programs.sun.program);
+      this.bindQuad(this.programs.sun);
       const usun = this.programs.sun.uniforms;
       gl.uniform2f(usun.u_res, this.canvas.width, this.canvas.height);
       gl.uniform1f(usun.u_sun, sunAmt);
@@ -1335,10 +1531,23 @@ export class OceanWaterEngine {
     }
   }
 
+  destroy() {
+    this.dispose();
+  }
+
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.unsubscribeTier?.();
+    this.unsubscribeTier = null;
     const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    gl.useProgram(null);
     this.destroyRT(this.sceneRT);
     this.destroyRT(this.simA);
     this.destroyRT(this.simB);

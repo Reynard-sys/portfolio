@@ -1,11 +1,12 @@
 "use client";
 
+import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SITE_PAGES } from "./siteNav";
 
 /** Phone navigation: every page one thumb tap away. Its height is --tabbar in globals.css. */
-export function SiteTabBar() {
+export const SiteTabBar = React.memo(function SiteTabBar() {
   const pathname = usePathname();
   return (
     <nav
@@ -30,4 +31,4 @@ export function SiteTabBar() {
       </ul>
     </nav>
   );
-}
+});

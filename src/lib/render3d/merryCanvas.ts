@@ -1,5 +1,8 @@
 import * as THREE from "three";
+import { getPerfTier } from "@/lib/perfProfile";
 import type { RenderTracker } from "./tracker";
+
+const canvasCache = new Map<string, HTMLCanvasElement>();
 
 /**
  * The Straw Hat Jolly Roger, centred on 0,0 and 512 x 456 units. Same measured
@@ -58,36 +61,50 @@ function paintRoger(ctx: CanvasRenderingContext2D) {
 }
 
 export function merryCanvas(tracker: RenderTracker, kind: "main" | "lateen" | "flag") {
-  const canvas = document.createElement("canvas");
-  canvas.width = kind === "main" ? 2048 : 512;
-  canvas.height = canvas.width;
-  const ctx = canvas.getContext("2d")!;
-  ctx.scale(canvas.width / 1024, canvas.height / 1024);
-  ctx.fillStyle = kind === "flag" ? "#100f1c" : "#fff7e2";
-  ctx.fillRect(0, 0, 1024, 1024);
+  const tier = getPerfTier();
+  const size =
+    kind === "main"
+      ? tier === "high"
+        ? 1024
+        : 512
+      : tier === "high"
+        ? 512
+        : 256;
+  const key = `${kind}:${size}`;
+  let canvas = canvasCache.get(key);
+  if (!canvas) {
+    canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d")!;
+    ctx.scale(size / 1024, size / 1024);
+    ctx.fillStyle = kind === "flag" ? "#100f1c" : "#fff7e2";
+    ctx.fillRect(0, 0, 1024, 1024);
 
-  if (kind === "lateen") {
-    ctx.fillStyle = "#d32a20";
-    for (let i = 0; i < 15; i += 2) ctx.fillRect(i * 1024 / 15, 0, 1024 / 15, 1024);
-  } else {
-    ctx.save();
-    ctx.translate(512, kind === "main" ? 500 : 512);
-    // Compensate for the proportions of each piece of canvas.
-    if (kind === "flag") ctx.scale(1.12, 1.9);
-    else ctx.scale(1.3, 1.96);
-    paintRoger(ctx);
-    ctx.restore();
-  }
+    if (kind === "lateen") {
+      ctx.fillStyle = "#d32a20";
+      for (let i = 0; i < 15; i += 2) ctx.fillRect(i * 1024 / 15, 0, 1024 / 15, 1024);
+    } else {
+      ctx.save();
+      ctx.translate(512, kind === "main" ? 500 : 512);
+      // Compensate for the proportions of each piece of canvas.
+      if (kind === "flag") ctx.scale(1.12, 1.9);
+      else ctx.scale(1.3, 1.96);
+      paintRoger(ctx);
+      ctx.restore();
+    }
 
-  if (kind === "main") {
-    ctx.fillStyle = "rgba(85,52,31,.18)";
-    for (let i = 1; i < 14; i++) ctx.fillRect(i * 1024 / 14, 0, 2, 1024);
-    ctx.strokeStyle = "rgba(85,52,31,.35)";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(4, 4, 1016, 1016);
+    if (kind === "main") {
+      ctx.fillStyle = "rgba(85,52,31,.18)";
+      for (let i = 1; i < 14; i++) ctx.fillRect(i * 1024 / 14, 0, 2, 1024);
+      ctx.strokeStyle = "rgba(85,52,31,.35)";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(4, 4, 1016, 1016);
+    }
+    canvasCache.set(key, canvas);
   }
   const texture = tracker.trackTex(new THREE.CanvasTexture(canvas));
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = tier === "low" ? 2 : 4;
   return texture;
 }

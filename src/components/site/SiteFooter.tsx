@@ -1,5 +1,6 @@
 "use client";
 
+import React from "react";
 import Link from "next/link";
 import { PORTFOLIO_NOW_STATUS } from "@/components/portfolio/portfolioData";
 import { SITE_PAGES } from "./siteNav";
@@ -7,7 +8,7 @@ import { SITE_PAGES } from "./siteNav";
 const LINK = "inline-flex min-h-11 items-center text-[15px] font-semibold text-ink hover:text-accent";
 
 /** Every page and every way to get in touch. */
-export function SiteFooter() {
+export const SiteFooter = React.memo(function SiteFooter() {
   return (
     <footer className="border-t-[3px] border-border-ink bg-canvas pb-[var(--tabbar)]">
       <div className="mx-auto flex max-w-[1360px] flex-col gap-x-10 gap-y-4 px-4 py-8 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
@@ -39,4 +40,4 @@ export function SiteFooter() {
       </div>
     </footer>
   );
-}
+});

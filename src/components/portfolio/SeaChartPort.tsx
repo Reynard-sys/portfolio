@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { Check } from "lucide-react";
 import { ArmamentShineOverlay } from "./HakiEffects";
 import { statusLabel, type Port } from "./seaChartRoute";
@@ -10,7 +11,7 @@ export const islandImage = (port: Port, isDark: boolean) =>
 
 const DRUMS = ["drum-sync", "drum-sync-delay-1", "drum-sync-delay-2"];
 
-export function SeaChartPort({
+export const SeaChartPort = memo(function SeaChartPort({
   port,
   past,
   today,
@@ -120,4 +121,4 @@ export function SeaChartPort({
       </div>
     </li>
   );
-}
+});

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -11,6 +12,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { LockKeyhole, LockKeyholeOpen, Maximize2, Minimize2 } from "lucide-react";
+import { getAmbientFrameIntervalMs, isLowEndDevice } from "@/lib/perfProfile";
 import type { PortfolioCertificate } from "./portfolioData";
 import type { ChestScene, VaultState } from "./treasureChestScene";
 import {
@@ -32,9 +34,51 @@ const DIVE_IN = 0.95;
 const DIVE_OUT = 0.78;
 const LEANS = [-0.7, 0.9, -0.5, 0.6, -0.9, 0.5, 0.8, -0.6, 0.7];
 
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const approach = (from: number, to: number, step: number) =>
   from < to ? Math.min(to, from + step) : Math.max(to, from - step);
+
+const DEEP_Z_FRONT: CSSProperties = { zIndex: 2 };
+const DEEP_Z_BACK: CSSProperties = { zIndex: 1 };
+
+interface WarrantTileProps {
+  cert: PortfolioCertificate;
+  index: number;
+  onPage: boolean;
+  armamentOn: boolean;
+  observationOn: boolean;
+  onTileHover: (cert: PortfolioCertificate, over: boolean) => void;
+  onTilePick: (index: number, onPage: boolean, el: HTMLElement) => void;
+}
+
+const WarrantTile = memo(function WarrantTile({
+  cert,
+  index,
+  onPage,
+  armamentOn,
+  observationOn,
+  onTileHover,
+  onTilePick,
+}: WarrantTileProps) {
+  const handleHover = useCallback(
+    (over: boolean) => onTileHover(cert, over),
+    [cert, onTileHover]
+  );
+  const handlePick = useCallback(
+    (el: HTMLElement) => onTilePick(index, onPage, el),
+    [index, onPage, onTilePick]
+  );
+  return (
+    <li style={onPage ? undefined : index < ON_LID ? DEEP_Z_FRONT : DEEP_Z_BACK}>
+      <Warrant
+        cert={cert}
+        armamentOn={armamentOn}
+        observationOn={observationOn}
+        onHover={handleHover}
+        onPick={handlePick}
+      />
+    </li>
+  );
+});
 
 /** Everything the frame loop touches. Lives outside React. */
 interface Rig extends VaultState {
@@ -48,12 +92,15 @@ interface Rig extends VaultState {
   peekTo: 0 | 1;
   raf: number;
   last: number;
+  lastDraw: number;
   slots: Slot[];
   sources: Slot[];
   /** Waiting to be seen before the first opening. */
   waiting: boolean;
   /** Asked for the full view before the lid was all the way up. */
   diveNext: boolean;
+  /** Scene reported settling physics/coins on last frame. */
+  settling: boolean;
 }
 
 /**
@@ -95,11 +142,23 @@ export function TreasureVault({
 
   const rig = useRef<Rig>({
     scene: null, lid: 1, lidTo: 1, dive: 0, diveTo: 0, held: false,
-    yaw: 0, yawV: 0, turning: false, peek: 0, peekTo: 0, raf: 0, last: 0,
-    slots: [], sources: [], waiting: false, diveNext: false,
+    yaw: 0, yawV: 0, turning: false, peek: 0, peekTo: 0, raf: 0, last: 0, lastDraw: 0,
+    slots: [], sources: [], waiting: false, diveNext: false, settling: false,
   });
-  const live = useRef({ isDark, deep });
+  const live = useRef({ isDark, deep, inView: true, hidden: false });
   live.current.isDark = isDark;
+
+  // Cache prefers-reduced-motion outside rAF so we never query matchMedia per frame
+  const reducedRef = useRef(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    reducedRef.current = mq.matches;
+    const onChange = (e: MediaQueryListEvent) => {
+      reducedRef.current = e.matches;
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   /* ---- Reading the page ---- */
 
@@ -158,6 +217,15 @@ export function TreasureVault({
         h,
       };
     });
+    // Set final width/height once so dive animation uses pure GPU-composited FLIP transforms (zero reflow)
+    const children = bed.children;
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i] as HTMLElement;
+      const to = r.slots[i];
+      if (!to) continue;
+      el.style.width = `${to.w}px`;
+      el.style.height = `${to.h}px`;
+    }
   }, [certs.length]);
 
   /* ---- Drawing ---- */
@@ -173,6 +241,8 @@ export function TreasureVault({
     board.style.visibility = live.current.deep || r.lid === 0 || !matrix ? "hidden" : "";
     board.style.opacity = r.scene || resting ? "" : String(r.lid);
     board.style.pointerEvents = resting ? "" : "none";
+    if (!resting && r.lid > 0) board.dataset.animating = "";
+    else delete board.dataset.animating;
   }, []);
 
   const paintDeep = useCallback(() => {
@@ -181,24 +251,31 @@ export function TreasureVault({
     const bed = bedRef.current;
     if (!dialog || !bed) return;
     dialog.style.setProperty("--dive", r.dive.toFixed(4));
+    const animating = r.dive > 0 && r.dive < 1;
+    if (animating) dialog.dataset.animating = "";
+    else delete dialog.dataset.animating;
     const n = r.slots.length;
-    Array.from(bed.children).forEach((node, i) => {
-      const el = node as HTMLElement;
+    const children = bed.children;
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i] as HTMLElement;
       const to = r.slots[i];
       const from = r.sources[i];
-      if (!to || !from) return;
+      if (!to || !from) continue;
       const e = easeInOut(span01(r.dive, i * 0.02, 1 - (n - 1 - i) * 0.016));
-      const at = (a: number, b: number) => a + (b - a) * e;
-      const air = Math.sin(Math.PI * e);
       const settled = e === 1;
-      const x = settled ? Math.round(to.x) : at(from.x, to.x);
-      const y = settled ? Math.round(to.y) : at(from.y, to.y) - air * (26 + (i % 3) * 14);
-      const lean = LEANS[i % LEANS.length] * e + air * (i % 2 ? 3.4 : -3.4);
-      el.style.width = `${at(from.w, to.w)}px`;
-      el.style.height = `${at(from.h, to.h)}px`;
-      el.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${lean}deg)`;
+      const lean = LEANS[i % LEANS.length] * e + (settled ? 0 : Math.sin(Math.PI * e) * (i % 2 ? 3.4 : -3.4));
+      if (settled) {
+        el.style.transform = `translate3d(${Math.round(to.x)}px, ${Math.round(to.y)}px, 0) rotate(${lean}deg)`;
+      } else {
+        const air = Math.sin(Math.PI * e);
+        const x = from.x + (to.x - from.x) * e;
+        const y = from.y + (to.y - from.y) * e - air * (26 + (i % 3) * 14);
+        const sx = (from.w + (to.w - from.w) * e) / Math.max(1, to.w);
+        const sy = (from.h + (to.h - from.h) * e) / Math.max(1, to.h);
+        el.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${lean}deg) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+      }
       el.style.opacity = i < ON_LID ? "" : String(span01(e, 0.04, 0.24));
-    });
+    }
   }, []);
 
   /** The dive is over: hand the chest back to the page in the same frame. */
@@ -214,9 +291,23 @@ export function TreasureVault({
     (now: number) => {
       const r = rig.current;
       r.raf = 0;
+      // Pause completely when tab is hidden or stage is scrolled off-screen
+      if (live.current.hidden || (!live.current.inView && !live.current.deep)) return;
+
+      const interactive =
+        r.turning || r.held || r.lid !== r.lidTo || r.dive !== r.diveTo;
+      if (!interactive) {
+        const minInterval = getAmbientFrameIntervalMs();
+        if (minInterval > 0 && now - r.lastDraw < minInterval) {
+          r.raf = requestAnimationFrame(frame);
+          return;
+        }
+      }
+
       const dt = Math.min(0.05, Math.max(0.001, (now - r.last) / 1000));
       r.last = now;
-      const quick = reducedMotion();
+      r.lastDraw = now;
+      const quick = reducedRef.current;
 
       const lidWas = r.lid;
       r.lid = quick ? r.lidTo : approach(r.lid, r.lidTo, dt / (r.lidTo ? LID_UP : LID_DOWN));
@@ -243,23 +334,43 @@ export function TreasureVault({
 
       const surfaced = live.current.deep && r.dive === 0 && r.diveTo === 0 && !r.held;
       if (surfaced) surface();
-      const settling = r.scene?.draw(r, quick ? 1 : dt) ?? false;
+      r.settling = r.scene?.draw(r, quick ? 1 : dt) ?? false;
       paintBoard();
       if (live.current.deep) paintDeep();
 
       const moving =
         r.lid !== r.lidTo || r.peek !== r.peekTo || r.yawV !== 0 || (!r.held && r.dive !== r.diveTo);
-      if ((moving || settling) && !r.raf) r.raf = requestAnimationFrame(frame);
+      if ((moving || r.settling) && !r.raf) r.raf = requestAnimationFrame(frame);
     },
     [paintBoard, paintDeep, surface]
   );
 
   const wake = useCallback(() => {
     const r = rig.current;
-    if (r.raf) return;
+    if (r.raf || live.current.hidden || (!live.current.inView && !live.current.deep)) return;
     r.last = performance.now() - 8;
     r.raf = requestAnimationFrame(frame);
   }, [frame]);
+
+  // Pause rAF when tab becomes hidden; resume cleanly when visible again
+  useEffect(() => {
+    const onVisibility = () => {
+      live.current.hidden = document.hidden;
+      const r = rig.current;
+      if (document.hidden) {
+        if (r.raf) {
+          cancelAnimationFrame(r.raf);
+          r.raf = 0;
+        }
+      } else {
+        const moving =
+          r.lid !== r.lidTo || r.peek !== r.peekTo || r.yawV !== 0 || (!r.held && r.dive !== r.diveTo);
+        if (moving || r.settling) wake();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [wake]);
 
   /* ---- What the visitor can do ---- */
 
@@ -329,17 +440,40 @@ export function TreasureVault({
     };
   }, [deep, layDeep, measure, paintBoard, paintDeep, wake]);
 
-  /* ---- The 3D scene, only while the section is near ---- */
+  /* ---- The 3D scene, only while the section is near; pause rAF when off-screen ---- */
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    const io = new IntersectionObserver(
+    const mountMargin = isLowEndDevice() ? "220px 0px" : "360px 0px";
+    const mountIo = new IntersectionObserver(
       (entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)),
-      { rootMargin: "700px 0px" }
+      { rootMargin: mountMargin }
     );
-    io.observe(stage);
-    return () => io.disconnect();
-  }, []);
+    const viewIo = new IntersectionObserver(
+      (entries) => {
+        const visible = Boolean(entries.at(-1)?.isIntersecting);
+        live.current.inView = visible;
+        const r = rig.current;
+        if (!visible && !live.current.deep) {
+          if (r.raf) {
+            cancelAnimationFrame(r.raf);
+            r.raf = 0;
+          }
+        } else if (visible) {
+          const moving =
+            r.lid !== r.lidTo || r.peek !== r.peekTo || r.yawV !== 0 || (!r.held && r.dive !== r.diveTo);
+          if (moving || r.settling) wake();
+        }
+      },
+      { rootMargin: "40px 0px" }
+    );
+    mountIo.observe(stage);
+    viewIo.observe(stage);
+    return () => {
+      mountIo.disconnect();
+      viewIo.disconnect();
+    };
+  }, [wake]);
 
   const opened = useRef(false);
   const staged = near || deep;
@@ -368,7 +502,7 @@ export function TreasureVault({
         measure();
         // The first arrival finds the chest shut, and sees it open
         const unseen = stage.getBoundingClientRect().top > innerHeight * 0.7;
-        if (!opened.current && unseen && r.lidTo && !reducedMotion()) {
+        if (!opened.current && unseen && r.lidTo && !reducedRef.current) {
           r.waiting = true;
           r.lid = 0;
           r.lidTo = 0;
@@ -424,7 +558,7 @@ export function TreasureVault({
     wake();
   }, [isDark, wake]);
 
-  /* ---- Touching the chest itself ---- */
+  /* ---- Touching the chest itself (cached host rect avoids per-move DOM reads) ---- */
   useEffect(() => {
     const host = hostRef.current;
     if (!host || !ready) return;
@@ -432,9 +566,13 @@ export function TreasureVault({
     let press: { id: number; x: number; y: number; yaw: number; moved: boolean; t: number } | null = null;
     let lastX = 0;
     let hover = 0;
+    let hostRect: DOMRect | null = null;
+    const invalidateRect = () => {
+      hostRect = null;
+    };
     const part = (e: PointerEvent) => {
-      const b = host.getBoundingClientRect();
-      return r.scene?.pick(e.clientX - b.left, e.clientY - b.top) ?? null;
+      if (!hostRect) hostRect = host.getBoundingClientRect();
+      return r.scene?.pick(e.clientX - hostRect.left, e.clientY - hostRect.top) ?? null;
     };
     const shut = () => r.lid === 0 && r.lidTo === 0;
     const onDown = (e: PointerEvent) => {
@@ -502,6 +640,9 @@ export function TreasureVault({
       r.peekTo = 0;
       wake();
     };
+    const ro = new ResizeObserver(invalidateRect);
+    ro.observe(host);
+    window.addEventListener("scroll", invalidateRect, { passive: true });
     host.addEventListener("pointerdown", onDown);
     host.addEventListener("pointermove", onMove);
     host.addEventListener("pointerup", onUp);
@@ -509,6 +650,8 @@ export function TreasureVault({
     host.addEventListener("pointerleave", onLeave);
     return () => {
       cancelAnimationFrame(hover);
+      ro.disconnect();
+      window.removeEventListener("scroll", invalidateRect);
       host.removeEventListener("pointerdown", onDown);
       host.removeEventListener("pointermove", onMove);
       host.removeEventListener("pointerup", onUp);
@@ -617,26 +760,22 @@ export function TreasureVault({
   }, []);
   const putBack = useCallback(() => setReading(null), []);
 
-  const sheets = useMemo(
-    () => (list: PortfolioCertificate[], onPage: boolean) =>
-      list.map((cert, i) => (
-        <li key={cert.id} style={onPage ? undefined : ({ zIndex: i < ON_LID ? 2 : 1 } as CSSProperties)}>
-          <Warrant
-            cert={cert}
-            armamentOn={armamentOn}
-            observationOn={observationOn}
-            onHover={(over) =>
-              onHoverReadout?.(over ? `${cert.title} · ${cert.issuer}` : "OBSERVATION · X-RAY INVERT")
-            }
-            onPick={(el) => {
-              if (onPage) onPicked?.(el);
-              setReading(i);
-            }}
-          />
-        </li>
-      )),
-    [armamentOn, observationOn, onHoverReadout, onPicked]
+  const handleTileHover = useCallback(
+    (cert: PortfolioCertificate, over: boolean) => {
+      onHoverReadout?.(over ? `${cert.title} · ${cert.issuer}` : "OBSERVATION · X-RAY INVERT");
+    },
+    [onHoverReadout]
   );
+
+  const handleTilePick = useCallback(
+    (index: number, onPage: boolean, el: HTMLElement) => {
+      if (onPage) onPicked?.(el);
+      setReading(index);
+    },
+    [onPicked]
+  );
+
+  const pinnedCerts = useMemo(() => certs.slice(0, ON_LID), [certs]);
 
   return (
     <>
@@ -650,7 +789,18 @@ export function TreasureVault({
         <div ref={slotRef} className={s.slot}>
           <div ref={boardRef} id="warrant-board" className={s.board}>
             <ul className={s.pinned} aria-label="Warrants inside the lid">
-              {sheets(certs.slice(0, ON_LID), true)}
+              {pinnedCerts.map((cert, i) => (
+                <WarrantTile
+                  key={cert.id}
+                  cert={cert}
+                  index={i}
+                  onPage
+                  armamentOn={armamentOn}
+                  observationOn={observationOn}
+                  onTileHover={handleTileHover}
+                  onTilePick={handleTilePick}
+                />
+              ))}
             </ul>
           </div>
         </div>
@@ -705,7 +855,18 @@ export function TreasureVault({
           <div ref={deepHostRef} aria-hidden="true" className={s.deepHost} />
           <div aria-hidden="true" className={s.shade} />
           <ul ref={bedRef} className={s.bed}>
-            {sheets(certs, false)}
+            {certs.map((cert, i) => (
+              <WarrantTile
+                key={cert.id}
+                cert={cert}
+                index={i}
+                onPage={false}
+                armamentOn={armamentOn}
+                observationOn={observationOn}
+                onTileHover={handleTileHover}
+                onTilePick={handleTilePick}
+              />
+            ))}
           </ul>
           <div className={s.rail}>
             <button type="button" onClick={rise} className={s.plank}>

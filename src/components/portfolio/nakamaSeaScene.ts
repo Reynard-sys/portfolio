@@ -1,9 +1,10 @@
 import * as THREE from "three";
+import { getPerfTier } from "@/lib/perfProfile";
 import { createAtmosphereState, createOcean, createSkyDome, sampleOceanWave } from "@/lib/render3d/atmosphere";
 import { createMerryMast } from "@/lib/render3d/goingMerry";
 import { DECK_HALF, DECK_BEAM, createMerryDeck, deckEdge } from "@/lib/render3d/merryDeck";
 import { createCinematicPipeline } from "@/lib/render3d/pipeline";
-import { ResourceTracker, supportsWebGL } from "./nakama-mockups/goingMerry3DKit";
+import { ResourceTracker } from "./nakama-mockups/goingMerry3DKit";
 import type { RingView } from "./nakamaRing";
 
 const { lerp } = THREE.MathUtils;
@@ -36,10 +37,14 @@ export function mountNakamaSea(
   host: HTMLElement,
   opts: { dark: boolean; wide: boolean; onLost: () => void; onRestored: () => void }
 ): NakamaSea | null {
-  if (!supportsWebGL()) return null;
+  if (typeof window === "undefined" || !window.WebGLRenderingContext) return null;
+  const tier = getPerfTier();
   let renderer: THREE.WebGLRenderer;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({
+      antialias: tier !== "low",
+      powerPreference: "high-performance",
+    });
   } catch {
     return null;
   }
@@ -58,7 +63,12 @@ export function mountNakamaSea(
   const atmosphere = createAtmosphereState(tracker, "voyage", sun);
   const sky = createSkyDome(tracker, atmosphere, 96);
   scene.add(sky.mesh);
-  const sea = createOcean(tracker, { y: SEA, wakeRadius: 0, segments: 110, sun });
+  const sea = createOcean(tracker, {
+    y: SEA,
+    wakeRadius: 0,
+    segments: tier === "low" ? 56 : tier === "medium" ? 80 : 110,
+    sun,
+  });
   sea.uniforms.uDawn.value = 1;
   sea.uniforms.uFogDensity.value = 0.011;
   // Bow toward the reader, so the wake opens out to the horizon
@@ -95,7 +105,7 @@ export function mountNakamaSea(
     shadowRadius: 13,
     bloom: 0.16,
     vignette: 0.1,
-    pixelFloor: 700_000,
+    pixelFloor: tier === "low" ? 320_000 : tier === "medium" ? 520_000 : 700_000,
   });
 
   const keyDay = new THREE.Color(0xfff0d2);
@@ -108,7 +118,11 @@ export function mountNakamaSea(
   let glance = 0;
   let shown = false;
   let size = { width: 1, height: 1 };
-  const tips = [-1, 1].map((s) => ({ local: new THREE.Vector3(0.24 + s * 0.96, 8.4, -s * 4.58), at: { x: 0, y: 0 }, p: new THREE.Vector3() }));
+  const tips = [-1, 1].map((s) => ({
+    local: new THREE.Vector3(0.24 + s * 0.96, 8.4, -s * 4.58),
+    at: { x: 0, y: 0 },
+    p: new THREE.Vector3(),
+  }));
   let lost = false;
 
   const onContextLost = (e: Event) => {
@@ -175,7 +189,7 @@ export function mountNakamaSea(
       camera.up.set(-Math.sin(ship.rotation.z * 0.6), Math.cos(ship.rotation.z * 0.6), 0);
       camera.lookAt(aim);
 
-      scene.updateMatrixWorld();
+      ship.updateMatrixWorld(true);
       camera.updateMatrixWorld();
       for (const tip of tips) {
         mast.group.localToWorld(tip.p.copy(tip.local)).project(camera);
@@ -190,10 +204,14 @@ export function mountNakamaSea(
     dispose: () => {
       canvas.removeEventListener("webglcontextlost", onContextLost);
       canvas.removeEventListener("webglcontextrestored", onContextRestored);
+      scene.traverse((obj) => {
+        if (obj instanceof THREE.InstancedMesh) obj.dispose();
+      });
       pipeline.dispose();
       tracker.disposeAll();
       scene.clear();
       renderer.dispose();
+      renderer.forceContextLoss();
       canvas.remove();
     },
   };

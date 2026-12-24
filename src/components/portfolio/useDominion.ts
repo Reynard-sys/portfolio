@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { createEgghead } from "./egghead";
 import { createGlow, createTrail, drawSurge } from "./dominionInk";
+import { getCanvasDpr } from "@/lib/perfProfile";
 
 export type DominionWave = { x: number; y: number; card: boolean };
 
@@ -109,7 +110,7 @@ export function useDominion(enabled: boolean, wave: DominionWave | null) {
 
     const resize = () => {
       clear();
-      const ratio = Math.min(devicePixelRatio, 1.5);
+      const ratio = getCanvasDpr(1.5);
       const width = reduced.matches ? 1 : Math.round(innerWidth * ratio);
       const height = reduced.matches ? 1 : Math.round(innerHeight * ratio);
       if (canvas.width !== width) canvas.width = width;
@@ -132,6 +133,11 @@ export function useDominion(enabled: boolean, wave: DominionWave | null) {
 
     const paint = (now: number) => {
       frame = 0;
+      if (document.hidden) {
+        last = now;
+        if (source || surge) frame = requestAnimationFrame(paint);
+        return;
+      }
       const dt = Math.min(0.04, Math.max(0, now - last) / 500);
       last = now;
       let animate = trail?.paint(now) ?? false;

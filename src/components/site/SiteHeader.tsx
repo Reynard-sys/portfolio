@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import React, { type ReactNode } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { DevilFruitThemeSwitch } from "@/components/DevilFruitThemeSwitch";
 import { StrawHatJollyRoger } from "@/components/portfolio/OnePieceArt";
@@ -13,7 +13,7 @@ import { SITE_PAGES } from "./siteNav";
 import { useSite } from "./SiteShell";
 
 /** Phones navigate with the tab bar, so below 640px this holds only the name and controls. */
-export function SiteHeader({
+export const SiteHeader = React.memo(function SiteHeader({
   soundOn,
   audioState,
   onToggleSound,
@@ -88,4 +88,4 @@ export function SiteHeader({
       </div>
     </header>
   );
-}
+});

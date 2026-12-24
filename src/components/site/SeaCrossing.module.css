@@ -72,6 +72,9 @@
 [data-theme="blackbeard"] .far::after {
   opacity: 0.35;
 }
+[data-perf-tier="low"] .far::after {
+  display: none;
+}
 [data-theme="blackbeard"] .mid {
   --water: #4c1d95;
 }

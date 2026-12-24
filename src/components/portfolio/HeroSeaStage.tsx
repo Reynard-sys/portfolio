@@ -76,6 +76,7 @@ export function HeroSeaStage({ isDark }: { isDark: boolean }) {
       ref={hostRef}
       aria-hidden="true"
       data-ready={ready || undefined}
+      style={{ contain: "layout style paint" }}
       className="hero-sea-canvas pointer-events-none absolute inset-0 z-0"
     />
   );

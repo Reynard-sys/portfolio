@@ -80,6 +80,9 @@
   transform-origin: 0 0;
   pointer-events: auto;
 }
+.board[data-animating] {
+  will-change: transform;
+}
 .stage:not([data-open]) .board {
   pointer-events: none;
 }
@@ -98,6 +101,7 @@
 .pinned li {
   min-width: 0;
   min-height: 0;
+  contain: layout style;
 }
 .body {
   height: var(--body-h);
@@ -455,8 +459,16 @@
   position: absolute;
   top: 0;
   left: 0;
-  contain: layout size;
-  filter: drop-shadow(0 7px 7px rgba(24, 9, 1, 0.42));
+  border-radius: 6px;
+  contain: layout style size;
+  transform-origin: 0 0;
+  box-shadow: 0 7px 14px rgba(24, 9, 1, 0.42);
+}
+.deep[data-animating] .bed > li {
+  will-change: transform, opacity;
+}
+.deep[data-animating] .shade {
+  will-change: opacity;
 }
 @media (min-width: 640px) {
   .bed {
@@ -772,4 +784,15 @@
   .reader::backdrop {
     animation: none;
   }
+}
+:global([data-perf-tier="low"]) .bed > li {
+  box-shadow: 0 4px 8px rgba(24, 9, 1, 0.36);
+}
+:global([data-perf-tier="low"]) .seal {
+  box-shadow: 0 1px 2px rgba(27, 12, 4, 0.38);
+}
+:global([data-perf-tier="low"]) .stage:not([data-ready], [data-open]) .slot,
+:global([data-perf-tier="low"]) .stage:not([data-ready]) .body::before,
+:global([data-perf-tier="low"]) .deep:not([data-ready]) .deepHost {
+  background-blend-mode: normal;
 }

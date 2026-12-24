@@ -1,6 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { memo } from "react";
+
+const SUNNY_PETALS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
 interface ArtProps {
   className?: string;
@@ -10,7 +12,10 @@ interface ArtProps {
 /**
  * Straw Hat Pirates Jolly Roger (crisp flat cel-shaded vector mark)
  */
-export function StrawHatJollyRoger({ className = "w-11 h-11", isDark = false }: ArtProps) {
+export const StrawHatJollyRoger = memo(function StrawHatJollyRoger({
+  className = "w-11 h-11",
+  isDark = false,
+}: ArtProps) {
   const boneFill = isDark ? "#F5F2FF" : "#FFFFFF";
   const stroke = "#1B1136";
 
@@ -64,12 +69,12 @@ export function StrawHatJollyRoger({ className = "w-11 h-11", isDark = false }: 
       <ellipse cx="40" cy="33" rx="26" ry="5.5" fill="#FBBF24" stroke={stroke} strokeWidth="3.2" />
     </svg>
   );
-}
+});
 
 /**
  * Cel-shaded Den Den Mushi Snail wearing Luffy's Straw Hat!
  */
-export function StrawHatDenDenMushi({
+export const StrawHatDenDenMushi = memo(function StrawHatDenDenMushi({
   className = "w-36 h-32",
   isDark = false,
   ringing = false,
@@ -167,12 +172,12 @@ export function StrawHatDenDenMushi({
       <ellipse cx="118" cy="38" rx="30" ry="6.5" fill="#FBBF24" stroke={stroke} strokeWidth="3.5" />
     </svg>
   );
-}
+});
 
 /**
  * Project mini emblems (Thousand Sunny, Log Pose, Poneglyph, Grand Line)
  */
-export function ProjectOnePieceIcon({
+export const ProjectOnePieceIcon = memo(function ProjectOnePieceIcon({
   kind,
   className = "w-14 h-14",
   isDark = false,
@@ -186,7 +191,7 @@ export function ProjectOnePieceIcon({
     return (
       <svg viewBox="0 0 80 80" fill="none" className={className} aria-hidden="true">
         {/* Sunny lion petals */}
-        {Array.from({ length: 10 }).map((_, i) => (
+        {SUNNY_PETALS.map((i) => (
           <ellipse
             key={i}
             cx="40"
@@ -263,4 +268,4 @@ export function ProjectOnePieceIcon({
       <circle cx="48" cy="26" r="7" fill="#FBBF24" stroke="#1B1136" strokeWidth="2.8" />
     </svg>
   );
-}
+});

@@ -235,20 +235,23 @@
   height: var(--note-h);
   visibility: hidden;
   transform-origin: 0 0;
-  will-change: transform;
   cursor: pointer;
+  contain: layout style;
+}
+.stream[data-dragging] .slot,
+.stream[data-moving] .slot {
+  will-change: transform;
 }
 .slot[data-front] {
   cursor: inherit;
 }
 /* Falls into shade as it turns away, like the paper behind it */
-.slot::after {
-  content: "";
+.shade {
   position: absolute;
   inset: 0;
   border-radius: 11px;
   background: #2b3a78;
-  opacity: var(--shade, 0);
+  opacity: 0;
   pointer-events: none;
 }
 .slot .note {
@@ -269,6 +272,12 @@
   background-blend-mode: normal, soft-light, normal;
   color: var(--paper-ink);
   box-shadow: 0 1px 2px rgba(6, 20, 44, 0.3), 0 14px 30px -8px rgba(6, 20, 44, 0.42);
+  contain: layout style;
+}
+:global([data-perf-tier="low"]) .note {
+  background: linear-gradient(168deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 45%), var(--paper);
+  background-blend-mode: normal;
+  box-shadow: 0 6px 14px -4px rgba(6, 20, 44, 0.32);
 }
 :global([data-theme="blackbeard"]) .note {
   background:
@@ -276,6 +285,10 @@
     url("/textures/parchment.webp") 0 0 / 460px,
     var(--paper);
   background-blend-mode: normal, soft-light, normal;
+}
+:global([data-theme="blackbeard"][data-perf-tier="low"]) .note {
+  background: linear-gradient(168deg, rgba(255, 246, 226, 0.25), rgba(60, 40, 90, 0.12)), var(--paper);
+  background-blend-mode: normal;
 }
 /* Keyline in the writer's colour, the same colour as the back of the note */
 .note::before {
@@ -525,6 +538,7 @@
 }
 .grid li {
   display: flex;
+  contain: layout style;
   content-visibility: auto;
   contain-intrinsic-size: auto 260px;
   /* content-visibility clips paint; leave the shadow room */

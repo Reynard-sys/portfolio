@@ -1,22 +1,46 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import {
-  HAKI_ACTIVATIONS,
-  measureHakiTargets,
-  renderInk,
-  renderPulse,
-  type HakiActivation,
-  type HakiTargets,
-} from "@/lib/hakiActivationEffects";
-import {
-  GEAR_ACTIVATION_DURATIONS,
-  renderArmamentSweepFrame,
-  renderGear2SteamFrame,
-  renderGear3BalloonPulseFrame,
-  renderGear4TransformationFrame,
-  renderGear5ImpactFrame,
-} from "@/lib/gearActivationEffects";
+import type { HakiActivation, HakiTargets } from "@/lib/hakiActivationEffects";
+import { GEAR_ACTIVATION_DURATIONS } from "@/lib/perfConstants";
+import { getCanvasDpr, isLowEndDevice } from "@/lib/perfProfile";
+
+// Keep Haki activation timing constants inline so HakiEffects never pulls the
+// canvas renderers into the initial page bundle before a user triggers them.
+const HAKI_ACTIVATION_META = {
+  pulse: { duration: 850, reveal: 0.42 },
+  ink: { duration: 720, reveal: 0.48 },
+} as const;
+
+type GearVfxModule = typeof import("@/lib/gearActivationEffects");
+type HakiVfxModule = typeof import("@/lib/hakiActivationEffects");
+
+let gearVfxCache: GearVfxModule | null = null;
+let gearVfxPromise: Promise<GearVfxModule> | null = null;
+let hakiVfxCache: HakiVfxModule | null = null;
+let hakiVfxPromise: Promise<HakiVfxModule> | null = null;
+
+function loadGearVfx(): Promise<GearVfxModule> {
+  if (gearVfxCache) return Promise.resolve(gearVfxCache);
+  if (!gearVfxPromise) {
+    gearVfxPromise = import("@/lib/gearActivationEffects").then((mod) => {
+      gearVfxCache = mod;
+      return mod;
+    });
+  }
+  return gearVfxPromise;
+}
+
+function loadHakiVfx(): Promise<HakiVfxModule> {
+  if (hakiVfxCache) return Promise.resolve(hakiVfxCache);
+  if (!hakiVfxPromise) {
+    hakiVfxPromise = import("@/lib/hakiActivationEffects").then((mod) => {
+      hakiVfxCache = mod;
+      return mod;
+    });
+  }
+  return hakiVfxPromise;
+}
 
 /**
  * Generates a jagged, branching recursive lightning polyline between two points
@@ -149,12 +173,10 @@ export function ConquerorLightningOverlay({
     let rafId = 0;
     let lastDraw = 0;
     const start = performance.now();
-    const isCoarse = window.matchMedia("(pointer: coarse)").matches;
-    const maxDpr = isCoarse ? 1.5 : 2;
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+      const dpr = getCanvasDpr(1.75);
       const nextW = Math.max(1, Math.round(rect.width * dpr));
       const nextH = Math.max(1, Math.round(rect.height * dpr));
       if (canvas.width !== nextW || canvas.height !== nextH) {
@@ -175,6 +197,11 @@ export function ConquerorLightningOverlay({
       const elapsed = now - start;
       if (elapsed >= durationMs) {
         ctx.clearRect(0, 0, rect.width, rect.height);
+        return;
+      }
+
+      if (document.hidden) {
+        rafId = requestAnimationFrame(drawFrame);
         return;
       }
 
@@ -287,7 +314,8 @@ export function ConquerorImpactOverlay({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [visible, setVisible] = useState(false);
 
-  const activation = variant === "pulse" || variant === "ink" ? HAKI_ACTIVATIONS[variant] : null;
+  const activation =
+    variant === "pulse" || variant === "ink" ? HAKI_ACTIVATION_META[variant] : null;
   const duration = activation?.duration ?? (
     variant === "gear5-impact" ? GEAR_ACTIVATION_DURATIONS.gear5 :
     variant === "gear2" || variant === "gear3" || variant === "gear4" || variant === "armament"
@@ -320,21 +348,27 @@ export function ConquerorImpactOverlay({
       return;
     }
 
+    const isFluidGearCut =
+      variant === "gear2" ||
+      variant === "gear3" ||
+      variant === "gear4" ||
+      variant === "gear5-impact" ||
+      variant === "armament";
+
+    let cancelled = false;
     let targets: HakiTargets | null = null;
     const invalidateTargets = () => { targets = null; };
     let revealed = false;
     let rafId = 0;
     let lastDraw = 0;
-    const start = performance.now();
-    const isCoarse = window.matchMedia("(pointer: coarse)").matches;
-    const maxDpr = isCoarse ? 1.5 : 2;
+    let start = performance.now();
 
     let w = window.innerWidth;
     let h = window.innerHeight;
     let dpr = 1;
     // The smoke and its masks share a pixel budget. Positions remain in CSS
     // pixels and the title stays at the screen's native resolution.
-    let gear4Pixels = 320_000;
+    let gear4Pixels = isLowEndDevice() ? 160_000 : 320_000;
     let slowFrames = 0;
 
     const resize = () => {
@@ -342,7 +376,7 @@ export function ConquerorImpactOverlay({
       h = window.innerHeight;
       dpr = variant === "gear4"
         ? Math.min(1, Math.sqrt(gear4Pixels / Math.max(1, w * h)))
-        : Math.min(window.devicePixelRatio || 1, maxDpr);
+        : getCanvasDpr(1.75);
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -353,148 +387,185 @@ export function ConquerorImpactOverlay({
 
     if (activation) window.addEventListener("scroll", invalidateTargets, { passive: true });
 
-    const isFluidGearCut =
-      variant === "gear2" ||
-      variant === "gear3" ||
-      variant === "gear4" ||
-      variant === "gear5-impact" ||
-      variant === "armament";
-
     const isDarkTheme = document.documentElement.dataset.theme === "blackbeard";
 
-    const draw = (now: number) => {
-      const elapsed = now - start;
-      if (elapsed >= duration) {
-        ctx.clearRect(0, 0, w, h);
-        if (activation) {
-          if (!revealed) onHakiReveal();
-          setVisible(false);
-        }
-        return;
-      }
+    const runLoop = (gearMod: GearVfxModule | null, hakiMod: HakiVfxModule | null) => {
+      if (cancelled) return;
+      start = performance.now();
 
-      if (activation) {
-        targets ??= measureHakiTargets(w, h);
-        const t = elapsed / duration;
-        ctx.clearRect(0, 0, w, h);
-        ctx.save();
-        const render = variant === "pulse" ? renderPulse : renderInk;
-        render({ c: ctx, w, h, t, ...targets });
-        ctx.restore();
-        if (!revealed && t >= activation.reveal) {
-          revealed = true;
-          onHakiReveal();
-          // Re-sample the cards once their extra details have changed the grid.
-          invalidateTargets();
-        }
-        rafId = requestAnimationFrame(draw);
-        return;
-      }
-
-      const shouldDraw = isFluidGearCut ? true : now - lastDraw >= 36 || lastDraw === 0;
-
-      if (shouldDraw) {
-        // Step down once during sustained jank. Ignore isolated startup delays
-        // and avoid resizing in the middle of the final smoke burst.
-        if (variant === "gear4" && lastDraw && elapsed < duration * 0.65) {
-          slowFrames = now - lastDraw > 30 ? slowFrames + 1 : 0;
-          if (slowFrames === 3 && canvas.width * canvas.height > 130_000) {
-            gear4Pixels = 128_000;
-            resize();
+      const draw = (now: number) => {
+        if (cancelled) return;
+        const elapsed = now - start;
+        if (elapsed >= duration) {
+          ctx.clearRect(0, 0, w, h);
+          if (activation) {
+            if (!revealed) onHakiReveal();
+            setVisible(false);
           }
-        }
-        lastDraw = now;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, w, h);
-
-        if (variant === "gear5-impact") {
-          renderGear5ImpactFrame(ctx, w, h, elapsed, duration);
-          rafId = requestAnimationFrame(draw);
           return;
         }
 
-        if (variant === "gear2") {
-          renderGear2SteamFrame(ctx, w, h, elapsed, duration);
-          rafId = requestAnimationFrame(draw);
-          return;
-        }
-
-        if (variant === "gear3") {
-          renderGear3BalloonPulseFrame(ctx, w, h, elapsed, duration);
-          rafId = requestAnimationFrame(draw);
-          return;
-        }
-
-        if (variant === "gear4") {
-          renderGear4TransformationFrame(ctx, w, h, elapsed, duration, dpr);
-          rafId = requestAnimationFrame(draw);
-          return;
-        }
-
-        if (variant === "armament") {
-          renderArmamentSweepFrame(ctx, w, h, elapsed, duration, isDarkTheme);
-          rafId = requestAnimationFrame(draw);
-          return;
-        }
-
-        const progress = elapsed / duration;
-        const scale = progress < 0.7 ? 1 : Math.max(0.15, 1 - (progress - 0.7) / 0.3);
-        const cx = w / 2;
-        const cy = h / 2;
-        const maxR = Math.hypot(w, h) * 0.65;
-
-        if (variant === "observation") {
-          ctx.fillStyle = `rgba(109, 40, 217, ${0.12 * scale})`;
-          ctx.fillRect(0, 0, w, h);
-
-          for (let r = 0; r < 3; r++) {
-            const rad = (120 + progress * 520 + r * 110) * scale;
-            ctx.beginPath();
-            ctx.arc(cx, cy, Math.max(10, rad), 0, Math.PI * 2);
-            ctx.strokeStyle = r === 0 ? "#D91B7A" : "#A855F7";
-            ctx.lineWidth = (4 - r) * scale;
-            ctx.stroke();
+        if (document.hidden) {
+          if (activation && !revealed && elapsed / duration >= activation.reveal) {
+            revealed = true;
+            onHakiReveal();
           }
+          rafId = requestAnimationFrame(draw);
+          return;
+        }
 
+        if (activation && hakiMod) {
+          targets ??= hakiMod.measureHakiTargets(w, h);
+          const t = elapsed / duration;
+          ctx.clearRect(0, 0, w, h);
           ctx.save();
-          ctx.fillStyle = "#D91B7A";
-          ctx.beginPath();
-          ctx.moveTo(cx - w * 0.46 * scale, cy);
-          ctx.quadraticCurveTo(cx, cy - 16 * scale, cx + w * 0.46 * scale, cy);
-          ctx.quadraticCurveTo(cx, cy + 16 * scale, cx - w * 0.46 * scale, cy);
-          ctx.fill();
-          ctx.fillStyle = "#FFFFFF";
-          ctx.beginPath();
-          ctx.moveTo(cx - w * 0.34 * scale, cy);
-          ctx.quadraticCurveTo(cx, cy - 6 * scale, cx + w * 0.34 * scale, cy);
-          ctx.quadraticCurveTo(cx, cy + 6 * scale, cx - w * 0.34 * scale, cy);
-          ctx.fill();
+          const render = variant === "pulse" ? hakiMod.renderPulse : hakiMod.renderInk;
+          render({ c: ctx, w, h, t, ...targets });
           ctx.restore();
-        } else {
-          const isEclipse = variant === "eclipse";
-          ctx.fillStyle = isEclipse
-            ? `rgba(76, 29, 149, ${0.2 * scale})`
-            : `rgba(109, 40, 217, ${0.13 * scale})`;
-          ctx.fillRect(0, 0, w, h);
+          if (!revealed && t >= activation.reveal) {
+            revealed = true;
+            onHakiReveal();
+            // Re-sample the cards once their extra details have changed the grid.
+            invalidateTargets();
+          }
+          rafId = requestAnimationFrame(draw);
+          return;
+        }
 
-          for (let i = 0; i < 20; i++) {
-            const angle = (i / 20) * Math.PI * 2;
-            const innerR = Math.min(w, h) * 0.25;
+        const shouldDraw = isFluidGearCut ? true : now - lastDraw >= 36 || lastDraw === 0;
+
+        if (shouldDraw) {
+          // Step down once during sustained jank. Ignore isolated startup delays
+          // and avoid resizing in the middle of the final smoke burst.
+          if (variant === "gear4" && lastDraw && elapsed < duration * 0.65) {
+            slowFrames = now - lastDraw > 30 ? slowFrames + 1 : 0;
+            if (slowFrames === 3 && canvas.width * canvas.height > 130_000) {
+              gear4Pixels = 128_000;
+              resize();
+            }
+          }
+          lastDraw = now;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, w, h);
+
+          if (variant === "gear5-impact" && gearMod) {
+            gearMod.renderGear5ImpactFrame(ctx, w, h, elapsed, duration);
+            rafId = requestAnimationFrame(draw);
+            return;
+          }
+
+          if (variant === "gear2" && gearMod) {
+            gearMod.renderGear2SteamFrame(ctx, w, h, elapsed, duration);
+            rafId = requestAnimationFrame(draw);
+            return;
+          }
+
+          if (variant === "gear3" && gearMod) {
+            gearMod.renderGear3BalloonPulseFrame(ctx, w, h, elapsed, duration);
+            rafId = requestAnimationFrame(draw);
+            return;
+          }
+
+          if (variant === "gear4" && gearMod) {
+            gearMod.renderGear4TransformationFrame(ctx, w, h, elapsed, duration, dpr);
+            rafId = requestAnimationFrame(draw);
+            return;
+          }
+
+          if (variant === "armament" && gearMod) {
+            gearMod.renderArmamentSweepFrame(ctx, w, h, elapsed, duration, isDarkTheme);
+            rafId = requestAnimationFrame(draw);
+            return;
+          }
+
+          const progress = elapsed / duration;
+          const scale = progress < 0.7 ? 1 : Math.max(0.15, 1 - (progress - 0.7) / 0.3);
+          const cx = w / 2;
+          const cy = h / 2;
+          const maxR = Math.hypot(w, h) * 0.65;
+
+          if (variant === "observation") {
+            ctx.fillStyle = `rgba(109, 40, 217, ${0.12 * scale})`;
+            ctx.fillRect(0, 0, w, h);
+
+            for (let r = 0; r < 3; r++) {
+              const rad = (120 + progress * 520 + r * 110) * scale;
+              ctx.beginPath();
+              ctx.arc(cx, cy, Math.max(10, rad), 0, Math.PI * 2);
+              ctx.strokeStyle = r === 0 ? "#D91B7A" : "#A855F7";
+              ctx.lineWidth = (4 - r) * scale;
+              ctx.stroke();
+            }
+
+            ctx.save();
+            ctx.fillStyle = "#D91B7A";
             ctx.beginPath();
-            ctx.moveTo(cx + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR);
-            ctx.lineTo(cx + Math.cos(angle) * maxR, cy + Math.sin(angle) * maxR);
-            ctx.strokeStyle = isEclipse ? "#F59E0B" : "#6D28D9";
-            ctx.lineWidth = (i % 2 === 0 ? 5.5 : 2.5) * scale;
-            ctx.stroke();
+            ctx.moveTo(cx - w * 0.46 * scale, cy);
+            ctx.quadraticCurveTo(cx, cy - 16 * scale, cx + w * 0.46 * scale, cy);
+            ctx.quadraticCurveTo(cx, cy + 16 * scale, cx - w * 0.46 * scale, cy);
+            ctx.fill();
+            ctx.fillStyle = "#FFFFFF";
+            ctx.beginPath();
+            ctx.moveTo(cx - w * 0.34 * scale, cy);
+            ctx.quadraticCurveTo(cx, cy - 6 * scale, cx + w * 0.34 * scale, cy);
+            ctx.quadraticCurveTo(cx, cy + 6 * scale, cx - w * 0.34 * scale, cy);
+            ctx.fill();
+            ctx.restore();
+          } else {
+            const isEclipse = variant === "eclipse";
+            ctx.fillStyle = isEclipse
+              ? `rgba(76, 29, 149, ${0.2 * scale})`
+              : `rgba(109, 40, 217, ${0.13 * scale})`;
+            ctx.fillRect(0, 0, w, h);
+
+            for (let i = 0; i < 20; i++) {
+              const angle = (i / 20) * Math.PI * 2;
+              const innerR = Math.min(w, h) * 0.25;
+              ctx.beginPath();
+              ctx.moveTo(cx + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR);
+              ctx.lineTo(cx + Math.cos(angle) * maxR, cy + Math.sin(angle) * maxR);
+              ctx.strokeStyle = isEclipse ? "#F59E0B" : "#6D28D9";
+              ctx.lineWidth = (i % 2 === 0 ? 5.5 : 2.5) * scale;
+              ctx.stroke();
+            }
           }
         }
-      }
+
+        rafId = requestAnimationFrame(draw);
+      };
 
       rafId = requestAnimationFrame(draw);
     };
 
-    rafId = requestAnimationFrame(draw);
+    if (activation) {
+      if (hakiVfxCache) {
+        runLoop(null, hakiVfxCache);
+      } else {
+        loadHakiVfx()
+          .then((mod) => runLoop(null, mod))
+          .catch(() => {
+            if (!cancelled) {
+              onHakiReveal();
+              setVisible(false);
+            }
+          });
+      }
+    } else if (isFluidGearCut) {
+      if (gearVfxCache) {
+        runLoop(gearVfxCache, null);
+      } else {
+        loadGearVfx()
+          .then((mod) => runLoop(mod, null))
+          .catch(() => {
+            if (!cancelled) setVisible(false);
+          });
+      }
+    } else {
+      runLoop(null, null);
+    }
+
     return () => {
+      cancelled = true;
       cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
       window.removeEventListener("scroll", invalidateTargets);
@@ -537,7 +608,7 @@ export function ConquerorImpactOverlay({
  *  1) Backdrop static diagonal anime lacquer reflections (behind card text)
  *  2) Foreground sweeping dual chrome-and-gold glare + pulsing Ryuo rim + anime steel star-glints
  */
-export function ArmamentShineOverlay({
+export const ArmamentShineOverlay = React.memo(function ArmamentShineOverlay({
   active = true,
   variant = "card",
 }: {
@@ -622,13 +693,13 @@ export function ArmamentShineOverlay({
       </div>
     </>
   );
-}
+});
 
 /**
  * V5 OBSERVATION HAKI (Surface Perimeter Overlay — NO duplicate misaligned reticle!)
  * The single pixel-accurate dead-center X-Ray Inversion Lens is rendered globally by GlobalObservationCursor.
  */
-export function ObservationFutureSightOverlay({
+export const ObservationFutureSightOverlay = React.memo(function ObservationFutureSightOverlay({
   active = true,
   insight,
   burstKey = 0,
@@ -679,7 +750,7 @@ export function ObservationFutureSightOverlay({
       )}
     </div>
   );
-}
+});
 
 /**
  * V5 PIXEL-ACCURATE GLOBAL OBSERVATION HAKI X-RAY LENS!
@@ -689,7 +760,7 @@ export function ObservationFutureSightOverlay({
  * - Circular 156px X-Ray Lens uses `backdrop-filter: invert(1) hue-rotate(180deg)` so hovering in
  *   Light Mode literally reveals Dark Mode X-Ray inside the circle, and hovering in Dark Mode reveals Light Mode!
  */
-export function GlobalObservationCursor({
+export const GlobalObservationCursor = React.memo(function GlobalObservationCursor({
   active,
 }: {
   active: boolean;
@@ -710,23 +781,39 @@ export function GlobalObservationCursor({
     }
 
     let shown = false;
-    const onMove = (e: MouseEvent) => {
+    let rafId = 0;
+    let nextX = -300;
+    let nextY = -300;
+
+    const flush = () => {
+      rafId = 0;
       const node = anchorRef.current;
       if (!node) return;
-      node.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
+      node.style.transform = `translate3d(${nextX}px, ${nextY}px, 0)`;
       if (!shown) {
         shown = true;
         node.style.opacity = "1";
       }
     };
+
+    const onMove = (e: MouseEvent) => {
+      nextX = e.clientX;
+      nextY = e.clientY;
+      if (!rafId) rafId = requestAnimationFrame(flush);
+    };
     const onLeave = () => {
       shown = false;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       if (anchorRef.current) anchorRef.current.style.opacity = "0";
     };
 
     window.addEventListener("mousemove", onMove, { passive: true });
     document.addEventListener("mouseleave", onLeave);
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener("mousemove", onMove);
       document.removeEventListener("mouseleave", onLeave);
     };
@@ -771,4 +858,4 @@ export function GlobalObservationCursor({
       </div>
     </div>
   );
-}
+});

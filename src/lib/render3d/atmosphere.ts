@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { getPerfTier } from "@/lib/perfProfile";
 import { getCloudTexture, getWaterTexture } from "./noiseTextures";
 import type { RenderTracker } from "./tracker";
 
@@ -127,18 +128,20 @@ export function createAtmosphereState(
     skyColor: uniforms.s_mid.value,
     apply: (dawn, dark) => {
       const [s, sd, d, dd] = looks;
-      COLOR_KEYS.forEach((k, i) => {
+      for (let i = 0; i < COLOR_KEYS.length; i++) {
+        const k = COLOR_KEYS[i];
         a.lerpColors(s.colors[i], sd.colors[i], dark);
         b.lerpColors(d.colors[i], dd.colors[i], dark);
         (uniforms[`s_${k}`].value as THREE.Color).lerpColors(a, b, dawn);
-      });
-      SCALAR_KEYS.forEach((k, i) => {
+      }
+      for (let i = 0; i < SCALAR_KEYS.length; i++) {
+        const k = SCALAR_KEYS[i];
         uniforms[`s_${k}`].value = lerp(
           lerp(s.scalars[i], sd.scalars[i], dark),
           lerp(d.scalars[i], dd.scalars[i], dark),
           dawn
         );
-      });
+      }
       va.lerpVectors(s.dir, sd.dir, dark);
       vb.lerpVectors(d.dir, dd.dir, dark);
       state.sunDir.lerpVectors(va, vb, dawn).normalize();
@@ -310,8 +313,11 @@ export function createSkyDome(
     uFlash: { value: 0 },
     uHeat: { value: 0 },
   };
+  const tier = getPerfTier();
+  const widthSegs = tier === "high" ? 40 : tier === "medium" ? 32 : 24;
+  const heightSegs = tier === "high" ? 24 : tier === "medium" ? 18 : 14;
   const mesh = new THREE.Mesh(
-    tracker.trackGeo(new THREE.SphereGeometry(radius, 40, 24)),
+    tracker.trackGeo(new THREE.SphereGeometry(radius, widthSegs, heightSegs)),
     tracker.trackMat(
       new THREE.ShaderMaterial({
         vertexShader: SKY_VERT,
@@ -532,7 +538,14 @@ export function createOcean(
     segments?: number;
   } = {}
 ): OceanRig {
-  const segments = opts.segments ?? 80;
+  const tier = getPerfTier();
+  const requested = opts.segments ?? 80;
+  const segments =
+    tier === "high"
+      ? requested
+      : tier === "medium"
+        ? Math.max(32, Math.round(requested * 0.67))
+        : Math.max(28, Math.round(requested * 0.42));
   const geo = tracker.trackGeo(
     new THREE.PlaneGeometry(118, 118, segments, segments)
   );

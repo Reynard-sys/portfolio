@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { getCanvasDpr, subscribePerfTier } from "@/lib/perfProfile";
 import { SEA_CHART_DATED_EVENTS, SEA_CHART_DEFAULT_TODAY_DAY } from "./portfolioData";
 import { fireArmamentClang, fireGear5Pop } from "./sakugaHelpers";
 import { OceanWaterEngine, type OceanIslandAnchor } from "./oceanWaterEngine";
@@ -58,7 +59,7 @@ function offsetIn(el: HTMLElement, world: HTMLElement) {
  * ship's lane between them, and sails it as the page scrolls. Scrolling never
  * re-renders React: the loop writes transforms and one custom property.
  */
-export function V6SeaChartSection({
+export const V6SeaChartSection = memo(function V6SeaChartSection({
   sectionId,
   isDark,
   armamentOn = false,
@@ -105,7 +106,7 @@ export function V6SeaChartSection({
   /** Places the world and the ship for the current progress. */
   const drawRef = useRef<(() => void) | null>(null);
 
-  // Layout is read on resize and cached, never inside the frame loop
+  // Layout is read on resize/enter and cached, never inside the frame or scroll loop
   const layoutRef = useRef({
     stageW: 1280,
     stageH: 760,
@@ -113,7 +114,26 @@ export function V6SeaChartSection({
     centre: 400,
     worldOffsetLeft: 0,
     dpr: 1,
+    rawDpr: 1,
+    stageTop: 76,
+    travel: 1,
+    runwayDocTop: 0,
   });
+
+  // Lazily-refreshed stage viewport rect so 120Hz pointermove never forces layout reads
+  const stageRectRef = useRef({ left: 0, top: 0, dirty: true });
+
+  const refreshRunwayBounds = useCallback(() => {
+    const [runway, stage] = [runwayRef.current, stageRef.current];
+    if (!runway || !stage) return;
+    const stageTop = parseFloat(getComputedStyle(stage).top) || 0;
+    const travel = Math.max(1, runway.clientHeight - stage.offsetHeight);
+    const runwayDocTop = runway.getBoundingClientRect().top + window.scrollY + runway.clientTop;
+    layoutRef.current.stageTop = stageTop;
+    layoutRef.current.travel = travel;
+    layoutRef.current.runwayDocTop = runwayDocTop;
+    stageRectRef.current.dirty = true;
+  }, []);
 
   const targetProgRef = useRef(0);
   const currentProgRef = useRef(0);
@@ -134,18 +154,30 @@ export function V6SeaChartSection({
       const stageH = stage.clientHeight;
       const compact = getComputedStyle(world.querySelector("li")!).display !== "grid";
       const coarse = window.matchMedia("(pointer: coarse)").matches || stageW < 768;
-      const dpr = coarse ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
+      const rawDpr = window.devicePixelRatio || 1;
+      const dpr = coarse ? Math.min(1, getCanvasDpr(1)) : getCanvasDpr(1.5);
       // Room between the route bar and, on phones, the floating Voyage button
       const top = bar.offsetTop + bar.offsetHeight;
       const room = frame.clientHeight - top - (stageW >= 1280 ? 0 : compact ? 62 : stageH < 500 ? 46 : 0);
 
-      const resized = layoutRef.current.stageW !== stageW || layoutRef.current.stageH !== stageH || layoutRef.current.dpr !== dpr;
-      layoutRef.current = { stageW, stageH, centre: top + room / 2, worldOffsetLeft: world.offsetLeft, dpr };
+      const resized =
+        layoutRef.current.stageW !== stageW ||
+        layoutRef.current.stageH !== stageH ||
+        layoutRef.current.dpr !== dpr ||
+        layoutRef.current.rawDpr !== rawDpr;
+      layoutRef.current.stageW = stageW;
+      layoutRef.current.stageH = stageH;
+      layoutRef.current.centre = top + room / 2;
+      layoutRef.current.worldOffsetLeft = world.offsetLeft;
+      layoutRef.current.dpr = dpr;
+      layoutRef.current.rawDpr = rawDpr;
+      refreshRunwayBounds();
+
       const canvas = waterCanvasRef.current;
       if (canvas && (resized || canvas.width <= 300)) {
         canvas.width = Math.max(1, Math.round(stageW * dpr));
         canvas.height = Math.max(1, Math.round(stageH * dpr));
-        oceanEngineRef.current?.resize(stageW, stageH, dpr);
+        oceanEngineRef.current?.resize(stageW, stageH, rawDpr);
       }
 
       const width = world.clientWidth;
@@ -189,20 +221,22 @@ export function V6SeaChartSection({
     measure();
     const ro = new ResizeObserver(measure);
     for (const el of [stageRef.current, frameRef.current, barRef.current, worldRef.current]) if (el) ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+    const unsubTier = subscribePerfTier(measure);
+    return () => {
+      ro.disconnect();
+      unsubTier();
+    };
+  }, [refreshRunwayBounds]);
 
   const readScroll = useCallback(() => {
-    const [runway, stage] = [runwayRef.current, stageRef.current];
-    if (!runway || !stage) return;
-    const top = parseFloat(getComputedStyle(stage).top) || 0;
-    const travel = Math.max(1, runway.clientHeight - stage.offsetHeight);
-    const sailed = top - runway.getBoundingClientRect().top - runway.clientTop;
+    const { stageTop, travel, runwayDocTop } = layoutRef.current;
+    const sailed = stageTop + window.scrollY - runwayDocTop;
     targetProgRef.current = Math.max(0, Math.min(1, sailed / travel));
   }, []);
 
   useEffect(() => {
     const onScroll = () => {
+      stageRectRef.current.dirty = true;
       if (isInViewportRef.current) readScroll();
     };
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -244,8 +278,8 @@ export function V6SeaChartSection({
       engine = OceanWaterEngine.create(glCanvas, isDarkRef.current);
       if (engine) {
         oceanEngineRef.current = engine;
-        const { stageW, stageH, dpr } = layoutRef.current;
-        engine.resize(stageW, stageH, dpr);
+        const { stageW, stageH, rawDpr } = layoutRef.current;
+        engine.resize(stageW, stageH, rawDpr);
       }
     }
 
@@ -261,8 +295,8 @@ export function V6SeaChartSection({
       const restored = OceanWaterEngine.create(glCanvas, isDarkRef.current);
       if (restored) {
         oceanEngineRef.current = restored;
-        const { stageW, stageH, dpr } = layoutRef.current;
-        restored.resize(stageW, stageH, dpr);
+        const { stageW, stageH, rawDpr } = layoutRef.current;
+        restored.resize(stageW, stageH, rawDpr);
       }
     };
     glCanvas?.addEventListener("webglcontextlost", handleContextLost);
@@ -271,8 +305,17 @@ export function V6SeaChartSection({
     let rafId = 0;
     let running = false;
     let lastTime = performance.now();
+    // Pre-allocated island anchor slots — zero per-frame object allocations
+    const islandAnchorPool: OceanIslandAnchor[] = Array.from({ length: 6 }, () => ({
+      x: 0,
+      y: 0,
+      radius: 0,
+      emphasis: 0,
+    }));
     const visibleIslandAnchors: OceanIslandAnchor[] = [];
     const lastShip = { x: 0, y: 0 };
+    const ctx2d = waterCanvasRef.current?.getContext("2d") ?? null;
+    let overlayDirty = false;
 
     const place = () => {
       const { lane } = chartRef.current;
@@ -372,16 +415,18 @@ export function V6SeaChartSection({
         }
 
         visibleIslandAnchors.length = 0;
-        reefs.forEach((reef, i) => {
+        for (let i = 0; i < reefs.length; i++) {
+          if (visibleIslandAnchors.length >= 6) break;
+          const reef = reefs[i];
           const y = reef.y - camY;
-          if (y < -260 || y > stageH + 260) return;
-          visibleIslandAnchors.push({
-            x: worldOffsetLeft + reef.x,
-            y,
-            radius: reef.radius,
-            emphasis: i === hudRef.current.docked ? 1 : 0,
-          });
-        });
+          if (y < -260 || y > stageH + 260) continue;
+          const slot = islandAnchorPool[visibleIslandAnchors.length];
+          slot.x = worldOffsetLeft + reef.x;
+          slot.y = y;
+          slot.radius = reef.radius;
+          slot.emphasis = i === hudRef.current.docked ? 1 : 0;
+          visibleIslandAnchors.push(slot);
+        }
 
         // Process Coup de Burst shockwaves into WebGL2 immediately
         if (splashBurstQueueRef.current > 0) {
@@ -407,13 +452,15 @@ export function V6SeaChartSection({
       }
 
       // 4. Lightweight 2D Surface Overlay:
-      // Crisp broken concentric surface ripples (PFX.ripple feel) + click/Coup de Burst droplets only
-      // (Old 2D cartoon wake ribbon, hull foam blob, and scroll droplets removed — WebGL2 handles all Sunny water wakes!)
-      const canvas = waterCanvasRef.current;
-      const ctx = canvas?.getContext("2d");
-      if (canvas && ctx && stageW > 0 && stageH > 0) {
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, stageW, stageH);
+      // Skip clearRect & compositing completely when no surface ripples/droplets are active!
+      const hasOverlayWork =
+        ripplesRef.current.length > 0 ||
+        dropletsRef.current.length > 0 ||
+        splashBurstQueueRef.current > 0;
+
+      if (ctx2d && stageW > 0 && stageH > 0 && (hasOverlayWork || overlayDirty)) {
+        ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx2d.clearRect(0, 0, stageW, stageH);
 
         // (A) Coup de Burst tap burst
         if (!reduced) {
@@ -446,6 +493,8 @@ export function V6SeaChartSection({
               });
             }
           }
+        } else {
+          splashBurstQueueRef.current = 0;
         }
 
         // (B) Render Crisp Broken Concentric Surface Ripple Rings (Catherine pixelfx feel!)
@@ -459,7 +508,7 @@ export function V6SeaChartSection({
           const rx = worldOffsetLeft + rp.x;
           const ry = rp.y - camY;
           if (ry < -180 || ry > stageH + 180) continue;
-          drawOrganicSurfaceRipple(ctx, rx, ry, rp, darkNow);
+          drawOrganicSurfaceRipple(ctx2d, rx, ry, rp, darkNow);
         }
 
         // (C) Render Click & Coup de Burst Water Droplets
@@ -477,14 +526,16 @@ export function V6SeaChartSection({
           const dx = worldOffsetLeft + d.x;
           const dy = d.y - camY;
 
-          ctx.beginPath();
-          ctx.arc(dx, dy, d.size * (0.45 + frac * 0.65), 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(255, 255, 255, ${(frac * 0.92).toFixed(3)})`;
-          ctx.fill();
-          ctx.strokeStyle = `rgba(125, 211, 252, ${(frac * 0.72).toFixed(3)})`;
-          ctx.lineWidth = 1.1;
-          ctx.stroke();
+          ctx2d.beginPath();
+          ctx2d.arc(dx, dy, d.size * (0.45 + frac * 0.65), 0, Math.PI * 2);
+          ctx2d.fillStyle = `rgba(255, 255, 255, ${(frac * 0.92).toFixed(2)})`;
+          ctx2d.fill();
+          ctx2d.strokeStyle = `rgba(125, 211, 252, ${(frac * 0.72).toFixed(2)})`;
+          ctx2d.lineWidth = 1.1;
+          ctx2d.stroke();
         }
+
+        overlayDirty = ripplesRef.current.length > 0 || dropletsRef.current.length > 0;
       }
 
       rafId = requestAnimationFrame(loop);
@@ -519,6 +570,8 @@ export function V6SeaChartSection({
               if (!entry) return;
               isInViewportRef.current = entry.isIntersecting;
               if (entry.isIntersecting) {
+                // Refresh cached runway bounds in case content above changed height
+                refreshRunwayBounds();
                 // Arriving by link or jump: start from here, not from the last visit
                 readScroll();
                 if (!running) currentProgRef.current = targetProgRef.current;
@@ -550,15 +603,20 @@ export function V6SeaChartSection({
         oceanEngineRef.current = null;
       }
     };
-  }, [readScroll]);
+  }, [readScroll, refreshRunwayBounds]);
 
   // Interactive pointer ripples & click splashes on the living WebGL2 ocean!
   const handleOceanPointerMove = useCallback((e: PointerEvent<HTMLDivElement>) => {
     const stage = stageRef.current;
     if (!stage) return;
-    const rect = stage.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    if (stageRectRef.current.dirty) {
+      const rect = stage.getBoundingClientRect();
+      stageRectRef.current.left = rect.left;
+      stageRectRef.current.top = rect.top;
+      stageRectRef.current.dirty = false;
+    }
+    const x = e.clientX - stageRectRef.current.left;
+    const y = e.clientY - stageRectRef.current.top;
     const ptr = pointerRef.current;
     if (!ptr.active) {
       ptr.px = x;
@@ -593,9 +651,14 @@ export function V6SeaChartSection({
 
     const stage = stageRef.current;
     if (!stage) return;
-    const rect = stage.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    if (stageRectRef.current.dirty) {
+      const rect = stage.getBoundingClientRect();
+      stageRectRef.current.left = rect.left;
+      stageRectRef.current.top = rect.top;
+      stageRectRef.current.dirty = false;
+    }
+    const x = e.clientX - stageRectRef.current.left;
+    const y = e.clientY - stageRectRef.current.top;
 
     const { worldOffsetLeft } = layoutRef.current;
     const camY = prevCamYRef.current ?? 0;
@@ -639,24 +702,32 @@ export function V6SeaChartSection({
     pointerRef.current.active = false;
   }, []);
 
-  const handleSail = (port: Port, el: Element) => {
-    setOpen(null);
-    sailTo(port);
-    fireGear5Pop(el, { sfxText: "LAND HO!!", withDonut: true });
-  };
+  const handleSail = useCallback(
+    (port: Port, el: Element) => {
+      setOpen(null);
+      sailTo(port);
+      fireGear5Pop(el, { sfxText: "LAND HO!!", withDonut: true });
+    },
+    [sailTo]
+  );
 
-  const handleOpen = (port: Port, card: Element) => {
-    const past = isPast(port, TODAY);
-    if (armamentOn) fireArmamentClang(card, past ? "INSIGHTS · KOKA!" : "EVENT BRIEF · KOKA!");
-    else fireGear5Pop(card, { sfxText: past ? "LOGBOOK!!" : "NEXT PORT!!", withBurst: true });
-    setOpen(port);
-  };
+  const handleOpen = useCallback(
+    (port: Port, card: Element) => {
+      const past = isPast(port, TODAY);
+      if (armamentOn) fireArmamentClang(card, past ? "INSIGHTS · KOKA!" : "EVENT BRIEF · KOKA!");
+      else fireGear5Pop(card, { sfxText: past ? "LOGBOOK!!" : "NEXT PORT!!", withBurst: true });
+      setOpen(port);
+    },
+    [armamentOn]
+  );
 
-  const handleBurst = (el: Element) => {
+  const handleBurst = useCallback((el: Element) => {
     setBurstTick((t) => t + 1);
     splashBurstQueueRef.current += 1;
     fireGear5Pop(el, { sfxText: "COUP DE BURST!", withBurst: true, withDonut: true });
-  };
+  }, []);
+
+  const handleCloseDialog = useCallback(() => setOpen(null), []);
 
   const headingId = `${sectionId}-title`;
   const readout =
@@ -753,7 +824,7 @@ export function V6SeaChartSection({
                 <span ref={shipRockRef} className="block will-change-transform" style={{ transformOrigin: "50% 82%" }}>
                   <span key={burstTick} className={`block ${burstTick > 0 ? "animate-g5-boing" : ""}`}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/images/thousand-sunny.png" alt="" draggable={false} />
+                    <img src="/images/thousand-sunny.webp" alt="" width={132} height={160} decoding="async" draggable={false} />
                   </span>
                 </span>
               </button>
@@ -766,10 +837,10 @@ export function V6SeaChartSection({
         port={open}
         today={TODAY}
         isDark={isDark}
-        onClose={() => setOpen(null)}
+        onClose={handleCloseDialog}
         docked={open !== null && open.index === hud.docked}
         onSail={handleSail}
       />
     </section>
   );
-}
+});

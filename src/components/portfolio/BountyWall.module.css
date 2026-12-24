@@ -112,10 +112,15 @@
   width: var(--pw);
   height: var(--ph);
   outline: none;
+  contain: layout style;
   transform-origin: 0 0;
   transition:
     transform 560ms cubic-bezier(0.3, 0, 0.1, 1),
     opacity 220ms ease-out;
+}
+.stage[data-dragging] .cell,
+.stage[data-dragging] .poster {
+  transition: none;
 }
 .cell[data-off] {
   opacity: 0;
@@ -232,6 +237,7 @@
 .small {
   display: block;
   width: 100%;
+  contain: layout style;
   container-type: inline-size;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -446,4 +452,23 @@
   .plank {
     transition: none;
   }
+}
+
+/* Low-tier hardware: avoid full-screen hard-light blend compositing & 14x filter passes during pan/zoom */
+:global([data-perf-tier="low"]) .cork,
+:global([data-perf-tier="low"]) .frame i {
+  background-blend-mode: normal;
+}
+:global([data-perf-tier="low"]) .world[data-level="near"] .cell:not([data-focused]) .poster {
+  filter: none;
+  opacity: 0.78;
+}
+@media (hover: hover) and (pointer: fine) {
+  :global([data-perf-tier="low"]) .world[data-level="near"] .cell:not([data-focused]):hover .poster {
+    filter: none;
+    opacity: 0.94;
+  }
+}
+:global([data-perf-tier="low"]) .poster {
+  transition: translate 220ms cubic-bezier(0.3, 0, 0.1, 1), opacity 220ms ease-out;
 }

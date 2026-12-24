@@ -1,8 +1,18 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { getPerfTier } from "@/lib/perfProfile";
 import { merryCanvas } from "./merryCanvas";
 import { createSurface } from "./surfaces";
 import type { RenderTracker } from "./tracker";
+
+function tierScale(): number {
+  const tier = getPerfTier();
+  return tier === "high" ? 1 : tier === "medium" ? 0.7 : 0.5;
+}
+
+function seg(n: number, min = 4): number {
+  return Math.max(min, Math.round(n * tierScale()));
+}
 
 const { sin, cos, PI } = Math;
 const { lerp } = THREE.MathUtils;
@@ -60,7 +70,8 @@ export class Fittings {
   }
 
   ball(p: THREE.Vector3, color: number, x: number, y = x, z = x, segments = 10) {
-    this.add(new THREE.SphereGeometry(1, segments, Math.max(6, segments / 2))
+    const s = seg(segments, 6);
+    this.add(new THREE.SphereGeometry(1, s, Math.max(5, Math.round(s / 2)))
       .scale(x, y, z).translate(p.x, p.y, p.z), color);
   }
 
@@ -71,12 +82,13 @@ export class Fittings {
   rod(a: THREE.Vector3, b: THREE.Vector3, color: number, r: number, end = r, n = 8) {
     const mid = a.clone().lerp(b, 0.5);
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1), b.clone().sub(a).normalize());
-    this.add(new THREE.CylinderGeometry(end, r, a.distanceTo(b), n)
+    this.add(new THREE.CylinderGeometry(end, r, a.distanceTo(b), seg(n, 5))
       .applyQuaternion(q).translate(mid.x, mid.y, mid.z), color);
   }
 
   curve(points: THREE.Vector3[], color: number, radius: number, segments = 24) {
-    this.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), segments, radius, 8), color);
+    const radial = getPerfTier() === "low" ? 5 : getPerfTier() === "medium" ? 6 : 8;
+    this.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), seg(segments, 8), radius, radial), color);
   }
 
   /** Merge and release every part, or only the ones `pick` accepts by colour. */
@@ -141,9 +153,12 @@ function buildWaist(f: Fittings) {
 }
 
 function buildHull(f: Fittings) {
+  const hullCols = seg(44, 20);
+  const deckCols = seg(36, 16);
+  const yokeCols = seg(56, 22);
   const strake = (lo: number, hi: number, color: number, out = 0, start = 0, end = PI) => {
     for (const s of sides) {
-      f.add(facing(patch(48, 2, (u, v) => hull(lerp(start, end, u), lerp(hi, lo, v), s, out)), outboard), color);
+      f.add(facing(patch(hullCols, 2, (u, v) => hull(lerp(start, end, u), lerp(hi, lo, v), s, out)), outboard), color);
     }
   };
   const boards = (low: number, high: number, count: number, start = 0, end = PI) => {
@@ -160,11 +175,11 @@ function buildHull(f: Fittings) {
   boards(1.08, 2, 5, aft, PI);
 
   for (const [start,end,y] of [[0, fore, 2], [fore, aft, 1.1], [aft, PI, 2]]) {
-    f.add(facing(patch(40, 1, (u, v) => hull(lerp(start, end, u), y, 2*v-1)), upward), pine);
+    f.add(facing(patch(deckCols, 1, (u, v) => hull(lerp(start, end, u), y, 2*v-1)), upward), pine);
     strake(y-0.045,y+0.14,white,0.04,start,end);
     for (const s of sides) {
       const rail = (height: number, radius: number) => f.curve(
-        Array.from({length:17},(_,i)=>hull(lerp(start,end,i/16),height,s)),white,radius,36);
+        Array.from({length:17},(_,i)=>hull(lerp(start,end,i/16),height,s)),white,radius,32);
       rail(y+0.12,0.065);
       if (y < 2) continue;
       rail(y+0.57,0.057);
@@ -178,7 +193,7 @@ function buildHull(f: Fittings) {
   for (const s of sides) {
     for (let i = 1; i < 24; i++) f.ball(hull(i*PI/24,0.87,s,0.05),ink,0.046);
     for (const a of [1.08, 2.03, 2.53]) {
-      f.add(facing(patch(1, 12, (u,v)=>hull(a+(u-0.5)*0.037,lerp(0.36,2.1,v),s,0.072)),outboard),white);
+      f.add(facing(patch(1, seg(12, 6), (u,v)=>hull(a+(u-0.5)*0.037,lerp(0.36,2.1,v),s,0.072)),outboard),white);
     }
     // Paired white scrolls and the smaller volutes on the top rails.
     for (const dir of sides) {
@@ -186,12 +201,12 @@ function buildHull(f: Fittings) {
       for (const [y,r] of [[1.65,0.39],[2.42,0.16]]) {
         const center = hull(edge,y,s,0.048);
         const p = (a: number, z: number) => center.clone().add(V(dir*cos(a),sin(a),z*s).multiplyScalar(r));
-        f.rod(p(0,0).sub(V(dir*r,0)),center.clone().add(V(0,0,s*0.12)),white,r,r,28);
-        const spiral = Array.from({length:30},(_,i)=>{
-          const a = 1.5 + i*0.29;
-          return center.clone().add(V(dir*cos(a),sin(a)).multiplyScalar(r*(1-i/31))).add(V(0,0,s*0.122));
+        f.rod(p(0,0).sub(V(dir*r,0)),center.clone().add(V(0,0,s*0.12)),white,r,r,24);
+        const spiral = Array.from({length:24},(_,i)=>{
+          const a = 1.5 + i*0.36;
+          return center.clone().add(V(dir*cos(a),sin(a)).multiplyScalar(r*(1-i/25))).add(V(0,0,s*0.122));
         });
-        f.curve(spiral,0x866958,0.014);
+        f.curve(spiral,0x866958,0.014,20);
       }
     }
     // The figurehead's carved yoke: over the cannon, down, then up to the rail.
@@ -207,10 +222,10 @@ function buildHull(f: Fittings) {
       return p.addScaledVector(edge, across * lerp(0.23, 0.13, u)).addScaledVector(normal, out);
     };
     const thick = (u: number) => lerp(0.24, 0.11, u);
-    f.add(facing(patch(64, 4, (u,v)=>section(u, 2*v-1, thick(u) * (1 - 0.18*(2*v-1)**4))),outboard),white);
+    f.add(facing(patch(yokeCols, 4, (u,v)=>section(u, 2*v-1, thick(u) * (1 - 0.18*(2*v-1)**4))),outboard),white);
     for (const edge of sides) {
       const across = section(0.5, edge, 0).sub(section(0.5, 0, 0));
-      f.add(facing(patch(64, 1, (u,v)=>section(u, edge, thick(u)*0.82*v - 0.05*(1-v))),()=>across),white);
+      f.add(facing(patch(yokeCols, 1, (u,v)=>section(u, edge, thick(u)*0.82*v - 0.05*(1-v))),()=>across),white);
     }
     const hawse = hull(0.66,1.6,s,0.04);
     f.rod(hawse.clone().add(V(-0.1,0,-0.1*s)),hawse,iron,0.145,0.145,16);
@@ -237,7 +252,7 @@ function buildHull(f: Fittings) {
 function buildFigurehead(f: Fittings) {
   // The neck flares at its foot, where it splits into the yoke.
   const line = new THREE.CatmullRomCurve3([V(4.66,1.86),V(4.72,2.16),V(4.84,2.55),V(5.04,2.86),V(5.35,3.06)]);
-  f.add(facing(patch(32,28,(u,v)=>{
+  f.add(facing(patch(seg(28, 14), seg(24, 12), (u,v)=>{
     const p = line.getPoint(1-v), t = line.getTangent(1-v);
     const flare = Math.max(0,(v-0.6)/0.4) ** 2;
     const a = u*PI*2;
@@ -411,6 +426,7 @@ export function merryPaints(tracker: RenderTracker) {
 
 /** The Merry's main mast by itself, for a scene set on deck. Bow is +X, the mast stands at x = 0. */
 export function createMerryMast(tracker: RenderTracker, fit: MastFit) {
+  const tier = getPerfTier();
   const group = new THREE.Group();
   const rig = new THREE.Group();
   rig.position.x = -mastX;
@@ -420,12 +436,15 @@ export function createMerryMast(tracker: RenderTracker, fit: MastFit) {
   buildMast(f,{ foot:fit.foot, sheet:s=>shift(fit.sheet(s)), shroud:(i,s)=>shift(fit.shroud(i,s)) });
   rig.add(new THREE.Mesh(tracker.trackGeo(f.bake()),merryPaints(tracker).wood));
 
-  const sail = new THREE.Mesh(tracker.trackGeo(patch(168,32,mainSail)),cloth(tracker,"main",true));
+  const sailCols = tier === "high" ? 84 : tier === "medium" ? 56 : 42;
+  const sailRows = tier === "high" ? 24 : tier === "medium" ? 18 : 14;
+  const sail = new THREE.Mesh(tracker.trackGeo(patch(sailCols, sailRows, mainSail)),cloth(tracker,"main",true));
   // Full sun on white cloth would pass the bloom threshold and fog the emblem
   sail.material.color.setScalar(0.74);
   rig.add(sail);
 
-  const cols = 28, rows = 8;
+  const cols = tier === "high" ? 24 : tier === "medium" ? 18 : 14;
+  const rows = tier === "high" ? 8 : tier === "medium" ? 6 : 5;
   const flag = new THREE.Mesh(tracker.trackGeo(patch(cols,rows,flagPoint(0,10.74,1.98))),cloth(tracker,"flag"));
   // Turned across the wind so the emblem can be read from the deck
   flag.rotation.y = -1.05;
@@ -438,11 +457,18 @@ export function createMerryMast(tracker: RenderTracker, fit: MastFit) {
     update(time: number) {
       sail.scale.x = 1 + 0.045*sin(time*0.9) + 0.02*sin(time*2.3+1);
       sail.position.x = mastX*(1-sail.scale.x);
-      const point = flagPoint(0,10.74,1.98,time*4.4);
+      const phase = time * 4.4;
+      const w = 1.98;
       const p = flag.geometry.attributes.position;
-      for (let i=0;i<p.count;i++) {
-        const q = point((i%(cols+1))/cols,Math.floor(i/(cols+1))/rows);
-        p.setXYZ(i,q.x,q.y,q.z);
+      const stride = cols + 1;
+      for (let i = 0; i < p.count; i++) {
+        const u = (i % stride) / cols;
+        const v = Math.floor(i / stride) / rows;
+        const u2 = u * u;
+        const fx = -w * u * (1 - 0.14 * u2 * u2 * sin(v * PI));
+        const fy = 10.74 - w * (0.59 * v + 0.047 * sin(u * 6 - phase));
+        const fz = w * (0.058 * sin(u * PI * 2.2 - phase) - 0.22 * u);
+        p.setXYZ(i, fx, fy, fz);
       }
       p.needsUpdate = true;
       flag.geometry.computeVertexNormals();
@@ -455,6 +481,7 @@ export function createMerryMast(tracker: RenderTracker, fit: MastFit) {
 
 /** Going Merry, in the original East Blue configuration with the orchard. */
 export function createGoingMerry(tracker: RenderTracker) {
+  const tier = getPerfTier();
   const group = new THREE.Group();
   group.name = "Going Merry";
   const fittings = new Fittings();
@@ -473,8 +500,12 @@ export function createGoingMerry(tracker: RenderTracker) {
   group.add(new THREE.Mesh(tracker.trackGeo(fittings.bake()),wood));
   group.add(new THREE.Mesh(tracker.trackGeo(windows.bake()),glass));
 
-  const main = new THREE.Mesh(tracker.trackGeo(patch(168,32,mainSail)),cloth(tracker,"main"));
-  const lateen = new THREE.Mesh(tracker.trackGeo(patch(42,14,(u,v)=>{
+  const mainCols = tier === "high" ? 84 : tier === "medium" ? 56 : 42;
+  const mainRows = tier === "high" ? 24 : tier === "medium" ? 18 : 14;
+  const main = new THREE.Mesh(tracker.trackGeo(patch(mainCols, mainRows, mainSail)),cloth(tracker,"main"));
+  const lateenCols = tier === "high" ? 32 : tier === "medium" ? 24 : 18;
+  const lateenRows = tier === "high" ? 12 : tier === "medium" ? 10 : 8;
+  const lateen = new THREE.Mesh(tracker.trackGeo(patch(lateenCols, lateenRows,(u,v)=>{
     const p=gaff(u);
     const drop=Math.min(u*4.12,(1-u)*1.73);
     p.y-=0.04+2.3*drop*v;
@@ -484,8 +515,10 @@ export function createGoingMerry(tracker: RenderTracker) {
   group.add(main,lateen);
 
   const flag = cloth(tracker,"flag");
+  const flagCols = tier === "high" ? 24 : tier === "medium" ? 18 : 14;
+  const flagRows = tier === "high" ? 8 : tier === "medium" ? 6 : 5;
   for(const [x,y,w] of [[mastX,10.74,1.98],[mizzen,6.72,1.17]]) {
-    group.add(new THREE.Mesh(tracker.trackGeo(patch(28,8,flagPoint(x,y,w))),flag));
+    group.add(new THREE.Mesh(tracker.trackGeo(patch(flagCols, flagRows, flagPoint(x,y,w))),flag));
   }
 
   return {

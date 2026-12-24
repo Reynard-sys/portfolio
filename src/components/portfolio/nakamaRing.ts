@@ -172,7 +172,7 @@ export function ringTransform(pose: Pose, view: RingView, bob = 0): string {
   if (Math.abs(pose.scale - 1) < 1e-3 && Math.abs(pose.yaw) < 0.05) {
     return `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   }
-  return `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) perspective(${view.w * 3}px) rotateY(${pose.yaw.toFixed(2)}deg) scale(${pose.scale.toFixed(4)})`;
+  return `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) perspective(${view.w * 3}px) rotateY(${pose.yaw.toFixed(2)}deg) scale(${pose.scale.toFixed(4)})`;
 }
 
 /** Whole place to settle on after letting go at `cursor`, moving `velocity` places a second. */

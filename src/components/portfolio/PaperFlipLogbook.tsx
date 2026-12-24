@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -10,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { getPerfTier } from "@/lib/perfProfile";
 import {
   ArmamentShineOverlay,
   ObservationFutureSightOverlay,
@@ -37,11 +39,51 @@ interface ActiveFlipSession {
   toIndex: number;
   dir: FlipDirection;
   profile: PaperFlipProfile;
+  mobileStripCount: number;
+  skipSheen: boolean;
   isDesktop: boolean;
   /** True while user is actively holding & dragging the page corner. */
   isDragging: boolean;
   /** Initial progress for the rAF animation segment (0 on normal flip, live p on drag release). */
   startProgress: number;
+}
+
+function adaptProfileForDevice(base: PaperFlipProfile): {
+  profile: PaperFlipProfile;
+  mobileStripCount: number;
+  skipSheen: boolean;
+} {
+  const tier = getPerfTier();
+  if (tier === "low") {
+    return {
+      profile: {
+        ...base,
+        stripCount: 6,
+        companionMode: "none",
+        companionIntensity: 0,
+      },
+      mobileStripCount: 6,
+      skipSheen: true,
+    };
+  }
+  if (tier === "medium") {
+    return {
+      profile: {
+        ...base,
+        stripCount: 8,
+      },
+      mobileStripCount: 8,
+      skipSheen: false,
+    };
+  }
+  return {
+    profile: {
+      ...base,
+      stripCount: Math.min(base.stripCount, 12),
+    },
+    mobileStripCount: MOBILE_STRIP_COUNT,
+    skipSheen: false,
+  };
 }
 
 interface StageMetrics {
@@ -63,7 +105,7 @@ interface AnimSegment {
  * Shared identically between static pages and the 3D turning leaf slices so
  * typography, ruled lines, and page numbers match down to the subpixel.
  */
-function LogbookPageContent({
+const LogbookPageContent = memo(function LogbookPageContent({
   content,
   pageNumber,
   side,
@@ -112,7 +154,7 @@ function LogbookPageContent({
       {cornerAction}
     </div>
   );
-}
+});
 
 /**
  * Captain's Open Logbook with true multi-strip 3D curved paper physics,
@@ -120,7 +162,7 @@ function LogbookPageContent({
  * companion draft/riffle parchment sheets, interactive corner-peel dragging,
  * mobile single-column page turns, and subtle procedural paper-rustle foley.
  */
-export function PaperFlipLogbook({
+export const PaperFlipLogbook = memo(function PaperFlipLogbook({
   isDark,
   spreads,
   soundOn = true,
@@ -146,6 +188,10 @@ export function PaperFlipLogbook({
   });
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const cachedStageSizeRef = useRef<{ width: number; height: number }>({
+    width: 1200,
+    height: 560,
+  });
   const deckRef = useRef<FlipVariationDeck | null>(null);
   const flipSeqRef = useRef(0);
   const rafIdRef = useRef<number | null>(null);
@@ -153,6 +199,12 @@ export function PaperFlipLogbook({
   const activeFlipRef = useRef<ActiveFlipSession | null>(null);
   const animSegmentRef = useRef<AnimSegment | null>(null);
   const suppressClickUntilRef = useRef(0);
+
+  // Last-written opacity caches so zero-valued faces skip redundant DOM style writes per frame
+  const lastFrontShadeRef = useRef<string[]>([]);
+  const lastFrontSheenRef = useRef<string[]>([]);
+  const lastBackShadeRef = useRef<string[]>([]);
+  const lastBackSheenRef = useRef<string[]>([]);
 
   // Drag gesture state (all refs — zero re-renders while dragging)
   const dragRef = useRef<{
@@ -219,6 +271,28 @@ export function PaperFlipLogbook({
     animSegmentRef.current = null;
   }, []);
 
+  // Keep cached stage dimensions fresh via ResizeObserver so flip starts never thrash layout
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const syncSize = (w: number, h: number) => {
+      if (w > 0 && h > 0) {
+        cachedStageSizeRef.current = { width: w, height: h };
+      }
+    };
+    syncSize(el.clientWidth, el.clientHeight);
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const box = entry.borderBoxSize?.[0];
+      if (box) syncSize(box.inlineSize, box.blockSize);
+      else syncSize(entry.contentRect.width, entry.contentRect.height);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   /**
    * Writes a desktop PaperLeafFrame directly to GPU-composited transform & opacity styles.
    */
@@ -230,6 +304,11 @@ export function PaperFlipLogbook({
     }
 
     const strips = frame.strips;
+    const lastFShade = lastFrontShadeRef.current;
+    const lastFSheen = lastFrontSheenRef.current;
+    const lastBShade = lastBackShadeRef.current;
+    const lastBSheen = lastBackSheenRef.current;
+
     for (let i = 0; i < strips.length; i++) {
       const s = strips[i];
       const node = stripNodeRefs.current[i];
@@ -240,13 +319,37 @@ export function PaperFlipLogbook({
             : `rotateY(${s.deltaAngleDeg.toFixed(3)}deg)`;
       }
       const fShade = frontShadeRefs.current[i];
-      if (fShade) fShade.style.opacity = s.frontShadeOpacity.toFixed(3);
+      if (fShade) {
+        const val = s.frontShadeOpacity.toFixed(3);
+        if (lastFShade[i] !== val) {
+          lastFShade[i] = val;
+          fShade.style.opacity = val;
+        }
+      }
       const fSheen = frontSheenRefs.current[i];
-      if (fSheen) fSheen.style.opacity = s.frontSheenOpacity.toFixed(3);
+      if (fSheen) {
+        const val = s.frontSheenOpacity.toFixed(3);
+        if (lastFSheen[i] !== val) {
+          lastFSheen[i] = val;
+          fSheen.style.opacity = val;
+        }
+      }
       const bShade = backShadeRefs.current[i];
-      if (bShade) bShade.style.opacity = s.backShadeOpacity.toFixed(3);
+      if (bShade) {
+        const val = s.backShadeOpacity.toFixed(3);
+        if (lastBShade[i] !== val) {
+          lastBShade[i] = val;
+          bShade.style.opacity = val;
+        }
+      }
       const bSheen = backSheenRefs.current[i];
-      if (bSheen) bSheen.style.opacity = s.backSheenOpacity.toFixed(3);
+      if (bSheen) {
+        const val = s.backSheenOpacity.toFixed(3);
+        if (lastBSheen[i] !== val) {
+          lastBSheen[i] = val;
+          bSheen.style.opacity = val;
+        }
+      }
     }
 
     // Synchronized cast shadows on departing & arriving pages + spine gutter
@@ -274,15 +377,17 @@ export function PaperFlipLogbook({
         // Keep companion sheet anchored on the exact same spine axis (sub-pixel Z separation only)
         const compZ = comp.mode === "lead-vellum" ? 0.85 : 0.2;
         compRoot.style.transform = `translate3d(0, 0, ${compZ}px)`;
+        const cShadeStr = comp.shadeOpacity.toFixed(3);
+        const cSheenStr = comp.sheenOpacity.toFixed(3);
         for (let i = 0; i < comp.deltaAnglesDeg.length; i++) {
           const cStrip = companionStripRefs.current[i];
           if (cStrip) {
             cStrip.style.transform = `rotateY(${comp.deltaAnglesDeg[i].toFixed(3)}deg)`;
           }
           const cShade = companionShadeRefs.current[i];
-          if (cShade) cShade.style.opacity = comp.shadeOpacity.toFixed(3);
+          if (cShade) cShade.style.opacity = cShadeStr;
           const cSheen = companionSheenRefs.current[i];
-          if (cSheen) cSheen.style.opacity = comp.sheenOpacity.toFixed(3);
+          if (cSheen) cSheen.style.opacity = cSheenStr;
         }
       }
     }
@@ -299,6 +404,8 @@ export function PaperFlipLogbook({
     }
 
     const strips = frame.strips;
+    const lastFShade = lastFrontShadeRef.current;
+    const lastFSheen = lastFrontSheenRef.current;
     for (let i = 0; i < strips.length; i++) {
       const s = strips[i];
       const node = stripNodeRefs.current[i];
@@ -309,9 +416,21 @@ export function PaperFlipLogbook({
             : `rotateY(${s.deltaAngleDeg.toFixed(3)}deg)`;
       }
       const fShade = frontShadeRefs.current[i];
-      if (fShade) fShade.style.opacity = s.frontShadeOpacity.toFixed(3);
+      if (fShade) {
+        const val = s.frontShadeOpacity.toFixed(3);
+        if (lastFShade[i] !== val) {
+          lastFShade[i] = val;
+          fShade.style.opacity = val;
+        }
+      }
       const fSheen = frontSheenRefs.current[i];
-      if (fSheen) fSheen.style.opacity = s.frontSheenOpacity.toFixed(3);
+      if (fSheen) {
+        const val = s.frontSheenOpacity.toFixed(3);
+        if (lastFSheen[i] !== val) {
+          lastFSheen[i] = val;
+          fSheen.style.opacity = val;
+        }
+      }
     }
 
     const mobShadow = mobileShadowRef.current;
@@ -365,11 +484,16 @@ export function PaperFlipLogbook({
           const frame = evaluatePaperLeafFrame(curSession.profile, p, curSession.dir);
           applyDesktopFrameToDom(frame);
         } else {
-          const frame = evaluateMobileLeafFrame(curSession.profile, p, curSession.dir);
+          const frame = evaluateMobileLeafFrame(
+            curSession.profile,
+            p,
+            curSession.dir,
+            curSession.mobileStripCount
+          );
           applyMobileFrameToDom(frame);
         }
 
-        if (rawT < 1) {
+        if (rawT < 1 && !document.hidden) {
           rafIdRef.current = window.requestAnimationFrame(tick);
         } else {
           rafIdRef.current = null;
@@ -388,23 +512,16 @@ export function PaperFlipLogbook({
     [applyDesktopFrameToDom, applyMobileFrameToDom, cancelActiveRaf]
   );
 
-  // Measure exact rendered pixel dimensions of the spread stage right before the first
-  // animated frame paints, and immediately apply initial frame so frame 0 never flashes.
+  // Immediately apply frame 0 right before the first animated frame paints using
+  // cached ResizeObserver metrics (avoiding forced synchronous layout after mounting 3D strips).
   useLayoutEffect(() => {
     if (!activeFlip || !stageRef.current) return;
-    const rect = stageRef.current.getBoundingClientRect();
-    const nextPageWidth = activeFlip.isDesktop ? rect.width / 2 : rect.width;
-    setMetrics((prev) =>
-      Math.abs(prev.pageWidth - nextPageWidth) > 0.5 ||
-      Math.abs(prev.fullWidth - rect.width) > 0.5 ||
-      Math.abs(prev.height - rect.height) > 0.5
-        ? {
-            pageWidth: nextPageWidth,
-            fullWidth: rect.width,
-            height: rect.height,
-          }
-        : prev
-    );
+
+    // Reset per-flip style caches so fresh strip DOM nodes always receive their frame-0 values
+    lastFrontShadeRef.current.length = 0;
+    lastFrontSheenRef.current.length = 0;
+    lastBackShadeRef.current.length = 0;
+    lastBackSheenRef.current.length = 0;
 
     if (perspectiveStageRef.current) {
       perspectiveStageRef.current.style.perspective = `${activeFlip.profile.perspectivePx}px`;
@@ -419,7 +536,12 @@ export function PaperFlipLogbook({
       );
     } else {
       applyMobileFrameToDom(
-        evaluateMobileLeafFrame(activeFlip.profile, p0, activeFlip.dir)
+        evaluateMobileLeafFrame(
+          activeFlip.profile,
+          p0,
+          activeFlip.dir,
+          activeFlip.mobileStripCount
+        )
       );
     }
 
@@ -439,9 +561,24 @@ export function PaperFlipLogbook({
     startAnimationSegment,
   ]);
 
-  // Clean up any running rAF on unmount
+  // Complete flip cleanly if tab goes hidden, and clean up rAF on unmount
   useEffect(() => {
+    const onVisibility = () => {
+      if (!document.hidden) return;
+      const curSession = activeFlipRef.current;
+      const curSeg = animSegmentRef.current;
+      if (curSession && curSeg) {
+        cancelActiveRaf();
+        if (curSeg.commitOnEnd) {
+          setSpreadIndex(curSession.toIndex);
+        }
+        setActiveFlip(null);
+        setLockedMinHeight(null);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
       cancelActiveRaf();
     };
   }, [cancelActiveRaf]);
@@ -498,32 +635,34 @@ export function PaperFlipLogbook({
       if (fromIdx === nextIndex) return;
 
       const dir: FlipDirection = nextIndex > fromIdx ? "next" : "prev";
-      const profile = getDeck().next(trigger);
+      const adapted = adaptProfileForDevice(getDeck().next(trigger));
       const desktop = isDesktopViewport();
 
-      // Lock minimum height to current book height during flip to prevent vertical CLS
-      if (stageRef.current) {
-        const rect = stageRef.current.getBoundingClientRect();
-        setLockedMinHeight(Math.round(rect.height));
-        setMetrics({
-          pageWidth: desktop ? rect.width / 2 : rect.width,
-          fullWidth: rect.width,
-          height: rect.height,
-        });
-      }
+      // Use ResizeObserver-cached dimensions (fallback to stage clientWidth/Height) to avoid forced layout
+      const cached = cachedStageSizeRef.current;
+      const stageW = cached.width || stageRef.current?.clientWidth || 1200;
+      const stageH = cached.height || stageRef.current?.clientHeight || 560;
+      setLockedMinHeight(Math.round(stageH));
+      setMetrics({
+        pageWidth: desktop ? stageW / 2 : stageW,
+        fullWidth: stageW,
+        height: stageH,
+      });
 
       const session: ActiveFlipSession = {
         id: ++flipSeqRef.current,
         fromIndex: fromIdx,
         toIndex: nextIndex,
         dir,
-        profile,
+        profile: adapted.profile,
+        mobileStripCount: adapted.mobileStripCount,
+        skipSheen: adapted.skipSheen,
         isDesktop: desktop,
         isDragging: false,
         startProgress: 0,
       };
 
-      playPaperFlipSound(profile, { enabled: soundOn, startProgress: 0 });
+      playPaperFlipSound(adapted.profile, { enabled: soundOn, startProgress: 0 });
       setActiveFlip(session);
     },
     [
@@ -598,7 +737,8 @@ export function PaperFlipLogbook({
         }
 
         const grabRatioY = (e.clientY - drag.stageTop) / Math.max(1, drag.stageHeight);
-        const previewProfile = createDragPreviewProfile(grabRatioY);
+        const adapted = adaptProfileForDevice(createDragPreviewProfile(grabRatioY));
+        const previewProfile = adapted.profile;
         drag.profile = previewProfile;
 
         setLockedMinHeight(Math.round(drag.stageHeight));
@@ -620,6 +760,8 @@ export function PaperFlipLogbook({
           toIndex: drag.toIndex,
           dir: drag.dir,
           profile: previewProfile,
+          mobileStripCount: adapted.mobileStripCount,
+          skipSheen: adapted.skipSheen,
           isDesktop: true,
           isDragging: true,
           startProgress: initialP,
@@ -885,17 +1027,19 @@ export function PaperFlipLogbook({
                 opacity: 0,
               }}
             />
-            <div
-              ref={(el) => {
-                frontSheenRefs.current[i] = el;
-              }}
-              className="op-paper-strip-sheen pointer-events-none absolute top-0 bottom-0"
-              style={{
-                left: 0,
-                right: i < stripCount - 1 ? "-0.45px" : 0,
-                opacity: 0,
-              }}
-            />
+            {!activeFlip.skipSheen ? (
+              <div
+                ref={(el) => {
+                  frontSheenRefs.current[i] = el;
+                }}
+                className="op-paper-strip-sheen pointer-events-none absolute top-0 bottom-0"
+                style={{
+                  left: 0,
+                  right: i < stripCount - 1 ? "-0.45px" : 0,
+                  opacity: 0,
+                }}
+              />
+            ) : null}
           </div>
 
           {/* BACK PRINTED FACE (90deg -> 180deg) */}
@@ -948,17 +1092,19 @@ export function PaperFlipLogbook({
                 opacity: 0,
               }}
             />
-            <div
-              ref={(el) => {
-                backSheenRefs.current[i] = el;
-              }}
-              className="op-paper-strip-sheen pointer-events-none absolute top-0 bottom-0"
-              style={{
-                left: i < stripCount - 1 ? "-0.45px" : 0,
-                right: 0,
-                opacity: 0,
-              }}
-            />
+            {!activeFlip.skipSheen ? (
+              <div
+                ref={(el) => {
+                  backSheenRefs.current[i] = el;
+                }}
+                className="op-paper-strip-sheen pointer-events-none absolute top-0 bottom-0"
+                style={{
+                  left: i < stripCount - 1 ? "-0.45px" : 0,
+                  right: 0,
+                  opacity: 0,
+                }}
+              />
+            ) : null}
           </div>
 
           {i + 1 < stripCount ? renderStrip(i + 1) : null}
@@ -1109,7 +1255,7 @@ export function PaperFlipLogbook({
     const sheetLeftNum = String(sheetSpreadIdx * 2 + 1).padStart(2, "0");
     const sheetRightNum = String(sheetSpreadIdx * 2 + 2).padStart(2, "0");
 
-    const stripCount = MOBILE_STRIP_COUNT;
+    const stripCount = activeFlip.mobileStripCount;
     const fullW = Math.max(240, metrics.fullWidth);
     const fullH = Math.max(300, metrics.height);
     const stripW = fullW / stripCount;
@@ -1202,17 +1348,19 @@ export function PaperFlipLogbook({
                 opacity: 0,
               }}
             />
-            <div
-              ref={(el) => {
-                frontSheenRefs.current[i] = el;
-              }}
-              className="op-paper-strip-sheen pointer-events-none absolute top-0 bottom-0"
-              style={{
-                left: 0,
-                right: i < stripCount - 1 ? "-0.45px" : 0,
-                opacity: 0,
-              }}
-            />
+            {!activeFlip.skipSheen ? (
+              <div
+                ref={(el) => {
+                  frontSheenRefs.current[i] = el;
+                }}
+                className="op-paper-strip-sheen pointer-events-none absolute top-0 bottom-0"
+                style={{
+                  left: 0,
+                  right: i < stripCount - 1 ? "-0.45px" : 0,
+                  opacity: 0,
+                }}
+              />
+            ) : null}
           </div>
 
           {/* MOBILE BACK PAPER UNDERSIDE (prevents strips disappearing past 90deg!) */}
@@ -1579,4 +1727,4 @@ export function PaperFlipLogbook({
       </div>
     </div>
   );
-}
+});

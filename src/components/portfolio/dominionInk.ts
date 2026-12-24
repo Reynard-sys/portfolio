@@ -1,3 +1,5 @@
+import { getCanvasDpr, isLowEndDevice } from "@/lib/perfProfile";
+
 type Brush = CanvasRenderingContext2D;
 type Knot = [distance: number, lift: number, halfWidth: number];
 
@@ -47,7 +49,9 @@ function bloom(ctx: Brush, glow: Brush, path: Path2D, weight: number, heat: numb
   light.addColorStop(0.43, heat > 0.2 ? "#ff772e" : red);
   light.addColorStop(1, red);
   glow.strokeStyle = light;
-  glow.filter = `blur(${Math.max(1, weight * 4.8)}px)`;
+  if (!isLowEndDevice()) {
+    glow.filter = `blur(${Math.max(1, weight * 4.8)}px)`;
+  }
 
   glow.stroke(path);
   glow.restore();
@@ -70,7 +74,7 @@ function paintInk(
   ctx.lineJoin = "round";
   if (glow) {
     bloom(ctx, glow, path, weight, heat);
-  } else {
+  } else if (!isLowEndDevice()) {
     ctx.shadowColor = red;
     ctx.shadowBlur = 13 * weight;
   }
@@ -128,7 +132,7 @@ export function createTrail(ctx: Brush) {
       clear();
       return false;
     }
-    const ratio = Math.min(devicePixelRatio, 2);
+    const ratio = getCanvasDpr(1.5);
     if (canvas.width !== Math.round(size * ratio)) {
       canvas.width = canvas.height = Math.round(size * ratio);
       canvas.style.width = canvas.style.height = size + "px";

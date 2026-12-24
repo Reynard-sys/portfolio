@@ -1,8 +1,14 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import type { GearLevel, HakiKind } from "./portfolioData";
-import { GearHoverEffects } from "./GearHoverEffects";
+import { isLowEndDevice } from "@/lib/perfProfile";
+
+const GearHoverEffects = dynamic(
+  () => import("./GearHoverEffects").then((m) => m.GearHoverEffects),
+  { ssr: false }
+);
 
 const ElasticRegistryContext = createContext<React.MutableRefObject<Set<HTMLElement>> | null>(
   null
@@ -89,6 +95,7 @@ export function Gear5ScrollStage({
     if (typeof window === "undefined") return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
+    const skipBaseSpring = (isCoarsePointer || isLowEndDevice()) && gearMode === 0;
 
     let lastY = window.scrollY;
     let velocity = 0;
@@ -138,7 +145,7 @@ export function Gear5ScrollStage({
     // Demand-driven spring loop: wakes on scroll, auto-sleeps at rest (0 idle CPU/GPU!)
     const tickSpring = () => {
       rafId = 0;
-      if (reduced) {
+      if (reduced || document.hidden) {
         clearElasticTransforms();
         return;
       }
@@ -183,8 +190,8 @@ export function Gear5ScrollStage({
       }
 
       // Apply transform directly ONLY to currently-visible reveal nodes (no inherited CSS vars!)
-      // On coarse touch devices in Base mode (0), skip skew so native momentum scroll stays 120fps.
-      if (!(isCoarsePointer && gearMode === 0)) {
+      // On coarse touch or low-end devices in Base mode (0), skip skew so native momentum scroll stays fluid.
+      if (!skipBaseSpring) {
         const maxClamp = gearMode === 0 ? 1.6 : gearMode === 4 ? 7.5 : 5;
         const clampedSkew = Math.max(-maxClamp, Math.min(maxClamp, springSkew));
         const stretchFactor = gearMode === 0 ? 0.006 : gearMode === 4 ? 0.017 : 0.011;
@@ -243,7 +250,7 @@ export function Gear5ScrollStage({
           updateScrollHud(true);
         });
       }
-      if (!reduced && (!(isCoarsePointer && gearMode === 0) || speedLinesOn)) {
+      if (!reduced && (!skipBaseSpring || speedLinesOn)) {
         ensureSpringRunning();
       }
     };
@@ -294,7 +301,7 @@ export function Gear5ScrollStage({
       data-haki={activeHaki ?? "none"}
       className="g5-scroll-stage relative min-h-screen"
     >
-      <GearHoverEffects gearMode={gearMode} />
+      {(gearMode === 2 || gearMode === 4) && <GearHoverEffects gearMode={gearMode} />}
       {/* Top Elastic Rubber Scroll Progress Ribbon (GPU transform scaleX, zero layout thrash!) */}
       <div
         aria-hidden="true"
