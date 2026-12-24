@@ -1000,7 +1000,7 @@ export default function GreatEscape() {
       {mode === "intro" ? (
         <section className={s.intro}>
           <div className={s.introTop}>
-            <Link prefetch={false} href="/#gl-arcade">
+            <Link prefetch={false} href="/play">
               <ArrowLeft size={17} /> Arcade
             </Link>
             {gamepadName && (
@@ -1350,7 +1350,7 @@ export default function GreatEscape() {
                   <nav className={s.session} aria-label="Session">
                     <button autoFocus onClick={() => change("play")}>Resume</button>
                     <button onClick={() => change("intro")}>Save &amp; quit</button>
-                    <Link prefetch={false} href="/#gl-arcade">Arcade</Link>
+                    <Link prefetch={false} href="/play">Arcade</Link>
                   </nav>
                   <PrisonChart game={game} onChange={() => { persist(game); change(game.state); }} />
                 </>}
@@ -1482,7 +1482,7 @@ export default function GreatEscape() {
                       <kbd className={s.linkKbd}>B</kbd>
                     )}
                   </button>
-                  <Link prefetch={false} href="/#gl-arcade">
+                  <Link prefetch={false} href="/play">
                     Arcade
                   </Link>
                 </div>}

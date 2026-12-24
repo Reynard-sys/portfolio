@@ -3,14 +3,11 @@
 import { useEffect, useState } from "react";
 import { preloadSiteLofi } from "@/lib/siteAudio";
 
+// Only eagerly preload the active initial landing portrait + Thousand Sunny ship;
+// alternate Haki & Gear 5 portrait variants load lazily on demand when toggled.
 const CRITICAL_IMAGES = [
-  "/images/thousand-sunny.png",
+  "/images/thousand-sunny.webp",
   "/images/portrait-default.webp",
-  "/images/portrait-default-armament.webp",
-  "/images/portrait-default-observation.webp",
-  "/images/portrait-gear5.webp",
-  "/images/portrait-armament.webp",
-  "/images/portrait-gear5-observation.webp",
 ];
 
 function preloadImage(src: string, timeoutMs = 2400): Promise<void> {
@@ -127,9 +124,14 @@ export function useAssetPreloader(
     let lastProgress = -1;
     let lastLabel = "";
     let lastReady = false;
+    let lastEmitAt = 0;
 
     const tick = (now: number) => {
       if (cancelled) return;
+      if (document.hidden) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
       const elapsed = now - startTime;
       const timeFrac = Math.min(1, elapsed / minDurationMs);
 
@@ -158,15 +160,19 @@ export function useAssetPreloader(
       const complete = allAssetsResolved && timeFrac >= 1;
       const nextProgress = complete ? 1 : displayP;
 
+      const enoughDelta =
+        Math.abs(nextProgress - lastProgress) >= 0.05 && now - lastEmitAt >= 48;
+
       if (
         complete ||
-        Math.abs(nextProgress - lastProgress) >= 0.025 ||
+        enoughDelta ||
         statusLabel !== lastLabel ||
         allAssetsResolved !== lastReady
       ) {
         lastProgress = nextProgress;
         lastLabel = statusLabel;
         lastReady = allAssetsResolved;
+        lastEmitAt = now;
         setState({
           progress: nextProgress,
           statusLabel,

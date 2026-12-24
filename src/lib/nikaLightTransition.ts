@@ -9,8 +9,13 @@ import {
   lerp,
 } from "@/components/intro/toonHelpers";
 
-export const THEME_RUBBER_STAGE_ID = "theme-rubber-stage";
-export const NIKA_RUBBER_FILTER_ID = "nika-rubber-warp-filter";
+import {
+  NIKA_RUBBER_FILTER_ID,
+  THEME_RUBBER_STAGE_ID,
+} from "@/lib/perfConstants";
+import { isLowEndDevice } from "@/lib/perfProfile";
+
+export { NIKA_RUBBER_FILTER_ID, THEME_RUBBER_STAGE_ID };
 
 interface BoltSegment {
   pts: Array<[number, number]>;
@@ -187,10 +192,13 @@ export function createNikaHybridState(
   const initialScrollY = typeof window !== "undefined" ? window.scrollY : 0;
   const isNarrowViewport =
     typeof window !== "undefined" && window.innerWidth < 768;
-  // Full-document SVG feTurbulence + feDisplacementMap is costly on mobile/touch GPUs;
-  // restrict it to fine-pointer desktop screens and step it at ~22fps.
+  // Full-document SVG feTurbulence + feDisplacementMap is costly on mobile/touch & weak GPUs;
+  // restrict it to capable fine-pointer desktop screens and step it at ~22fps.
   const enableSvgFilter =
-    !isCoarse && !isNarrowViewport && Boolean(dispEl && turbEl);
+    !isCoarse &&
+    !isNarrowViewport &&
+    !isLowEndDevice() &&
+    Boolean(dispEl && turbEl);
 
   const cloudCount = isCoarse ? 8 : 12;
   const starCount = isCoarse ? 7 : 10;

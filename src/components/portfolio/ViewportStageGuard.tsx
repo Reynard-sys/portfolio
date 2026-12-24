@@ -18,7 +18,7 @@ interface ViewportStageGuardProps {
  * Keeps at most 1-2 WebGL contexts active at any scroll position (zero browser context
  * eviction alongside V6SeaChartSection) while preserving an exact fixed height (0 CLS).
  */
-export function ViewportStageGuard({
+export const ViewportStageGuard = React.memo(function ViewportStageGuard({
   children,
   isDark,
   label,
@@ -41,7 +41,7 @@ export function ViewportStageGuard({
 
     const observer = new IntersectionObserver(
       (entries) => {
-        const entry = entries[0];
+        const entry = entries.at(-1);
         if (!entry) return;
         setMounted(entry.isIntersecting);
       },
@@ -81,4 +81,4 @@ export function ViewportStageGuard({
       )}
     </div>
   );
-}
+});

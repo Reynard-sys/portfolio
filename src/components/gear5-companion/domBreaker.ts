@@ -1,6 +1,7 @@
 import type { DomPlatform } from "./types";
 import type { Gear5SfxAudio } from "./sfxAudio";
 import type { Gear5VfxLayer } from "./vfx";
+import { isLowEndDevice } from "@/lib/perfProfile";
 
 interface RubberShard {
   node: HTMLElement;
@@ -180,6 +181,7 @@ export class RubberDomBreaker {
     scored.sort((a, b) => a.dist - b.dist);
     const chosen = scored.slice(0, maxLetters);
     const container = this.ensureContainer();
+    const styleCache = new Map<HTMLElement, CSSStyleDeclaration>();
 
     let count = 0;
     for (const { span, rect } of chosen) {
@@ -187,7 +189,12 @@ export class RubberDomBreaker {
       this.hiddenSpans.push({ span, prevVisibility: span.style.visibility });
       span.style.visibility = "hidden";
 
-      const cs = window.getComputedStyle(span);
+      const styleOwner = span.parentElement ?? span;
+      let cs = styleCache.get(styleOwner);
+      if (!cs) {
+        cs = window.getComputedStyle(styleOwner);
+        styleCache.set(styleOwner, cs);
+      }
       const clone = document.createElement("span");
       clone.textContent = span.textContent;
       clone.style.cssText = `
@@ -441,7 +448,8 @@ export class RubberDomBreaker {
   }
 
   private pushShard(shard: RubberShard) {
-    while (this.shards.length >= MAX_ACTIVE_SHARDS) {
+    const cap = isLowEndDevice() ? 72 : MAX_ACTIVE_SHARDS;
+    while (this.shards.length >= cap) {
       const oldest = this.shards.shift();
       oldest?.node.remove();
     }

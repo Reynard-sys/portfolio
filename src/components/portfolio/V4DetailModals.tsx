@@ -1,27 +1,23 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import { ExternalLink, Github, Image as ImageIcon, MapPin, Trophy, X } from "lucide-react";
-import type { PortfolioCertificate, PortfolioEvent, PortfolioProject } from "./portfolioData";
+import type { PortfolioEvent, PortfolioProject } from "./portfolioData";
 
-export function V4DetailModals({
+export const V4DetailModals = memo(function V4DetailModals({
   selectedProject,
   selectedEvent,
-  selectedCert,
   onCloseProject,
   onCloseEvent,
-  onCloseCert,
 }: {
   selectedProject: PortfolioProject | null;
   selectedEvent: PortfolioEvent | null;
-  selectedCert: PortfolioCertificate | null;
   onCloseProject: () => void;
   onCloseEvent: () => void;
-  onCloseCert: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const selected = selectedProject ?? selectedEvent ?? selectedCert;
-  const close = selectedProject ? onCloseProject : selectedEvent ? onCloseEvent : onCloseCert;
+  const selected = selectedProject ?? selectedEvent;
+  const close = selectedProject ? onCloseProject : onCloseEvent;
 
   // Native modality keeps tab focus in the details and restores it to the card.
   useLayoutEffect(() => {
@@ -146,6 +142,8 @@ export function V4DetailModals({
               <img
                 src={selectedEvent.evidenceImage}
                 alt={selectedEvent.evidenceCaption ?? `${selectedEvent.title} event evidence`}
+                loading="lazy"
+                decoding="async"
                 className="aspect-video w-full object-cover"
               />
             ) : (
@@ -170,56 +168,6 @@ export function V4DetailModals({
           </div>
         </div>
       )}
-
-      {/* Wanted Certification Modal */}
-      {selectedCert && (
-        <div data-dominion="detail" className="animate-g5-boing manga-panel relative z-10 w-full max-w-[480px] p-6 text-center sm:p-7">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] font-extrabold text-muted">
-              ID · {selectedCert.credentialId}
-            </span>
-            <button
-              type="button"
-              onClick={onCloseCert}
-              aria-label="Close certification modal"
-              className="rubber-pill grid shrink-0 h-9 w-9 place-items-center rounded-lg border-2 border-border-ink bg-surface-alt text-ink"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="mt-2 flex items-center justify-center gap-2 font-mono text-xs font-extrabold">
-            <span
-              className={`rounded-md px-2 py-0.5 text-[10px] text-white ${
-                selectedCert.certType === "Hackathon Cert"
-                  ? "bg-punch"
-                  : selectedCert.certType === "Recognition"
-                  ? "bg-[#D97706]"
-                  : "bg-accent"
-              }`}
-            >
-              {selectedCert.certType.toUpperCase()}
-            </span>
-            <span className="text-muted">· {selectedCert.year}</span>
-          </div>
-          <h3 className="mt-1 font-display text-2xl font-extrabold uppercase text-ink">
-            {selectedCert.title}
-          </h3>
-          <p className="mt-1 font-mono text-sm font-bold text-accent">
-            {selectedCert.issuer} · {selectedCert.bounty}-
-          </p>
-          <p className="mt-4 text-sm leading-relaxed text-muted">{selectedCert.note}</p>
-          <div className="mt-4 flex flex-wrap justify-center gap-1.5">
-            {selectedCert.verifiedSkills.map((sk) => (
-              <span
-                key={sk}
-                className="rounded-lg border border-border-ink bg-surface-alt px-2.5 py-1 font-mono text-xs font-bold text-ink"
-              >
-                {sk}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
     </dialog>
   );
-}
+});

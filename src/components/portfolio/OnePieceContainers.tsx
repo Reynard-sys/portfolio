@@ -1,23 +1,93 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useRef,
   useState,
   type CSSProperties,
   type ReactNode,
+  type Ref,
 } from "react";
+import dynamic from "next/dynamic";
+import { Star } from "lucide-react";
 import {
   ArmamentShineOverlay,
   ObservationFutureSightOverlay,
 } from "./HakiEffects";
-import { PaperFlipLogbook } from "./PaperFlipLogbook";
+import { ProjectOnePieceIcon } from "./OnePieceArt";
+import type { PortfolioProject, ProjectCategory } from "./portfolioData";
+import wallStyles from "./BountyWall.module.css";
+
+const PaperFlipLogbook = dynamic(
+  () => import("./PaperFlipLogbook").then((m) => m.PaperFlipLogbook),
+  { ssr: true }
+);
+
+export type BoardFilter = "All" | ProjectCategory;
+export const BOARD_FILTERS: BoardFilter[] = [
+  "All",
+  "Full-Stack",
+  "AI & Vision",
+  "Web3 & Security",
+  "Mobile",
+];
+
+const SMALL_POSTER_LEANS = [-1.1, 0.8, -0.6, 1.0, -0.8, 0.7];
+
+/** A poster as it looks from across the room, hung on the page itself (phones). */
+export const SmallPoster = memo(function SmallPoster({
+  project,
+  index,
+  isDark,
+  armamentOn,
+  observationOn,
+  onPick,
+}: {
+  project: PortfolioProject;
+  index: number;
+  isDark: boolean;
+  armamentOn: boolean;
+  observationOn: boolean;
+  onPick: (project: PortfolioProject) => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={`${project.title}, view case study`}
+      onClick={() => onPick(project)}
+      className={`op-poster-tilt-wrap ${wallStyles.small}`}
+      style={
+        { "--poster-tilt": `${SMALL_POSTER_LEANS[index % SMALL_POSTER_LEANS.length]}deg` } as CSSProperties
+      }
+    >
+      <span
+        data-dominion=""
+        data-hardened={armamentOn || undefined}
+        className={`op-pinned-poster rubber-card gear-reactive-frame ${wallStyles.smallSheet} ${
+          armamentOn ? "haki-armament-surface" : observationOn ? "haki-observation-surface" : ""
+        }`}
+      >
+        <PosterPin pinStyle={index < 3 ? "wax" : "pushpin"} isDark={isDark} />
+        <span className={wallStyles.portrait}>
+          <ProjectOnePieceIcon kind={project.kind} isDark={armamentOn} className={wallStyles.icon} />
+        </span>
+        <span className={wallStyles.title}>{project.title}</span>
+        <span className={wallStyles.kind}>
+          {project.isEmperorTier ? <Star aria-hidden="true" className={wallStyles.star} /> : null}
+          {project.category}
+        </span>
+      </span>
+    </button>
+  );
+});
 
 /**
  * Wooden/brass corner rivet for physical board and desk containers.
  */
-function CornerRivet({
+const CornerRivet = memo(function CornerRivet({
   position,
   isDark,
   className = "",
@@ -43,24 +113,26 @@ function CornerRivet({
       } ${className}`}
     />
   );
-}
+});
 
 /**
  * 1. Tavern / Marine Bounty Corkboard Container.
  * Houses pinned project posters with a timber/obsidian frame, corner rivets,
  * a wooden/brass header plaque, and an integrated filter rail.
  */
-export function BountyBoardContainer({
+export const BountyBoardContainer = memo(function BountyBoardContainer({
   plaqueTitle,
   plaqueSubtitle,
   filterRail,
   isDark,
+  boardRef,
   children,
 }: {
   plaqueTitle: string;
   plaqueSubtitle?: string;
   filterRail?: ReactNode;
   isDark: boolean;
+  boardRef?: Ref<HTMLDivElement>;
   children: ReactNode;
 }) {
   return (
@@ -86,7 +158,7 @@ export function BountyBoardContainer({
         />
       </div>
 
-      <div className="op-bounty-board relative p-4 sm:p-6 lg:p-8">
+      <div ref={boardRef} className="op-bounty-board relative p-4 sm:p-6 lg:p-8">
         <CornerRivet position="tl" isDark={isDark} className="hidden sm:block" />
         <CornerRivet position="tr" isDark={isDark} className="hidden sm:block" />
         <CornerRivet position="bl" isDark={isDark} className="hidden sm:block" />
@@ -128,12 +200,12 @@ export function BountyBoardContainer({
       </div>
     </div>
   );
-}
+});
 
 /**
  * Decorative Pin / Seal at the top of a PinnedPosterCard.
  */
-function PosterPin({
+export const PosterPin = memo(function PosterPin({
   pinStyle,
   isDark,
 }: {
@@ -146,7 +218,7 @@ function PosterPin({
         aria-hidden="true"
         className={`pointer-events-none absolute -top-3.5 left-1/2 z-20 grid h-7 w-7 -translate-x-1/2 place-items-center rounded-full border-2 font-display text-[11px] font-black shadow-[0_3px_0_rgba(0,0,0,0.3)] ${
           isDark
-            ? "border-[#FDE047] bg-[#B45309] text-[#FFFBEB]"
+            ? "border-[#2B0E12] bg-[#A3182F] text-[#FBF4E2]"
             : "border-[#1B1136] bg-[#D91B7A] text-white"
         }`}
       >
@@ -172,7 +244,7 @@ function PosterPin({
             cx="12"
             cy="17.5"
             r="2.8"
-            fill={isDark ? "#F59E0B" : "#D91B7A"}
+            fill={isDark ? "#A3182F" : "#D91B7A"}
             stroke="#1B1136"
             strokeWidth="2"
           />
@@ -193,14 +265,14 @@ function PosterPin({
       <span className="absolute top-0.5 left-1 h-1.5 w-1.5 rounded-full bg-white/75" />
     </span>
   );
-}
+});
 
 /**
  * 2. Pinned Poster Card for the Bounty Corkboard.
  * Isolates resting tilt on an outer wrapper so Gear 0–5, Haki, and Gear 5
  * Companion animations operate conflict-free on the poster surface itself.
  */
-export function PinnedPosterCard({
+export const PinnedPosterCard = memo(function PinnedPosterCard({
   tiltDeg = 0,
   pinStyle = "pushpin",
   isDark,
@@ -221,7 +293,8 @@ export function PinnedPosterCard({
 }) {
   return (
     <div
-      style={{ "--poster-tilt": `${tiltDeg}deg` } as CSSProperties}
+      style={{ "--poster-tilt": `${tiltDeg}deg`, contain: "layout style" } as CSSProperties}
+      data-relief-tilt={observationOn ? undefined : ""}
       className="op-poster-tilt-wrap g3-stack-item h-full"
     >
       <article
@@ -234,7 +307,7 @@ export function PinnedPosterCard({
               ? "haki-observation-surface"
               : ""
         } ${
-          featured && !isDark && !armamentOn && !observationOn
+          featured && !armamentOn && !observationOn
             ? "ring-2 ring-[#6D28D9]/45"
             : ""
         } ${className}`}
@@ -245,11 +318,7 @@ export function PinnedPosterCard({
           className={`flex h-full flex-col rounded-lg border-2 border-dashed p-3.5 sm:p-4 ${
             armamentOn
               ? "border-[#FBBF24]/45"
-              : isDark
-                ? featured
-                  ? "border-[#E5A93C]/45"
-                  : "border-[#C8A677]/30"
-                : "border-[#1B1136]/20"
+              : "border-[#1B1136]/20"
           }`}
         >
           {children}
@@ -257,7 +326,7 @@ export function PinnedPosterCard({
       </article>
     </div>
   );
-}
+});
 
 export interface LogbookSpread {
   id: string;
@@ -271,7 +340,7 @@ export interface LogbookSpread {
  * Supports flipping between two-page spreads with multi-strip curved 3D paper
  * physics, organic non-repeating variations, corner-peel drag, and paper foley.
  */
-export function CaptainLogbookContainer({
+export const CaptainLogbookContainer = memo(function CaptainLogbookContainer({
   isDark,
   spreads,
   soundOn = true,
@@ -296,38 +365,18 @@ export function CaptainLogbookContainer({
       obsBurstKey={obsBurstKey}
     />
   );
-}
-
-const PONEGLYPH_RUNES = [
-  "⟐", "◈", "⏣", "⏢", "◬", "⬡", "⟁", "⟠", "⌖", "⟡",
-  "⟊", "⟑", "⧫", "◩", "◪", "⍾", "⎔", "⎊", "⟇", "⟀",
-  "◰", "◳", "⟓", "⟔", "⟕", "⟖", "⟘", "⟙",
-];
-
-function buildRuneRows(seed: number, tick: number): string[][] {
-  const rows: string[][] = [];
-  for (let r = 0; r < 5; r++) {
-    const row: string[] = [];
-    for (let c = 0; c < 14; c++) {
-      const idx =
-        Math.abs((seed * 17 + r * 31 + c * 13 + tick * 7 + ((r + tick) % 5) * 3)) %
-        PONEGLYPH_RUNES.length;
-      row.push(PONEGLYPH_RUNES[idx]);
-    }
-    rows.push(row);
-  }
-  return rows;
-}
+});
 
 /**
- * 4. Carved Road Poneglyph Stone Monolith.
- * Uses a double-bevel chamfered bezel so Gear 2–5, Armament, Observation,
- * and Conqueror's Haki rims & glows hug the exact octagonal stone silhouette.
+ * 4. Road Poneglyph: a great cut cube of slate-blue stone standing in the grass.
+ * The bezel is clipped to the cube's outline (front plus one receding side), so
+ * Gear 2–5 and Haki rims and glows hug the whole block.
  */
-export function PoneglyphSlab({
+export const PoneglyphSlab = memo(function PoneglyphSlab({
   isDark,
   decipherDelayMs = 1250,
   glyphSeed = 1,
+  sideFace = "right",
   armamentOn = false,
   observationOn = false,
   obsBurstKey = 0,
@@ -337,6 +386,8 @@ export function PoneglyphSlab({
   isDark: boolean;
   decipherDelayMs?: number;
   glyphSeed?: number;
+  /** Which receding side of the cube is visible */
+  sideFace?: "left" | "right";
   armamentOn?: boolean;
   observationOn?: boolean;
   obsBurstKey?: number;
@@ -347,7 +398,6 @@ export function PoneglyphSlab({
   const [phase, setPhase] = useState<"waiting" | "deciphering" | "revealed">(
     "waiting"
   );
-  const [glyphTick, setGlyphTick] = useState(0);
 
   const startDecipher = useCallback(() => {
     if (
@@ -386,29 +436,26 @@ export function PoneglyphSlab({
     return () => observer.disconnect();
   }, [phase, startDecipher]);
 
-  // Randomly flicker/mutate the Poneglyph runes while deciphering
+  // The carvings glow while the slab is read, then the translation appears
   useEffect(() => {
     if (phase !== "deciphering") return;
-    const intervalId = window.setInterval(() => {
-      setGlyphTick((t) => t + 1);
-    }, 95);
     const timerId = window.setTimeout(() => {
       setPhase("revealed");
     }, decipherDelayMs);
 
-    return () => {
-      window.clearInterval(intervalId);
-      window.clearTimeout(timerId);
-    };
+    return () => window.clearTimeout(timerId);
   }, [phase, decipherDelayMs]);
 
-  const runeRows = buildRuneRows(glyphSeed, glyphTick);
-
   return (
-    <div className="g3-stack-item h-full">
+    <div
+      style={{ contain: "layout style" }}
+      data-relief-tilt={observationOn ? undefined : ""}
+      className="g3-stack-item relative h-full"
+    >
       <article
         ref={slabRef}
         data-dominion=""
+        data-side={sideFace}
         className={`op-poneglyph-frame rubber-card gear-reactive-frame relative h-full ${
           armamentOn
             ? "haki-armament-surface"
@@ -417,152 +464,47 @@ export function PoneglyphSlab({
               : ""
         } ${className}`}
       >
-        <div className="op-poneglyph-bezel h-full">
-          <div className="op-poneglyph-slab relative flex h-full flex-col overflow-hidden p-5 sm:p-7">
+        <div className="op-poneglyph-bezel relative h-full">
+          <div aria-hidden="true" className="op-poneglyph-side" />
+          <div
+            data-phase={phase}
+            style={{ "--glyph-shift": glyphSeed } as CSSProperties}
+            className="op-poneglyph-slab relative flex h-full flex-col overflow-hidden"
+          >
+            {(["body", "last"] as const).map((row) => (
+              <div key={row} aria-hidden="true" data-row={row} className="op-poneglyph-script">
+                <div className="op-poneglyph-carving absolute inset-0" />
+                <div className="op-poneglyph-glow absolute inset-0" />
+              </div>
+            ))}
             <ArmamentShineOverlay active={armamentOn} variant="card" />
             <ObservationFutureSightOverlay
               active={observationOn && !armamentOn}
               burstKey={obsBurstKey}
             />
 
+            {/* Always laid out, so deciphering never shifts the page */}
             <div
-              className={`relative z-10 flex h-full min-h-[220px] flex-col border-2 p-5 sm:p-6 ${
-                armamentOn
-                  ? "border-[#FBBF24]/55 bg-black/45"
-                  : isDark
-                    ? "border-[#F59E0B]/45 bg-[#120A24]/60"
-                    : "border-[#C4B5FD]/40 bg-[#1B1136]/45"
-              }`}
+              className={`op-poneglyph-plate relative z-10 flex min-h-[220px] flex-1 flex-col p-4 sm:p-5 ${
+                armamentOn ? "border-2 border-[#FBBF24]/55 bg-black/45" : ""
+              } ${phase === "revealed" ? "op-poneglyph-revealed" : "invisible"}`}
             >
-              {/* Ancient Poneglyph Rune Veil (pure flickering runes, zero chips/tags) */}
-              {phase !== "revealed" ? (
-                <div
-                  aria-hidden="true"
-                  className="flex flex-1 flex-col items-center justify-center py-6 text-center"
-                >
-                  <div className="select-none space-y-2.5 font-mono text-xl tracking-[0.3em] sm:text-2xl">
-                    {runeRows.map((row, rIdx) => (
-                      <div key={rIdx} className="flex justify-center gap-2.5">
-                        {row.map((glyph, cIdx) => {
-                          const bright = (rIdx + cIdx + glyphTick) % 3 === 0;
-                          return (
-                            <span
-                              key={cIdx}
-                              style={{
-                                animationDelay: `${((rIdx * 7 + cIdx * 13) % 9) * 55}ms`,
-                              }}
-                              className={`op-poneglyph-glyph inline-block ${
-                                bright
-                                  ? "text-[#F59E0B]"
-                                  : isDark
-                                    ? "text-[#C084FC]"
-                                    : "text-[#DDD6FE]"
-                              }`}
-                            >
-                              {glyph}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="op-poneglyph-revealed flex h-full flex-col">
-                  {children}
-                </div>
-              )}
+              {children}
             </div>
           </div>
         </div>
       </article>
+      <div aria-hidden="true" className="op-poneglyph-grass" />
     </div>
   );
-}
-
-/**
- * 5. Marine HQ Wax-Sealed Warrant Card.
- * Used for Certificates & Credentials in a clean scannable grid.
- */
-export function MarineWarrantCard({
-  isAccredited = false,
-  isDark,
-  armamentOn = false,
-  observationOn = false,
-  obsBurstKey = 0,
-  className = "",
-  children,
-}: {
-  isAccredited?: boolean;
-  isDark: boolean;
-  armamentOn?: boolean;
-  observationOn?: boolean;
-  obsBurstKey?: number;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="g3-stack-item h-full">
-      <article
-        data-dominion=""
-        data-accredited={isAccredited || undefined}
-        className={`op-marine-warrant rubber-card gear-reactive-frame relative flex h-full flex-col justify-between rounded-xl p-5 ${
-          armamentOn
-            ? "haki-armament-surface"
-            : observationOn
-              ? "haki-observation-surface"
-              : isAccredited && !isDark
-                ? "ring-2 ring-[#6D28D9]"
-                : ""
-        } ${className}`}
-      >
-        <ArmamentShineOverlay active={armamentOn} variant="card" />
-        <ObservationFutureSightOverlay
-          active={observationOn && !armamentOn}
-          burstKey={obsBurstKey}
-        />
-
-        {/* Subtle Inner Certificate Double-Rule Border */}
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-2 z-0 rounded-lg border border-dashed ${
-            armamentOn
-              ? "border-[#FBBF24]/30"
-              : isDark
-                ? isAccredited
-                  ? "border-[#E5A93C]/35"
-                  : "border-[#C8A677]/25"
-                : "border-[#1B1136]/12"
-          }`}
-        />
-
-        {/* Corner Wax Seal */}
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute -top-2.5 -right-2.5 z-20 grid h-8 w-8 place-items-center rounded-full border-2 text-xs font-black shadow-[0_3px_8px_rgba(0,0,0,0.55)] ${
-            isAccredited
-              ? "border-[#1B0E06] bg-gradient-to-br from-[#FDE047] to-[#D97706] text-[#1B0E06]"
-              : isDark
-                ? "border-[#2B0A0A] bg-gradient-to-br from-[#DC2626] to-[#991B1B] text-[#FEF3C7]"
-                : "border-[#1B1136] bg-[#D91B7A] text-white"
-          }`}
-        >
-          {isAccredited ? "★" : "⚖"}
-        </span>
-        <div className="relative z-10 flex h-full flex-col justify-between">
-          {children}
-        </div>
-      </article>
-    </div>
-  );
-}
+});
 
 /**
  * 6. Den Den Mushi Transponder Dispatch Desk Container.
  * Framed signal station console that elevates cleanly in Dark Mode and
  * responds to Gear 0–5, Armament, Observation, and Conqueror's Haki.
  */
-export function DispatchDeskContainer({
+export const DispatchDeskContainer = memo(function DispatchDeskContainer({
   isDark,
   armamentOn = false,
   observationOn = false,
@@ -615,12 +557,12 @@ export function DispatchDeskContainer({
       </div>
     </div>
   );
-}
+});
 
 /**
  * 7. Navigator's Parchment Chart Desk Container (for /lab).
  */
-export function NavigatorChartDesk({
+export const NavigatorChartDesk = memo(function NavigatorChartDesk({
   isDark,
   title,
   subtitle,
@@ -652,99 +594,4 @@ export function NavigatorChartDesk({
       {children}
     </div>
   );
-}
-
-/**
- * 8. Pirate Treasure Chest Container.
- * Open gold-banded wooden chest with a central keyhole clasp and velvet interior
- * where Verified Credentials sit like treasured loot.
- */
-export function TreasureChestContainer({
-  isDark,
-  chestLabel,
-  chestSublabel,
-  children,
-}: {
-  isDark: boolean;
-  chestLabel: string;
-  chestSublabel?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="relative">
-      {/* Arched Open Pirate Chest Lid Silhouette */}
-      <div className="op-chest-lid relative mx-auto flex h-20 w-[94%] flex-col items-center justify-center overflow-hidden px-6 text-center sm:h-24">
-        {/* Twin Forged-Brass Iron Bands on the Lid with Metal Rivets */}
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 left-[14%] flex w-5 flex-col items-center justify-between border-x-2 bg-gradient-to-b from-[#FDE047] via-[#D49B38] to-[#854D0E] py-2 ${
-            isDark ? "border-[#1A0D05]" : "border-[#381d0b]"
-          }`}
-        >
-          <span className="h-1.5 w-1.5 rounded-full bg-[#2A1508]/80" />
-          <span className="h-1.5 w-1.5 rounded-full bg-[#2A1508]/80" />
-        </span>
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 right-[14%] flex w-5 flex-col items-center justify-between border-x-2 bg-gradient-to-b from-[#FDE047] via-[#D49B38] to-[#854D0E] py-2 ${
-            isDark ? "border-[#1A0D05]" : "border-[#381d0b]"
-          }`}
-        >
-          <span className="h-1.5 w-1.5 rounded-full bg-[#2A1508]/80" />
-          <span className="h-1.5 w-1.5 rounded-full bg-[#2A1508]/80" />
-        </span>
-
-        <div
-          className={`relative z-10 rounded-md px-4 py-1 backdrop-blur-[2px] ${
-            isDark
-              ? "border border-[#D49B38]/60 bg-[#1B0F08]/90 shadow-[0_3px_10px_rgba(0,0,0,0.65)]"
-              : "bg-black/35"
-          }`}
-        >
-          <div className="font-display text-xs font-extrabold uppercase tracking-widest text-[#FEF3C7] sm:text-sm">
-            {chestLabel}
-          </div>
-          {chestSublabel ? (
-            <div className="font-mono text-[11px] font-semibold text-[#FDE68A]/90">
-              {chestSublabel}
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      {/* Central Forged-Brass Keyhole Lockplate overlapping Lid & Chest */}
-      <div
-        aria-hidden="true"
-        className={`relative z-20 mx-auto -my-5 grid h-12 w-14 place-items-center rounded-b-xl border-[3px] bg-gradient-to-b from-[#FDE047] via-[#E5A93C] to-[#A16207] shadow-[0_6px_14px_rgba(0,0,0,0.62)] ${
-          isDark ? "border-[#1A0D05]" : "border-[#381d0b]"
-        }`}
-      >
-        <span className="absolute top-1 left-1 h-1 w-1 rounded-full bg-[#2A1508]/75" />
-        <span className="absolute top-1 right-1 h-1 w-1 rounded-full bg-[#2A1508]/75" />
-        <div className="flex flex-col items-center">
-          <span className="h-3 w-3 rounded-full bg-[#1B0E06]" />
-          <span className="-mt-0.5 h-3 w-1.5 rounded-b-sm bg-[#1B0E06]" />
-        </div>
-      </div>
-
-      {/* Main Velvet-Lined Chest Body */}
-      <div className="op-treasure-chest relative p-5 pt-10 sm:p-7 sm:pt-12">
-        {/* Twin Vertical Forged-Brass Iron Straps continuing down the Chest Base */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-[12%] hidden w-4 bg-gradient-to-b from-[#F59E0B]/30 via-[#B45309]/18 to-[#F59E0B]/28 sm:block"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-[12%] hidden w-4 bg-gradient-to-b from-[#F59E0B]/30 via-[#B45309]/18 to-[#F59E0B]/28 sm:block"
-        />
-
-        {/* Bottom Brass Corner Reinforcement Studs */}
-        <CornerRivet position="bl" isDark={isDark} className="hidden sm:block" />
-        <CornerRivet position="br" isDark={isDark} className="hidden sm:block" />
-
-        <div className="relative z-10">{children}</div>
-      </div>
-    </div>
-  );
-}
+});

@@ -365,6 +365,9 @@ Instead of blurry gray SaaS drop shadows, depth uses **two-tone anime cel shadin
 - **Level 3 (Active Press / Hover Lift):** On hover, a manga card lifts `-3px, -3px` while its hard cel shadow expands to `9px 10px 0`; on active press, it snaps down `+3px, +3px` compressing the shadow to `2px 2px 0` with spring rebound.
 - **Level 4 (Overlay Modal & Toast):** Centered dialog over tinted scrim (`rgba(27,17,54,0.56)` Light / `rgba(4,2,10,0.78)` Dark), thick `3px` ink stroke, and solid `10px 10px 0` cel shadow.
 
+### Realistic World, Manga Interface
+WebGL scenes and physical props (corkboard, wanted posters, warrants, scrolls, poneglyphs, treasure chest) use realistic materials, soft directional light and layered shadows. The cel-shading levels above apply to interface chrome: panels, buttons, pills, overlays. Rules, material presets and quality tiers are in `docs/render-3d-realism.md`.
+
 ## 6. Shapes, Motion & Sakuga VFX Rules
 
 ### Physical Geometry
@@ -374,7 +377,7 @@ Instead of blurry gray SaaS drop shadows, depth uses **two-tone anime cel shadin
 
 ### Toon-Force & Yami-Gura Motion Physics
 Every custom animation follows the core rules of `.agents/skills/sakuga-vfx/SKILL.md`:
-1. **Two Tones and a Line:** Drawn clouds, smoke puffs, impact stars, and quake shards use one flat fill, one flat shadow tone, and one crisp ink stroke. Zero Gaussian blur, zero soft CSS radial glow blobs.
+1. **Two Tones and a Line (2D effects only; 3D scenes follow `docs/render-3d-realism.md`):** Drawn clouds, smoke puffs, impact stars, and quake shards use one flat fill, one flat shadow tone, and one crisp ink stroke. Zero Gaussian blur, zero soft CSS radial glow blobs.
 2. **Shrink to Exit, Never Fade:** Canvas VFX particles leave by shrinking, thinning, or popping out cleanly, never by dull alpha fading.
 3. **Volume-Preserving Squash & Stretch:** When a button or card squashes vertically on press (`scaleY: 0.85`), it expands horizontally (`scaleX: 1.15`) to preserve cartoon volume, then overshoots tall on spring release.
 4. **Dual-Mode Spring Tuning:** Gear 5 Light Mode uses bouncier springs (`stiffness: 340, damping: 16`) with billowing cumulus smoke donuts and `ドン!` impact bursts. Blackbeard Dark Mode tightens damping (`stiffness: 260, damping: 22`) for heavier gravitational weight, firing dark smoke puffs, jagged Gura fracture shards, and `ゴゴゴゴ` rumble lettering.
@@ -432,18 +435,25 @@ Every custom animation follows the core rules of `.agents/skills/sakuga-vfx/SKIL
 
 The portfolio must retain the following user-approved features, interaction standards, and One Piece theming decisions:
 
+### Site Structure
+- **Landing (`/`)** holds highlights only: hero, the Project Bounty Board, the About/Experience/Stack logbook, Arcade, the Log Pose, and contact. New sections go on an inner page.
+- **Inner pages:** `/projects` (the same Project Bounty Board on its own page), `/honors` (hackathons, certificates), `/voyage` (sea chart, goals), `/crew` (nakama, comments), `/play` (arcade).
+- **Navigation:** inline header links from 640px, a bottom tab bar below it. Pages with several sections get a `PageBar`. Every page ends at the Log Pose.
+- **Log Pose** (`src/components/site/LogPose.tsx`) is how visitors travel between pages. A New World Log Pose has three needles; each points at an island and each island is a page. The islands are real links, with a drawn fallback when WebGL is missing. Choosing one fires Coup de Burst and `SeaCrossing` covers the page change; reduced motion goes straight there. Header and tab-bar links stay instant. Island art is `scene-sea-*` from `scripts/render-scenes`. Every island always says in plain words what its page holds (`inside` in `siteNav.ts`), and the one you steer for shows two pictures of its sections, each a link straight to that section. The pictures are photographs of the live pages: rerun `scripts/capture-previews.mjs` when a page's look changes.
+- **Powers menu** in the header is the one home for Gears, Haki, Luffy and music. It replaces the old hero HUD and Voyage Map dock.
+- **Powers dock** (`src/components/site/PowersDock.tsx`) repeats the Gears, Haki and Luffy in the right margin from 1280px, as a rail that names each power on hover and spells them out from 1780px. Below 1280px it is a corner button that opens the header's Powers menu, and it steps aside for the Log Pose and Luffy's controls.
+
 ### Core Retained Features
-- **Global Site Gear Shifter (Base + Gears 2–5):** Accessible both in the Hero HUD and docked right beside the sticky Voyage Map so visitors can shift site behavior from anywhere on the page:
-  - **Base (Default — Plain):** Most normal, restrained mode — zero scroll skew, zero speedlines or floating scroll SFX, subtle plain hover lifts, and snappy `~340ms` ease-out Voyage Map scrolling.
-  - **Gear 2 (Jet Velocity — Instant Soru):** True `0ms` instant Voyage Map teleportation with full-screen crimson-pink Soru vertical speed-warp streaks, `24ms` UI snaps, horizontal Soru hover afterimage trails, and rising steam puffs.
+- **Global Site Gear Shifter (Base + Gears 2–5):** Lives in the header Powers menu, so visitors can shift site behavior from any page:
+  - **Base (Default — Plain):** Most normal, restrained mode — zero scroll skew, zero speedlines or floating scroll SFX, subtle plain hover lifts, and snappy `~340ms` ease-out section scrolling.
+  - **Gear 2 (Jet Velocity — Instant Soru):** True `0ms` instant section teleportation with full-screen crimson-pink Soru vertical speed-warp streaks, `24ms` UI snaps, horizontal Soru hover afterimage trails, and rising steam puffs.
   - **Gear 3 (Giant / Bone Balloon):** Boldly enlarged headings, copy (`1.26rem`), and `4.5px` ink frames PLUS multi-puff **balloon blow-up hover animation** (`g3-balloon-inflate` swelling to `+15%` cards / `+26%` pills with rounded balloon silhouette).
   - **Gear 4 (Boundman — Coiled Spring):** Glossy obsidian Busoshoku frame fused with **fiery crimson-red Haki flame trim** (`#DC2626` / `#EF4444`), deep coiled spring compression -> pressure tremble -> explosive Kong-Gun launch on hover & deep squash on press, plus heavy scroll spring rebound.
   - **Gear 5 (Sun God Nika — Replaces Separate Drums Toggle):** Activating Gear 5 awakens the whole-site **Drums of Liberation** bounce rhythm (`DOOM · DUT · DA · DA`) with an optional mute/unmute beat audio control—no redundant separate Drums button.
-- **Whole-Site Exclusive Haki Radio System:** Mutually exclusive radio selection (`Off` / `Observation` / `Armament` / `Conqueror` — never two active simultaneously), accessible both in the Hero belt and docked next to the Voyage Map:
+- **Whole-Site Exclusive Haki Radio System:** Mutually exclusive radio selection (`Off` / `Observation` / `Armament` / `Conqueror` — never two active simultaneously), accessible in the header Powers menu:
   - **Observation Haki (X-Ray Lens):** Pixel-accurate reticle centered dead-on the real cursor with a circular **light/dark mode inversion X-Ray lens** (`backdrop-filter: invert(1) hue-rotate(180deg)`) plus live telemetry readouts.
   - **Armament Haki (Busoshoku Koka):** Glossy obsidian hardening sweep with electric Ryuo aura, forged steel corner rivets, metallic clang spark bursts on click, and technical proofs / copyable commands / credential IDs across the whole site.
   - **Conqueror’s Haki (King’s Dominion)** gathers at the eyes of the wanted portrait or at the center of the viewport. A crimson wash and sweeping white shock front carry long, black forks with incandescent edges across the page. Cards recoil as the wave reaches them. The light cools to red and the branches thin and break away. **Unleash Haki** replays the 1.24-second release. Hovering, focusing a card with the keyboard, or holding it on touch triggers the Egghead effect. Ivory-edged lightning and a white pressure wave rise from a crimson flare beneath the selected card. The other cards tilt away and catch the red light. A short black lightning stroke with a glowing red rim follows the mouse, stretches with swipe speed, and retracts within 175 ms of stopping. Reduced motion keeps a thin crimson outline.
-  - **Voyage Map** fills earlier stops, marks the current stop with a diamond and leaves later stops hollow. Haki sets the stop color, falling back to the active Gear and then the theme accent. Gear also tints the start of the route.
 - **Signature Sections:** Asymmetric Bento Projects, Road Poneglyph Featured Events, Wanted Credentials Line (clothespin pirate rope), Stampable Voyage Stamps Roadmap, **Grand Line Crew Guestbook**, and **Fused Den Den Mushi + Big News Dispatch Contact** (ringing interactive Den Den Mushi & 1-click Copy Email pill fused with the World Economic Journal editorial dispatch design).
 - **Authentic One Piece Manga Callouts:** Replace random Japanese katakana with iconic One Piece references (`GOMU GOMU NO!`, `SANTORYU!`, `SHI SHI SHI!`, `SUUUUPER!`, `ZEHAHAHA!`, `KUROUZU!`, `BIG NEWS!`, `COUP DE BURST!`, `YOHOHOHO!`, `MUGIWARA!`) rendered in `Dela Gothic One` (`font-sfx`) using One Piece Gold (`#F59E0B`) and Crimson (`#DC2626`) manga-ink styling.
 - **Cinematic Theme Transitions:**

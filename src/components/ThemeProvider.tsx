@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import {
   applyTheme,
   applyThemeDom,
@@ -21,8 +22,13 @@ import {
   THEME_STORAGE_KEY,
   type ThemeMode,
 } from "@/lib/theme";
-import { THEME_RUBBER_STAGE_ID } from "@/lib/nikaLightTransition";
-import { ThemeTransitionOverlay } from "./ThemeTransitionOverlay";
+import { THEME_RUBBER_STAGE_ID } from "@/lib/perfConstants";
+import { initPerfProfile } from "@/lib/perfProfile";
+
+const ThemeTransitionOverlay = dynamic(
+  () => import("./ThemeTransitionOverlay").then((m) => m.ThemeTransitionOverlay),
+  { ssr: false }
+);
 
 interface ThemeContextValue {
   theme: ThemeMode;
@@ -92,6 +98,8 @@ const ThemeTransitionHost = forwardRef<
     [onFinishTheme]
   );
 
+  if (transition.target === null) return null;
+
   return (
     <ThemeTransitionOverlay
       targetTheme={transition.target}
@@ -109,6 +117,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const transitionHostRef = useRef<TransitionHostHandle | null>(null);
 
   useEffect(() => {
+    initPerfProfile();
     let initial: ThemeMode = "gear5";
     try {
       const saved = window.localStorage.getItem(THEME_STORAGE_KEY);

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   Copy,
@@ -33,18 +33,21 @@ import type {
    ========================================================= */
 const DRUM_BEAT_WORDS = ["DOOM", "DUT", "DA", "DA"] as const;
 
-export function Gear5HeaderControl({
+export const Gear5HeaderControl = memo(function Gear5HeaderControl({
   gearMode,
   soundOn,
   audioState = "playing",
   onToggleGear5,
   onToggleSound,
+  labelled = false,
 }: {
   gearMode: GearLevel;
   soundOn: boolean;
   audioState?: AudioPlaybackState;
   onToggleGear5: (el: Element | null) => void;
   onToggleSound: () => void;
+  /** Spell every control out, for the navigation menu where there is room. */
+  labelled?: boolean;
 }) {
   const isGear5 = gearMode === 5;
   const beatSpanRef = useRef<HTMLSpanElement | null>(null);
@@ -58,7 +61,7 @@ export function Gear5HeaderControl({
       if (document.hidden) return;
       const el = beatSpanRef.current;
       if (el) {
-        el.textContent = `GEAR 5 · ${DRUM_BEAT_WORDS[step]}!`;
+        el.textContent = `${DRUM_BEAT_WORDS[step]}!`;
       }
       step = (step + 1) % 4;
     }, 259);
@@ -85,7 +88,7 @@ export function Gear5HeaderControl({
     : "Play background music";
 
   return (
-    <div className="inline-flex items-center gap-1">
+    <div className={`inline-flex items-center ${labelled ? "flex-wrap gap-3" : "gap-1"}`}>
       <sakuga-tooltip
         wrap="true"
         placement="bottom"
@@ -96,17 +99,24 @@ export function Gear5HeaderControl({
           type="button"
           role="switch"
           aria-checked={isGear5}
+          aria-label="Gear 5"
           onClick={(e) => onToggleGear5(e.currentTarget)}
-          className={`rubber-pill inline-flex min-h-[38px] items-center gap-1.5 rounded-full border-2 px-3 py-1 font-mono text-xs font-extrabold transition-colors ${
+          className={`rubber-pill inline-flex min-h-[38px] max-xl:min-h-11 whitespace-nowrap items-center gap-1.5 rounded-full border-2 px-3 py-1 font-mono text-xs font-extrabold transition-colors ${
             isGear5
               ? "border-border-ink bg-accent text-on-accent shadow-[3px_3px_0_var(--color-shadow-cel)]"
               : "border-border-ink bg-surface text-ink shadow-[2px_2px_0_var(--color-shadow-cel)] hover:bg-surface-alt"
           }`}
         >
           <Drum className={`h-3.5 w-3.5 ${isGear5 ? "animate-g5-boing" : "text-punch"}`} />
-          <span ref={beatSpanRef} className="hidden sm:inline">
-            {isGear5 ? "GEAR 5 · DOOM!" : "GEAR 5"}
-          </span>
+          {isGear5 ? (
+            <span>
+              {/* The beat alone is no wider than "GEAR 5", so the tight header never grows. */}
+              <span className={labelled ? undefined : "hidden lg:max-xl:inline"}>GEAR 5 · </span>
+              <span ref={beatSpanRef}>DOOM!</span>
+            </span>
+          ) : (
+            <span>GEAR 5</span>
+          )}
         </button>
       </sakuga-tooltip>
 
@@ -121,7 +131,9 @@ export function Gear5HeaderControl({
           onClick={onToggleSound}
           aria-label={soundAriaLabel}
           aria-pressed={isAudiblyOn}
-          className="rubber-pill grid h-[38px] w-[38px] place-items-center rounded-full border-2 border-border-ink bg-surface text-ink shadow-[2px_2px_0_var(--color-shadow-cel)] hover:bg-surface-alt"
+          className={`rubber-pill inline-flex min-h-[38px] min-w-[38px] items-center justify-center gap-1.5 rounded-full border-2 border-border-ink bg-surface font-mono text-xs font-extrabold text-ink shadow-[2px_2px_0_var(--color-shadow-cel)] hover:bg-surface-alt max-xl:min-h-11 max-xl:min-w-11 ${
+            labelled ? "px-3" : ""
+          }`}
         >
           {isAudiblyOn ? (
             <Volume2 className="h-3.5 w-3.5 text-punch" />
@@ -130,17 +142,22 @@ export function Gear5HeaderControl({
           ) : (
             <VolumeX className="h-3.5 w-3.5 text-muted" />
           )}
+          {labelled && <span>{isAudiblyOn ? "SOUND · ON" : "SOUND · OFF"}</span>}
         </button>
       </sakuga-tooltip>
     </div>
   );
-}
+});
 
 /* =========================================================
    5. CREW GUESTBOOK WIDGET + "VIEW ALL MESSAGES" ARCHIVE MODAL
    Shows latest 3 messages on card + searchable full Ship's Logbook modal!
    ========================================================= */
-export function CrewGuestbookWidget({ armamentOn = false }: { armamentOn?: boolean }) {
+export const CrewGuestbookWidget = memo(function CrewGuestbookWidget({
+  armamentOn = false,
+}: {
+  armamentOn?: boolean;
+}) {
   const [entries, setEntries] = useState<GuestbookEntry[]>([]);
   const [name, setName] = useState("");
   const [msg, setMsg] = useState("");
@@ -174,15 +191,17 @@ export function CrewGuestbookWidget({ armamentOn = false }: { armamentOn?: boole
     setMsg("");
   };
 
-  const previewEntries = entries.slice(0, 3);
-  const q = searchQuery.trim().toLowerCase();
-  const filteredEntries = q
-    ? entries.filter((entry) =>
-        `${entry.name} ${entry.role} ${entry.msg} ${entry.crewTag ?? ""}`
-          .toLowerCase()
-          .includes(q)
-      )
-    : entries;
+  const previewEntries = useMemo(() => entries.slice(0, 3), [entries]);
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return q
+      ? entries.filter((entry) =>
+          `${entry.name} ${entry.role} ${entry.msg} ${entry.crewTag ?? ""}`
+            .toLowerCase()
+            .includes(q)
+        )
+      : entries;
+  }, [entries, searchQuery]);
 
   return (
     <>
@@ -442,12 +461,12 @@ export function CrewGuestbookWidget({ armamentOn = false }: { armamentOn?: boole
       )}
     </>
   );
-}
+});
 
 /* =========================================================
    7. CONTACT AND CREW
    ========================================================= */
-export function FusedBigNewsDenDenContactSection({
+export const FusedBigNewsDenDenContactSection = memo(function FusedBigNewsDenDenContactSection({
   sectionId,
   isDark,
   drumsOn,
@@ -466,9 +485,16 @@ export function FusedBigNewsDenDenContactSection({
   const nameRef = useRef<SakugaInputElement | null>(null);
   const emailRef = useRef<SakugaInputElement | null>(null);
   const toastRef = useRef<SakugaToastElement | null>(null);
+  const ringTimerRef = useRef<number>(0);
 
   const [snailRinging, setSnailRinging] = useState(false);
   const [brief, setBrief] = useState("");
+
+  useEffect(() => {
+    return () => {
+      if (ringTimerRef.current) window.clearTimeout(ringTimerRef.current);
+    };
+  }, []);
 
   const handleDispatch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -477,7 +503,8 @@ export function FusedBigNewsDenDenContactSection({
     onImpact?.(submitBtnRef.current, "BIG NEWS!!");
     toastRef.current?.show("PURU PURU PURU... GACHA! Big News dispatch transmitted!");
     setBrief("");
-    window.setTimeout(() => setSnailRinging(false), 1800);
+    if (ringTimerRef.current) window.clearTimeout(ringTimerRef.current);
+    ringTimerRef.current = window.setTimeout(() => setSnailRinging(false), 1800);
   };
 
   return (
@@ -550,7 +577,8 @@ export function FusedBigNewsDenDenContactSection({
                           sfxText: "PURU PURU PURU!",
                           withDonut: true,
                         });
-                        window.setTimeout(() => setSnailRinging(false), 1400);
+                        if (ringTimerRef.current) window.clearTimeout(ringTimerRef.current);
+                        ringTimerRef.current = window.setTimeout(() => setSnailRinging(false), 1400);
                       }}
                       className="cursor-pointer transition-transform hover:scale-105"
                       aria-label="Ring the Straw Hat Den Den Mushi"
@@ -688,12 +716,12 @@ export function FusedBigNewsDenDenContactSection({
       </div>
     </section>
   );
-}
+});
 
 /* =========================================================
    8. QUICK COPY EMAIL PILL
    ========================================================= */
-export function QuickCopyEmailPill({
+export const QuickCopyEmailPill = memo(function QuickCopyEmailPill({
   armamentOn = false,
   compact = false,
 }: {
@@ -701,6 +729,13 @@ export function QuickCopyEmailPill({
   compact?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
+  }, []);
 
   return (
     <sakuga-tooltip
@@ -722,7 +757,8 @@ export function QuickCopyEmailPill({
             sfxText: "COUP DE BURST!",
             withDonut: true,
           });
-          window.setTimeout(() => setCopied(false), 1800);
+          if (timerRef.current) window.clearTimeout(timerRef.current);
+          timerRef.current = window.setTimeout(() => setCopied(false), 1800);
         }}
         className={`rubber-pill inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border-2 font-mono font-extrabold transition-colors ${
           compact ? "px-3 py-1 text-[11px]" : "px-3.5 py-1.5 text-xs"
@@ -750,4 +786,4 @@ export function QuickCopyEmailPill({
       </button>
     </sakuga-tooltip>
   );
-}
+});

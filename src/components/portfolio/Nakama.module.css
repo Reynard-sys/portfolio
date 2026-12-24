@@ -1,0 +1,543 @@
+/* ============================================================================
+   SAIL WITH MY NAKAMA
+   The sea is the section. The friends' sails are real page elements laid over
+   the scene by nakamaRing.ts, which reads the size of `.frame` and `.panel`.
+   ============================================================================ */
+
+.section {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: max(592px, calc(100svh - 75px - var(--tabbar) - var(--lead, 0px)));
+  overflow: hidden;
+  scroll-margin-top: 75px;
+  border-top: 3px solid var(--color-stroke-ink);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  /* Sideways turns the crew; vertical swipes still scroll the page */
+  touch-action: pan-y;
+  /* Stands in for the scene while it loads, and wherever WebGL is missing */
+  background: linear-gradient(180deg, #5b8fc9 0%, #a9c6dc 26%, #f3dcb4 44%, #5f9fae 45%, #1f6b84 68%, #07405c 100%);
+}
+:global([data-theme="blackbeard"]) .section {
+  background: linear-gradient(180deg, #0c0622 0%, #35185f 28%, #94502f 44%, #3b2160 45%, #1a0f3a 68%, #0a0620 100%);
+}
+.section :is(a, button) {
+  touch-action: pan-y;
+}
+.section[data-dragging],
+.section[data-dragging] * {
+  cursor: grabbing;
+}
+
+.sea {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 700ms var(--ease-out);
+}
+.sea[data-ready] {
+  opacity: 1;
+}
+/* Keeps the heading readable over a moving sky */
+.section::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 220px;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-bg-canvas) 62%, transparent) 30%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+.content {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template: "title" 1fr "panel" auto "stepper" auto / minmax(0, 1fr);
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding: 22px 16px 16px;
+}
+
+.title {
+  grid-area: title;
+  align-self: start;
+}
+.title h2 {
+  font-family: var(--font-display);
+  font-size: clamp(28px, 9vw, 36px);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  color: var(--color-text-primary);
+}
+.title p {
+  max-width: 34ch;
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--color-text-primary);
+  text-wrap: pretty;
+}
+
+/* ---- The card the front sail docks on ---- */
+.panel {
+  grid-area: panel;
+  display: grid;
+  grid-template: "frame who" auto "note note" auto "links links" auto / 42% minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px;
+  border: 2.5px solid var(--color-stroke-ink);
+  border-radius: 20px;
+  background: var(--color-bg-surface);
+  box-shadow: 5px 6px 0 var(--color-shadow-cel);
+  color: var(--color-text-primary);
+  contain: layout style;
+}
+.frame {
+  grid-area: frame;
+  align-self: start;
+  aspect-ratio: 4 / 3;
+  /* Room for the yard above the cloth */
+  margin-top: 5px;
+}
+.who {
+  grid-area: who;
+  min-width: 0;
+  animation: arrive 260ms var(--ease-out);
+}
+.who h3 {
+  font-family: var(--font-display);
+  font-size: clamp(18px, 5.2vw, 21px);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.mate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.flag {
+  flex: none;
+  width: 50px;
+  height: 40px;
+  border-radius: 8px;
+}
+.craft {
+  margin-top: 3px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--color-accent-primary);
+}
+.trade {
+  margin-top: 8px;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.note {
+  grid-area: note;
+  /* Holds the longest note, so the card never changes height between friends */
+  min-height: calc(2 * 1.4em);
+  margin-top: -5px;
+  animation: arrive 260ms var(--ease-out);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+.links {
+  grid-area: links;
+  display: flex;
+  gap: 10px;
+}
+.visit,
+.github {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  cursor: pointer;
+  border: 2.5px solid var(--color-stroke-ink);
+  border-radius: 13px;
+}
+.visit {
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+  padding-inline: 14px;
+  background: var(--color-accent-primary);
+  color: var(--color-on-accent-primary);
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.visit > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.github {
+  flex: none;
+  width: 46px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+.visit svg,
+.github svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+}
+
+.stepper {
+  grid-area: stepper;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  margin-top: 16px;
+  border: 2.5px solid var(--color-stroke-ink);
+  border-radius: 14px;
+  background: var(--color-bg-surface);
+  box-shadow: 3px 3px 0 var(--color-shadow-cel);
+  color: var(--color-text-primary);
+}
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 44px;
+  cursor: pointer;
+  border-radius: 11px;
+  transition: background-color 140ms, transform 140ms var(--ease-out);
+}
+.stepper button:active {
+  transform: scale(0.92);
+}
+.stepper svg {
+  width: 22px;
+  height: 22px;
+}
+.stepper span {
+  min-width: 72px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Sails ---- */
+.fleet {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+/* Lines from the Merry's yard to every sail */
+.lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #4b3228;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+:global([data-theme="blackbeard"]) .lines {
+  stroke: #b08a62;
+}
+.lines path {
+  opacity: 0;
+}
+.sail {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--sail-w, 240px);
+  height: var(--sail-h, 160px);
+  visibility: hidden;
+  cursor: pointer;
+  pointer-events: auto;
+  contain: layout style;
+}
+.section[data-dragging] .sail,
+.section[data-moving] .sail {
+  will-change: transform;
+}
+.cloth {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% -8%;
+  transition: translate 220ms var(--ease-out), scale 220ms var(--ease-out);
+}
+/* The yard each sail hangs from: pine, lashed near both ends */
+.cloth::before {
+  content: "";
+  position: absolute;
+  inset: -5px -7px auto;
+  z-index: 1;
+  height: 9px;
+  border-radius: 5px;
+  background:
+    linear-gradient(90deg, transparent 13px, #4b3228 13px 17px, transparent 17px calc(100% - 17px), #4b3228 calc(100% - 17px) calc(100% - 13px), transparent calc(100% - 13px)),
+    linear-gradient(180deg, #e9b679, #b87a3f 60%, #8a5529);
+  box-shadow: 0 2px 4px rgba(20, 10, 30, 0.35);
+}
+.print {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border: 3px solid #fff7e2;
+  border-radius: 3px 3px 7px 7px;
+  background: #fff7e2;
+  text-align: left;
+}
+/* Previews are laid out 240px wide, then sized to the sail like a screenshot */
+.page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 234px;
+  height: calc((var(--sail-h, 160px) - 6px) / var(--print, 1));
+  scale: var(--print, 1);
+  transform-origin: 0 0;
+}
+/* The name is stitched on below the print and folds away as the sail docks */
+.name {
+  position: absolute;
+  inset: calc(100% - 7px) 0 auto;
+  display: none;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 9px 8px;
+  border-radius: 0 0 9px 9px;
+  background: #fff7e2;
+  color: #1b1136;
+  text-align: left;
+  opacity: 0;
+}
+.section[data-named] .name {
+  display: flex;
+}
+.section[data-named] .print {
+  z-index: 1;
+}
+.name canvas {
+  flex: none;
+  width: 50px;
+  height: 40px;
+  border-radius: 5px;
+}
+.name > span {
+  min-width: 0;
+}
+.name span :is(strong, span) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Sized in the front sail's units; the ring scales them to about 14px and 12.5px */
+.name strong {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+.name span span {
+  font-size: 18.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #5a4d78;
+}
+:global([data-theme="blackbeard"]) :is(.name, .print) {
+  background-color: #eadfca;
+  border-color: #eadfca;
+}
+
+.section :focus-visible {
+  outline: 3px solid var(--color-accent-primary);
+  outline-offset: 3px;
+}
+.sail:focus-visible {
+  outline-offset: 9px;
+}
+
+@media (hover: hover) {
+  .stepper button:hover,
+  .github:hover {
+    background: var(--color-bg-surface-alt);
+  }
+  .sail[data-out="1"]:hover .cloth {
+    translate: 0 -8px;
+    scale: 1.05;
+  }
+}
+
+@media (width >= 40rem) {
+  .content {
+    padding: 26px 24px 20px;
+  }
+  .title h2 {
+    font-size: 48px;
+  }
+  .title p {
+    max-width: 48ch;
+    font-size: 16px;
+  }
+  .panel {
+    grid-template: "frame who" auto "frame note" 1fr "frame links" auto / 240px minmax(0, 1fr);
+    column-gap: 20px;
+    row-gap: 12px;
+    justify-self: center;
+    width: min(100%, 560px);
+    padding: 15px 16px 16px;
+  }
+  .frame {
+    aspect-ratio: 3 / 2;
+  }
+  .who h3 {
+    font-size: 21px;
+  }
+  .craft {
+    font-size: 15px;
+  }
+  .note {
+    margin-top: -8px;
+    font-size: 15px;
+  }
+  .stepper {
+    justify-self: center;
+  }
+}
+
+@media (60rem <= width < 75rem) {
+  /* Two lines, clear of the mast */
+  .title h2 {
+    font-size: 44px;
+  }
+  .title p {
+    max-width: 34ch;
+  }
+}
+
+@media (width >= 75rem) {
+  /* Only behind the words, so the mainsail keeps its colours */
+  .section::before {
+    height: 420px;
+    background: radial-gradient(
+      ellipse 430px 300px at 150px 90px,
+      color-mix(in srgb, var(--color-bg-canvas) 58%, transparent) 30%,
+      transparent
+    );
+  }
+  .section {
+    min-height: max(660px, calc(100svh - 75px - var(--tabbar) - var(--lead, 0px)));
+  }
+  .content {
+    padding: 34px 32px 26px;
+  }
+  .title {
+    /* Narrow enough to stay clear of the mainsail */
+    max-width: 370px;
+  }
+  .title h2 {
+    font-size: 56px;
+  }
+  .title p {
+    max-width: 27ch;
+    margin-top: 12px;
+    font-size: 17px;
+  }
+}
+
+/* A phone held sideways: the words across the top, the mainsail left, the card right.
+   Same query as the `landscape-phone` variant in globals.css */
+@media (36rem <= width < 64rem) and (height <= 31.25rem) {
+  .section {
+    min-height: max(290px, calc(100svh - 75px - var(--tabbar) - var(--lead, 0px)));
+  }
+  .content {
+    grid-template: "title title" auto "sea panel" 1fr "stepper panel" auto / 38% minmax(0, 1fr);
+    column-gap: 16px;
+    padding-block: 10px 16px;
+  }
+  .title h2 {
+    font-size: 27px;
+  }
+  .title p {
+    max-width: none;
+    margin-top: 2px;
+    font-size: 14px;
+  }
+  .panel {
+    grid-template: "frame who" auto "frame note" 1fr "links links" auto / 40% minmax(0, 1fr);
+    align-self: center;
+    justify-self: stretch;
+    width: auto;
+    padding: 12px;
+  }
+  .who h3 {
+    font-size: 20px;
+  }
+  .note {
+    margin-top: -9px;
+    font-size: 13.5px;
+  }
+  .stepper {
+    justify-self: start;
+    margin-top: 0;
+  }
+  .section::before {
+    height: 110px;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .who,
+  .note {
+    animation: none;
+  }
+  .sea,
+  .cloth {
+    transition: none;
+  }
+}
+
+:global([data-perf-tier="low"]) .cloth::before {
+  box-shadow: none;
+}
+
+/* The narrowest phones */
+@media (width < 23rem) {
+  .mate {
+    gap: 8px;
+  }
+  .flag {
+    width: 34px;
+    height: 30px;
+  }
+  .who h3 {
+    font-size: 16.5px;
+  }
+}

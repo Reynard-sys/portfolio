@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import type { GearLevel } from "./portfolioData";
+import { getAmbientFrameIntervalMs, getCanvasDpr } from "@/lib/perfProfile";
 
 const GEAR2_HOVER_SELECTOR =
   ".rubber-card, .bento-tile, .poneglyph-slab, .poster-swing, .logbook-row, .rubber-pill, .sea-island-gear, .manga-panel-interactive";
@@ -21,6 +22,8 @@ interface SmokeEmitter {
   seed: number;
   isCompact: boolean;
   isIsland: boolean;
+  borderRadius: number;
+  rect: DOMRect | null;
 }
 
 interface Gear4HoverEntry {
@@ -209,7 +212,7 @@ function drawContainerGear2Smoke(
   emitter: SmokeEmitter,
   elapsedSec: number
 ) {
-  const rect = emitter.el.getBoundingClientRect();
+  const rect = (emitter.rect ??= emitter.el.getBoundingClientRect());
   if (
     rect.width <= 2 ||
     rect.height <= 2 ||
@@ -234,8 +237,7 @@ function drawContainerGear2Smoke(
 
   // Clip out the container's interior (leaving a 3px rim overlap) so text & buttons inside stay 100% legible
   if (!emitter.isIsland) {
-    const computedRadius =
-      parseFloat(window.getComputedStyle(emitter.el).borderTopLeftRadius) || (compact ? 14 : 20);
+    const computedRadius = emitter.borderRadius || (compact ? 14 : 20);
     ctx.beginPath();
     ctx.rect(-120, -120, vw + 240, vh + 240);
     appendRoundedRectPath(
@@ -431,15 +433,23 @@ export function GearHoverEffects({ gearMode }: { gearMode: GearLevel }) {
     let currentTarget: HTMLElement | null = null;
     let rafId = 0;
     let lastTime = 0;
+    let lastDrawTime = 0;
     let seedCounter = 1;
     let cw = 0;
     let ch = 0;
     let cdpr = 1;
 
+    const invalidateEmitterRects = () => {
+      emitters.forEach((em) => {
+        em.rect = null;
+      });
+    };
+
     const syncCanvasSize = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = getCanvasDpr(1.5);
+      invalidateEmitterRects();
       if (w === cw && h === ch && dpr === cdpr) return;
       cw = w;
       ch = h;
@@ -457,11 +467,22 @@ export function GearHoverEffects({ gearMode }: { gearMode: GearLevel }) {
 
     const tick = (now: number) => {
       rafId = 0;
+      if (document.hidden) {
+        lastTime = now;
+        if (emitters.size > 0) rafId = requestAnimationFrame(tick);
+        return;
+      }
+      const minInterval = getAmbientFrameIntervalMs();
+      if (minInterval > 0 && now - lastDrawTime < minInterval) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      lastDrawTime = now;
+
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
       const elapsedSec = now / 1000;
 
-      syncCanvasSize();
       ctx.clearRect(0, 0, cw, ch);
 
       let anyAlive = false;
@@ -511,17 +532,26 @@ export function GearHoverEffects({ gearMode }: { gearMode: GearLevel }) {
               }
             }
           }
+          const isCompact = next.classList.contains("rubber-pill");
+          const isIsland = next.classList.contains("sea-island-gear");
+          const borderRadius = isIsland
+            ? 0
+            : parseFloat(window.getComputedStyle(next).borderTopLeftRadius) ||
+              (isCompact ? 14 : 20);
           em = {
             el: next,
             hovered: true,
             intensity: 0.05,
             seed: (seedCounter++ * 2.17) % 100,
-            isCompact: next.classList.contains("rubber-pill"),
-            isIsland: next.classList.contains("sea-island-gear"),
+            isCompact,
+            isIsland,
+            borderRadius,
+            rect: next.getBoundingClientRect(),
           };
           emitters.set(next, em);
         } else {
           em.hovered = true;
+          em.rect = next.getBoundingClientRect();
         }
         startLoop();
       }
@@ -540,12 +570,14 @@ export function GearHoverEffects({ gearMode }: { gearMode: GearLevel }) {
     document.addEventListener("pointerleave", onPointerOutDoc);
     window.addEventListener("blur", onPointerOutDoc);
     window.addEventListener("resize", syncCanvasSize, { passive: true });
+    window.addEventListener("scroll", invalidateEmitterRects, { passive: true });
 
     return () => {
       window.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerleave", onPointerOutDoc);
       window.removeEventListener("blur", onPointerOutDoc);
       window.removeEventListener("resize", syncCanvasSize);
+      window.removeEventListener("scroll", invalidateEmitterRects);
       if (rafId) cancelAnimationFrame(rafId);
       ctx.clearRect(0, 0, cw, ch);
       emitters.clear();

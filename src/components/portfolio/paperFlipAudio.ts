@@ -161,6 +161,13 @@ export function playPaperFlipSound(
     patSrc.connect(patFilter);
     patFilter.connect(patGain);
     patGain.connect(master);
+    patSrc.onended = () => {
+      try {
+        master.disconnect();
+      } catch {
+        // ignore
+      }
+    };
     patSrc.start(landAt, 0.35, 0.18);
 
     // Phase 4: Extra subtle secondary riffle whisper on multi-sheet variations
@@ -227,6 +234,13 @@ export function playPaperSoftRustle(
     src.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
+    src.onended = () => {
+      try {
+        gain.disconnect();
+      } catch {
+        // ignore
+      }
+    };
     src.start(now, Math.random() * 0.5, 0.16);
   } catch {
     // Ignore audio errors cleanly

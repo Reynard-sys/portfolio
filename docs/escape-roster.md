@@ -1,5 +1,7 @@
 # The Great Escape · Impel Down roster
 
+> Archived mode. See [the current two-act campaign](./escape-breakout.md) for the playable route.
+
 Numbers show the timed route. In [Expedition](./escape-expedition.md), the quay leads first to Blugori Alpha. The route then branches toward the Salt Vault and Furnace Hall. Breaking all six moorings frees the Sunny and opens the route to the warden. Each linked name opens the official Japanese character directory or an arc-era source.
 
 | Order | Encounter in the game | Source and role |

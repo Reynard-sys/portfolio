@@ -1,6 +1,19 @@
 "use client";
 
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import {
+  createAtmosphereState,
+  createOcean,
+  createSkyDome,
+  sampleOceanWave,
+  type AtmosphereState,
+  type OceanRig,
+  type OceanSample,
+} from "@/lib/render3d/atmosphere";
+import { createJollyRogerSailTexture } from "@/lib/render3d/sailTexture";
+import { createCliffGeometry } from "@/lib/render3d/shapes";
+import { createSurface, retireInkOutline } from "@/lib/render3d/surfaces";
 import type { NakamaFriend } from "./nakamaMockData";
 
 /* ============================================================================
@@ -630,7 +643,7 @@ const SCREENTONE_FS = `
     vec3 col = tex.rgb;
 
     // Authentic Shonen Jump B&W Manga Screentone conversion
-    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    float lum = pow(dot(col, vec3(0.2126, 0.7152, 0.0722)), 0.4545);
     float highContrast = clamp((lum - 0.5) * 1.48 + 0.5, 0.0, 1.0);
 
     // Angled 45-deg halftone dot matrix
@@ -646,7 +659,7 @@ const SCREENTONE_FS = `
     // Paper white + crisp dark ink screentone
     vec3 paperTone = vec3(0.95, 0.93, 0.98);
     vec3 inkTone   = vec3(0.08, 0.05, 0.14);
-    vec3 mangaCol  = mix(inkTone, paperTone, mix(highContrast, dotMask, 0.48));
+    vec3 mangaCol  = pow(mix(inkTone, paperTone, mix(highContrast, dotMask, 0.48)), vec3(2.2));
 
     vec3 outCol = mix(col, mangaCol, clamp(uMono, 0.0, 1.0));
 
@@ -659,7 +672,12 @@ const SCREENTONE_FS = `
     float edge = max(edgeX, edgeY);
     outCol = mix(outCol, mix(uAccent, vec3(1.0, 0.9, 0.45), 0.35), edge * (1.0 - uMono) * 0.55);
 
+    // Sheet lighting: brighter where the key light rakes the top-right corner
+    outCol *= 0.8 + 0.2 * smoothstep(-0.3, 1.5, vUv.x * 0.5 + vUv.y);
+
     gl_FragColor = vec4(outCol, tex.a * uOpacity);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -685,344 +703,26 @@ export function createScreentonePortalMaterial(
 }
 
 /* ============================================================================
-   2. CUSTOM GLSL CEL-SHADED ANIME GRAND LINE OCEAN (CPU-SYNCED GERSTNER WAVES)
+   2. GRAND LINE OCEAN + SKY DOME + RED LINE CLIFFS + SEAGULLS
+      Shading lives in lib/render3d/atmosphere; this file only stages it.
    ============================================================================ */
 
-export interface OceanSample {
-  y: number;
-  pitch: number; // rotation around X
-  roll: number; // rotation around Z
-  surgeZ: number; // subtle rhythmic fore/aft wave push
-}
-
-/**
- * Deterministic wave height & slope sampler synced 1:1 with the GLSL Ocean Vertex Shader!
- * Used to rock, pitch, roll, and heave the entire Going Merry ship on the waves!
- */
-export function sampleOceanWave(
-  x: number,
-  z: number,
-  t: number,
-  amp: number
-): OceanSample {
-  const a1 = x * 0.19 + z * 0.08 + t * 1.65;
-  const a2 = z * 0.22 - x * 0.09 - t * 1.32;
-  const a3 = (x - z) * 0.27 + t * 2.15;
-
-  const y =
-    (Math.sin(a1) * 0.58 + Math.cos(a2) * 0.46 + Math.sin(a3) * 0.24) * amp;
-
-  const dydx =
-    (Math.cos(a1) * 0.58 * 0.19 +
-      Math.sin(a2) * 0.46 * 0.09 +
-      Math.cos(a3) * 0.24 * 0.27) *
-    amp;
-  const dydz =
-    (Math.cos(a1) * 0.58 * 0.08 -
-      Math.sin(a2) * 0.46 * 0.22 -
-      Math.cos(a3) * 0.24 * 0.27) *
-    amp;
-
-  return {
-    y,
-    pitch: THREE.MathUtils.clamp(dydz * 0.62, -0.14, 0.14),
-    roll: THREE.MathUtils.clamp(-dydx * 0.68, -0.16, 0.16),
-    surgeZ: Math.sin(t * 1.35) * 0.22 * amp,
-  };
-}
-
-const OCEAN_VS = `
-  uniform float uTime;
-  uniform float uAmp;
-  uniform float uVortex;
-  varying vec3 vWorldPos;
-  varying float vWaveH;
-  varying vec3 vNormalApprox;
-  varying float vRadial;
-
-  void main() {
-    vec3 p = position;
-    float r = length(p.xz);
-    vRadial = r;
-
-    // Optional Knock-Up Stream vortex swirl pull (guard atan(0,0) NaN on center vertex!)
-    float swirl = uVortex * exp(-r * 0.055) * 2.4;
-    float ang = r > 0.001 ? (atan(p.z, p.x) + swirl - uTime * uVortex * 0.45) : 0.0;
-    vec2 sp = mix(p.xz, vec2(cos(ang), sin(ang)) * r, uVortex * 0.42);
-
-    float a1 = sp.x * 0.19 + sp.y * 0.08 + uTime * 1.65;
-    float a2 = sp.y * 0.22 - sp.x * 0.09 - uTime * 1.32;
-    float a3 = (sp.x - sp.y) * 0.27 + uTime * 2.15;
-    float a4 = (sp.x * 0.48 + sp.y * 0.42) - uTime * 2.75;
-
-    float h = (sin(a1) * 0.58 + cos(a2) * 0.46 + sin(a3) * 0.24 + cos(a4) * 0.11) * uAmp;
-
-    // Vortex funnel lip rises slightly near the center for Finalist 03
-    float funnelDip = uVortex * (-1.35 * exp(-r * 0.24) + 0.55 * exp(-pow((r - 5.2) * 0.22, 2.0)));
-    p.y += h + funnelDip;
-
-    float dydx = (cos(a1) * 0.1102 + sin(a2) * 0.0414 + cos(a3) * 0.0648) * uAmp;
-    float dydz = (cos(a1) * 0.0464 - sin(a2) * 0.1012 - cos(a3) * 0.0648) * uAmp;
-    vNormalApprox = normalize(vec3(-dydx, 1.0, -dydz));
-    vWaveH = h / max(0.25, uAmp);
-
-    vec4 wp = modelMatrix * vec4(p, 1.0);
-    vWorldPos = wp.xyz;
-    gl_Position = projectionMatrix * viewMatrix * wp;
-  }
-`;
-
-const OCEAN_FS = `
-  uniform float uTime;
-  uniform float uDawn;
-  uniform float uDark;
-  uniform float uFlash;
-  uniform float uWakeRadius;
-  uniform float uVortex;
-  uniform vec3 uFogColor;
-  uniform float uFogDensity;
-
-  varying vec3 vWorldPos;
-  varying float vWaveH;
-  varying vec3 vNormalApprox;
-  varying float vRadial;
-
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-  }
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-      u.y
-    );
-  }
-
-  void main() {
-    vec3 N = normalize(vNormalApprox);
-    vec3 L = normalize(vec3(0.35, 0.82, -0.55));
-    float ndl = clamp(dot(N, L), 0.0, 1.0);
-
-    // 3-band crisp anime cel-water lighting step!
-    float celBand = step(0.45, ndl) * 0.5 + step(0.76, ndl) * 0.5;
-    float heightNorm = clamp(vWaveH * 0.45 + 0.5, 0.0, 1.0);
-
-    // Storm palettes (Deep One Piece Reverse Mountain indigo-teal vs Blackbeard Abyss)
-    vec3 stormDeepLight  = vec3(0.035, 0.105, 0.26);
-    vec3 stormMidLight   = vec3(0.075, 0.245, 0.46);
-    vec3 stormCrestLight = vec3(0.18, 0.47, 0.68);
-
-    vec3 stormDeepDark   = vec3(0.035, 0.02, 0.11);
-    vec3 stormMidDark    = vec3(0.11, 0.06, 0.28);
-    vec3 stormCrestDark  = vec3(0.28, 0.16, 0.52);
-
-    // Dawn palettes (Sunlit Grand Line Turquoise vs Blackbeard Sovereign Violet-Gold Sea)
-    vec3 dawnDeepLight   = vec3(0.03, 0.26, 0.48);
-    vec3 dawnMidLight    = vec3(0.07, 0.50, 0.69);
-    vec3 dawnCrestLight  = vec3(0.22, 0.78, 0.85);
-
-    vec3 dawnDeepDark    = vec3(0.07, 0.03, 0.18);
-    vec3 dawnMidDark     = vec3(0.20, 0.08, 0.40);
-    vec3 dawnCrestDark   = vec3(0.55, 0.26, 0.72);
-
-    vec3 deepCol  = mix(mix(stormDeepLight, stormDeepDark, uDark), mix(dawnDeepLight, dawnDeepDark, uDark), uDawn);
-    vec3 midCol   = mix(mix(stormMidLight, stormMidDark, uDark), mix(dawnMidLight, dawnMidDark, uDark), uDawn);
-    vec3 crestCol = mix(mix(stormCrestLight, stormCrestDark, uDark), mix(dawnCrestLight, dawnCrestDark, uDark), uDawn);
-
-    vec3 col = mix(deepCol, midCol, clamp(celBand * 0.6 + heightNorm * 0.5, 0.0, 1.0));
-    col = mix(col, crestCol, smoothstep(0.56, 0.86, heightNorm + celBand * 0.18));
-
-    // Hand-drawn stylized anime wave foam bands & wind-whipped sea streaks
-    vec2 foamUv = vWorldPos.xz * 0.26 + vec2(uTime * 0.32, -uTime * 0.24);
-    float fNoise = noise(foamUv * 2.1) * 0.65 + noise(foamUv * 4.8 - uTime * 0.4) * 0.35;
-    float crestFoam = smoothstep(0.73, 0.86, heightNorm + fNoise * 0.22);
-
-    // Sweeping anime horizontal white foam streaks across swells
-    float streakNoise = noise(vec2(vWorldPos.x * 0.18 + uTime * 0.55, vWorldPos.z * 0.85));
-    float streaks = smoothstep(0.76, 0.84, streakNoise) * smoothstep(0.42, 0.72, heightNorm) * 0.65;
-
-    // Foaming Hull Wake Ring crashing around Going Merry (or Knock-Up Vortex spiral!)
-    float wakeDist = abs(vRadial - uWakeRadius);
-    float wakeWave = sin(vRadial * 2.6 - uTime * 4.4) * 0.5 + 0.5;
-    float hullWake = smoothstep(2.2, 0.0, wakeDist) * smoothstep(0.32, 0.74, wakeWave * 0.6 + fNoise * 0.55);
-
-    // Spiral Knock-Up Stream vortex foam ribbons when uVortex > 0 (crisp anime streaks, NaN-safe!)
-    float vAng = vRadial > 0.001 ? atan(vWorldPos.z, vWorldPos.x) : 0.0;
-    float spiralVal = sin(vAng * 6.0 + vRadial * 1.15 - uTime * 3.8);
-    float vortexFoam = uVortex * smoothstep(16.0, 2.2, vRadial) * smoothstep(0.66, 0.88, spiralVal * 0.52 + fNoise * 0.56);
-
-    float totalFoam = clamp(crestFoam + streaks + hullWake * 0.88 + vortexFoam * 0.88, 0.0, 1.0);
-
-    vec3 foamCol = mix(
-      mix(vec3(0.86, 0.95, 1.0), vec3(0.76, 0.72, 1.0), uDark * 0.65),
-      mix(vec3(0.98, 0.99, 0.94), vec3(0.68, 0.84, 1.0), uDark * 0.78),
-      uDawn
-    );
-    col = mix(col, foamCol, totalFoam);
-
-    // Sunlit golden shimmer path across the Dawn horizon (-Z), suppressed inside vortex eye
-    vec3 V = normalize(cameraPosition - vWorldPos);
-    vec3 sunDir = normalize(vec3(0.0, 0.22, -1.0));
-    vec3 H = normalize(V + sunDir);
-    float spec = pow(max(dot(N, H), 0.0), 48.0);
-    float vortexSpecMask = mix(1.0, smoothstep(2.8, 7.5, vRadial), uVortex);
-    float celSpec = step(0.42, spec) * uDawn * vortexSpecMask;
-    col += mix(vec3(1.0, 0.92, 0.58), vec3(0.98, 0.72, 0.25), uDark) * celSpec * mix(0.75, 0.32, uDark);
-
-    // Storm lightning sheen across wet wave tops
-    col += mix(vec3(0.75, 0.9, 1.0), vec3(0.75, 0.55, 1.0), uDark) * uFlash * (0.25 + celBand * 0.45);
-
-    // Atmospheric distance fog matching the sky dome seamlessly
-    float dist = length(cameraPosition - vWorldPos);
-    float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
-    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
-
-    gl_FragColor = vec4(col, 1.0);
-  }
-`;
-
-export interface AnimeOceanRig {
-  mesh: THREE.Mesh;
-  uniforms: {
-    uTime: { value: number };
-    uAmp: { value: number };
-    uDawn: { value: number };
-    uDark: { value: number };
-    uFlash: { value: number };
-    uWakeRadius: { value: number };
-    uVortex: { value: number };
-    uFogColor: { value: THREE.Color };
-    uFogDensity: { value: number };
-  };
-}
+export { sampleOceanWave };
+export type { OceanSample };
+export type AnimeOceanRig = OceanRig;
 
 export function createAnimeOcean(
   tracker: ResourceTracker,
   opts?: { y?: number; wakeRadius?: number; vortex?: number }
 ): AnimeOceanRig {
-  const geo = tracker.trackGeo(new THREE.PlaneGeometry(118, 118, 64, 64));
-  geo.rotateX(-Math.PI / 2);
-
-  const uniforms = {
-    uTime: { value: 0 },
-    uAmp: { value: 0.75 },
-    uDawn: { value: 0 },
-    uDark: { value: 0 },
-    uFlash: { value: 0 },
-    uWakeRadius: { value: opts?.wakeRadius ?? 6.9 },
-    uVortex: { value: opts?.vortex ?? 0 },
-    uFogColor: { value: new THREE.Color(0x162448) },
-    uFogDensity: { value: 0.021 },
-  };
-
-  const mat = tracker.trackMat(
-    new THREE.ShaderMaterial({
-      vertexShader: OCEAN_VS,
-      fragmentShader: OCEAN_FS,
-      uniforms,
-    })
-  );
-
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.y = opts?.y ?? -1.55;
-  return { mesh, uniforms };
+  return createOcean(tracker, opts);
 }
-
-/* ============================================================================
-   3. GRAND LINE SKY DOME + RED LINE CLIFFS + SUNBEAMS + FLAPPING 3D SEAGULLS
-   ============================================================================ */
-
-const SKY_VS = `
-  varying vec3 vWorldDir;
-  void main() {
-    vWorldDir = normalize(position);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const SKY_FS = `
-  uniform float uTime;
-  uniform float uDawn;
-  uniform float uFlash;
-  uniform float uDark;
-  uniform float uGear2;
-  varying vec3 vWorldDir;
-
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-  }
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-      u.y
-    );
-  }
-
-  void main() {
-    vec3 dir = normalize(vWorldDir);
-    float up = clamp(dir.y, 0.0, 1.0);
-
-    vec3 stormZenith = mix(vec3(0.045, 0.078, 0.21), vec3(0.028, 0.014, 0.07), uDark);
-    vec3 stormHoriz  = mix(vec3(0.145, 0.235, 0.45), vec3(0.12, 0.06, 0.24), uDark);
-    vec3 stormCol    = mix(stormHoriz, stormZenith, pow(up, 0.62));
-
-    vec3 dawnZenith  = mix(vec3(0.11, 0.42, 0.85), vec3(0.08, 0.03, 0.22), uDark);
-    vec3 dawnMid     = mix(vec3(0.96, 0.62, 0.34), vec3(0.42, 0.13, 0.60), uDark);
-    vec3 dawnHoriz   = mix(vec3(1.0, 0.90, 0.56), vec3(0.96, 0.64, 0.14), uDark);
-
-    vec3 dawnCol = mix(dawnHoriz, dawnMid, smoothstep(0.0, 0.32, up));
-    dawnCol = mix(dawnCol, dawnZenith, smoothstep(0.25, 0.82, up));
-
-    vec3 col = mix(stormCol, dawnCol, uDawn);
-
-    // Puffy 2-band One Piece anime cumulus clouds drifting across sky
-    vec2 cloudUV = dir.xz / (abs(dir.y) + 0.34) * 1.4 + vec2(uTime * 0.035, -uTime * 0.02);
-    float c1 = noise(cloudUV * 1.35);
-    float c2 = noise(cloudUV * 2.85 + 3.7);
-    float cloudVal = c1 * 0.65 + c2 * 0.35;
-    float cloudBase = smoothstep(0.40, 0.48, cloudVal) * smoothstep(0.02, 0.20, up);
-    float cloudRim  = smoothstep(0.56, 0.64, cloudVal) * smoothstep(0.04, 0.22, up);
-
-    vec3 cStormBase = mix(vec3(0.09, 0.14, 0.30), vec3(0.07, 0.03, 0.15), uDark);
-    vec3 cStormRim  = mix(vec3(0.24, 0.34, 0.56), vec3(0.22, 0.12, 0.42), uDark);
-    vec3 cDawnBase  = mix(vec3(0.94, 0.87, 0.82), vec3(0.45, 0.20, 0.68), uDark);
-    vec3 cDawnRim   = mix(vec3(1.0, 0.99, 0.94), vec3(0.98, 0.74, 0.26), uDark);
-
-    col = mix(col, mix(cStormBase, cDawnBase, uDawn), cloudBase * mix(0.68, 0.44, uDawn));
-    col = mix(col, mix(cStormRim, cDawnRim, uDawn), cloudRim * mix(0.45, 0.62, uDawn));
-
-    // Grand Line Rising Sun / Blackbeard Eclipse Corona behind horizon (-Z)
-    vec3 sunDir = normalize(vec3(0.0, 0.22, -1.0));
-    float sunDot = max(dot(dir, sunDir), 0.0);
-    float sunDisc = smoothstep(0.986, 0.994, sunDot);
-    float sunHalo = pow(sunDot, 10.0) * 0.72;
-    vec3 sunColor = mix(vec3(1.0, 0.95, 0.72), vec3(1.0, 0.72, 0.16), uDark);
-    col += sunColor * (sunHalo + sunDisc * 1.15) * uDawn;
-
-    float eclipseCore = smoothstep(0.9935, 0.9972, sunDot) * uDark * uDawn;
-    col = mix(col, vec3(0.03, 0.012, 0.06), eclipseCore);
-
-    // Gear 2 Crimson Sky Heat Flush (used in Finalist 02 Roulette!)
-    col = mix(col, col * vec3(1.15, 0.68, 0.76) + vec3(0.26, 0.02, 0.07), uGear2 * 0.62);
-
-    // Storm lightning illumination across upper clouds
-    float flashGlow = uFlash * (0.35 + cloudBase * 0.85) * smoothstep(-0.05, 0.45, dir.y);
-    vec3 flashTint = mix(vec3(0.76, 0.90, 1.0), vec3(0.78, 0.58, 1.0), uDark);
-    col += flashTint * flashGlow;
-
-    gl_FragColor = vec4(col, 1.0);
-  }
-`;
 
 export interface GrandLineSkyRig {
   group: THREE.Group;
+  /** Sky dome mesh, reused by the pipeline to bake reflections. */
+  dome: THREE.Mesh;
+  atmosphere: AtmosphereState;
   uniforms: {
     uTime: { value: number };
     uDawn: { value: number };
@@ -1035,89 +735,42 @@ export interface GrandLineSkyRig {
 
 export function createGrandLineSkySystem(
   tracker: ResourceTracker,
-  toonGradient: THREE.DataTexture
+  _toonGradient?: THREE.DataTexture
 ): GrandLineSkyRig {
   const group = new THREE.Group();
+  const atmosphere = createAtmosphereState(tracker);
+  const sky = createSkyDome(tracker, atmosphere);
+  group.add(sky.mesh);
 
   const uniforms = {
-    uTime: { value: 0 },
+    uTime: sky.uniforms.uTime,
     uDawn: { value: 0 },
-    uFlash: { value: 0 },
+    uFlash: sky.uniforms.uFlash,
     uDark: { value: 0 },
-    uGear2: { value: 0 },
+    uGear2: sky.uniforms.uHeat,
   };
-  const skyMat = tracker.trackMat(
-    new THREE.ShaderMaterial({
-      vertexShader: SKY_VS,
-      fragmentShader: SKY_FS,
-      uniforms,
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-    })
-  );
-  group.add(
-    new THREE.Mesh(tracker.trackGeo(new THREE.SphereGeometry(72, 32, 20)), skyMat)
-  );
 
-  // Distant Reverse Mountain / Red Line Flat-Topped Mesa Cliffs on Port & Starboard Horizon
-  const cliffMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({
-      color: 0x5c2e2c,
-      gradientMap: toonGradient,
-    })
-  );
+  // Reverse Mountain / Red Line mesas on the port and starboard horizon
+  const cliffMat = createSurface(tracker, "rock", {
+    color: 0x8a4a3c,
+    vertexColors: true,
+    detailScale: 5.5,
+    detailBump: 0.02,
+  });
   const cliffSpecs = [
-    { x: -38, z: -40, sx: 14, sy: 10.5, sz: 9, ry: 0.25 },
-    { x: -27, z: -45, sx: 10.5, sy: 6.8, sz: 7.5, ry: -0.18 },
-    { x: 38, z: -40, sx: 15, sy: 11.2, sz: 9.5, ry: -0.28 },
-    { x: 26, z: -45, sx: 10, sy: 7.2, sz: 7.5, ry: 0.22 },
+    { x: -38, z: -40, sx: 14, sy: 11.5, sz: 9, ry: 0.25 },
+    { x: -26, z: -46, sx: 10.5, sy: 7.2, sz: 7.5, ry: 1.9 },
+    { x: 38, z: -40, sx: 15, sy: 12.4, sz: 9.5, ry: 3.4 },
+    { x: 26, z: -46, sx: 10, sy: 7.6, sz: 7.5, ry: 4.6 },
   ];
-  // Sculpted tapered Red Line mesa crags (flat-topped plateau instead of pointed pyramids!)
-  const cliffGeo = tracker.trackGeo(new THREE.CylinderGeometry(0.54, 1.08, 1, 9));
+  const cliffGeo = tracker.trackGeo(createCliffGeometry());
   cliffSpecs.forEach((c) => {
     const m = new THREE.Mesh(cliffGeo, cliffMat);
     m.position.set(c.x, c.sy * 0.34 - 2.4, c.z);
     m.scale.set(c.sx, c.sy, c.sz);
     m.rotation.y = c.ry;
+    m.userData.noShadow = true;
     group.add(m);
-  });
-
-  // Volumetric Dawn Sunbeam Shafts fanning high across the sky (never clipping ocean base!)
-  const sunbeamGroup = new THREE.Group();
-  sunbeamGroup.position.set(0, 12.2, -18.5);
-  group.add(sunbeamGroup);
-
-  const sunbeamMats: THREE.MeshBasicMaterial[] = [];
-  const beamSpecs = [
-    { x: -4.2, rotZ: -0.36, topR: 0.55, botR: 2.6, len: 19 },
-    { x: -1.4, rotZ: -0.14, topR: 0.72, botR: 3.0, len: 19.5 },
-    { x: 1.5, rotZ: 0.14, topR: 0.68, botR: 2.9, len: 19.5 },
-    { x: 4.3, rotZ: 0.36, topR: 0.55, botR: 2.5, len: 19 },
-  ];
-  beamSpecs.forEach((b) => {
-    const m = tracker.trackMat(
-      new THREE.MeshBasicMaterial({
-        color: 0xfde68a,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        fog: false,
-      })
-    );
-    sunbeamMats.push(m);
-    const cone = new THREE.Mesh(
-      tracker.trackGeo(
-        new THREE.CylinderGeometry(b.topR, b.botR, b.len, 12, 1, true)
-      ),
-      m
-    );
-    cone.position.set(b.x, 0, 0);
-    cone.rotation.z = b.rotZ;
-    cone.rotation.x = 0.2;
-    sunbeamGroup.add(cone);
   });
 
   // 7 Flapping 3D Grand Line Seagulls gliding in Dawn / Sunlit Sea!
@@ -1164,11 +817,9 @@ export function createGrandLineSkySystem(
     });
   }
 
-  const cBeamLight = new THREE.Color(0xfde68a);
-  const cBeamDark = new THREE.Color(0xf59e0b);
-  const cCliffStorm = new THREE.Color(0x281e38);
-  const cCliffDawn = new THREE.Color(0x7c3b2e);
-  const cCliffDark = new THREE.Color(0x1f1230);
+  const cCliffStorm = new THREE.Color(0x4a3a48);
+  const cCliffDawn = new THREE.Color(0xa4573f);
+  const cCliffDark = new THREE.Color(0x35244a);
   const tmpCol = new THREE.Color();
 
   const update = (
@@ -1181,16 +832,10 @@ export function createGrandLineSkySystem(
     uniforms.uTime.value = elapsed;
     uniforms.uDawn.value = dawn;
     uniforms.uDark.value = dark;
+    atmosphere.apply(dawn, dark);
 
     tmpCol.lerpColors(cCliffStorm, cCliffDawn, dawn);
     cliffMat.color.lerpColors(tmpCol, cCliffDark, dark * 0.65);
-
-    sunbeamGroup.rotation.z = Math.sin(elapsed * 0.28) * 0.035;
-    tmpCol.lerpColors(cBeamLight, cBeamDark, dark);
-    sunbeamMats.forEach((m, idx) => {
-      m.color.copy(tmpCol);
-      m.opacity = dawn * (0.14 + Math.sin(elapsed * 0.9 + idx * 1.4) * 0.035);
-    });
 
     gullMat.opacity = THREE.MathUtils.clamp((dawn - 0.15) * 1.15, 0, 0.92);
     gullGroup.visible = gullMat.opacity > 0.02;
@@ -1210,7 +855,7 @@ export function createGrandLineSkySystem(
     }
   };
 
-  return { group, uniforms, update };
+  return { group, dome: sky.mesh, atmosphere, uniforms, update };
 }
 
 /* ============================================================================
@@ -1289,113 +934,6 @@ function createDeckPlanksTexture(tracker: ResourceTracker): THREE.CanvasTexture 
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2.4, 2.4);
-  tex.needsUpdate = true;
-  return tracker.trackTex(tex);
-}
-
-/** Iconic Going Merry Straw Hat Jolly Roger Sail Canvas Texture */
-function createJollyRogerSailTexture(
-  tracker: ResourceTracker
-): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext("2d")!;
-
-  ctx.fillStyle = "#FAF5E8";
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle stitched canvas sail panels
-  ctx.strokeStyle = "rgba(120, 96, 68, 0.24)";
-  ctx.lineWidth = 2;
-  for (let y = 64; y < 512; y += 64) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(512, y);
-    ctx.stroke();
-  }
-
-  // Straw Hat Pirate Jolly Roger centered on the sail!
-  ctx.save();
-  ctx.translate(256, 266);
-
-  // Crossbones
-  ctx.strokeStyle = "#161124";
-  ctx.lineWidth = 22;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(-124, -84);
-  ctx.lineTo(124, 92);
-  ctx.moveTo(124, -84);
-  ctx.lineTo(-124, 92);
-  ctx.stroke();
-
-  ctx.strokeStyle = "#FFFFFF";
-  ctx.lineWidth = 11;
-  ctx.stroke();
-
-  // Skull cranium + grin jaw
-  ctx.fillStyle = "#FFFFFF";
-  ctx.strokeStyle = "#161124";
-  ctx.lineWidth = 9;
-  ctx.beginPath();
-  ctx.arc(0, 12, 66, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  fillRoundRect(ctx, -44, 54, 88, 42, 14);
-  ctx.fill();
-  ctx.stroke();
-
-  // Teeth lines
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(-42, 74);
-  ctx.lineTo(42, 74);
-  ctx.moveTo(-18, 56);
-  ctx.lineTo(-18, 94);
-  ctx.moveTo(0, 56);
-  ctx.lineTo(0, 94);
-  ctx.moveTo(18, 56);
-  ctx.lineTo(18, 94);
-  ctx.stroke();
-
-  // Eyes & Nose
-  ctx.fillStyle = "#161124";
-  ctx.beginPath();
-  ctx.arc(-24, 14, 15, 0, Math.PI * 2);
-  ctx.arc(24, 14, 15, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(0, 38, 7, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Golden Straw Hat + Crimson Band!
-  ctx.fillStyle = "#F59E0B";
-  ctx.strokeStyle = "#161124";
-  ctx.lineWidth = 8;
-  ctx.beginPath();
-  ctx.arc(0, -34, 68, Math.PI, 0);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Red Hat Band
-  ctx.fillStyle = "#DC2626";
-  ctx.fillRect(-66, -46, 132, 18);
-  ctx.strokeRect(-66, -46, 132, 18);
-
-  // Wide Straw Hat Brim
-  ctx.fillStyle = "#FBBF24";
-  ctx.beginPath();
-  ctx.ellipse(0, -28, 108, 16, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.restore();
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tracker.trackTex(tex);
 }
@@ -1612,18 +1150,21 @@ export function createGoingMerryShip(
   const shipGroup = new THREE.Group();
   const mastZ = opts?.mastZ ?? -10.8;
 
-  const inkOutlineMat = tracker.trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0x1b1136,
-      side: THREE.BackSide,
-    })
+  const inkOutlineMat = retireInkOutline(
+    tracker.trackMat(
+      new THREE.MeshBasicMaterial({ color: 0x1b1136, side: THREE.BackSide })
+    )
   );
 
   // 1. Wide Wet Planked Quarter-Deck (radius 6.8)
   const deckTex = createDeckPlanksTexture(tracker);
-  const deckMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ map: deckTex, gradientMap: toonGradient })
-  );
+  const deckMat = createSurface(tracker, "wood", {
+    map: deckTex,
+    bumpMap: deckTex,
+    bumpScale: 2.2,
+    detailBump: 0.012,
+    roughness: 0.6,
+  });
   const deckRadius = 6.8;
   const deckTop = new THREE.Mesh(
     tracker.trackGeo(
@@ -1660,9 +1201,7 @@ export function createGoingMerryShip(
   shipGroup.add(deckPuddle);
 
   // Wooden Hull descending deeply into the ocean swells
-  const hullMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0x5c351c, gradientMap: toonGradient })
-  );
+  const hullMat = createSurface(tracker, "wood", { color: 0x5c351c });
   const hullLower = new THREE.Mesh(
     tracker.trackGeo(
       new THREE.CylinderGeometry(deckRadius + 0.16, deckRadius - 0.7, 2.8, 42)
@@ -1672,18 +1211,10 @@ export function createGoingMerryShip(
   hullLower.position.y = -1.75;
   shipGroup.add(hullLower);
 
-  const merryWhiteMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0xf5f0e4, gradientMap: toonGradient })
-  );
-  const merryTrimMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0x7a421e, gradientMap: toonGradient })
-  );
-  const goldAccentMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0xf59e0b, gradientMap: toonGradient })
-  );
-  const ironMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0x262538, gradientMap: toonGradient })
-  );
+  const merryWhiteMat = createSurface(tracker, "paintedWood", { color: 0xf5f0e4 });
+  const merryTrimMat = createSurface(tracker, "lacquer", { color: 0x7a421e });
+  const goldAccentMat = createSurface(tracker, "gold", { color: 0xf59e0b });
+  const ironMat = createSurface(tracker, "iron", { color: 0x262538 });
 
   // Iconic Going Merry white outer hull sheer stripe
   const whiteStripe = new THREE.Mesh(
@@ -1725,7 +1256,10 @@ export function createGoingMerryShip(
     new THREE.Vector2(0.084, 0.88),
     new THREE.Vector2(0.088, 1.04),
   ];
-  const balGeo = tracker.trackGeo(new THREE.LatheGeometry(balusterPts, 10));
+  const balGeo = tracker.trackGeo(new THREE.LatheGeometry(
+      new THREE.SplineCurve(balusterPts).getPoints(22),
+      18
+    ));
   const balOutGeo = tracker.trackGeo(
     new THREE.LatheGeometry(
       balusterPts.map((p) => new THREE.Vector2(p.x + 0.022, p.y)),
@@ -1812,7 +1346,7 @@ export function createGoingMerryShip(
     new THREE.MeshStandardMaterial({
       color: 0xfde68a,
       emissive: 0xf59e0b,
-      emissiveIntensity: 1.9,
+      emissiveIntensity: 3.2,
       roughness: 0.2,
     })
   );
@@ -1831,7 +1365,7 @@ export function createGoingMerryShip(
     shipGroup.add(pivot);
 
     const cap = new THREE.Mesh(
-      tracker.trackGeo(new THREE.ConeGeometry(0.16, 0.15, 8)),
+      tracker.trackGeo(new THREE.ConeGeometry(0.16, 0.15, 18)),
       ironMat
     );
     cap.position.y = -0.14;
@@ -1894,18 +1428,12 @@ export function createGoingMerryShip(
   mastGroup.add(yardarm);
 
   // Billowing Mainsail painted with the Straw Hat Jolly Roger!
-  const sailGeo = tracker.trackGeo(new THREE.PlaneGeometry(8.6, 5.6, 14, 10));
+  const sailGeo = tracker.trackGeo(new THREE.PlaneGeometry(8.6, 5.6, 22, 16));
   const sailBasePos = Float32Array.from(
     (sailGeo.attributes.position as THREE.BufferAttribute).array as Float32Array
   );
   const sailTex = createJollyRogerSailTexture(tracker);
-  const sailMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({
-      map: sailTex,
-      gradientMap: toonGradient,
-      side: THREE.DoubleSide,
-    })
-  );
+  const sailMat = createSurface(tracker, "cloth", { map: sailTex, side: THREE.DoubleSide });
   const sailMesh = new THREE.Mesh(sailGeo, sailMat);
   sailMesh.position.set(0, 6.75, 0.52);
   sailMesh.visible = opts?.includeSail !== false;
@@ -2082,8 +1610,8 @@ export function createGoingMerryShip(
 
     // Gentle pendulum-lag swinging deck lanterns!
     lanternGlassMat.emissiveIntensity = THREE.MathUtils.lerp(
-      2.1 + dark * 0.7,
-      1.15,
+      4.6 + dark * 1.6,
+      1.6,
       dawn
     );
     swingingLanterns.forEach((l) => {
@@ -2228,9 +1756,12 @@ export function createCelOathBarrel(
   }
 
   const sideTex = createCelBarrelSideTexture(tracker);
-  const sideMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ map: sideTex, gradientMap: toonGradient })
-  );
+  const sideMat = createSurface(tracker, "wood", {
+    map: sideTex,
+    bumpMap: sideTex,
+    bumpScale: 1.6,
+    detailBump: 0.012,
+  });
   const bodyMesh = new THREE.Mesh(
     tracker.trackGeo(new THREE.LatheGeometry(profile, 34)),
     sideMat
@@ -2254,9 +1785,7 @@ export function createCelOathBarrel(
   );
 
   // Raised 3D Forged Iron Hoops
-  const ironMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0x262538, gradientMap: toonGradient })
-  );
+  const ironMat = createSurface(tracker, "iron", { color: 0x262538 });
   [0.18, 0.56, 1.09, 1.47].forEach((hyFrac) => {
     const hy = (hyFrac / 1.66) * barrelH;
     const t = hy / barrelH;
@@ -2272,9 +1801,12 @@ export function createCelOathBarrel(
 
   // Recessed Compass-Carved Oak Lid
   const lidTex = createCelBarrelLidTexture(tracker);
-  const lidMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ map: lidTex, gradientMap: toonGradient })
-  );
+  const lidMat = createSurface(tracker, "wood", {
+    map: lidTex,
+    bumpMap: lidTex,
+    bumpScale: 1.4,
+    detailBump: 0.01,
+  });
   const lidMesh = new THREE.Mesh(
     tracker.trackGeo(
       new THREE.CylinderGeometry(baseR * 0.94, baseR * 0.94, 0.08, 34)
@@ -2285,9 +1817,7 @@ export function createCelOathBarrel(
   lidMesh.userData = { kind: "barrel" };
   group.add(lidMesh);
 
-  const rimMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0x7c431f, gradientMap: toonGradient })
-  );
+  const rimMat = createSurface(tracker, "wood", { color: 0x7c431f });
   const lidRim = new THREE.Mesh(
     tracker.trackGeo(new THREE.TorusGeometry(baseR * 0.96, 0.052, 10, 34)),
     rimMat
@@ -2324,9 +1854,7 @@ export function createCelOathBarrel(
   const haloGeo = tracker.trackGeo(
     new THREE.RingGeometry(n > 10 ? 0.085 : 0.11, n > 10 ? 0.14 : 0.18, 14)
   );
-  const socketMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0x3b3454, gradientMap: toonGradient })
-  );
+  const socketMat = createSurface(tracker, "iron", { color: 0x3b3454 });
 
   crew.forEach((friend, idx) => {
     const dualRing = n > 10;
@@ -2507,33 +2035,23 @@ export function createOnePieceStompRig(
   luffyLeg.visible = false;
   group.add(luffyLeg);
 
-  const skinMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0xf7c59f, gradientMap: toonGradient })
-  );
-  const denimMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0x2563eb, gradientMap: toonGradient })
-  );
-  const furCuffMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0xf8fafc, gradientMap: toonGradient })
-  );
-  const strawSoleMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0xd9a04e, gradientMap: toonGradient })
-  );
-  const redStrapMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0xdc2626, gradientMap: toonGradient })
-  );
+  const skinMat = createSurface(tracker, "skin", { color: 0xf7c59f });
+  const denimMat = createSurface(tracker, "cloth", { color: 0x2563eb });
+  const furCuffMat = createSurface(tracker, "cloth", { color: 0xf8fafc });
+  const strawSoleMat = createSurface(tracker, "straw", { color: 0xd9a04e });
+  const redStrapMat = createSurface(tracker, "cloth", { color: 0xdc2626 });
 
   // Sole sits right at y = 0 in local leg coordinates!
   addCelPart(
     luffyLeg,
-    tracker.trackGeo(new THREE.BoxGeometry(0.46, 0.1, 0.92)),
+    tracker.trackGeo(new RoundedBoxGeometry(0.46, 0.1, 0.92, 5, 0.042)),
     strawSoleMat,
     [0, 0.05, 0.16]
   );
   // Foot arch
   addCelPart(
     luffyLeg,
-    tracker.trackGeo(new THREE.BoxGeometry(0.36, 0.2, 0.72)),
+    tracker.trackGeo(new RoundedBoxGeometry(0.36, 0.2, 0.72, 5, 0.084)),
     skinMat,
     [0, 0.18, 0.1]
   );
@@ -2577,37 +2095,29 @@ export function createOnePieceStompRig(
   zoroLeg.visible = false;
   group.add(zoroLeg);
 
-  const bootLeatherMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0x1e1d2b, gradientMap: toonGradient })
-  );
-  const bootSoleMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0x0f0e17, gradientMap: toonGradient })
-  );
-  const brassMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0xfbbf24, gradientMap: toonGradient })
-  );
-  const zoroPantMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0x164e38, gradientMap: toonGradient })
-  );
+  const bootLeatherMat = createSurface(tracker, "leather", { color: 0x1e1d2b });
+  const bootSoleMat = createSurface(tracker, "leather", { color: 0x0f0e17 });
+  const brassMat = createSurface(tracker, "brass", { color: 0xfbbf24 });
+  const zoroPantMat = createSurface(tracker, "cloth", { color: 0x164e38 });
 
   // Heavy Treaded Pirate Boot Sole at y = 0
   addCelPart(
     zoroLeg,
-    tracker.trackGeo(new THREE.BoxGeometry(0.46, 0.13, 0.96)),
+    tracker.trackGeo(new RoundedBoxGeometry(0.46, 0.13, 0.96, 5, 0.055)),
     bootSoleMat,
     [0, 0.065, 0.16]
   );
   // Boot Toe & Vamp
   addCelPart(
     zoroLeg,
-    tracker.trackGeo(new THREE.BoxGeometry(0.42, 0.28, 0.82)),
+    tracker.trackGeo(new RoundedBoxGeometry(0.42, 0.28, 0.82, 5, 0.118)),
     bootLeatherMat,
     [0, 0.22, 0.12]
   );
   // Brass Ankle Buckle Strap
   addCelPart(
     zoroLeg,
-    tracker.trackGeo(new THREE.BoxGeometry(0.47, 0.1, 0.16)),
+    tracker.trackGeo(new RoundedBoxGeometry(0.47, 0.1, 0.16, 5, 0.042)),
     brassMat,
     [0, 0.34, 0.18],
     [0, 0, 0],
@@ -2757,7 +2267,7 @@ export function createOnePieceStompRig(
   // --- F. 36 CEL-SHADED 3D RAINWATER SPLASH DROPLETS (SHRINK TO EXIT!) ---
   const dropletGeo = tracker.trackGeo(new THREE.SphereGeometry(0.09, 8, 8));
   const dropletMat = tracker.trackMat(
-    new THREE.MeshToonMaterial({ color: 0xbae6fd, gradientMap: toonGradient })
+    new THREE.MeshStandardMaterial({ color: 0xdff4ff, roughness: 0.06, envMapIntensity: 1.6 })
   );
   const droplets: Array<{
     mesh: THREE.Mesh;

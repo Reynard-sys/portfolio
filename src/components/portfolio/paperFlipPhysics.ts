@@ -825,12 +825,13 @@ export function evaluatePaperLeafFrame(
 export function evaluateMobileLeafFrame(
   profile: PaperFlipProfile,
   rawProgress: number,
-  dir: FlipDirection
+  dir: FlipDirection,
+  stripCount: number = MOBILE_STRIP_COUNT
 ): MobileLeafFrame {
   const p = clamp(rawProgress, 0, 1);
   // For "prev", run the peel curve in reverse so the arriving sheet lays down onto the stack
   const effectiveP = dir === "next" ? p : 1 - p;
-  const N = MOBILE_STRIP_COUNT;
+  const N = Math.max(4, stripCount);
   const maxSweepDeg = 118;
 
   const strips: StripKinematics[] = [];

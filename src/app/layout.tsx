@@ -35,7 +35,10 @@ const dela = Dela_Gothic_One({
 });
 
 export const metadata: Metadata = {
-  title: "Reynard John Rabanal | Full-Stack & AI Engineer Portfolio",
+  title: {
+    default: "Reynard John Rabanal | Full-Stack & AI Engineer",
+    template: "%s | Reynard John Rabanal",
+  },
   description:
     "Portfolio of Reynard John B. Rabanal — BSIT President's Lister at PUP Manila, GDG PUP Frontend Developer, and full-stack/AI/Web3 builder shipping SnappyStrip, DeskAtlas, Aniverse Nexus, and GlassFit.",
 };
@@ -54,6 +57,7 @@ export const viewport: Viewport = {
 const themeInitScript = `
 (() => {
   try {
+    if (location.hash || sessionStorage.getItem('onepiece-portfolio-intro')) document.documentElement.dataset.introSeen = '';
     const saved = localStorage.getItem('onepiece-portfolio-theme');
     const mode = saved === 'blackbeard' ? 'blackbeard' : 'gear5';
     document.documentElement.dataset.theme = mode;
@@ -71,6 +75,7 @@ export default function RootLayout({
     <html
       lang="en"
       data-theme="gear5"
+      data-scroll-behavior="smooth"
       suppressHydrationWarning
       className={`${bricolage.variable} ${jakarta.variable} ${jetbrains.variable} ${dela.variable}`}
     >
@@ -86,11 +91,11 @@ export default function RootLayout({
         </a>
         <ThemeProvider>{children}</ThemeProvider>
 
-        {/* Active Sakuga VFX single-file custom elements (unused toggle/tabs removed: saves ~539 KB) */}
+        {/* Active Sakuga VFX single-file custom elements: button & tooltip hydrate early; input & toast wait until idle */}
         <Script src="/sakuga/button.js" strategy="afterInteractive" />
-        <Script src="/sakuga/input.js" strategy="afterInteractive" />
-        <Script src="/sakuga/toast.js" strategy="afterInteractive" />
         <Script src="/sakuga/tooltip.js" strategy="afterInteractive" />
+        <Script src="/sakuga/input.js" strategy="lazyOnload" />
+        <Script src="/sakuga/toast.js" strategy="lazyOnload" />
       </body>
     </html>
   );

@@ -54,6 +54,7 @@ export type GamepadButtons = {
   heal: boolean;
   dash: boolean;
   skill: boolean;
+  claw: boolean;
   pause: boolean;
 };
 
@@ -85,6 +86,7 @@ const EMPTY_BUTTONS: GamepadButtons = {
   heal: false,
   dash: false,
   skill: false,
+  claw: false,
   pause: false,
 };
 
@@ -164,7 +166,7 @@ function padHasActivity(pad: GamepadLike): boolean {
   for (const idx of watched) {
     if (readButton(pad, idx)) return true;
   }
-  return readTrigger(pad, GAMEPAD_BUTTON.RT, false);
+  return readTrigger(pad, GAMEPAD_BUTTON.RT, false) || readTrigger(pad, GAMEPAD_BUTTON.LT, false);
 }
 
 export function pickGamepad(
@@ -199,6 +201,7 @@ export function readGamepadSnapshot(
   pad: GamepadLike,
   index: number,
   wasDashPressed: boolean,
+  wasClawPressed = false,
 ): GamepadSnapshot {
   const ax = axisValue(pad, 0);
   const ay = axisValue(pad, 1);
@@ -230,6 +233,7 @@ export function readGamepadSnapshot(
   const attack = readButton(pad, GAMEPAD_BUTTON.X);
   const parry = readButton(pad, GAMEPAD_BUTTON.LB) || readButton(pad, GAMEPAD_BUTTON.Y);
   const skill = readButton(pad, GAMEPAD_BUTTON.RB);
+  const claw = readTrigger(pad, GAMEPAD_BUTTON.LT, wasClawPressed);
   const dash = readTrigger(pad, GAMEPAD_BUTTON.RT, wasDashPressed);
   const pause = readButton(pad, GAMEPAD_BUTTON.START);
 
@@ -241,6 +245,7 @@ export function readGamepadSnapshot(
     attack ||
     parry ||
     skill ||
+    claw ||
     dash ||
     pause;
 
@@ -258,6 +263,7 @@ export function readGamepadSnapshot(
     heal,
     dash,
     skill,
+    claw,
     pause,
     hasActivity,
   };
@@ -308,6 +314,7 @@ export class GamepadTracker {
       picked.pad,
       picked.index,
       switchingOrConnecting ? false : prev.dash,
+      switchingOrConnecting ? false : prev.claw,
     );
 
     this.activeIndex = picked.index;
@@ -334,6 +341,7 @@ export class GamepadTracker {
       heal: !prev.heal && next.heal,
       dash: !prev.dash && next.dash,
       skill: !prev.skill && next.skill,
+      claw: !prev.claw && next.claw,
       pause: !prev.pause && next.pause,
     };
 
@@ -352,6 +360,7 @@ export class GamepadTracker {
       this.latched.skill = true;
       if (next.aim !== 0) this.latched.aim = next.aim;
     }
+    if (justPressed.claw) this.latched.claw = true;
     if (justPressed.pause) this.latched.pause = true;
 
     const menuDx: -1 | 0 | 1 =
@@ -370,8 +379,8 @@ export class GamepadTracker {
     };
   }
 
-  consumeGameplayInput(): Input {
-    const input: Input = {
+  consumeGameplayInput(): Input & { claw?: boolean; clawHeld?: boolean } {
+    const input: Input & { claw?: boolean; clawHeld?: boolean } = {
       dir: this.current.dir,
       aim: this.current.aim !== 0 ? this.current.aim : this.latched.aim,
       jump: this.latched.jump,
@@ -381,6 +390,8 @@ export class GamepadTracker {
       heal: this.current.heal || this.latched.heal,
       dash: this.latched.dash,
       cast: this.latched.skill,
+      claw: this.latched.claw,
+      clawHeld: this.current.claw,
     };
     this.clearTaps();
     return input;
@@ -393,6 +404,7 @@ export class GamepadTracker {
     this.latched.heal = false;
     this.latched.dash = false;
     this.latched.skill = false;
+    this.latched.claw = false;
     this.latched.pause = false;
     this.latched.aim = 0;
   }

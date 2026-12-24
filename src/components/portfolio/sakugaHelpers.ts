@@ -1,6 +1,7 @@
 "use client";
 
 import type { GearLevel } from "./portfolioData";
+import { getCanvasDpr } from "@/lib/perfProfile";
 
 const DEFAULT_OP_CALLOUTS = [
   "GOMU GOMU NO!",
@@ -100,8 +101,7 @@ export function fireGear2SoruWarp(goingDown: boolean) {
   const canvas = document.createElement("canvas");
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const maxDpr = window.matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
-  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+  const dpr = getCanvasDpr(1.5);
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
   canvas.setAttribute("aria-hidden", "true");
@@ -185,7 +185,8 @@ export function scrollToSection(targetId: string, gearMode: GearLevel = 0) {
   if (!el) return;
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const headerOffset = 84;
+  // Each section says how far below the sticky chrome it should land
+  const headerOffset = parseFloat(getComputedStyle(el).scrollMarginTop) || 75;
   const targetY = Math.max(
     0,
     el.getBoundingClientRect().top + window.scrollY - headerOffset

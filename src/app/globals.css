@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @custom-variant dark (&:where([data-theme="blackbeard"], [data-theme="blackbeard"] *));
+/* A phone held sideways: room for two columns, but very little height */
+@custom-variant landscape-phone (@media (36rem <= width < 64rem) and (height <= 31.25rem));
 
 @theme inline {
   --font-display: var(--font-bricolage), system-ui, sans-serif;
@@ -17,6 +19,19 @@
   --color-punch: var(--color-accent-secondary);
   --color-border-ink: var(--color-stroke-ink);
   --color-border-subtle: var(--color-stroke-subtle);
+}
+
+sakuga-button:not(:defined) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  min-width: 148px;
+  padding: 12px 26px;
+  border: 3px solid var(--color-border-ink);
+  border-radius: 15px;
+  font-family: var(--font-display);
+  font-weight: 800;
 }
 
 :root,
@@ -103,6 +118,301 @@
   --sk-on-pri: #08050e;
 }
 
+/* Fixed chrome. The masthead is 75px tall; phones also have a tab bar. */
+:root {
+  --tabbar: 0px;
+}
+@media (max-width: 639.98px) {
+  :root {
+    --tabbar: calc(64px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Anchored sections land right under whatever is stuck to the top. */
+#main-content {
+  --page-bar: 0px;
+}
+#main-content:has([data-page-bar="sticky"]) {
+  --page-bar: 56px;
+}
+#main-content section[id] {
+  scroll-margin-top: calc(75px + var(--page-bar));
+}
+
+/* The section under a page bar shares its border and gives up its height. */
+[data-page-bar] + section {
+  --lead: 56px;
+  border-top-width: 0;
+}
+
+/* A phone on its side has no height to spare for a second sticky bar. */
+@media (max-height: 500px) {
+  [data-page-bar] {
+    position: relative;
+    top: 0;
+  }
+  [data-page-bar] + section {
+    --lead: 0px;
+  }
+  #main-content:has([data-page-bar="sticky"]) {
+    --page-bar: 0px;
+  }
+}
+
+.site-tabbar {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@media (hover: hover) and (pointer: fine) {
+  .site-nav-link::after {
+    content: "";
+    position: absolute;
+    inset: auto 12px 6px;
+    height: 3px;
+    border-radius: 2px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 200ms var(--ease-out);
+  }
+  .site-nav-link:hover::after {
+    transform: scaleX(1);
+  }
+}
+.site-nav-link[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 12px 6px;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: none;
+}
+
+/* A sheet above the tab bar on phones, a menu under its button elsewhere. */
+.powers-panel {
+  inset: auto 12px calc(var(--tabbar) + 12px);
+  max-height: calc(100dvh - var(--tabbar) - 24px);
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 160ms var(--ease-out), transform 200ms var(--ease-out),
+    overlay 200ms allow-discrete, display 200ms allow-discrete;
+}
+.powers-panel:popover-open {
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  .powers-panel:popover-open {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (min-width: 640px) {
+  .powers-panel {
+    inset: 83px max(24px, calc((100vw - 1360px) / 2 + 32px)) auto auto;
+    width: 372px;
+    max-height: calc(100dvh - 99px);
+    transform: translateY(-8px);
+  }
+  @starting-style {
+    .powers-panel:popover-open {
+      transform: translateY(-8px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .powers-panel {
+    transition: none;
+  }
+}
+
+/* Opened from the corner button, the menu grows out of that corner. */
+@media (min-width: 640px) {
+  .powers-panel[data-from="dock"] {
+    inset: auto 20px 84px auto;
+    transform: translateY(8px);
+  }
+  .powers-panel[data-from="dock"]:popover-open {
+    transform: none;
+  }
+}
+
+/* Powers in the right margin. A slim rail that names each power on hover, spelled out once there is room. */
+.powers-dock {
+  position: fixed;
+  top: calc(50% + 37px);
+  right: 10px;
+  z-index: 35;
+  display: none;
+  width: 54px;
+  padding: 5px;
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface);
+  border: 2.5px solid var(--color-stroke-ink);
+  border-radius: 16px;
+  box-shadow: 4px 5px 0 var(--color-shadow-cel);
+  transform: translateY(-50%);
+}
+.powers-dock > div {
+  display: grid;
+  gap: 2px;
+}
+.powers-dock > div + div {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 2px solid var(--color-border-subtle);
+}
+.powers-dock h2 {
+  display: none;
+  padding: 4px 8px 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+.powers-dock button {
+  position: relative;
+  display: grid;
+  height: 39px;
+  place-items: center;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 140ms, transform 140ms var(--ease-out);
+}
+.powers-dock button:active {
+  transform: scale(0.94);
+}
+.powers-dock b {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+}
+.powers-dock div:first-child button:first-of-type b {
+  font-size: 13px;
+}
+.powers-dock svg {
+  width: 18px;
+  height: 18px;
+}
+.powers-dock button > span {
+  font-size: 13px;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+}
+.powers-dock strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 800;
+}
+@media (hover: hover) and (pointer: fine) {
+  .powers-dock button:not([aria-pressed="true"], [aria-checked="true"]):hover {
+    background: var(--color-bg-surface-alt);
+  }
+}
+@media (width >= 80rem) and (height >= 35rem) {
+  .powers-dock {
+    display: block;
+  }
+  .powers-pill.powers-pill {
+    display: none;
+  }
+}
+@media (80rem <= width < 111.25rem) {
+  /* The page keeps its content clear of the rail. */
+  .voyage-content {
+    max-width: min(1360px, 100% - 80px);
+  }
+  .powers-dock button > span {
+    position: absolute;
+    right: calc(100% + 14px);
+    padding: 7px 12px;
+    color: var(--color-text-primary);
+    background: var(--color-bg-surface);
+    border: 2.5px solid var(--color-stroke-ink);
+    border-radius: 12px;
+    box-shadow: 3px 3px 0 var(--color-shadow-cel);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateX(6px);
+    transition: opacity 120ms, transform 160ms var(--ease-out), visibility 0s 160ms;
+  }
+  .powers-dock button:is(:hover, :focus-visible) > span {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+}
+@media (width >= 111.25rem) {
+  .powers-dock {
+    right: 14px;
+    width: 196px;
+    padding: 8px;
+  }
+  .powers-dock h2 {
+    display: block;
+  }
+  .powers-dock button {
+    height: 46px;
+    grid-template-columns: 40px 1fr;
+    justify-items: center;
+  }
+  .powers-dock button > span {
+    justify-self: start;
+  }
+  /* "Base" is spelled out beside it here */
+  .powers-dock div:first-child button:first-of-type b {
+    width: 12px;
+    height: 12px;
+    overflow: hidden;
+    border: 2.5px solid currentColor;
+    border-radius: 50%;
+    text-indent: 100%;
+  }
+}
+
+/* The same corner on smaller screens. It steps aside where something else needs the spot. */
+.powers-pill {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--tabbar) + 16px);
+  z-index: 35;
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 7px;
+  padding-inline: 14px 17px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface);
+  border: 2.5px solid var(--color-stroke-ink);
+  border-radius: 999px;
+  box-shadow: 3px 4px 0 var(--color-shadow-cel);
+  cursor: pointer;
+  transition: opacity 180ms, transform 220ms var(--ease-out), visibility 0s;
+}
+.powers-pill:active {
+  transform: translate(2px, 3px);
+  box-shadow: 1px 1px 0 var(--color-shadow-cel);
+}
+.powers-pill[data-aside] {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(14px);
+  transition-delay: 0s, 0s, 180ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .powers-dock :is(button, span),
+  .powers-pill {
+    transition: none !important;
+  }
+}
+
 html {
   scroll-behavior: smooth;
   background-color: var(--color-bg-canvas);
@@ -113,11 +423,8 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
-/* Respect direct game exits even before React hydrates the portfolio. */
-html:has(#gl-arcade:target) {
-  scroll-behavior: auto;
-}
-html:has(#gl-arcade:target) [data-site-intro] {
+/* The intro plays once a visit. Hidden before React hydrates, so it never flashes. */
+html[data-intro-seen] [data-site-intro] {
   display: none;
 }
 
@@ -208,6 +515,7 @@ a {
   border: 2.5px solid var(--color-stroke-ink);
   border-radius: 22px;
   box-shadow: 6px 7px 0 var(--color-shadow-cel);
+  contain: layout style;
   transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out),
     background-color 220ms var(--ease-out), border-color 220ms var(--ease-out);
 }
@@ -322,6 +630,7 @@ a {
   border: 3px solid var(--color-stroke-ink);
   box-shadow: 8px 9px 0 var(--color-shadow-cel);
   background-color: var(--color-bg-surface);
+  contain: layout style;
 }
 
 /* =========================================================
@@ -1184,128 +1493,6 @@ a {
   }
 }
 
-/* Passed islands share the active power's ink. The route also carries the Gear color. */
-.voyage-map {
-  --voyage-ink: var(--voyage-haki, var(--voyage-gear, var(--color-accent-primary)));
-  --voyage-fill: color-mix(in srgb, var(--voyage-ink) 90%, var(--color-text-primary));
-  --voyage-label: color-mix(in srgb, var(--voyage-ink) 70%, var(--color-text-primary));
-  --voyage-start: var(--voyage-gear, var(--voyage-fill));
-}
-[data-haki="observation"] .voyage-map { --voyage-haki: #d91b7a; }
-[data-haki="armament"] .voyage-map {
-  --voyage-haki: #fbbf24;
-  --voyage-label: var(--color-feedback-warn);
-}
-[data-haki="conqueror"] .voyage-map { --voyage-haki: #ff103e; }
-[data-theme="blackbeard"] .voyage-map {
-  --voyage-fill: color-mix(in srgb, var(--voyage-ink) 78%, white);
-}
-
-.voyage-route {
-  background: linear-gradient(to right, var(--voyage-start), var(--voyage-fill));
-}
-.voyage-spine .voyage-route {
-  background: linear-gradient(var(--voyage-start), var(--voyage-fill));
-  transition: transform 200ms var(--ease-out);
-}
-.voyage-dot {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--color-bg-surface);
-  border: 2px solid var(--color-stroke-ink);
-  transition: background-color 150ms, border-color 150ms;
-}
-.voyage-stop[data-passed] .voyage-dot {
-  background: var(--voyage-fill);
-  border-color: color-mix(in srgb, var(--voyage-fill) 50%, var(--color-text-primary));
-}
-.voyage-map .tabular-nums {
-  color: var(--voyage-label);
-}
-.voyage-stop[aria-current] {
-  color: var(--color-bg-surface);
-  background: var(--voyage-label);
-}
-.voyage-stop[aria-current] .voyage-dot {
-  background: var(--color-bg-surface);
-  border-color: currentColor;
-  border-radius: 3px;
-  transform: rotate(45deg);
-}
-[data-haki="armament"] .voyage-stop[aria-current] {
-  color: #fbbf24;
-  background: #100818;
-  box-shadow: inset 0 0 0 2px #fbbf24, 2px 2px 0 var(--color-stroke-ink);
-}
-@media (hover: hover) and (pointer: fine) {
-  .voyage-stop:hover:not([aria-current]) .voyage-dot {
-    border-color: var(--voyage-fill);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--voyage-fill) 24%, transparent);
-  }
-}
-
-/* The dock changes shape to fit the margin. The grid stays centered. */
-@media (80rem <= width < 111.25rem) {
-  .voyage-content {
-    max-width: min(1360px, 100% - 80px);
-  }
-  .voyage-dock {
-    right: 10px;
-  }
-  .voyage-dock .voyage-rail {
-    width: 46px;
-    padding: 6px 5px;
-  }
-  .voyage-rail .voyage-label {
-    display: none;
-  }
-  .voyage-rail .voyage-progress {
-    justify-content: center;
-    padding-inline: 0;
-  }
-  .voyage-rail .voyage-stop {
-    grid-template-columns: 1fr;
-    padding: 6px 0;
-  }
-  .voyage-rail .voyage-stop:is(:hover, :focus-visible)::before {
-    content: attr(aria-label);
-    position: absolute;
-    right: calc(100% + 14px);
-    white-space: nowrap;
-    pointer-events: none;
-    padding: 5px 9px;
-    color: var(--color-text-primary);
-    background: var(--color-bg-surface);
-    border: 2px solid var(--color-stroke-ink);
-    border-radius: 9px;
-    box-shadow: 3px 3px var(--color-shadow-cel);
-  }
-  .voyage-rail .voyage-spine {
-    right: calc(50% - 1.5px);
-  }
-  .voyage-rail .voyage-options {
-    grid-template-columns: 1fr;
-  }
-  .voyage-options [role="radio"] svg {
-    width: 16px;
-    height: 16px;
-  }
-}
-.voyage-dock {
-  max-height: calc(100dvh - 100px);
-  top: max(50%, 340px);
-}
-@media (max-height: 620px) {
-  .voyage-dock {
-    top: 86px;
-    translate: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-}
-
 [data-haki="conqueror"] [data-dominion] {
   isolation: isolate;
 }
@@ -1692,30 +1879,12 @@ a {
   transform-origin: center center;
 }
 
-/* Pause infinite Gear 5, Haki, and Sea Chart CSS animations when off-screen */
-section[data-in-view="false"] .drum-sync,
-section[data-in-view="false"] .drum-sync-delay-1,
-section[data-in-view="false"] .drum-sync-delay-2,
-section[data-in-view="false"] .drum-sway,
-section[data-in-view="false"] h1,
-section[data-in-view="false"] h2,
-section[data-in-view="false"] h3,
-section[data-in-view="false"] .manga-panel,
-section[data-in-view="false"] .manga-panel-skew,
-section[data-in-view="false"] .rubber-card,
-section[data-in-view="false"] .poneglyph-slab,
-section[data-in-view="false"] .bento-tile,
-section[data-in-view="false"] .logbook-row,
-section[data-in-view="false"] .op-logbook-cover,
-section[data-in-view="false"] .op-dispatch-panel,
-section[data-in-view="false"] .poster-swing,
-section[data-in-view="false"] .rubber-pill,
-section[data-in-view="false"] sakuga-button,
-section[data-in-view="false"] .haki-armament-rim-glow,
-section[data-in-view="false"] .haki-star-glint,
-section[data-in-view="false"] .haki-star-glint-delay,
-section[data-in-view="false"] .haki-obs-scanline,
-[data-sea-active="off"] .island-shore-pulse,
+/* Pause ALL off-screen CSS animations (zero wasted GPU layers when scrolled past) */
+section[data-in-view="false"] *,
+section[data-in-view="false"]::before,
+section[data-in-view="false"]::after,
+section[data-in-view="false"] *::before,
+section[data-in-view="false"] *::after,
 [data-sea-active="off"] .sea-island-gear,
 [data-sea-active="off"] .sea-island-gear-alt {
   animation-play-state: paused !important;
@@ -1840,19 +2009,9 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 
 /* =========================================================
-   SEA CHART: ISLAND RIPPLES AND GEAR EFFECTS
+   SEA CHART: ISLAND GEAR EFFECTS
    Composite-only (transform + opacity) for silky 60/120fps!
    ========================================================= */
-
-@keyframes island-shore-ripple {
-  0%, 100% { transform: scale(1); opacity: 0.55; }
-  50% { transform: scale(1.045); opacity: 0.88; }
-}
-
-.island-shore-pulse {
-  transform-origin: center center;
-  animation: island-shore-ripple 3.6s ease-in-out infinite;
-}
 
 @keyframes g4-island-spring {
   0% { transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
@@ -2231,7 +2390,6 @@ section[data-in-view="false"] .haki-obs-scanline,
   [data-gear-burst="4"] .poneglyph-slab,
   [data-gear-burst="4"] .poster-swing,
   .g4-steam-wisp,
-  .island-shore-pulse,
   .sea-island-gear,
   .sea-island-gear-alt,
   .df-thumb-boing-light,
@@ -2338,29 +2496,24 @@ section[data-in-view="false"] .haki-obs-scanline,
 
 /* Pinned Poster Card on the Corkboard */
 .op-pinned-poster {
+  --poster-chip: #ffffff;
+  --poster-inset: #fbf6e8;
+  --poster-red: #c2136a;
   background-color: #fffdf7;
   border: 2.5px solid #1b1136;
   border-radius: 4px;
   box-shadow: 4px 8px 16px rgba(45, 24, 10, 0.24);
 }
 
-[data-theme="blackbeard"] .op-pinned-poster {
-  background: linear-gradient(172deg, #342a20 0%, #2a2119 56%, #221b14 100%);
-  border-color: #91704c;
-  box-shadow:
-    inset 0 0 26px rgba(10, 6, 3, 0.36),
-    inset 0 1px 0 rgba(250, 232, 198, 0.22),
-    6px 12px 24px rgba(0, 0, 0, 0.84),
-    2px 4px 8px rgba(0, 0, 0, 0.72);
-}
-
-[data-theme="blackbeard"] .op-pinned-poster[data-featured="true"] {
-  border-color: #e5a93c;
-  box-shadow:
-    inset 0 0 28px rgba(12, 7, 3, 0.34),
-    inset 0 1px 0 rgba(253, 224, 71, 0.26),
-    6px 12px 26px rgba(0, 0, 0, 0.86),
-    0 0 0 1px rgba(245, 158, 11, 0.28);
+/* Night dims the paper, it never turns it into leather: same ink, lower light. */
+[data-theme="blackbeard"] .op-pinned-poster:not(.haki-armament-surface) {
+  --color-text-primary: #1b1136;
+  --color-text-muted: #4a3d63;
+  --color-accent-primary: #5b21b6;
+  --color-stroke-subtle: rgba(27, 17, 54, 0.24);
+  --poster-chip: #ece5d5;
+  --poster-inset: #e4dcc9;
+  --poster-red: #a3123f;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -2368,14 +2521,7 @@ section[data-in-view="false"] .haki-obs-scanline,
     box-shadow: 6px 12px 22px rgba(27, 17, 54, 0.28);
   }
   [data-theme="blackbeard"] [data-gear="0"] .op-pinned-poster:hover {
-    border-color: #c79f6e;
-    box-shadow:
-      inset 0 0 24px rgba(10, 6, 3, 0.3),
-      inset 0 1px 0 rgba(250, 232, 198, 0.28),
-      8px 16px 28px rgba(0, 0, 0, 0.88);
-  }
-  [data-theme="blackbeard"] [data-gear="0"] .op-pinned-poster[data-featured="true"]:hover {
-    border-color: #fbbf24;
+    box-shadow: 8px 16px 28px rgba(0, 0, 0, 0.8);
   }
 }
 
@@ -2494,20 +2640,35 @@ section[data-in-view="false"] .haki-obs-scanline,
    Outer .op-poneglyph-frame carries Gear/Haki dropshadows & animations while
    .op-poneglyph-bezel provides a true 3px–4.5px chamfered stone rim that NEVER gets clipped! */
 .op-poneglyph-frame {
-  --poneglyph-rim: #4c1d95;
-  --poneglyph-rim-pad: 3px;
+  --poneglyph-rim: #1c2444;
+  --poneglyph-rim-pad: 2.5px;
+  --poneglyph-depth: 20px;
+  /* Outline of the cube: front face, then a side that recedes to the right */
   --poneglyph-clip: polygon(
-    18px 0%,
-    calc(100% - 18px) 0%,
-    100% 18px,
-    100% calc(100% - 18px),
-    calc(100% - 18px) 100%,
-    18px 100%,
-    0% calc(100% - 18px),
-    0% 18px
+    0 0,
+    calc(100% - var(--poneglyph-depth)) 0,
+    100% calc(var(--poneglyph-depth) * 0.6),
+    100% calc(100% - var(--poneglyph-depth) * 0.4),
+    calc(100% - var(--poneglyph-depth)) 100%,
+    0 100%
   );
-  filter: drop-shadow(6px 7px 0 var(--color-shadow-cel));
+  filter: drop-shadow(0 16px 12px rgba(12, 18, 44, 0.5));
   transition: transform 340ms var(--ease-boing), filter 220ms var(--ease-out);
+}
+@media (min-width: 640px) {
+  .op-poneglyph-frame {
+    --poneglyph-depth: 42px;
+  }
+}
+.op-poneglyph-frame[data-side="left"] {
+  --poneglyph-clip: polygon(
+    var(--poneglyph-depth) 0,
+    100% 0,
+    100% 100%,
+    var(--poneglyph-depth) 100%,
+    0 calc(100% - var(--poneglyph-depth) * 0.4),
+    0 calc(var(--poneglyph-depth) * 0.6)
+  );
 }
 
 .op-poneglyph-frame.gear-reactive-frame,
@@ -2537,37 +2698,16 @@ section[data-in-view="false"] .haki-obs-scanline,
   padding: var(--poneglyph-rim-pad);
   background: var(--poneglyph-rim);
   clip-path: var(--poneglyph-clip);
-  transition: background-color 220ms var(--ease-out), padding 180ms var(--ease-out);
+  transition: background-color 220ms var(--ease-out);
 }
 
 .op-poneglyph-slab {
-  background: linear-gradient(160deg, #2b234d 0%, #171130 58%, #0f0a21 100%);
-  clip-path: polygon(
-    16px 0%,
-    calc(100% - 16px) 0%,
-    100% 16px,
-    100% calc(100% - 16px),
-    calc(100% - 16px) 100%,
-    16px 100%,
-    0% calc(100% - 16px),
-    0% 16px
-  );
-  box-shadow:
-    inset 0 2px 0 rgba(250, 204, 21, 0.35),
-    inset 0 -6px 14px rgba(0, 0, 0, 0.55);
   color: #f5f2ff;
 }
 
 [data-theme="blackbeard"] .op-poneglyph-frame {
-  --poneglyph-rim: #a855f7;
-  filter: drop-shadow(6px 7px 0 #4c1d95) drop-shadow(0 0 12px rgba(168, 85, 247, 0.18));
-}
-
-[data-theme="blackbeard"] .op-poneglyph-slab {
-  background: linear-gradient(160deg, #261844 0%, #180f30 55%, #110923 100%);
-  box-shadow:
-    inset 0 2px 0 rgba(245, 158, 11, 0.52),
-    inset 0 -8px 18px rgba(0, 0, 0, 0.72);
+  --poneglyph-rim: #5d6b9e;
+  filter: drop-shadow(0 18px 14px rgba(2, 3, 12, 0.75));
 }
 
 /* Road Poneglyph Gear & Haki Bezel Overrides */
@@ -2661,101 +2801,6 @@ section[data-in-view="false"] .haki-obs-scanline,
 
 .dominion-field[data-egghead] ~ main .op-poneglyph-frame:not([data-egghead-source])::after {
   clip-path: var(--poneglyph-clip);
-}
-
-/* 4. Marine HQ Wax-Sealed Warrant */
-.op-marine-warrant {
-  background-color: #fffef9;
-  border: 2.5px solid #2a1b47;
-  border-radius: 10px;
-  box-shadow: 5px 6px 0 rgba(27, 17, 54, 0.34);
-}
-
-[data-theme="blackbeard"] .op-marine-warrant {
-  background: linear-gradient(175deg, #2b221a 0%, #201913 100%);
-  border-color: #8c6b43;
-  box-shadow:
-    inset 0 0 20px rgba(10, 6, 3, 0.38),
-    inset 0 1px 0 rgba(246, 224, 185, 0.16),
-    4px 8px 18px rgba(0, 0, 0, 0.72);
-}
-
-[data-theme="blackbeard"] .op-marine-warrant[data-accredited="true"] {
-  border-color: #e5a93c;
-  box-shadow:
-    inset 0 0 22px rgba(245, 158, 11, 0.1),
-    inset 0 1px 0 rgba(253, 224, 71, 0.24),
-    4px 8px 20px rgba(0, 0, 0, 0.78),
-    0 0 0 1px rgba(245, 158, 11, 0.3);
-}
-
-/* 5. Pirate Treasure Chest (Arched Wood Lid + Forged Brass Bands + Velvet Vault) */
-.op-chest-lid {
-  background: repeating-linear-gradient(
-    0deg,
-    #7c4a26 0px,
-    #7c4a26 16px,
-    #5a3317 16px,
-    #5a3317 19px
-  );
-  border: 4px solid #381d0b;
-  border-bottom-width: 6px;
-  border-radius: 44% 44% 6px 6px / 100% 100% 6px 6px;
-  box-shadow:
-    inset 0 8px 18px rgba(255, 214, 153, 0.22),
-    inset 0 -6px 14px rgba(0, 0, 0, 0.45);
-}
-
-[data-theme="blackbeard"] .op-chest-lid {
-  background:
-    linear-gradient(
-      180deg,
-      rgba(255, 206, 138, 0.2) 0%,
-      rgba(255, 188, 102, 0.04) 44%,
-      rgba(0, 0, 0, 0.56) 100%
-    ),
-    repeating-linear-gradient(
-      0deg,
-      #52311a 0px,
-      #52311a 15px,
-      #341d0e 15px,
-      #341d0e 18px
-    );
-  border-color: #1f1006;
-  border-bottom-color: #d49b38;
-  box-shadow:
-    inset 0 8px 18px rgba(255, 214, 153, 0.18),
-    inset 0 -8px 16px rgba(0, 0, 0, 0.65),
-    0 0 0 2px #6b4125;
-}
-
-.op-treasure-chest {
-  background: radial-gradient(circle at 50% 0%, #4c1d95 0%, #240d42 75%, #16072b 100%);
-  border: 8px solid #5a3317;
-  border-top: 6px solid #d4a359;
-  border-radius: 8px 8px 22px 22px;
-  box-shadow:
-    inset 0 18px 34px rgba(0, 0, 0, 0.6),
-    0 18px 36px -8px rgba(27, 17, 54, 0.38);
-}
-
-[data-theme="blackbeard"] .op-treasure-chest {
-  background:
-    radial-gradient(
-      ellipse at 50% 0%,
-      rgba(245, 158, 11, 0.22) 0%,
-      rgba(120, 42, 68, 0.24) 24%,
-      rgba(24, 10, 22, 0.94) 62%,
-      #10070e 100%
-    );
-  border: 10px solid #442714;
-  border-top: 7px solid #d49b38;
-  box-shadow:
-    0 0 0 2px #1a0c05,
-    0 0 0 4px rgba(212, 155, 56, 0.4),
-    inset 0 24px 44px rgba(0, 0, 0, 0.85),
-    inset 0 0 0 2px #261409,
-    0 24px 48px -8px rgba(0, 0, 0, 0.9);
 }
 
 /* 6. Den Den Mushi Signal Station Console */
@@ -3347,22 +3392,11 @@ section[data-in-view="false"] .haki-obs-scanline,
 }
 
 /* 8. Poneglyph Ancient Glyph Flicker & Content Reveal */
-@keyframes opPoneglyphGlyphFlicker {
-  0%, 100% {
-    opacity: 0.25;
-    text-shadow: 0 0 4px rgba(196, 181, 253, 0.3);
-  }
-  30% {
-    opacity: 1;
-    text-shadow: 0 0 14px rgba(245, 158, 11, 0.95), 0 0 24px rgba(168, 85, 247, 0.75);
-  }
-  55% {
-    opacity: 0.15;
-  }
-  80% {
-    opacity: 0.92;
-    text-shadow: 0 0 10px rgba(224, 242, 254, 0.85);
-  }
+@keyframes opPoneglyphRead {
+  0% { opacity: 0; background-position: 0 -60%; }
+  25% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { opacity: 0.75; background-position: 0 160%; }
 }
 
 @keyframes opPoneglyphContentReveal {
@@ -3378,10 +3412,6 @@ section[data-in-view="false"] .haki-obs-scanline,
   }
 }
 
-.op-poneglyph-glyph {
-  animation: opPoneglyphGlyphFlicker 480ms steps(2, end) infinite;
-}
-
 .op-poneglyph-revealed {
   animation: opPoneglyphContentReveal 480ms var(--ease-out) both;
 }
@@ -3392,8 +3422,565 @@ section[data-in-view="false"] .haki-obs-scanline,
     transition: none !important;
     transform: none !important;
   }
-  .op-poneglyph-glyph,
   .op-poneglyph-revealed {
     animation: none !important;
   }
+}
+
+/* ============================================================================
+   RELIEF: PHYSICAL MATERIALS FOR THE PAGE'S PROPS
+   Grey relief tiles (scripts/generate-relief-textures.mjs) are lit from the top
+   left and tinted by the colour beneath through `hard-light`. Gear and Haki
+   rules are more specific or !important, so they still win when active.
+   ============================================================================ */
+
+/* Hero sky: complete on its own, and the backdrop while WebGL loads */
+.hero-sea {
+  background: linear-gradient(180deg, #7f9fc6 0%, #c9cfd6 34%, #f6dcae 66%, #6f8f9c 78%, #2b5a74 100%);
+}
+[data-theme="blackbeard"] .hero-sea {
+  background: linear-gradient(180deg, #1c0f33 0%, #43204f 36%, #9a5230 66%, #3b2036 78%, #150b26 100%);
+}
+.hero-sea-canvas {
+  opacity: 0;
+  transition: opacity 700ms var(--ease-out);
+}
+.hero-sea-canvas[data-ready] {
+  opacity: 1;
+}
+
+/* Wano arcade: CSS sky under the 3D scene, and mist that keeps text readable */
+.wano-arcade {
+  background: linear-gradient(180deg, #a9c3e4 0%, #f0c3cf 34%, #ffe2c2 58%, #8fb6bd 66%, #4d7f93 100%);
+}
+[data-theme="blackbeard"] .wano-arcade {
+  background: linear-gradient(180deg, #0a0619 0%, #1f1143 36%, #552150 58%, #2a1838 66%, #0b0718 100%);
+}
+.wano-mist {
+  position: relative;
+}
+.wano-mist::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -90px -100vw -100px;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--color-bg-canvas) 45%, color-mix(in srgb, var(--color-bg-canvas) 88%, transparent) calc(100% - 96px), transparent);
+}
+.wano-mist[data-side="top"]::before {
+  inset: -40px -100vw -56px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--color-bg-canvas) 86%, transparent) 62%, transparent);
+}
+@media (width >= 64rem), (36rem <= width < 64rem) and (height <= 31.25rem) {
+  .wano-mist::before,
+  .wano-mist[data-side="top"]::before {
+    content: none;
+  }
+  .wano-arcade::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(to right, color-mix(in srgb, var(--color-bg-canvas) 56%, transparent) 8%, color-mix(in srgb, var(--color-bg-canvas) 40%, transparent) 27%, transparent 46%);
+  }
+}
+.wano-dossier {
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 8px;
+  transition: opacity 160ms var(--ease-out), translate 160ms var(--ease-out), visibility 0s 160ms;
+}
+.wano-dossier[data-active] {
+  opacity: 1;
+  visibility: visible;
+  translate: 0 0;
+  transition: opacity 320ms var(--ease-out) 90ms, translate 320ms var(--ease-out) 90ms, visibility 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wano-dossier,
+  .wano-dossier[data-active] {
+    translate: none;
+    transition: none;
+  }
+}
+
+/* Corkboard in an oak frame */
+.op-bounty-board {
+  border-color: transparent;
+  background:
+    url("/textures/cork.webp") 0 0 / 300px padding-box,
+    linear-gradient(#c99a66, #c99a66) padding-box,
+    url("/textures/oak.webp") 0 0 / 360px border-box,
+    #7a4a28 border-box;
+  background-blend-mode: hard-light, normal, hard-light, normal;
+  box-shadow:
+    inset 0 0 0 2px rgba(34, 16, 6, 0.75),
+    inset 5px 9px 20px rgba(34, 16, 6, 0.5),
+    inset -1px -2px 0 rgba(255, 232, 196, 0.28),
+    0 0 0 1px #2c1609,
+    0 2px 3px rgba(27, 17, 54, 0.3),
+    0 24px 44px -12px rgba(27, 17, 54, 0.42);
+}
+[data-theme="blackbeard"] .op-bounty-board {
+  border-color: transparent;
+  background:
+    radial-gradient(ellipse at 50% 20%, rgba(217, 155, 76, 0.16) 0%, rgba(8, 4, 2, 0.6) 86%) padding-box,
+    url("/textures/cork.webp") 0 0 / 300px padding-box,
+    linear-gradient(#3a2415, #3a2415) padding-box,
+    url("/textures/oak.webp") 0 0 / 360px border-box,
+    #452815 border-box;
+  background-blend-mode: normal, hard-light, normal, hard-light, normal;
+  box-shadow:
+    inset 0 0 0 2px #0e0703,
+    inset 6px 12px 30px rgba(4, 2, 1, 0.85),
+    inset -1px -1px 0 rgba(229, 169, 60, 0.18),
+    0 0 0 1px #120802,
+    0 26px 50px -10px rgba(0, 0, 0, 0.85);
+}
+
+/* Paper: fibre, a soft roll of light, and contact plus cast shadow */
+.op-pinned-poster {
+  background:
+    linear-gradient(102deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 32%, rgba(96, 62, 24, 0.07) 100%),
+    url("/textures/parchment.webp") 0 0 / 460px,
+    #fbf4e2;
+  background-blend-mode: normal, hard-light, normal;
+  box-shadow:
+    inset 0 -14px 22px -18px rgba(74, 44, 24, 0.5),
+    0 1px 1px rgba(45, 24, 10, 0.4),
+    5px 9px 9px -4px rgba(45, 24, 10, 0.36),
+    12px 24px 30px -12px rgba(45, 24, 10, 0.5);
+}
+[data-theme="blackbeard"] .op-pinned-poster {
+  background:
+    linear-gradient(102deg, rgba(255, 238, 204, 0.4) 0%, rgba(255, 238, 204, 0) 36%, rgba(52, 28, 10, 0.2) 100%),
+    url("/textures/parchment.webp") 0 0 / 460px,
+    #d8cfbb;
+  background-blend-mode: normal, hard-light, normal;
+  box-shadow:
+    inset 0 -14px 22px -18px rgba(52, 28, 10, 0.6),
+    0 1px 1px rgba(0, 0, 0, 0.6),
+    5px 9px 9px -4px rgba(0, 0, 0, 0.5),
+    12px 24px 30px -12px rgba(0, 0, 0, 0.75);
+}
+
+/* Marine warrant: a heavier sheet than a poster. Night only dims the paper. */
+.op-marine-warrant {
+  background:
+    linear-gradient(170deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0) 38%),
+    url("/textures/parchment.webp") 0 0 / 520px,
+    #fdf6e3;
+  background-blend-mode: normal, hard-light, normal;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.65),
+    0 1px 1px rgba(20, 8, 2, 0.5),
+    3px 6px 9px -3px rgba(20, 8, 2, 0.5);
+}
+[data-theme="blackbeard"] .op-marine-warrant {
+  background:
+    linear-gradient(170deg, rgba(255, 238, 204, 0.35) 0%, rgba(52, 28, 10, 0.16) 100%),
+    url("/textures/parchment.webp") 0 0 / 520px,
+    #dcd2bc;
+  background-blend-mode: normal, hard-light, normal;
+}
+
+.op-target-scroll {
+  background:
+    linear-gradient(180deg, rgba(74, 44, 24, 0.42) 0%, rgba(74, 44, 24, 0.06) 7%, rgba(255, 255, 255, 0.3) 20%, rgba(255, 255, 255, 0) 80%, rgba(74, 44, 24, 0.1) 93%, rgba(74, 44, 24, 0.42) 100%),
+    url("/textures/parchment.webp") 0 0 / 480px,
+    #fbf1da;
+  background-blend-mode: normal, hard-light, normal;
+}
+[data-theme="blackbeard"] .op-target-scroll {
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.7) 0%, rgba(255, 226, 178, 0.07) 9%, rgba(0, 0, 0, 0) 24%, rgba(0, 0, 0, 0) 78%, rgba(255, 226, 178, 0.05) 91%, rgba(0, 0, 0, 0.7) 100%),
+    url("/textures/parchment.webp") 0 0 / 480px,
+    #2a2118;
+  background-blend-mode: normal, hard-light, normal;
+}
+
+/* Turned timber: a highlight along the top, core shadow, bounce light below */
+.op-scroll-rack-beam,
+.op-scroll-dowel {
+  background:
+    linear-gradient(180deg, rgba(20, 8, 2, 0.35) 0%, rgba(255, 232, 196, 0.5) 20%, rgba(20, 8, 2, 0) 46%, rgba(20, 8, 2, 0.72) 86%, rgba(255, 200, 140, 0.16) 100%),
+    url("/textures/oak.webp") 0 0 / 300px,
+    #84502b;
+  background-blend-mode: normal, hard-light, normal;
+}
+[data-theme="blackbeard"] .op-scroll-rack-beam,
+[data-theme="blackbeard"] .op-scroll-dowel {
+  background:
+    linear-gradient(180deg, rgba(10, 4, 1, 0.45) 0%, rgba(255, 214, 160, 0.32) 20%, rgba(10, 4, 1, 0) 46%, rgba(10, 4, 1, 0.8) 86%, rgba(168, 85, 247, 0.16) 100%),
+    url("/textures/oak.webp") 0 0 / 300px,
+    #5e381d;
+  background-blend-mode: normal, hard-light, normal;
+}
+
+/* Poneglyph: a cut cube of slate-blue stone, script inside a plain margin */
+.op-poneglyph-bezel {
+  container: poneglyph / inline-size;
+}
+.op-poneglyph-side,
+.op-poneglyph-slab {
+  --stone: #6474a6;
+}
+.op-poneglyph-slab {
+  --cell: 36px;
+  --gutter: 0px;
+  --script-w: round(down, 100% - 36px, var(--cell));
+  margin-right: var(--poneglyph-depth);
+  padding-block: calc(19px + var(--cell) * 2) calc(46px + var(--cell));
+  background:
+    radial-gradient(ellipse 70% 46% at 50% 0%, rgba(255, 238, 150, 0.2) 0%, rgba(255, 238, 150, 0) 100%),
+    linear-gradient(180deg, rgba(150, 168, 220, 0.3) 0%, rgba(40, 50, 92, 0) 40%, rgba(24, 32, 66, 0.42) 100%),
+    url("/textures/poneglyph.webp") 0 0 / 512px,
+    var(--stone);
+  background-blend-mode: normal, normal, hard-light, normal;
+  box-shadow: inset 0 2px 0 rgba(214, 224, 255, 0.6);
+}
+[data-side="left"] .op-poneglyph-slab {
+  margin: 0 0 0 var(--poneglyph-depth);
+}
+@container poneglyph (min-width: 500px) {
+  .op-poneglyph-slab {
+    --cell: 42px;
+    --gutter: var(--cell);
+  }
+}
+.op-poneglyph-side {
+  position: absolute;
+  inset: var(--poneglyph-rim-pad) var(--poneglyph-rim-pad) var(--poneglyph-rim-pad) auto;
+  width: calc(var(--poneglyph-depth) - var(--poneglyph-rim-pad));
+  clip-path: polygon(
+    0 0,
+    100% calc(var(--poneglyph-depth) * 0.6),
+    100% calc(100% - var(--poneglyph-depth) * 0.4),
+    0 100%
+  );
+  background:
+    linear-gradient(90deg, rgba(18, 24, 58, 0.5), rgba(18, 24, 58, 0.72)),
+    url("/textures/poneglyph.webp") 0 0 / 512px,
+    var(--stone);
+  background-blend-mode: normal, hard-light, normal;
+}
+[data-side="left"] .op-poneglyph-side {
+  right: auto;
+  left: var(--poneglyph-rim-pad);
+  transform: scaleX(-1);
+}
+[data-theme="blackbeard"] :is(.op-poneglyph-side, .op-poneglyph-slab) {
+  --stone: #3d4a78;
+}
+
+/* Only whole characters: the field snaps down to a multiple of one cell */
+.op-poneglyph-script {
+  --script: url("/textures/poneglyph-glyphs.webp") calc(var(--glyph-shift, 1) * var(--cell) * -3) calc(var(--glyph-shift, 1) * var(--cell) * -5) / calc(var(--cell) * 16);
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  translate: -50% 0;
+  width: var(--script-w);
+  height: round(down, 100% - 60px - var(--cell), var(--cell));
+  filter: drop-shadow(1px 1.5px 0 rgba(190, 204, 250, 0.4));
+}
+/* Last row, set from the bottom so the tablet never slices it */
+.op-poneglyph-script[data-row="last"] {
+  --glyph-shift: 7;
+  top: auto;
+  bottom: 40px;
+  height: var(--cell);
+}
+.op-poneglyph-carving {
+  background: linear-gradient(180deg, #333d68, #20284b);
+  -webkit-mask: var(--script);
+  mask: var(--script);
+}
+[data-theme="blackbeard"] .op-poneglyph-script {
+  filter: drop-shadow(1px 1.5px 0 rgba(150, 168, 230, 0.32));
+}
+[data-theme="blackbeard"] .op-poneglyph-carving {
+  background: #151b38;
+}
+/* The translation sits on a tablet ground smooth into the face */
+.op-poneglyph-plate {
+  align-self: center;
+  width: calc(var(--script-w) - var(--gutter) * 2);
+  background: #29325a;
+  box-shadow:
+    inset 0 3px 7px rgba(8, 12, 34, 0.75),
+    inset 0 0 0 1px rgba(14, 20, 48, 0.8),
+    0 1.5px 0 rgba(200, 212, 255, 0.45);
+}
+[data-theme="blackbeard"] .op-poneglyph-plate {
+  background: #161d3c;
+}
+.op-poneglyph-frame.haki-armament-surface .op-poneglyph-plate {
+  background: rgba(0, 0, 0, 0.6);
+}
+.op-poneglyph-glow {
+  opacity: 0;
+  background: linear-gradient(180deg, transparent 0%, #ffd76a 45%, #fff3c4 50%, #ffd76a 55%, transparent 100%) 0 0 / 100% 220%;
+  -webkit-mask: var(--script);
+  mask: var(--script);
+  transition: opacity 420ms var(--ease-out);
+}
+.op-poneglyph-slab[data-phase="deciphering"] .op-poneglyph-glow {
+  animation: opPoneglyphRead 1400ms var(--ease-out) both;
+}
+@media (hover: hover) and (pointer: fine) {
+  .op-poneglyph-frame:hover .op-poneglyph-slab[data-phase="revealed"] .op-poneglyph-glow {
+    opacity: 0.7;
+    background-size: 100% 100%;
+  }
+}
+.op-poneglyph-frame.haki-armament-surface .op-poneglyph-side {
+  --stone: #2a1e42;
+}
+.op-poneglyph-frame.haki-armament-surface .op-poneglyph-script {
+  display: none;
+}
+.op-poneglyph-grass {
+  position: absolute;
+  inset: auto -14px -16px;
+  z-index: 5;
+  height: 52px;
+  pointer-events: none;
+  background: url("/textures/glade-grass.webp") 0 100% / auto 100% repeat-x;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  mask: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+}
+
+/* Rendered scenes behind the board and chest sections. The view is
+   pinned to the top; a matching ground tile carries on however tall the section. */
+.op-scene-section {
+  padding: 56px 0 clamp(120px, 14vw, 210px);
+}
+@media (min-width: 640px) {
+  .op-scene-section {
+    padding-top: 80px;
+  }
+}
+/* The chest section is one composition, so it closes sooner than a tall board */
+.op-vault-section {
+  padding-bottom: clamp(72px, 8vw, 120px);
+  overflow-x: clip;
+}
+.op-scene {
+  --night: #fff;
+  background: var(--ground) 50% 0 / 440px var(--night);
+  background-blend-mode: multiply;
+}
+.op-scene-view {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: max(100%, 1000px);
+  aspect-ratio: 1920 / 2300;
+  translate: -50% 0;
+  background: var(--view) 50% 0 / 100% auto no-repeat;
+  -webkit-mask: linear-gradient(#000 93%, transparent);
+  mask: linear-gradient(#000 93%, transparent);
+}
+.op-scene-town {
+  --ground: url("/textures/scene-town-ground.webp");
+  --view: url("/textures/scene-town.webp");
+}
+.op-scene-deck {
+  --ground: url("/textures/scene-deck-ground.webp");
+  --view: url("/textures/scene-deck.webp");
+}
+[data-theme="blackbeard"] .op-scene-town {
+  --night: #3b4478;
+  --view: url("/textures/scene-town-night.webp");
+}
+[data-theme="blackbeard"] .op-scene-deck {
+  --night: #54466a;
+  --view: url("/textures/scene-deck-night.webp");
+}
+.op-scene-prop {
+  position: absolute;
+  background: 0 100% / contain no-repeat;
+}
+.op-town-planter {
+  bottom: 14px;
+  left: 1.5%;
+  width: clamp(84px, 11vw, 176px);
+  aspect-ratio: 420 / 520;
+  background-image: url("/textures/scene-town-planter.webp");
+}
+.op-town-sign {
+  right: 2%;
+  bottom: 14px;
+  width: clamp(84px, 11vw, 176px);
+  aspect-ratio: 400 / 520;
+  background-image: url("/textures/scene-town-sign.webp");
+}
+.op-deck-barrels {
+  bottom: 14px;
+  width: clamp(110px, 15vw, 240px);
+  aspect-ratio: 620 / 480;
+  background-image: url("/textures/scene-deck-barrels.webp");
+}
+[data-theme="blackbeard"] :is(.op-scene-prop, .op-glade-fronds, .op-poneglyph-grass) {
+  filter: brightness(0.42) saturate(0.8);
+}
+
+/* The painted clearing the poneglyphs stand in */
+.op-scene-glade {
+  background: url("/textures/glade.webp") 50% 0 / cover;
+}
+.op-glade-fronds {
+  position: absolute;
+  bottom: 0;
+  width: clamp(170px, 27vw, 420px);
+  aspect-ratio: 8 / 7;
+  background: url("/textures/glade-fronds.webp") 0 100% / contain no-repeat;
+}
+[data-theme="blackbeard"] .op-scene-glade::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #59508f 0%, #33306b 45%, #14122f 100%);
+  mix-blend-mode: multiply;
+}
+
+/* Navigator's desk behind the logbook */
+.op-navigator-desk {
+  background:
+    url("/textures/oak.webp") 0 0 / 640px,
+    #8a3f24;
+  background-blend-mode: hard-light, normal;
+  box-shadow:
+    inset 0 5px 0 #4a1e10,
+    inset 0 9px 0 rgba(255, 196, 150, 0.35),
+    inset 0 -6px 0 #3a160b,
+    inset 0 -10px 0 rgba(255, 196, 150, 0.2);
+}
+[data-theme="blackbeard"] .op-navigator-desk {
+  background-color: #43200f;
+}
+.op-desk-chart {
+  width: clamp(300px, 33vw, 540px);
+  aspect-ratio: 16 / 11;
+  background-size: 100% 100%;
+  /* The first two offsets read as another sheet stacked underneath */
+  box-shadow:
+    8px -6px 0 -1px #ddd5b8,
+    8px -6px 0 0 #6f684e,
+    0 1px 1px rgba(28, 10, 4, 0.55),
+    5px 8px 8px -2px rgba(28, 10, 4, 0.42),
+    12px 20px 28px -8px rgba(28, 10, 4, 0.5);
+}
+.op-desk-item {
+  overflow: visible;
+  filter: drop-shadow(1px 2px 1px rgba(28, 10, 4, 0.5)) drop-shadow(6px 9px 5px rgba(28, 10, 4, 0.42));
+}
+.op-desk-light {
+  background: linear-gradient(118deg, rgba(255, 244, 214, 0.2) 0%, rgba(255, 244, 214, 0) 42%, rgba(40, 14, 6, 0.28) 100%);
+}
+[data-theme="blackbeard"] .op-desk-light {
+  background:
+    radial-gradient(ellipse 60% 55% at 16% 10%, rgba(255, 176, 74, 0.22) 0%, rgba(255, 176, 74, 0) 100%),
+    linear-gradient(150deg, rgba(14, 6, 24, 0.5) 0%, rgba(14, 6, 24, 0.74) 100%);
+}
+.op-desk-note {
+  background:
+    url("/textures/parchment.webp") 0 0 / 460px,
+    #fbf4e2;
+  background-blend-mode: hard-light, normal;
+  border: 1.5px solid #8a7a58;
+  border-radius: 3px;
+  box-shadow:
+    0 1px 1px rgba(28, 10, 4, 0.5),
+    8px 14px 18px -6px rgba(28, 10, 4, 0.5);
+}
+[data-theme="blackbeard"] .op-desk-note {
+  background-color: #2c231a;
+  border-color: #6e543a;
+}
+.op-navigator-desk + .voyage-content .op-logbook-cover {
+  box-shadow:
+    0 2px 2px rgba(28, 10, 4, 0.6),
+    10px 18px 16px -4px rgba(28, 10, 4, 0.5),
+    24px 44px 60px -10px rgba(28, 10, 4, 0.65);
+}
+
+/* Pointer lean, driven directly via style.rotate in useReliefTilt (no inherited CSS vars) */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :has(> [data-relief-tilt]) {
+    perspective: 1100px;
+  }
+  [data-relief-tilt] {
+    rotate: 0 1 0 0deg;
+    transition: rotate 260ms var(--ease-out), transform 240ms var(--ease-out);
+  }
+  [data-relief-tilt][data-relief-live] {
+    transition-duration: 90ms, 240ms;
+  }
+}
+
+/* ============================================================================
+   LOW-END DEVICE PERFORMANCE ADAPTATIONS (data-perf-tier="low")
+   Keeps the full One Piece visual identity & crisp static cel shadows while
+   eliminating expensive mobile/weak-GPU paint traps (backdrop blur, animated
+   box-shadows, SVG feTurbulence paper grain, blur keyframes, and 3D tilt).
+   ============================================================================ */
+@keyframes opPoneglyphContentRevealCrisp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+html[data-perf-tier="low"] :is(.backdrop-blur, .backdrop-blur-sm, .backdrop-blur-md, .backdrop-blur-lg, .perf-glass) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-color: var(--color-bg-surface);
+}
+
+html[data-perf-tier="low"] .manga-panel {
+  transition: transform 180ms var(--ease-out), background-color 220ms var(--ease-out),
+    border-color 220ms var(--ease-out);
+}
+
+html[data-perf-tier="low"] .rubber-card {
+  transition: transform 320ms var(--ease-boing), border-color 220ms var(--ease-out),
+    background-color 220ms var(--ease-out);
+}
+
+html[data-perf-tier="low"] .rubber-pill,
+html[data-perf-tier="low"] .poster-swing {
+  transition: transform 280ms var(--ease-boing);
+}
+
+html[data-perf-tier="low"] .op-paper-grain {
+  background-image: none !important;
+  opacity: 0 !important;
+}
+
+html[data-perf-tier="low"] .op-paper-stack-edge {
+  transition: none;
+}
+
+html[data-perf-tier="low"] .op-poneglyph-frame {
+  transition: transform 280ms var(--ease-boing);
+}
+
+html[data-perf-tier="low"] .op-poneglyph-revealed {
+  animation-name: opPoneglyphContentRevealCrisp;
+}
+
+html[data-perf-tier="low"] [data-relief-tilt] {
+  rotate: none;
+  transition: transform 240ms var(--ease-out);
+}
+
+html[data-perf-tier="low"] :has(> [data-relief-tilt]) {
+  perspective: none;
 }

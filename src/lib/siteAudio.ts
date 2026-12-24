@@ -192,6 +192,10 @@ function scheduleDrumsPrefetch(): void {
   if (drumsPrefetchScheduled || decodedBuffers.drums || typeof window === "undefined") {
     return;
   }
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+  if (nav.connection?.saveData) {
+    return;
+  }
   drumsPrefetchScheduled = true;
   const run = () => {
     const ctx = getAudioContext();

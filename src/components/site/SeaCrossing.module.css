@@ -1,0 +1,178 @@
+.sea {
+  --ink: #1b1136;
+  --foam: #ffffff;
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  overflow: hidden;
+  contain: strict;
+}
+[data-theme="blackbeard"] .sea {
+  --ink: #0b0618;
+  --foam: #e6d8ff;
+}
+.swell {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  background: var(--water);
+  transform: translateY(calc(100% + 130px));
+  animation: rise 520ms cubic-bezier(0.22, 0.9, 0.3, 1) forwards;
+}
+.swell svg {
+  position: absolute;
+  bottom: calc(100% - 2px);
+  left: 0;
+  width: 4320px;
+  height: 120px;
+  animation: drift 1.5s linear infinite;
+}
+.water {
+  fill: var(--water);
+}
+.ink {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 15;
+}
+.foam {
+  fill: none;
+  stroke: var(--foam);
+  stroke-width: 9;
+}
+.far {
+  --water: #7cc9ea;
+  height: calc(100% + 124px);
+}
+/* Manga focus lines, faint, drawn from the horizon */
+.far::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(from 0deg at 50% 60%, rgb(255 255 255 / 0.3) 0 3deg, transparent 3deg 9deg);
+  mask-image: radial-gradient(circle at 50% 60%, transparent 18%, #000 80%);
+}
+.mid {
+  --water: #1d8fc4;
+  height: 40%;
+  animation-delay: 60ms;
+}
+.close {
+  --water: #0b5f97;
+  height: 22%;
+  animation-delay: 110ms;
+}
+.mid svg {
+  animation-direction: reverse;
+  animation-duration: 2.1s;
+}
+[data-theme="blackbeard"] .far {
+  --water: #3a2168;
+}
+[data-theme="blackbeard"] .far::after {
+  opacity: 0.35;
+}
+[data-perf-tier="low"] .far::after {
+  display: none;
+}
+[data-theme="blackbeard"] .mid {
+  --water: #4c1d95;
+}
+[data-theme="blackbeard"] .close {
+  --water: #220d4d;
+}
+.ship {
+  position: absolute;
+  bottom: calc(40% - 34px);
+  left: 0;
+  width: clamp(150px, min(48vw, 36vh), 340px);
+  /* The Sunny's picture faces left, so she comes in from the right */
+  transform: translateX(105vw);
+  animation: sail 1500ms cubic-bezier(0.2, 0.7, 0.35, 1) 120ms forwards;
+}
+/* Rises over the horizon ahead of her */
+.isle {
+  position: absolute;
+  bottom: calc(40% - 30px);
+  left: max(-16px, 9vw);
+  width: clamp(180px, min(56vw, 48vh), 470px);
+  transform: translateY(115%);
+  animation: rise 620ms cubic-bezier(0.2, 1.2, 0.4, 1) 260ms forwards;
+}
+.isle img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.ship img {
+  width: 100%;
+  height: auto;
+  transform-origin: 50% 90%;
+  animation: bob 760ms ease-in-out infinite alternate;
+}
+.sign {
+  position: absolute;
+  inset-inline: 16px;
+  top: clamp(24px, 7%, 110px);
+  z-index: 1;
+  font-family: var(--font-display);
+  font-size: clamp(54px, min(10vw, 15vh), 128px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-align: center;
+  color: #fff;
+  -webkit-text-stroke: clamp(9px, 1.3vw, 16px) var(--ink);
+  paint-order: stroke fill;
+  opacity: 0;
+  animation: stamp 380ms cubic-bezier(0.2, 1.5, 0.4, 1) 360ms forwards;
+}
+.sign span {
+  display: block;
+  margin-bottom: 10px;
+  font-family: var(--font-dela), sans-serif;
+  font-size: 0.34em;
+  letter-spacing: 0.02em;
+  color: #fbbf24;
+  -webkit-text-stroke-width: 8px;
+}
+
+.sea[data-phase="fall"] .swell {
+  animation: fall 600ms cubic-bezier(0.6, 0, 0.8, 0.4) forwards;
+}
+.sea[data-phase="fall"] .close {
+  animation-duration: 460ms;
+}
+.sea[data-phase="fall"] .mid {
+  animation-duration: 530ms;
+}
+.sea[data-phase="fall"] :is(.sign, .ship, .isle) {
+  opacity: 0;
+  translate: 0 30vh;
+  transition: opacity 240ms, translate 420ms ease-in;
+}
+.sea[data-phase="fall"] .sign {
+  animation: none;
+}
+
+@keyframes rise {
+  to { transform: translateY(0); }
+}
+@keyframes fall {
+  from { transform: translateY(0); }
+  to { transform: translateY(calc(100% + 130px)); }
+}
+@keyframes drift {
+  to { transform: translateX(-480px); }
+}
+@keyframes sail {
+  to { transform: translateX(max(47vw, 100vw - 640px)); }
+}
+@keyframes bob {
+  from { transform: rotate(-5deg) translateY(4px); }
+  to { transform: rotate(6deg) translateY(-12px); }
+}
+@keyframes stamp {
+  from { opacity: 0; transform: scale(1.7) rotate(-5deg); }
+  to { opacity: 1; transform: none; }
+}

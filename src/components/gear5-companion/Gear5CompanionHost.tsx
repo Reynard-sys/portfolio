@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Cloud, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
 import type { GearLevel, HakiKind } from "@/components/portfolio/portfolioData";
-import type { CompanionActionName } from "./types";
+import type { CompanionActionName, DomPlatform } from "./types";
+import { getCanvasDpr } from "@/lib/perfProfile";
 import { getWorldBounds, scanDomPlatforms } from "./domTerrain";
 import { RubberDomController } from "./rubberDom";
 import { Gear5VfxLayer } from "./vfx";
@@ -19,9 +20,12 @@ import {
 export function Gear5CompanionHeaderToggle({
   enabled,
   onToggle,
+  labelled = false,
 }: {
   enabled: boolean;
   onToggle: () => void;
+  /** Always show the text label, for the navigation menu where there is room. */
+  labelled?: boolean;
 }) {
   return (
     <sakuga-tooltip
@@ -40,7 +44,7 @@ export function Gear5CompanionHeaderToggle({
             : "Gear 5 Luffy off — click to summon playable Luffy"
         }
         onClick={onToggle}
-        className={`rubber-pill inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-2 px-2.5 py-1 font-mono text-xs font-extrabold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-punch ${
+        className={`rubber-pill inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap max-xl:min-h-11 max-xl:min-w-11 rounded-full border-2 px-2.5 py-1 font-mono text-xs font-extrabold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-punch ${
           enabled
             ? "border-border-ink bg-gradient-to-r from-[#6D28D9] to-[#D91B7A] text-white shadow-[3px_3px_0_var(--color-shadow-cel)]"
             : "border-border-ink bg-surface text-ink shadow-[2px_2px_0_var(--color-shadow-cel)] hover:bg-surface-alt"
@@ -51,7 +55,7 @@ export function Gear5CompanionHeaderToggle({
             enabled ? "text-[#FDE047] animate-g5-boing" : "text-accent"
           }`}
         />
-        <span className="hidden xl:inline">
+        <span className={labelled ? undefined : "hidden lg:max-xl:inline min-[90rem]:inline"}>
           {enabled ? "LUFFY · ON" : "PLAY LUFFY"}
         </span>
       </button>
@@ -84,6 +88,8 @@ export function Gear5CompanionHost({
   const audioRef = useRef<Gear5SfxAudio | null>(null);
   const atlasRef = useRef<LoadedCompanionAtlas>({});
   const platformsRef = useRef<ReturnType<typeof scanDomPlatforms>>([]);
+  const platformByElRef = useRef<Map<HTMLElement, DomPlatform>>(new Map());
+  const worldBoundsRef = useRef({ width: 1200, height: 1200 });
   const terrainDirtyRef = useRef(true);
   const pointerViewRef = useRef({ x: 420, y: 260 });
   const pointerActiveRef = useRef(false);
@@ -194,7 +200,7 @@ export function Gear5CompanionHost({
     });
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = getCanvasDpr(1.5);
       canvas.width = Math.round(window.innerWidth * dpr);
       canvas.height = Math.round(window.innerHeight * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -306,7 +312,12 @@ export function Gear5CompanionHost({
       const nowSec = now / 1000;
 
       if (terrainDirtyRef.current) {
-        platformsRef.current = scanDomPlatforms((el) => rubber.getOffset(el));
+        const scanned = scanDomPlatforms((el) => rubber.getOffset(el));
+        platformsRef.current = scanned;
+        const map = platformByElRef.current;
+        map.clear();
+        for (const p of scanned) map.set(p.el, p);
+        worldBoundsRef.current = getWorldBounds();
         terrainDirtyRef.current = false;
       }
 
@@ -321,7 +332,7 @@ export function Gear5CompanionHost({
         wheelRunHeld: Boolean(k["shift"] || t.wheelRunHeld),
       };
 
-      const world = getWorldBounds();
+      const world = worldBoundsRef.current;
       actor.step(dt, input, platformsRef.current, world.width, world.height, rubber, vfx, breaker, audio);
       rubber.step(dt, now);
       breaker.step(dt, platformsRef.current, world.width, world.height, vfx, audio);
@@ -357,7 +368,10 @@ export function Gear5CompanionHost({
         rubber,
         now,
         pointerViewRef.current.x,
-        pointerViewRef.current.y
+        pointerViewRef.current.y,
+        platformByElRef.current,
+        scrollX,
+        scrollY
       );
 
       // Subtle Clawline aim reticle at mouse cursor
@@ -440,7 +454,7 @@ export function Gear5CompanionHost({
       />
 
       {showHud && (
-        <div className="fixed bottom-4 left-4 z-[74] flex max-w-[calc(100vw-32px)] flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-2xl border-[2.5px] border-border-ink bg-surface/92 px-3 py-2 font-mono text-[10px] font-bold text-muted shadow-[4px_4px_0_var(--color-shadow-cel)] backdrop-blur-md">
+        <div className="perf-glass fixed bottom-[calc(var(--tabbar)+16px)] left-4 z-[74] flex max-w-[calc(100vw-32px)] flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-2xl border-[2.5px] border-border-ink bg-surface/95 px-3 py-2 font-mono text-[10px] font-bold text-muted shadow-[4px_4px_0_var(--color-shadow-cel)] backdrop-blur-md">
           <span className="inline-flex items-center gap-1 rounded-full border border-border-ink bg-accent px-2 py-0.5 text-[10px] font-extrabold text-on-accent">
             <Cloud className="h-3 w-3" />
             GEAR 5
@@ -493,7 +507,7 @@ export function Gear5CompanionHost({
       )}
 
       {isCoarse && (
-        <div className="fixed right-4 bottom-20 z-[74] flex items-center gap-1.5 rounded-2xl border-2 border-border-ink bg-surface/92 p-2 shadow-[3px_3px_0_var(--color-shadow-cel)] backdrop-blur-md">
+        <div className="perf-glass fixed right-4 bottom-[calc(var(--tabbar)+80px)] z-[74] flex items-center gap-1.5 rounded-2xl border-2 border-border-ink bg-surface/95 p-2 shadow-[3px_3px_0_var(--color-shadow-cel)] backdrop-blur-md">
           <button
             type="button"
             onPointerDown={() => (touchInputRef.current.left = true)}
