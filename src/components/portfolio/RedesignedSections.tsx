@@ -39,7 +39,9 @@ import {
   PoneglyphSlab,
   TreasureChestContainer,
 } from "./OnePieceContainers";
+import { NavigatorDesk } from "./NavigatorDesk";
 import { RubberScrollReveal } from "./RubberScroll";
+import { JungleGlade, ShipDeck, TownSquare } from "./SceneBackdrops";
 import {
   BOUNTY_ERAS,
   CREW_MATCHER_ROLES,
@@ -124,11 +126,12 @@ export function BountyBoardProjectsSection({
     filter === "All" ? visibleList.slice(3) : visibleList;
 
   return (
-    <section id={sectionId} className="py-14 sm:py-20">
+    <section id={sectionId} className="op-scene-section relative isolate">
+      <TownSquare />
       <div className="voyage-content mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <RubberScrollReveal direction="up">
-          <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+          <div className="op-desk-note mb-10 flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7">
+            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 lg:text-4xl">
               Project Bounty Board
             </h2>
             <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
@@ -142,7 +145,7 @@ export function BountyBoardProjectsSection({
         {(observationOn || armamentOn) && (
           <div className="mb-5 flex flex-wrap items-center gap-2.5 font-mono text-xs font-extrabold">
             {observationOn && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#D91B7A] bg-[#D91B7A]/12 px-3 py-1 text-[#D91B7A]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#D91B7A] bg-surface px-3 py-1 text-[#D91B7A]">
                 <Eye className="h-3.5 w-3.5" />
                 OBSERVATION X-RAY ACTIVE: Move your cursor to inspect telemetry &amp; Light/Dark reality
               </span>
@@ -675,11 +678,16 @@ export function LogbookExperienceSection({
       : "text-muted";
 
   return (
-    <section id={sectionId} className="py-14 sm:py-20">
+    <section
+      id={sectionId}
+      className="relative isolate py-14 pb-40 sm:py-20 sm:pb-52"
+    >
+      <NavigatorDesk />
       <div className="voyage-content mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1080px]">
         <RubberScrollReveal direction="up">
-          <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+          <div className="op-desk-note mb-10 flex flex-col gap-3 p-5 sm:gap-8 sm:flex-row sm:items-end sm:justify-between sm:px-7">
+            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 lg:text-4xl">
               About, Experience &amp; Stack
             </h2>
             <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
@@ -983,6 +991,7 @@ export function LogbookExperienceSection({
             ]}
           />
         </RubberScrollReveal>
+        </div>
       </div>
     </section>
   );
@@ -1017,11 +1026,15 @@ export function PoneglyphEventsSection({
   ) => void;
 }) {
   return (
-    <section id={sectionId} className="py-14 sm:py-20">
+    <section
+      id={sectionId}
+      className="relative isolate py-14 pb-36 sm:py-20 sm:pb-44"
+    >
+      <JungleGlade />
       <div className="voyage-content mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <RubberScrollReveal direction="left">
-          <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+          <div className="op-desk-note mb-10 flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7">
+            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 lg:text-4xl">
               Road Poneglyphs &amp; Events
             </h2>
             <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
@@ -1031,7 +1044,7 @@ export function PoneglyphEventsSection({
           </div>
         </RubberScrollReveal>
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-10 md:grid-cols-2 md:gap-x-8 md:gap-y-12">
           {PORTFOLIO_EVENTS.map((ev, idx) => (
             <RubberScrollReveal
               key={ev.id}
@@ -1043,6 +1056,7 @@ export function PoneglyphEventsSection({
                 isDark={isDark}
                 decipherDelayMs={1100 + idx * 220}
                 glyphSeed={idx + 1}
+                sideFace={idx % 2 === 0 ? "right" : "left"}
                 armamentOn={armamentOn}
                 observationOn={observationOn}
                 obsBurstKey={obsBurstKey}
@@ -1193,11 +1207,12 @@ export function MarineWarrantsCertsSection({
   };
 
   return (
-    <section id={sectionId} className="py-14 sm:py-20">
+    <section id={sectionId} className="op-scene-section relative isolate">
+      <ShipDeck />
       <div className="voyage-content mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <RubberScrollReveal direction="up">
-          <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
+          <div className="op-desk-note mb-10 flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7">
+            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 lg:text-4xl">
               Marine HQ Warrants &amp; Certs
             </h2>
             <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
@@ -1212,7 +1227,7 @@ export function MarineWarrantsCertsSection({
           chestLabel={`TREASURE VAULT · ${PORTFOLIO_CERTIFICATES.length} VERIFIED CREDENTIALS`}
           chestSublabel="ISC2 CC Accredited & Verified Certificates"
         >
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-x-4">
             {PORTFOLIO_CERTIFICATES.map((cert, idx) => {
               const isAccredited = cert.id === "cert-isc2-cc";
               const isCopied = copiedId === cert.id;
