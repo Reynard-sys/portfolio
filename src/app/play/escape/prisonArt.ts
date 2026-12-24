@@ -177,15 +177,23 @@ export function ramp(kind: "x" | "y" | "radial", stops: Stops) {
   return el;
 }
 
+function transparentStop(color: string): string {
+  if (color.startsWith("#")) return color.slice(0, 7) + "00";
+  if (color.startsWith("rgba(")) return color.replace(/,\s*[^,)]+\)$/, ", 0)");
+  if (color.startsWith("rgb(")) return color.replace(/^rgb\(/, "rgba(").replace(/\)$/, ", 0)");
+  return "rgba(0,0,0,0)";
+}
+
 // Fixed palette, cached at a single resolution. Even dense spray only
 // issues a scaled blit per particle. The caller controls opacity and blend.
 const halos = new Map<string, HTMLCanvasElement>();
 export function pool(c: Pen, x: number, y: number, width: number, height: number, color: string) {
   let image = halos.get(color);
   if (!image) {
+    if (halos.size > 160) halos.clear();
     image = ramp("radial", [
       [0, color],
-      [1, color.slice(0, 7) + "00"],
+      [1, transparentStop(color)],
     ]);
     if (!image) return;
     halos.set(color, image);

@@ -2,11 +2,13 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
+  Anchor,
   ArrowLeft,
   ArrowRight,
   ArrowDown,
   ArrowUp,
   ChevronsRight,
+  Compass,
   Flame,
   Hand,
   Heart,
@@ -21,10 +23,10 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { PrisonMap } from "./PrisonMap";
+import { BOSS_NAMES, MiniMap, PrisonMap } from "./PrisonMap";
 import { draw, loadArt } from "./draw";
 import { Run, readSave, SAVE, type Save } from "./run";
-import { crests, floorNumber, roster, world, type Crest } from "./world";
+import { crests, floorNumber, world, type Crest } from "./world";
 import { GamepadTracker, readGamepads } from "../gamepad";
 import { soundBank } from "../sound";
 import s from "./campaign.module.css";
@@ -50,6 +52,8 @@ const binding: Record<string, string> = {
   KeyZ: "parry",
   KeyU: "parry",
   KeyF: "heal",
+  KeyQ: "claw",
+  KeyV: "claw",
   KeyR: "use",
   Enter: "use",
 };
@@ -58,14 +62,16 @@ const keys = [
   ["Jump · hold for height", "Space", "A"],
   ["Interact / Rest", "R", "↑"],
   ["Strike · hold to charge Rubber", "J", "X"],
-  ["Pogo in air", "↓ + J", "↓ + X"],
+  ["Pogo (Foes / Saws / Wingmoulds)", "↓ + J", "↓ + X"],
   ["Parry", "E", "LB"],
   ["Heal · hold still", "F", "B"],
   ["Crest skill", "K", "RB"],
   ["Dash", "Shift", "RT"],
+  ["Clawline (Horizontal)", "Q / V", "LT"],
+  ["Silk Soar (Ground / Beacon)", "Hold W + Q", "Hold ↑ + LT"],
   ["Dive in air", "↓ + K", "↓ + RB"],
   ["Haki Burst", "↑ + K", "↑ + RB"],
-  ["Grapple", "↑ + Space", "↑ + A"],
+  ["Toggle Mini-Map", "Tab", "—"],
   ["Map / Pause", "M / Esc", "Start"],
 ];
 const touch = [
@@ -77,6 +83,7 @@ const touch = [
   ["heal", Heart],
   ["parry", Shield],
   ["dash", ChevronsRight],
+  ["claw", Anchor],
   ["cast", Zap],
   ["hit", Swords],
   ["jump", ArrowUp],
@@ -145,6 +152,49 @@ function Hud({ g, gamepad }: { g: Run; gamepad: boolean }) {
               <i style={{ width: (g.focus / g.healTime) * 100 + "%" }} />
             </div>
           )}
+          {(g.hasClawline || g.hasSoar) && (
+            <div className={s.abilityChips}>
+              {g.hasClawline && (
+                <div
+                  className={s.clawChip}
+                  data-locked={Boolean(g.clawTarget)}
+                  data-ready={g.clawCD <= 0 && g.airClaw}
+                >
+                  <Anchor size={12} />
+                  <span>
+                    {g.clawTarget
+                      ? `Clawline Lock · ${g.clawTarget.kind}`
+                      : "Clawline Ready"}
+                  </span>
+                  <kbd>{gamepad ? "LT" : "Q"}</kbd>
+                </div>
+              )}
+              {g.hasSoar && (
+                <div
+                  className={s.soarChip}
+                  data-active={g.soarCharge > 0 || g.soar > 0}
+                  data-soaring={g.soar > 0}
+                >
+                  <i
+                    className={s.soarFill}
+                    style={{
+                      width:
+                        (g.soar > 0 ? 100 : Math.min(100, (g.soarCharge / 0.22) * 100)) + "%",
+                    }}
+                  />
+                  <ArrowUp size={12} />
+                  <span>
+                    {g.soar > 0
+                      ? "Silk Soar · Launch"
+                      : g.soarCharge > 0
+                        ? "Silk Soar · Charging"
+                        : "Silk Soar"}
+                  </span>
+                  <kbd>{gamepad ? "↑+LT" : "W+Q"}</kbd>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
       <div className={s.zone}>
@@ -154,11 +204,14 @@ function Hud({ g, gamepad }: { g: Run; gamepad: boolean }) {
         </b>
         <h3>{g.room.name}</h3>
         <small>{g.objective}</small>
-        {(g.room.id === "shaft" || g.room.id === "bridge") && (
+        {(g.room.id === "shaft" ||
+          g.room.id === "bridge" ||
+          (g.abyssActive && (g.room.id === "threshold" || g.room.id === "bulkhead"))) && (
           <div
             className={s.chase}
+            data-abyss={g.abyssActive ? "true" : undefined}
             role="progressbar"
-            aria-label="Escape progress"
+            aria-label={g.abyssActive ? "Escape the Abyss progress" : "Escape progress"}
             aria-valuenow={Math.round(100 * g.chaseProgress)}
           >
             {[0, 1, 2, 3].map((i) => (
@@ -174,8 +227,8 @@ function Hud({ g, gamepad }: { g: Run; gamepad: boolean }) {
       {bosses.length > 0 && (
         <div className={s.boss}>
           {bosses.map((e) => (
-            <div key={e.kind}>
-              {roster[e.kind][3]} {e.phase > 1 ? " / " + e.phase : ""}
+            <div key={e.id}>
+              {BOSS_NAMES[e.kind] ?? e.kind} {e.phase > 1 ? " / " + e.phase : ""}
               <div className={s.meter}>
                 <i style={{ width: (100 * e.hp) / e.max + "%" }} />
               </div>
@@ -207,9 +260,10 @@ function Hud({ g, gamepad }: { g: Run; gamepad: boolean }) {
       )}
       {g.prompt && (
         <div className={s.prompt}>
-          {!g.prompt.startsWith("Requires") && !g.prompt.startsWith("Jump") && (
-            <kbd>{gamepad ? "↑" : "R"}</kbd>
-          )}{" "}
+          {!g.prompt.startsWith("Requires") &&
+            !g.prompt.startsWith("Jump") &&
+            !g.prompt.startsWith("Locked") &&
+            !g.prompt.startsWith("SILK SOAR") && <kbd>{gamepad ? "↑" : "R"}</kbd>}{" "}
           {g.prompt}
         </div>
       )}
@@ -235,6 +289,7 @@ export default function Campaign() {
   const [muted, setMuted] = useState(false);
   const silent = useRef(false);
   const [gamepad, setGamepad] = useState(false);
+  const [showMiniMap, setShowMiniMap] = useState(true);
   const [, refresh] = useState(0);
   const down = useRef(new Set<string>()),
     taps = useRef(new Set<string>());
@@ -346,6 +401,11 @@ export default function Campaign() {
         ev.preventDefault();
         return;
       }
+      if (code === "Tab" && current.current === "play") {
+        if (!ev.repeat) setShowMiniMap((v) => !v);
+        ev.preventDefault();
+        return;
+      }
       if (current.current !== "play") {
         if (code.startsWith("Arrow")) {
           ev.preventDefault();
@@ -413,6 +473,8 @@ export default function Campaign() {
           jumpHeld: keys.has("jump") || pad.jumpHeld,
           cast: pressed.has("cast") || pad.cast,
           dash: pressed.has("dash") || pad.dash,
+          claw: pressed.has("claw") || Boolean(pad.claw),
+          clawHeld: keys.has("claw") || Boolean(pad.clawHeld),
           use: pressed.has("use"),
         });
         pressed.clear();
@@ -514,7 +576,18 @@ export default function Campaign() {
       {screen === "play" && g && (
         <>
           <Hud g={g} gamepad={gamepad} />
+          {showMiniMap && <MiniMap g={g} onOpenMap={() => show("chart")} />}
           <div className={s.tools}>
+            <button
+              className={s.icon}
+              data-active={showMiniMap}
+              aria-pressed={showMiniMap}
+              aria-label={showMiniMap ? "Hide mini-map radar" : "Show mini-map radar"}
+              title="Toggle mini-map (Tab)"
+              onClick={() => setShowMiniMap((v) => !v)}
+            >
+              <Compass />
+            </button>
             <button className={s.icon} aria-label="Prison map and pause" onClick={() => show("chart")}>
               <MapIcon />
             </button>
@@ -526,6 +599,8 @@ export default function Campaign() {
                 key={id}
                 aria-label={id}
                 data-key={id}
+                data-locked={id === "claw" ? Boolean(g.clawTarget) : undefined}
+                data-soar={id === "claw" && (g.soarCharge > 0 || g.soar > 0) ? "true" : undefined}
                 onPointerDown={(e) => {
                   e.preventDefault();
                   e.currentTarget.setPointerCapture(e.pointerId);
@@ -537,6 +612,7 @@ export default function Campaign() {
               >
                 <Icon />
                 {id === "jump" && <small>Jump</small>}
+                {id === "claw" && <small>Claw</small>}
               </button>
             ))}
           </div>

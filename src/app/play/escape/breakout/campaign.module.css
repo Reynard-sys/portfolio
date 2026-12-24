@@ -554,6 +554,18 @@
     right: calc(3vw + var(--d) * 2.28);
     bottom: calc(16px + var(--d) * 1.15);
   }
+  .touch [data-key="claw"] {
+    right: 3vw;
+    bottom: calc(16px + var(--d) * 2.3);
+    border-color: #ffd578cc;
+    color: #ffe299;
+  }
+  .touch [data-key="claw"][data-locked="true"],
+  .touch [data-key="claw"][data-soar="true"] {
+    background: #613d0dd8;
+    border-color: #fff2b2;
+    box-shadow: 0 0 14px #ffcf53cc;
+  }
   .tips {
     display: none;
   }
@@ -827,6 +839,10 @@
   .root canvas {
     height: 89%;
   }
+  .touch [data-key="claw"] {
+    right: calc(3vw + var(--d) * 3.42);
+    bottom: 16px;
+  }
 }
 @media (orientation: portrait) {
   .touch {
@@ -852,6 +868,158 @@
   display: block;
   height: 100%;
   background: #ffcf75;
+}
+.chase[data-abyss="true"] span {
+  height: 7px;
+  background: #23091a;
+  outline: 1px solid #ff8a4cc8;
+  box-shadow: 0 0 10px #ff4f2e66;
+}
+.chase[data-abyss="true"] i {
+  background: linear-gradient(90deg, #ff4726, #ff9d3b, #ffe07d);
+  box-shadow: 0 0 8px #ffaa44aa;
+}
+
+/* Clawline Ready / Lock-On & Silk Soar HUD Chips */
+.abilityChips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+}
+.clawChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 7px;
+  border-radius: 5px;
+  background: #08182ad9;
+  border: 1px solid #75b7cf88;
+  font: 800 10.5px/1.1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #bce6f5;
+  opacity: 0.62;
+  transition: border-color 0.14s, color 0.14s, background-color 0.14s, opacity 0.14s, box-shadow 0.14s;
+}
+.clawChip[data-ready="true"] {
+  opacity: 0.94;
+}
+.clawChip[data-locked="true"] {
+  opacity: 1;
+  background: #3a2308e8;
+  border-color: #ffe38f;
+  color: #ffefc2;
+  box-shadow: 0 0 14px #ffbe3bb0;
+}
+.soarChip {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 7px;
+  border-radius: 5px;
+  background: #0c1728e0;
+  border: 1px solid #e0be6e70;
+  font: 800 10.5px/1.1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #e8d39f;
+  opacity: 0.86;
+  transition: border-color 0.12s, color 0.12s, background-color 0.12s, opacity 0.12s, box-shadow 0.12s;
+}
+.soarChip > svg,
+.soarChip > span,
+.soarChip > kbd {
+  position: relative;
+  z-index: 1;
+}
+.soarFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, #b87418cc, #ffcf53e0, #fff0aaee);
+}
+.soarChip[data-active="true"] {
+  opacity: 1;
+  background: #342107f0;
+  border-color: #fff0a3;
+  color: #fff8de;
+  box-shadow: 0 0 14px #ffca47c8;
+}
+.soarChip[data-soaring="true"] {
+  box-shadow: 0 0 20px #ffe27ee6;
+}
+.clawChip kbd,
+.soarChip kbd {
+  padding: 1px 5px;
+  font-size: 9.5px;
+  line-height: 1.25;
+}
+
+/* Sleek In-Game Corner Mini-Map Radar */
+.miniMap {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  width: 156px;
+  height: 106px;
+  padding: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #d4b07299;
+  background: #040c18d4;
+  box-shadow:
+    0 6px 22px #00040cb8,
+    inset 0 0 0 1px #5f95b533;
+  backdrop-filter: blur(5px);
+  display: block;
+  opacity: 0.88;
+}
+.miniMap:hover {
+  opacity: 1;
+  border-color: #ffe298;
+}
+.miniMap[data-alert="true"] {
+  border-color: #ff7e52dd;
+  box-shadow:
+    0 0 18px #ff4f2e66,
+    0 6px 22px #00040cb8;
+}
+.miniMap svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.miniMapBar {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px;
+  background: linear-gradient(180deg, transparent, #030914e6 42%);
+  font: 800 9.5px/1.2 var(--mono);
+  letter-spacing: 0.08em;
+  color: #ffe09a;
+  pointer-events: none;
+}
+.miniMapBar small {
+  font-size: 9px;
+  color: #a8c9de;
+}
+.tools .icon[data-active="true"] {
+  border-color: #ffda78;
+  color: #ffe296;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .miniMap,
+  .tools button[title*="mini-map"] {
+    display: none;
+  }
 }
 
 /* ==========================================================================
@@ -989,6 +1157,20 @@
   border-radius: 2px;
   background: #ffcf53;
 }
+.floorBtn[data-abyss="true"] {
+  background: linear-gradient(90deg, #33101e99, #1b0d1e80);
+  border-color: #ff704844;
+}
+.abyssBadge {
+  font: 800 9px/1 var(--mono);
+  font-style: normal;
+  text-transform: uppercase;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: #521721;
+  border: 1px solid #ff8c66aa;
+  color: #ffd3b3;
+}
 .floorCode {
   display: inline-grid;
   place-items: center;
@@ -1055,6 +1237,12 @@
 .mapViewport[data-dragging="true"] {
   cursor: grabbing;
 }
+.mapViewport[data-pinmode="true"] {
+  cursor: crosshair;
+}
+.pinRemovable:hover circle {
+  filter: brightness(1.3);
+}
 .worldSvg {
   display: block;
   width: 100%;
@@ -1078,26 +1266,113 @@
     opacity: 0.35;
   }
 }
+@keyframes vivrePulse {
+  0%,
+  100% {
+    transform: scale(0.88);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.32);
+    opacity: 0.25;
+  }
+}
+@keyframes threadFlow {
+  to {
+    stroke-dashoffset: -260;
+  }
+}
 .beaconPulse {
   transform-box: fill-box;
   transform-origin: center;
   animation: beaconPulse 1.8s ease-in-out infinite;
 }
+.vivrePulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vivrePulse 1.45s ease-in-out infinite;
+}
+.routeThread {
+  animation: threadFlow 3.4s linear infinite;
+}
 
-/* Floating Zoom & Locate Controls */
+/* Top-Left Interactive Layer Filter Pills */
+.layerBar {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: calc(100% - 24px);
+  z-index: 2;
+}
+.layerPill {
+  min-height: 26px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #486f8c88;
+  background: #061222d9;
+  color: #8faec4;
+  font: 800 10.5px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  gap: 5px;
+  backdrop-filter: blur(5px);
+}
+.layerPill i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #48647a;
+}
+.layerPill[data-on="true"] {
+  border-color: var(--pill, #ffcf68);
+  color: #fff6e0;
+  background: #0c2138ea;
+}
+.layerPill[data-on="true"] i {
+  background: var(--pill, #ffcf68);
+  box-shadow: 0 0 6px var(--pill, #ffcf68);
+}
+
+.pinBanner {
+  position: absolute;
+  left: 50%;
+  top: 50px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #2b1a0be8;
+  border: 1px solid #ffcf68;
+  color: #ffeaad;
+  font: 800 11px/1.2 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Floating Zoom, Objective, Pin & Locate Controls */
 .mapControls {
   position: absolute;
   right: 12px;
   bottom: 12px;
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 4px;
   padding: 5px;
   border-radius: 8px;
-  background: #071426e8;
-  border: 1px solid #5d8da888;
+  background: #071426eb;
+  border: 1px solid #c9a36677;
   box-shadow: 0 6px 22px #01050db8;
   backdrop-filter: blur(6px);
+  max-width: calc(100% - 24px);
 }
 .mapControls button {
   min-height: 32px;
@@ -1107,12 +1382,51 @@
   border: 1px solid #3a607a88;
   background: #0f253c;
   color: #edf5fc;
-  font: 800 12px/1 var(--mono);
+  font: 800 11.5px/1 var(--mono);
   gap: 5px;
 }
 .mapControls button:hover {
   background: #1d3c59;
   border-color: #8bc6df;
+}
+.mapControls .objectiveBtn {
+  border-color: #ff9c5499;
+  background: #2e1918;
+  color: #ffd89b;
+}
+.mapControls .objectiveBtn:hover {
+  background: #46231d;
+  border-color: #ffd27a;
+}
+.mapControls .pinToggle[data-active="true"] {
+  border-color: #ffe07d;
+  background: #3d280d;
+  color: #ffe8a3;
+}
+.pinPalette {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding-left: 4px;
+  margin-left: 2px;
+  border-left: 1px solid #486f8c66;
+}
+.pinPalette button {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  color: var(--pin, #cfe0ed);
+}
+.pinPalette button[data-chosen="true"] {
+  border-color: var(--pin, #ffcf68);
+  background: #1a3048;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--pin, #ffcf68) 45%, transparent);
+}
+.controlSep {
+  width: 1px;
+  height: 20px;
+  background: #3c627d88;
+  margin: 0 2px;
 }
 .zoomReadout {
   min-width: 42px;
@@ -1129,15 +1443,15 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 6px 11px;
+  gap: 9px;
+  padding: 6px 10px;
   border-radius: 8px;
   background: #071426de;
   border: 1px solid #4d7b9666;
   backdrop-filter: blur(6px);
-  font: 700 11px/1.2 var(--mono);
+  font: 700 10.5px/1.2 var(--mono);
   color: #d0e2ee;
-  max-width: calc(100% - 265px);
+  max-width: calc(100% - 410px);
 }
 .mapLegend span {
   display: inline-flex;
@@ -1154,6 +1468,11 @@
 .legYou {
   background: #ffda66;
   clip-path: polygon(100% 50%, 15% 5%, 35% 50%, 15% 95%);
+}
+.legVivre {
+  background: #fff2cc;
+  border: 2px solid #ff7436;
+  transform: rotate(45deg) scale(0.82);
 }
 .legSnail {
   border-radius: 50%;
@@ -1172,6 +1491,11 @@
   border-radius: 50%;
   background: #ff6b6b;
 }
+.legRing {
+  border-radius: 50%;
+  background: #b87aff;
+  border: 2px solid #ffdf75;
+}
 .legLock {
   border-radius: 2px;
   background: #2b1218;
@@ -1188,7 +1512,48 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 12px;
-  gap: 12px;
+  gap: 11px;
+}
+.telemetryStrip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.telemetryStrip > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 3px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #10253a, #0b1929);
+  border: 1px solid #c9a36655;
+}
+.telemetryStrip strong {
+  font: 800 13.5px/1.15 var(--mono);
+  color: #ffe299;
+}
+.telemetryStrip small {
+  font: 700 9.5px/1.2 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #88aec7;
+}
+.vivreChip {
+  margin-top: 7px;
+  width: 100%;
+  justify-content: flex-start;
+  padding: 5px 8px;
+  border-radius: 5px;
+  border: 1px solid #ff9c5477;
+  background: #281518;
+  color: #ffd89b;
+  font: 800 10.5px/1.2 var(--mono);
+  gap: 6px;
+  text-align: left;
+}
+.vivreChip:hover {
+  background: #3d1d1c;
+  border-color: #ffd27a;
 }
 .inspectorHead h3 {
   font: 400 20px/1.15 var(--display);
@@ -1408,18 +1773,29 @@
   border-color: #4dc8a3;
   color: #83f7d0;
 }
-.kitRow {
-  font: 700 10.5px/1.35 var(--mono);
-  color: #93b4ca;
+.kitBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
-.kitRow span {
+.kitChip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
+  gap: 4px;
+  font: 800 10px/1.2 var(--mono);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #0a1829;
+  border: 1px solid #2b4a62;
+  color: #6b8ca4;
+}
+.kitChip[data-on="true"] {
+  background: #102a40;
+  border-color: #7cc9df88;
+  color: #c8ecf7;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1280px) {
   .mapLegend {
     display: none;
   }
@@ -1497,7 +1873,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .beaconPulse {
+  .beaconPulse,
+  .vivrePulse,
+  .routeThread {
     animation: none;
   }
 }
