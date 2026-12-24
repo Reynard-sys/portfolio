@@ -1,4 +1,4 @@
-import { pool, sprite, type PrisonArt } from "./prisonArt";
+import { pool, ramp, sprite, type PrisonArt } from "./prisonArt";
 import { bells } from "./campaign";
 import { brass, cel, dot, ink, joint, paper, type Pen } from "./cel";
 import type { Escape } from "./engine";
@@ -45,16 +45,17 @@ export function drawDistrict(c: Pen, g: Escape, t: number, assets: PrisonArt) {
 }
 
 // Draw after the lantern chains so they never run through the bell.
-export function drawBell(c: Pen, g: Escape, t: number, b: typeof bells[number], assets: PrisonArt) {
+export function drawBell(c: Pen, g: Escape, t: number, b: typeof bells[number], assets: PrisonArt, camY = -Infinity) {
   joint(c, b.x, b.y, .05 * Math.sin(t * 1.7));
   const tint = b.color;
   const lit = g.relicLedger[b.needs] === "collected";
-  const glow = c.createRadialGradient(0, 0, 1, 0, 0, 85);
-  glow.addColorStop(0, tint + (lit ? "b0" : "44"));
-  glow.addColorStop(1, tint + "00");
-  c.fillStyle = glow;
-  c.fillRect(-85,-85,170,170);
-  for (let y = -29; y > -780; y -= 31) sprite(c, assets, "chain", -6, y - 32, 12, 34);
+  const halo = ramp("radial", [
+    [0, tint + (lit ? "b0" : "44")],
+    [1, tint + "00"],
+  ]);
+  if (halo) c.drawImage(halo, -85, -85, 170, 170);
+  const minY = Math.max(-780, camY - b.y - 60);
+  for (let y = -29; y > minY; y -= 31) sprite(c, assets, "chain", -6, y - 32, 12, 34);
   sprite(c, assets, "bell", -24, -32, 48, 58);
   c.globalCompositeOperation = "lighter";
   pool(c, 0, -4, 24, 25, tint + (lit ? "b6" : "55"));
@@ -82,48 +83,4 @@ export function drawWick(c: Pen, g: Escape, t: number) {
   cel(c, paper, "M-3 -2L-15 -6L-9 -2Z", 0);
   c.restore();
   c.restore();
-}
-
-// Hanging scenery sits well above the fighting line. The same metalwork
-// appears on both sides of the lock so the player can track the room's edges.
-const ironwork = [
-  "M-8 -90H8V-60H38V-50H8V16L29 1L17 -3L45 -26L48 9L39 4Q32 27 0 39Q-32 27 -39 4L-48 9L-45 -26L-17 -3L-29 1L-8 16V-50H-38V-60H-8Z",
-  "M-62 -185H64L57 -70L40 -25L36 -92L21 -46L18 13L10 -12L0 58L-13 -22L-23 -52L-26 21L-38 -30L-41 -79L-50 -52L-55 -96Z",
-  "M-39 -190H-14V-101L24 -71V-19H34V-6H-4V-50L-39 -79ZM-14 1H44V12H37V37H-7V12H-14ZM13 -190H34V-109L53 -94V-34H34V-79L13 -94Z",
-  "M-35 -107H-23L-21 -40L-11 -29L-14 33L-19 40L-19 -7H-25V40H-31V-7H-37V40L-43 33L-46 -29L-36 -40ZM23 -107H36L33 -39Q60 35 15 43L21 -31Z",
-  "M-49 -120Q60 -88 5 32Q25 -70 -51 -82ZM-62 -65Q-6 -51 -12 16Q-31 -32 -58 -34ZM2 -138Q81 -128 39 8Q47 -86 13 -99Z",
-  "M-10 -123H10V-78H41L33 -66H13L10 17L0 54L-10 17L-13 -66H-33L-41 -78H-10ZM-41 -173H-32V-131L-27 -127V-94L-37 -81L-47 -94V-126L-41 -130Z",
-  "M-18 -96H18V-80H10V-55C10 -30 50 -30 43 5Q39 36 0 38Q-39 36 -43 5C-50 -30 -10 -30 -10 -55V-80H-18Z",
-];
-
-export function drawArenaScenery(c: Pen, g: Escape, t: number, blend: number) {
-  const a = g.activeArena!;
-  for (const side of [-1, 1]) {
-    const fixed = g.level === 1 || g.level === 2;
-    joint(c, a.x + a.w * (.5 + side * .343), a.floorY - 324,
-      fixed ? 0 : side * (.09 + Math.sin(t * .72) * .033));
-    c.scale(side, 1);
-    c.globalAlpha = .63 * blend;
-    const edge = g.activeBossConfig.accent + "59";
-    if (!fixed) {
-      c.setLineDash([10, 2]);
-      cel(c, "", "M0 -520V-83", 6, ink);
-      c.setLineDash([]);
-      cel(c, "", "M-18 -104L-42 -88M18 -104L42 -88M0 -114V-97", 3, ink);
-    }
-    cel(c, "#070d22", ironwork[g.level], 1.7, edge);
-    if (g.level === 0) {
-      dot(c, 0, -89, 14, ink);
-      dot(c, 0, -89, 6, edge);
-      cel(c, "", "M-36 -51H35M0 -41V24", 2, edge);
-    } else if (g.level === 1) {
-      cel(c, edge, "M-26 19L-34 -26L-32 -85ZM0 53L-10 -25L5 -82ZM40 -30L47 -91L52 -78Z", 0);
-    } else if (g.level === 2) {
-      cel(c, "", "M0 15V31M10 15V31M20 15V31M30 15V31M-43 -96H-10", 4, edge);
-    } else if (g.level === 6) {
-      cel(c, edge, "M-38 -4Q-18 -14 0 -4T38 -4Q43 30 0 33Q-40 30 -38 -4Z", 0);
-      for (let i = 0; i < 4; i++) dot(c, -18 + i * 11, 20 - (t * 13 + i * 8) % 23, 2 + i, ink);
-    }
-    c.restore();
-  }
 }

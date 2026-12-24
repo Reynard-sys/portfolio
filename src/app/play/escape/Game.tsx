@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { CSSProperties, useEffect, useRef, useState } from "react";
+import { CSSProperties, memo, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -166,8 +166,36 @@ function MaskPip({ intact, low }: { intact: boolean; low: boolean }) {
   );
 }
 
-function SoulOrb({ game, inputMode }: { game: Escape; inputMode: InputMode }) {
-  const { grit, maxGrit, focus, healDuration, shadeReady, shadeCooldown, shadeCooldownMax } = game;
+const MaskRow = memo(function MaskRow({ hp }: { hp: number }) {
+  const low = hp <= 2;
+  return (
+    <div className={s.maskRow} aria-label={`${hp} of 9 health points`}>
+      {Array.from({ length: 9 }, (_, i) => (
+        <MaskPip key={i} intact={i < hp} low={low} />
+      ))}
+    </div>
+  );
+});
+
+const SoulOrb = memo(function SoulOrb({
+  grit,
+  maxGrit,
+  focus,
+  healDuration,
+  shadeReady,
+  shadeCooldown,
+  shadeCooldownMax,
+  inputMode,
+}: {
+  grit: number;
+  maxGrit: number;
+  focus: number;
+  healDuration: number;
+  shadeReady: boolean;
+  shadeCooldown: number;
+  shadeCooldownMax: number;
+  inputMode: InputMode;
+}) {
   const ratio = Math.max(0, Math.min(1, grit / maxGrit));
   const ready = grit >= 3;
   const focusRatio = Math.max(0, Math.min(1, focus / healDuration));
@@ -280,9 +308,9 @@ function SoulOrb({ game, inputMode }: { game: Escape; inputMode: InputMode }) {
       </div>
     </div>
   );
-}
+});
 
-function FruitCrest({
+const FruitCrest = memo(function FruitCrest({
   fruit,
   color,
   accent,
@@ -339,15 +367,15 @@ function FruitCrest({
       {hakiReady && <span className={s.hakiBadge}>Ready</span>}
     </div>
   );
-}
+});
 
-function RelicStrip({ game }: { game: Escape }) {
+const RelicStrip = memo(function RelicStrip({ statuses }: { statuses: string }) {
+  const parts = statuses.split(",");
   return (
     <div className={s.relicStrip} role="list" aria-label="Floor relics">
       <strong aria-hidden="true">Relics</strong>
-      {RELIC_ORDER.map((floor) => {
-        const unknown = game.campaign ? !game.campaign.visited.has(floor) : floor > game.level;
-        const status = unknown && game.relicLedger[floor] === "available" ? "upcoming" : game.relicLedger[floor];
+      {RELIC_ORDER.map((floor, idx) => {
+        const status = parts[idx] || "upcoming";
         const label = status === "upcoming" ? "Unseen relic" :
           `${RELICS[floor].name} · ${status === "collected" ? "Equipped" : status === "missed" ? "Sealed" : "Available"}`;
         return (
@@ -358,7 +386,7 @@ function RelicStrip({ game }: { game: Escape }) {
       })}
     </div>
   );
-}
+});
 
 function RelicLedger({ game }: { game: Escape }) {
   const ledger = game.relicLedger;
@@ -422,6 +450,80 @@ export default function GreatEscape() {
   const sound = useRef<CueFn | null>(null);
   const mutedRef = useRef(false);
   const [muted, setMuted] = useState(false);
+  const sizeRef = useRef({ w: 1, h: 1, drsScale: 1, lowPower: false });
+  const resizeCanvasRef = useRef<(() => void) | null>(null);
+  const dpadRef = useRef<{ pointerId: number; active: "left" | "right" | null }>({ pointerId: -1, active: null });
+  const leftBtnRef = useRef<HTMLButtonElement | null>(null);
+  const rightBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  // Preload core gameplay sprite sheets smoothly once the intro settles,
+  // avoiding a 5.7 MB fetch spike on initial paint.
+  useEffect(() => {
+    if (images.current) return;
+    const startLoad = () => {
+      if (!images.current) images.current = loadPrisonArt();
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(startLoad, { timeout: 600 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(startLoad, 250);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Stable canvas ResizeObserver & hardware-aware DPR cap (never reallocates on pause/resume).
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    const ctx = el.getContext("2d", { alpha: false });
+    if (!ctx) return;
+
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+    const cores = navigator.hardwareConcurrency || 4;
+    const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory || 4;
+    const lowHardware = coarse || cores <= 4 || mem <= 4;
+    sizeRef.current.lowPower = lowHardware;
+    const baseMaxDpr = coarse ? 1.75 : lowHardware ? 1.5 : 2;
+    const pixelBudget = coarse ? 1_100_000 : lowHardware ? 1_450_000 : 2_400_000;
+
+    let appliedW = 0;
+    let appliedH = 0;
+    const resize = () => {
+      const cw = Math.max(1, el.clientWidth);
+      const ch = Math.max(1, el.clientHeight);
+      sizeRef.current.w = cw;
+      sizeRef.current.h = ch;
+      const dpr = Math.max(
+        1,
+        Math.min(
+          devicePixelRatio || 1,
+          baseMaxDpr,
+          Math.max(1, Math.sqrt(pixelBudget / (cw * ch))),
+        ) * sizeRef.current.drsScale,
+      );
+      const nextW = Math.max(1, Math.round(cw * dpr));
+      const nextH = Math.max(1, Math.round(ch * dpr));
+      if (nextW !== appliedW || nextH !== appliedH) {
+        appliedW = nextW;
+        appliedH = nextH;
+        el.width = nextW;
+        el.height = nextH;
+      }
+      ctx.setTransform(el.width / cw, 0, 0, el.height / ch, 0, 0);
+    };
+    resizeCanvasRef.current = resize;
+    const observer = new ResizeObserver(resize);
+    observer.observe(el);
+    resize();
+    return () => {
+      observer.disconnect();
+      resizeCanvasRef.current = null;
+    };
+  }, []);
 
   useEffect(
     () => () => {
@@ -642,17 +744,18 @@ export default function GreatEscape() {
   useEffect(() => {
     const el = canvas.current!;
     const ctx = el.getContext("2d", { alpha: false })!;
-    const assets = images.current ??= loadPrisonArt();
+    const assets = mode === "intro" ? images.current : (images.current ??= loadPrisonArt());
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const STEP = 1 / 60;
-    let w = 1,
-      h = 1,
-      frame = 0,
+    let frame = 0,
       prev = 0,
       acc = 0,
       hud = 0,
       lastHudKey = "",
-      savedRevision = game.campaign?.revision;
+      savedRevision = game.campaign?.revision,
+      slowFrames = 0,
+      fastFrames = 0,
+      avgDrawMs = 6;
     if (game.campaign && mode !== "intro") persist(game);
     const hudKey = () => {
       const objective = game.campaign ? guide(game) : undefined;
@@ -689,44 +792,39 @@ export default function GreatEscape() {
     };
     const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
     const paint = (stepDt = 0) => {
+      const activeAssets = images.current;
+      const { w, h, lowPower } = sizeRef.current;
       const prompt = inputModeRef.current === "gamepad" ? "gamepad" : coarsePointer ? "touch" : "keyboard";
-      if (mode !== "intro" && w && h) draw(ctx, game, w, h, assets, reduce, stepDt, prompt);
+      if (mode !== "intro" && activeAssets && w && h) {
+        draw(ctx, game, w, h, activeAssets, reduce, stepDt, prompt, lowPower);
+      }
     };
-    function resize() {
-      w = el.clientWidth;
-      h = el.clientHeight;
-      // Resolve small ink details at native display density, with a
-      // bounded backing store on large monitors and high-DPI phones.
-      const dpr = Math.min(devicePixelRatio || 1, 3, Math.max(1, Math.sqrt(4_800_000 / (w * h))));
-      el.width = Math.max(1, Math.round(w * dpr));
-      el.height = Math.max(1, Math.round(h * dpr));
-      ctx.setTransform(el.width / (w || 1), 0, 0, el.height / (h || 1), 0, 0);
-      paint(0);
-    }
-    const layers = Object.values(assets).flat();
-    for (const layer of layers) layer.onload = () => paint(0);
-    const observer = new ResizeObserver(resize);
-    observer.observe(el);
-    resize();
+    const unsubAssets = assets ? assets.onAssetLoad(() => paint(0)) : undefined;
+    if (mode !== "intro") paint(0);
     function tick(now: number) {
-      acc += prev ? Math.min((now - prev) / 1000, 0.08) : STEP;
+      const frameDelta = prev ? now - prev : 16.67;
+      acc += prev ? Math.min(frameDelta / 1000, 0.08) : STEP;
       prev = now;
       const held = keys.current;
-      const padEvent = padTracker.current.poll(readGamepads());
-      if (padEvent.connected) {
-        syncGamepadLabel(formatGamepadLabel(padEvent.id));
-        if (padEvent.hasActivity) setActiveInputMode("gamepad");
-        if (padEvent.justPressed.pause) {
-          change("pause");
-          return;
+      // Only invoke navigator.getGamepads() when a controller is connected,
+      // eliminating synchronous browser IPC overhead on keyboard & mobile devices.
+      if (gamepadNameRef.current) {
+        const padEvent = padTracker.current.poll(readGamepads());
+        if (padEvent.connected) {
+          syncGamepadLabel(formatGamepadLabel(padEvent.id));
+          if (padEvent.hasActivity) setActiveInputMode("gamepad");
+          if (padEvent.justPressed.pause) {
+            change("pause");
+            return;
+          }
+        } else {
+          syncGamepadLabel(null);
+          setActiveInputMode("keyboard");
         }
-      } else if (gamepadNameRef.current) {
-        syncGamepadLabel(null);
-        setActiveInputMode("keyboard");
       }
       let steps = 0;
-      if (acc >= STEP - 0.0012 && game.state === "play") {
-        while (steps < 3 && (steps === 0 ? acc >= STEP - 0.0012 : acc >= STEP) && game.state === "play") {
+      if (acc >= STEP - 0.002 && game.state === "play") {
+        while (steps < 3 && (steps === 0 ? acc >= STEP - 0.002 : acc >= STEP) && game.state === "play") {
           const pressed = (k: string) => held.has(k) || taps.current.has(k);
           const kbInput = {
             dir: Number(held.has("right")) - Number(held.has("left")),
@@ -739,10 +837,13 @@ export default function GreatEscape() {
             jump: taps.current.has("jump"),
             cast: taps.current.has("cast"),
           };
-          const padInput = padTracker.current.consumeGameplayInput();
-          game.step(STEP, mergeInputs(kbInput, padInput));
+          const merged = gamepadNameRef.current
+            ? mergeInputs(kbInput, padTracker.current.consumeGameplayInput())
+            : kbInput;
+          game.step(STEP, merged);
           taps.current.clear();
           acc = Math.max(0, acc - STEP);
+          if (acc < 0.0022) acc = 0;
           steps++;
         }
       }
@@ -751,7 +852,36 @@ export default function GreatEscape() {
         persist(game);
       }
       if (steps > 0) {
+        const t0 = performance.now();
         paint(game.campaign && game.freeze > 0 ? 0 : steps * STEP);
+        const drawMs = performance.now() - t0;
+        avgDrawMs = avgDrawMs * 0.9 + drawMs * 0.1;
+
+        // Real-time Dynamic Resolution Scaling (DRS) + Quality Governor:
+        // Keeps potato laptops & phones locked near 60fps without manual settings.
+        if (frameDelta < 100) {
+          if (avgDrawMs > 12.5 || frameDelta > 22) {
+            slowFrames++;
+            fastFrames = 0;
+            if (slowFrames >= 45) {
+              slowFrames = 0;
+              if (!sizeRef.current.lowPower) {
+                sizeRef.current.lowPower = true;
+              } else if (sizeRef.current.drsScale > 0.74) {
+                sizeRef.current.drsScale = sizeRef.current.drsScale > 0.9 ? 0.84 : 0.72;
+                resizeCanvasRef.current?.();
+              }
+            }
+          } else if (avgDrawMs < 6.5 && frameDelta < 18.2) {
+            fastFrames++;
+            slowFrames = Math.max(0, slowFrames - 1);
+            if (fastFrames >= 200 && sizeRef.current.drsScale < 1) {
+              fastFrames = 0;
+              sizeRef.current.drsScale = sizeRef.current.drsScale < 0.8 ? 0.85 : 1;
+              resizeCanvasRef.current?.();
+            }
+          }
+        }
       }
       if (game.state !== "play") {
         if (game.state === "won" && !game.campaign) {
@@ -810,8 +940,7 @@ export default function GreatEscape() {
     window.addEventListener("keyup", up);
     return () => {
       cancelAnimationFrame(frame);
-      for (const layer of layers) layer.onload = null;
-      observer.disconnect();
+      unsubAssets?.();
       window.removeEventListener("blur", pause);
       document.removeEventListener("visibilitychange", pause);
       window.removeEventListener("keydown", down);
@@ -832,8 +961,38 @@ export default function GreatEscape() {
     game.bossHits / cfg.staggerTotal, game.bossCombo / cfg.staggerCombo,
   ));
 
+  const relicStatuses = RELIC_ORDER.map((floorId) => {
+    const unknown = game.campaign ? !game.campaign.visited.has(floorId) : floorId > game.level;
+    return unknown && game.relicLedger[floorId] === "available" ? "upcoming" : game.relicLedger[floorId];
+  }).join(",");
+
+  function setDpadDir(next: "left" | "right" | null) {
+    const cur = dpadRef.current.active;
+    if (cur === next) return;
+    if (cur) {
+      keys.current.delete(cur);
+      const prevBtn = cur === "left" ? leftBtnRef.current : rightBtnRef.current;
+      if (prevBtn) delete prevBtn.dataset.pressed;
+    }
+    dpadRef.current.active = next;
+    if (next) {
+      keys.current.add(next);
+      taps.current.add(next);
+      const nextBtn = next === "left" ? leftBtnRef.current : rightBtnRef.current;
+      if (nextBtn) nextBtn.dataset.pressed = "1";
+    }
+  }
+
+  function updateDpadFromPoint(clientX: number) {
+    const lRect = leftBtnRef.current?.getBoundingClientRect();
+    const rRect = rightBtnRef.current?.getBoundingClientRect();
+    if (!lRect || !rRect) return;
+    const mid = (lRect.right + rRect.left) * 0.5;
+    setDpadDir(clientX < mid ? "left" : "right");
+  }
+
   return (
-    <main className={s.root} id="main-content" data-expedition={!!game.campaign}>
+    <main className={s.root} id="main-content" data-expedition={!!game.campaign} data-playing={mode !== "intro"}>
       <canvas
         ref={canvas}
         aria-label="Prison platformer. Use A or D to move, Space to jump, Shift to dash, J to attack, E, U or Z to parry, K for Devil Fruit, F to heal. On controller use Left Stick to move and aim, A to jump, X to attack, LB or Y to parry, B to heal, RT to dash, RB for Devil Fruit and Start to pause."
@@ -895,7 +1054,16 @@ export default function GreatEscape() {
           <header className={s.hud}>
             <div className={s.hkLeft}>
               <div className={s.hkOrbCol}>
-                <SoulOrb game={game} inputMode={inputMode} />
+                <SoulOrb
+                  grit={game.grit}
+                  maxGrit={game.maxGrit}
+                  focus={game.focus}
+                  healDuration={game.healDuration}
+                  shadeReady={game.shadeReady}
+                  shadeCooldown={game.shadeCooldown}
+                  shadeCooldownMax={game.shadeCooldownMax}
+                  inputMode={inputMode}
+                />
                 <FruitCrest
                   fruit={game.fruit}
                   color={game.spec.color}
@@ -907,12 +1075,8 @@ export default function GreatEscape() {
               </div>
 
               <div>
-                <div className={s.maskRow} aria-label={`${game.hp} of 9 health points`}>
-                  {Array.from({ length: 9 }, (_, i) => (
-                    <MaskPip key={i} intact={i < game.hp} low={game.hp <= 2} />
-                  ))}
-                </div>
-                <RelicStrip game={game} />
+                <MaskRow hp={game.hp} />
+                <RelicStrip statuses={relicStatuses} />
               </div>
             </div>
 
@@ -1072,45 +1236,94 @@ export default function GreatEscape() {
               <div className={s.controls} data-quiet={!!game.campaign && (game.local >= 4 || game.arenaState === "locked")}>
                 {controlGroups.map(({ label, controls }) => (
                   <div key={label} role="group" aria-label={label}>
-                    {controls.map(([key, Icon, name, shortcut, padShortcut]) => (
-                      <button
-                        key={key}
-                        aria-label={name}
-                        data-action={key}
-                        data-ready={key === "parry" ? game.parryTimer > 0 :
-                          key === "hit" && (game.riposteTimer > 0 || game.chargeReady)}
-                        data-cooling={
-                          key === "parry" ? game.parryCooldown > 0 || game.parryAirUsed :
-                          key === "dash"
-                            ? game.dashDelay > 0
-                            : key === "heal"
-                              ? game.grit < 3 || game.hp === game.maxHp
-                              : key === "cast" && game.grit < 3 && game.cooldown > 0
-                        }
-                        onContextMenu={(e) => e.preventDefault()}
-                        onPointerDown={(e) => {
-                          e.currentTarget.setPointerCapture(e.pointerId);
-                          keys.current.add(key);
-                          taps.current.add(key);
-                        }}
-                        onLostPointerCapture={() => keys.current.delete(key)}
-                      >
-                        <Icon size={21} />
-                        <span>
-                          {key === "cast"
-                            ? game.grit >= 3 ? "Haki" : game.cooldown > 0
-                              ? Math.ceil(game.cooldown) + "s"
-                              : fruit
-                            : key === "heal" && game.focus > 0
-                              ? Math.floor((game.focus / game.healDuration) * 100) + "%"
-                              : key === "hit" && game.chargeReady ? "Release"
-                              : key === "hit" && game.riposteTimer > 0 ? "Riposte" : name}
-                        </span>
-                        <kbd data-pad={inputMode === "gamepad"}>
-                          {inputMode === "gamepad" ? padShortcut : shortcut}
-                        </kbd>
-                      </button>
-                    ))}
+                    {controls.map(([key, Icon, name, shortcut, padShortcut]) => {
+                      const isDir = key === "left" || key === "right";
+                      return (
+                        <button
+                          key={key}
+                          ref={key === "left" ? leftBtnRef : key === "right" ? rightBtnRef : undefined}
+                          type="button"
+                          aria-label={name}
+                          data-action={key}
+                          data-ready={key === "parry" ? game.parryTimer > 0 :
+                            key === "hit" && (game.riposteTimer > 0 || game.chargeReady)}
+                          data-cooling={
+                            key === "parry" ? game.parryCooldown > 0 || game.parryAirUsed :
+                            key === "dash"
+                              ? game.dashDelay > 0
+                              : key === "heal"
+                                ? game.grit < 3 || game.hp === game.maxHp
+                                : key === "cast" && game.grit < 3 && game.cooldown > 0
+                          }
+                          onContextMenu={(e) => e.preventDefault()}
+                          onPointerDown={(e) => {
+                            e.preventDefault();
+                            try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+                            if (isDir) {
+                              dpadRef.current.pointerId = e.pointerId;
+                              setDpadDir(key);
+                            } else {
+                              e.currentTarget.dataset.pressed = "1";
+                              keys.current.add(key);
+                              taps.current.add(key);
+                            }
+                          }}
+                          onPointerMove={isDir ? (e) => {
+                            if (dpadRef.current.pointerId === e.pointerId) {
+                              updateDpadFromPoint(e.clientX);
+                            }
+                          } : undefined}
+                          onPointerUp={(e) => {
+                            if (isDir) {
+                              if (dpadRef.current.pointerId === e.pointerId) {
+                                dpadRef.current.pointerId = -1;
+                                setDpadDir(null);
+                              }
+                            } else {
+                              delete e.currentTarget.dataset.pressed;
+                              keys.current.delete(key);
+                            }
+                          }}
+                          onPointerCancel={(e) => {
+                            if (isDir) {
+                              if (dpadRef.current.pointerId === e.pointerId) {
+                                dpadRef.current.pointerId = -1;
+                                setDpadDir(null);
+                              }
+                            } else {
+                              delete e.currentTarget.dataset.pressed;
+                              keys.current.delete(key);
+                            }
+                          }}
+                          onLostPointerCapture={(e) => {
+                            if (isDir) {
+                              if (dpadRef.current.pointerId === e.pointerId) {
+                                dpadRef.current.pointerId = -1;
+                                setDpadDir(null);
+                              }
+                            } else {
+                              delete e.currentTarget.dataset.pressed;
+                              keys.current.delete(key);
+                            }
+                          }}
+                        >
+                          <Icon size={21} />
+                          <span>
+                            {key === "cast"
+                              ? game.grit >= 3 ? "Haki" : game.cooldown > 0
+                                ? Math.ceil(game.cooldown) + "s"
+                                : fruit
+                              : key === "heal" && game.focus > 0
+                                ? Math.floor((game.focus / game.healDuration) * 100) + "%"
+                                : key === "hit" && game.chargeReady ? "Release"
+                                : key === "hit" && game.riposteTimer > 0 ? "Riposte" : name}
+                          </span>
+                          <kbd data-pad={inputMode === "gamepad"}>
+                            {inputMode === "gamepad" ? padShortcut : shortcut}
+                          </kbd>
+                        </button>
+                      );
+                    })}
                   </div>
                 ))}
               </div>

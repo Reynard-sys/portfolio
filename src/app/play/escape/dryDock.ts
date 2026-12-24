@@ -1,4 +1,4 @@
-import { sailor, type PrisonArt } from "./prisonArt";
+import { pool, ramp, sailor, type PrisonArt } from "./prisonArt";
 import { cel, dot, ink, joint, type Pen } from "./cel";
 import type { Escape } from "./engine";
 import { arenas, vessel } from "./world";
@@ -54,6 +54,12 @@ function drawChain(c: Pen, x: number, y: number, dx: number, dy: number) {
   c.restore();
 }
 
+const undertowStops = [
+  [0, "#73ecfc00"],
+  [0.5, "#73ecfc66"],
+  [1, "#73ecfc00"],
+] as const;
+
 export function drawDock(c: Pen, g: Escape, t: number, assets: PrisonArt) {
   const art = assets.hardware;
   if (g.arenaState === "locked") return;
@@ -63,11 +69,7 @@ export function drawDock(c: Pen, g: Escape, t: number, assets: PrisonArt) {
   const nearShip = Math.abs(g.player.x - ship.x) < 1800 && Math.abs(g.player.y - ship.y) < 1450;
   if (nearShip && assets.sunny.naturalWidth) {
     joint(c, ship.x, y);
-    const light = c.createRadialGradient(0, -70, 16, 0, -70, 265);
-    light.addColorStop(0, "#80e6f75c");
-    light.addColorStop(1, "#4ab0de00");
-    c.fillStyle = light;
-    c.fillRect(-270, -340, 540, 540);
+    pool(c, 0, -70, 265, 265, "#80e6f75c");
     // Register the actual Sunny on the keel. These coordinates match the
     // 343 × 454 three-quarter view used by the portfolio sea chart.
     c.drawImage(assets.sunny, -90, -194, 180, 238);
@@ -114,18 +116,20 @@ export function drawDock(c: Pen, g: Escape, t: number, assets: PrisonArt) {
 // Only the duel perimeter is closed. Rising spray marks its exact edge.
 export function drawUndertow(c: Pen, g: Escape, t: number) {
   const a = g.activeArena!;
-  const x = a.enterFrom === "right" ? a.x+a.w : a.x;
-  joint(c,x,a.floorY);
+  const x = a.enterFrom === "right" ? a.x + a.w : a.x;
+  joint(c, x, a.floorY);
   c.globalAlpha = g.shutterProgress;
-  const glow = c.createLinearGradient(-25,0,25,0);
-  glow.addColorStop(0,"#73ecfc00");
-  glow.addColorStop(.5,"#73ecfc66");
-  glow.addColorStop(1,"#73ecfc00");
-  c.fillStyle=glow;
-  c.fillRect(-25,-420,50,420);
-  for(let i=0;i<27;i++){
-    const h = (i*67+t*165)%420;
-    dot(c,Math.sin(h*.06+i)*11,-h,1.1+i%3,"#b7f9ff");
+  const glow = ramp("x", undertowStops);
+  if (glow) c.drawImage(glow, -25, -420, 50, 420);
+  c.fillStyle = "#b7f9ff";
+  c.beginPath();
+  for (let i = 0; i < 24; i++) {
+    const h = (i * 67 + t * 165) % 420;
+    const rx = Math.sin(h * 0.06 + i) * 11;
+    const r = 1.1 + (i % 3);
+    c.moveTo(rx + r, -h);
+    c.arc(rx, -h, r, 0, Math.PI * 2);
   }
+  c.fill();
   c.restore();
 }

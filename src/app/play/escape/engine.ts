@@ -443,6 +443,21 @@ export type ArenaState = "idle" | "locked" | "cleared";
 export type State = "intro" | "play" | "pause" | "clear" | "lost" | "won";
 export const limit = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
 
+/** Zero-allocation in-place array compaction for hot 60Hz simulation loops. */
+function compactInPlace<T>(arr: T[], keep: (item: T) => boolean) {
+  const len = arr.length;
+  if (len === 0) return;
+  let write = 0;
+  for (let i = 0; i < len; i++) {
+    const item = arr[i];
+    if (keep(item)) {
+      if (write !== i) arr[write] = item;
+      write++;
+    }
+  }
+  if (write !== len) arr.length = write;
+}
+
 type SolidRect = { x: number; y: number; w: number; h: number; wall?: Wall; ledge?: Ledge };
 
 // World units per second. A held wall kick spans the 144–170 unit shafts near its apex.
@@ -2445,7 +2460,7 @@ export class Escape {
     }
 
     // Parry non-heavy bolts, deflect boulders back into bosses, & pogo yo-yo/boomerang weapons!
-    this.bolts = this.bolts.filter((b) => {
+    compactInPlace(this.bolts, (b) => {
       if ((b.delay ?? 0) > 0 || b.friendly) return true;
       const pogoableSpecial = (b.kind === "yoyo" || b.kind === "boomerang") && this.aim === 1;
       if (b.heavy && !pogoableSpecial && !b.deflectable) return true;
@@ -2488,7 +2503,7 @@ export class Escape {
     });
 
     // Slash or Pogo Garmr's Rime-Fang Caltrops!
-    this.traps = this.traps.filter((tr) => {
+    compactInPlace(this.traps, (tr) => {
       if (tr.kind !== "caltrop" || tr.warn > 0) return true;
       const box: AABB = { x: tr.x - 22, y: tr.y - 40, w: 44, h: 44 };
       if (!testMeleeAgainstAABB(hitbox, box).hit) return true;
@@ -2670,9 +2685,9 @@ export class Escape {
     this.gateSealRejectTimer = Math.max(0, this.gateSealRejectTimer - dt);
     if (this.phaseBanner && (this.phaseBanner.timer -= dt) <= 0) this.phaseBanner = null;
     if (this.relicBanner && (this.relicBanner.timer -= dt) <= 0) this.relicBanner = null;
-    if (this.groundCracks.length) this.groundCracks = this.groundCracks.filter(c => (c.age += dt) < c.maxAge);
-    this.effects = this.effects.filter((f) => (f.age += dt) < (f.kind === "roar" || f.kind === "slam" || f.kind === "ko" ? 0.44 : 0.24));
-    this.spells = this.spells.filter((s) => (s.age += dt) < s.duration);
+    compactInPlace(this.groundCracks, c => (c.age += dt) < c.maxAge);
+    compactInPlace(this.effects, (f) => (f.age += dt) < (f.kind === "roar" || f.kind === "slam" || f.kind === "ko" ? 0.44 : 0.24));
+    compactInPlace(this.spells, (s) => (s.age += dt) < s.duration);
     this.shake = Math.max(0, this.shake - dt);
     this.dashDelay = Math.max(0, this.dashDelay - dt);
     this.shadeCooldown = Math.max(0, this.shadeCooldown - dt);
@@ -2727,7 +2742,7 @@ export class Escape {
     this.swing = Math.max(0, this.swing - dt);
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.glow = Math.max(0, this.glow - dt);
-    this.sparks = this.sparks.filter((f) => (f.life -= dt) > 0);
+    compactInPlace(this.sparks, (f) => (f.life -= dt) > 0);
     for (const ln of this.lanterns) ln.hit = Math.max(0, ln.hit - dt);
     for (const t of this.totems) t.hit = Math.max(0, t.hit - dt);
     for (const c of this.crystals) c.timer = Math.max(0, c.timer - dt);
@@ -2749,7 +2764,7 @@ export class Escape {
     }
 
     // Update dynamic ledges
-    this.ledges = this.ledges.filter((l) => l.ice === undefined || (l.ice -= dt) > 0);
+    compactInPlace(this.ledges, (l) => l.ice === undefined || (l.ice -= dt) > 0);
     for (const l of this.ledges) {
       l.prevX = l.x;
       l.prevY = l.y;
@@ -3447,7 +3462,7 @@ export class Escape {
     }
 
     // Update Active Boss Pillars
-    this.pillars = this.pillars.filter((pl) => {
+    compactInPlace(this.pillars, (pl) => {
       if (pl.warn > 0) {
         pl.warn -= dt;
         if (pl.warn <= 0) this.cue("slam", undefined, this.activeBossConfig?.id);
@@ -3463,7 +3478,7 @@ export class Escape {
     });
 
     // Update Bespoke Boss Blasts (Breath Cone, Kinjite Tidal Wall, Demon Claws, Gauntlet Clap, Mane Burst!)
-    this.blasts = this.blasts.filter((bl) => {
+    compactInPlace(this.blasts, (bl) => {
       if (bl.warn > 0) {
         bl.warn -= dt;
         if (bl.warn <= 0) {
@@ -3519,7 +3534,7 @@ export class Escape {
     });
 
     // Update Manticore Silksong-style Venom-Silk Snare Lines
-    this.snareLines = this.snareLines.filter((sn) => {
+    compactInPlace(this.snareLines, (sn) => {
       if (sn.warn > 0) {
         sn.warn -= dt;
         if (sn.warn <= 0) this.cue("slash");
@@ -3533,7 +3548,7 @@ export class Escape {
     });
 
     // Update Arena Traps (Garmr Rime-Fang Caltrops, Rhino/Hannyabal Slag Patches, Magellan Chloro-Ball Mines)
-    this.traps = this.traps.filter((tr) => {
+    compactInPlace(this.traps, (tr) => {
       if (tr.warn > 0) {
         tr.warn -= dt;
         if (tr.warn <= 0) {
@@ -3571,7 +3586,7 @@ export class Escape {
     });
 
     // Update Boss Mirages (Garmr Phantom Pack wolves & Manticore Dune Mirages)
-    this.mirages = this.mirages.filter((mr) => {
+    compactInPlace(this.mirages, (mr) => {
       if ((mr.warn ?? 0) > 0) {
         mr.warn = (mr.warn ?? 0) - dt;
         if ((mr.warn ?? 0) <= 0 && mr.targetX !== undefined && mr.targetY !== undefined) {
@@ -3638,7 +3653,7 @@ export class Escape {
       if (this.campaign) this.narrate(mates[this.mate][0] + " · “" + voices[this.mate] + "”");
       this.pop(p, mates[this.mate][0] + " joined!", "#69ffe6");
     }
-    this.meats = this.meats.filter((m) => {
+    compactInPlace(this.meats, (m) => {
       if (!near(m)) return true;
       this.hp = Math.min(this.maxHp, this.hp + 1);
       this.pop(p, "Feast! +1");

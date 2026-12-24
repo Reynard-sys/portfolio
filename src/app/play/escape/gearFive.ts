@@ -8,9 +8,35 @@ const sheets = Object.keys(heroCels) as Sheet[];
 export function loadHero() {
   return sheets.map(name => {
     const image = new Image();
+    image.decoding = "async";
     image.src = "/arcade/escape/gear-five/" + name + ".webp";
+    if (typeof image.decode === "function") {
+      image.decode().catch(() => {});
+    }
     return image;
   });
+}
+
+// On low-power / mobile / DRS-reduced devices, pre-downscale each 1536x1024
+// hero sheet ONCE to 0.5x (768x512). Since Luffy draws at 58-84px tall,
+// 0.5x still provides ~160px source cels (2x Retina crisp!) while slashing
+// GPU texture sampling bandwidth by 75% and eliminating bicubic stalls.
+const halfMipCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+function getHeroSource(image: HTMLImageElement, lowPower: boolean): { src: HTMLImageElement | HTMLCanvasElement; scale: number } {
+  if (!lowPower || typeof document === "undefined") return { src: image, scale: 1 };
+  let mip = halfMipCache.get(image);
+  if (!mip) {
+    mip = document.createElement("canvas");
+    mip.width = Math.max(1, Math.round(image.naturalWidth * 0.5));
+    mip.height = Math.max(1, Math.round(image.naturalHeight * 0.5));
+    const g = mip.getContext("2d");
+    if (!g) return { src: image, scale: 1 };
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(image, 0, 0, mip.width, mip.height);
+    halfMipCache.set(image, mip);
+  }
+  return { src: mip, scale: 0.5 };
 }
 
 type Drawing = {
@@ -174,18 +200,20 @@ const armCuts = {
     [157, 354, 61], [109, 271, 61], [94, 211, 61], [93, 241, 61]],
 };
 
-function paintCel(c: Pen, image: HTMLImageElement, pose: Drawing, reach: number) {
+function paintCel(c: Pen, src: HTMLImageElement | HTMLCanvasElement, mipScale: number, pose: Drawing, reach: number) {
   const { sheet, index, height, lift } = pose;
-  const [x, y, w, h] = heroCels[sheet][index];
-  const k = height / h;
+  const [rx, ry, rw, rh] = heroCels[sheet][index];
+  const x = rx * mipScale, y = ry * mipScale, w = rw * mipScale, h = rh * mipScale;
+  const k = height / rh;
   if (sheet === "reach" || sheet === "rush") {
     const [hip, cuff, fist] = armCuts[sheet][index];
+    const sc = cuff * mipScale, sf = fist * mipScale;
     const start = (cuff - hip) * k;
     const end = reach - fist * k;
     const top = -height - lift;
-    c.drawImage(image, x, y, cuff, h, -hip * k, top, cuff * k, height);
-    c.drawImage(image, x + cuff, y, w - fist - cuff, h, start - .5, top, end - start + 1, height);
-    c.drawImage(image, x + w - fist, y, fist, h, end, top, fist * k, height);
+    c.drawImage(src, x, y, sc, h, -hip * k, top, cuff * k, height);
+    c.drawImage(src, x + sc, y, w - sf - sc, h, start - .5, top, end - start + 1, height);
+    c.drawImage(src, x + w - sf, y, sf, h, end, top, fist * k, height);
   } else if (sheet === "vertical") {
     // The two drawings have different shoulder heights. Stretch only the
     // empty run of forearm between the silhouette and the knuckles.
@@ -193,18 +221,19 @@ function paintCel(c: Pen, image: HTMLImageElement, pose: Drawing, reach: number)
     const body = up ? 367 : 253;
     const fist = [54, 74, 112, 139, 77, 105, 141, 186][index];
     const scale = up ? .211 : .218;
-    const left = -w * scale / 2;
-    const width = w * scale;
+    const left = -rw * scale / 2;
+    const width = rw * scale;
     const a = up ? fist : body;
     const b = up ? body : fist;
+    const sa = a * mipScale, sb = b * mipScale;
     const top = up ? -28 - reach : -60;
     const bottom = up ? 0 : reach - 28;
     const length = bottom - top - scale * (a + b);
-    c.drawImage(image, x, y, w, a, left, top, width, a * scale);
-    c.drawImage(image, x, y + a, w, h - a - b, left, top + scale * a - .5, width, length + 1);
-    c.drawImage(image, x, y + h - b, w, b, left, bottom - b * scale, width, b * scale);
+    c.drawImage(src, x, y, w, sa, left, top, width, a * scale);
+    c.drawImage(src, x, y + sa, w, h - sa - sb, left, top + scale * a - .5, width, length + 1);
+    c.drawImage(src, x, y + h - sb, w, sb, left, bottom - b * scale, width, b * scale);
   } else {
-    const width = w * k;
+    const width = rw * k;
     const left = pose.shift - width * .5;
     const top = -height - lift;
     if (pose.angle) {
@@ -212,11 +241,11 @@ function paintCel(c: Pen, image: HTMLImageElement, pose: Drawing, reach: number)
       c.rotate(pose.angle);
       c.translate(0, -top - height * .5);
     }
-    c.drawImage(image, x, y, w, h, left, top, width, height);
+    c.drawImage(src, x, y, w, h, left, top, width, height);
   }
 }
 
-export function drawGearFive(c: Pen, g: Escape, hero: HTMLImageElement[], reduce: boolean) {
+export function drawGearFive(c: Pen, g: Escape, hero: HTMLImageElement[], reduce: boolean, lowPower = false) {
   let pose = heroDrawing(g, reduce);
   let image = hero[sheets.indexOf(pose.sheet)];
   if (!image.naturalWidth) {
@@ -224,17 +253,18 @@ export function drawGearFive(c: Pen, g: Escape, hero: HTMLImageElement[], reduce
     if (!image.naturalWidth) return false;
     pose = { ...pose, sheet: "ready", index: 0, height: 76, lift: 0, angle: 0, shift: 0 };
   }
+  const { src, scale } = getHeroSource(image, lowPower);
   c.save();
   c.scale(pose.dir, 1);
   c.imageSmoothingEnabled = true;
-  c.imageSmoothingQuality = "high";
+  c.imageSmoothingQuality = lowPower ? "medium" : "high";
   let reach = g.spec.reach;
   if (g.showingStrike && !g.cutting) {
     const time = g.swingDuration - g.swing - g.spec.contact;
     const duration = Math.min(.046, (g.swingDuration - g.spec.contact) * .45);
     reach += (73 - reach) * clip(time / Math.max(.001, duration));
   }
-  paintCel(c, image, pose, reach);
+  paintCel(c, src, scale, pose, reach);
   c.restore();
   return true;
 }

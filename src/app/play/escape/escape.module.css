@@ -3,6 +3,8 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
   color: #f4f9ff;
   background: #071129 url(/arcade/escape/dock.webp) center/cover;
   font:
@@ -13,6 +15,9 @@
   --iron-bg: rgba(7, 13, 27, 0.92);
   --iron-border: rgba(141, 163, 205, 0.36);
   --title: var(--font-dela), Impact, sans-serif;
+}
+.root[data-playing="true"] {
+  background-image: none;
 }
 .root > canvas {
   width: 100%;
@@ -27,13 +32,17 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .root :focus-visible {
   outline: 3px solid white;
   outline-offset: 4px;
 }
 .root button:active {
-  translate: 0 2px;
+  transform: translateY(2px);
 }
 
 /* ── Intro Screen ── */
@@ -62,7 +71,9 @@
   min-height: 36px;
   font-size: 14px;
 }
-.introTop > a:hover { color: #ffd45e; }
+@media (hover: hover) and (pointer: fine) {
+  .introTop > a:hover { color: #ffd45e; }
+}
 .start {
   width: min(44vw, 570px);
   text-align: center;
@@ -142,7 +153,9 @@
 .fruitCard[aria-pressed="true"] span {
   box-shadow: 0 0 0 3px #ffdb54, 0 0 0 6px #902f27, 0 6px #080f27;
 }
-.fruitCard:hover span { border-color: #f4bf56; }
+@media (hover: hover) and (pointer: fine) {
+  .fruitCard:hover span { border-color: #f4bf56; }
+}
 .root .start .help {
   margin: 7px auto 14px;
   min-height: 2.6em;
@@ -176,9 +189,11 @@
   color: #ffe8b8;
   box-shadow: 0 4px #060e20;
 }
-.root .ctaRow :is(.go, .secondary):hover {
-  background: #fff4d0;
-  color: #25102c;
+@media (hover: hover) and (pointer: fine) {
+  .root .ctaRow :is(.go, .secondary):hover {
+    background: #fff4d0;
+    color: #25102c;
+  }
 }
 .root .ctaRow small {
   flex-basis: 100%;
@@ -260,8 +275,10 @@
   box-shadow: 0 5px #bc6436;
   border-radius: 6px;
 }
-.root .go:hover {
-  background: #ffe2a1;
+@media (hover: hover) and (pointer: fine) {
+  .root .go:hover {
+    background: #ffe2a1;
+  }
 }
 .btnKbd {
   display: inline-flex;
@@ -299,9 +316,10 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  padding: 14px 2.4vw 0;
+  padding: max(14px, env(safe-area-inset-top)) max(2.4vw, env(safe-area-inset-right)) 0 max(2.4vw, env(safe-area-inset-left));
   pointer-events: none;
   gap: 12px;
+  contain: layout style;
 }
 
 /* Top-Left: Soul Vessel + Shade Pip + 9 Masks + Fruit Crest */
@@ -328,15 +346,15 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.7));
-  transition: filter 0.25s ease;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.7);
 }
 .soulOrb[data-ready="true"] {
-  filter: drop-shadow(0 0 11px rgba(99, 255, 228, 0.55))
-    drop-shadow(0 4px 10px rgba(0, 0, 0, 0.7));
+  box-shadow:
+    0 0 11px rgba(99, 255, 228, 0.55),
+    0 4px 10px rgba(0, 0, 0, 0.7);
 }
 .soulOrb[data-focus="true"] {
-  filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.85));
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.85);
 }
 .soulWave {
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
@@ -359,7 +377,7 @@
   pointer-events: none;
 }
 .focusRing {
-  filter: drop-shadow(0 0 5px #ffffff);
+  opacity: 0.96;
 }
 .shadePip {
   position: absolute;
@@ -369,10 +387,10 @@
   height: 18px;
   display: grid;
   place-items: center;
-  transition: filter 0.2s ease, transform 0.2s ease;
+  transition: transform 0.2s ease, opacity 0.2s ease;
 }
 .shadePip[data-ready="true"] {
-  filter: drop-shadow(0 0 7px rgba(167, 139, 250, 0.9));
+  transform: scale(1.06);
 }
 
 /* 9 Carved Bone Masks */
@@ -430,7 +448,6 @@
   width: 15px;
   height: 15px;
   color: #667899;
-  filter: drop-shadow(0 1px 2px #020617);
 }
 .relicStrip i {
   width: 8px;
@@ -505,12 +522,10 @@
   height: 34px;
   display: grid;
   place-items: center;
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--fruit-color) 42%, transparent));
-  transition: opacity 0.16s ease, filter 0.16s ease;
+  transition: opacity 0.16s ease;
 }
 .fruitCrest[data-cooling="true"] {
   opacity: 0.65;
-  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.75));
 }
 .crestSvg {
   position: absolute;
@@ -612,9 +627,11 @@
   background: var(--iron-bg);
   color: #d8e7ff;
 }
-.iconBtn:hover {
-  border-color: var(--cyan);
-  color: var(--cyan);
+@media (hover: hover) and (pointer: fine) {
+  .iconBtn:hover {
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
 }
 .padIcon {
   width: 34px;
@@ -641,6 +658,7 @@
   flex-direction: column;
   gap: 5px;
   z-index: 4;
+  contain: layout style;
 }
 .bossMeta {
   display: flex;
@@ -850,6 +868,7 @@
   justify-content: space-between;
   gap: 4vw;
   pointer-events: none;
+  contain: layout style;
 }
 .controls > div {
   display: flex;
@@ -871,7 +890,14 @@
   font-size: 14px;
   touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
   -webkit-touch-callout: none;
+  transition: transform 80ms ease-out;
+}
+.controls button[data-pressed="1"],
+.controls button:active {
+  transform: scale(0.93);
+  border-color: #fff7d3;
 }
 .controls [data-action="heal"] {
   color: var(--cyan);
@@ -987,10 +1013,10 @@
   color: var(--cyan);
 }
 
-/* ── Keyframes ── */
+/* ── Keyframes (composite-only transform & opacity for zero per-frame repaints) ── */
 @keyframes relicPulse {
-  from { box-shadow: 0 0 3px #ffae4455; }
-  to { box-shadow: 0 0 8px #ffae44; background: #bb6518; }
+  from { opacity: 0.65; transform: rotate(45deg) scale(0.92); }
+  to { opacity: 1; transform: rotate(45deg) scale(1.1); }
 }
 @keyframes waveDrift {
   from {
@@ -1003,18 +1029,20 @@
 @keyframes maskPulse {
   0%,
   100% {
-    filter: drop-shadow(0 0 3px rgba(255, 68, 88, 0.45));
+    opacity: 0.72;
+    transform: scale(0.96);
   }
   50% {
-    filter: drop-shadow(0 0 9px rgba(255, 68, 88, 0.95));
+    opacity: 1;
+    transform: scale(1.06);
   }
 }
 @keyframes staggerGlow {
   from {
-    box-shadow: 0 0 8px rgba(255, 226, 122, 0.55);
+    opacity: 0.78;
   }
   to {
-    box-shadow: 0 0 18px rgba(99, 255, 228, 0.9);
+    opacity: 1;
   }
 }
 @keyframes toastIn {
@@ -1111,11 +1139,12 @@
   .controls {
     left: max(2%, env(safe-area-inset-left));
     right: max(2%, env(safe-area-inset-right));
-    gap: 4px;
+    gap: 6px;
   }
   .controls button {
-    width: 8.4vw;
-    min-width: 0;
+    width: max(46px, 8.8vw);
+    height: 54px;
+    min-width: 44px;
     font-size: 12px;
   }
   .controls kbd {
@@ -1194,8 +1223,8 @@
     bottom: max(5px, env(safe-area-inset-bottom));
   }
   .controls button {
-    height: 44px;
-    width: min(8.2vw, 58px);
+    height: 46px;
+    width: max(46px, min(8.6vw, 60px));
   }
   .controls span,
   .controls kbd,
@@ -1263,14 +1292,21 @@
   color: #171525;
   background: #ffcf70;
 }
-.session :is(button, a):is(:hover, :focus-visible) {
+.session :is(button, a):focus-visible {
   background: #ffebb9;
   color: #171525;
   border-color: #fff4d4;
 }
+@media (hover: hover) and (pointer: fine) {
+  .session :is(button, a):hover {
+    background: #ffebb9;
+    color: #171525;
+    border-color: #fff4d4;
+  }
+}
 .session :is(button, a):active {
   background: #e8ab50;
-  translate: 0 2px;
+  transform: translateY(2px);
 }
 .chart {
   margin-top: 26px;
@@ -1365,7 +1401,9 @@
 }
 .chart button[aria-pressed=true] { border-color: #ffcf70; color: #ffcf70; }
 .chart button:disabled { opacity: .62; cursor: default; }
-.chart button:enabled:hover, .root .secondary:hover { background: #25486b; }
+@media (hover: hover) and (pointer: fine) {
+  .chart button:enabled:hover, .root .secondary:hover { background: #25486b; }
+}
 .root .campaignSheet { width: min(660px, 100%); padding: clamp(16px, 3vw, 30px); }
 .campaignSheet p { font-size: 14px; line-height: 1.45; margin: 6px 0; }
 .campaignSheet summary { margin-top: 16px; cursor: pointer; color: #bad0ef; }
