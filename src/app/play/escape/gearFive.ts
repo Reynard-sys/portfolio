@@ -200,7 +200,7 @@ const armCuts = {
     [157, 354, 61], [109, 271, 61], [94, 211, 61], [93, 241, 61]],
 };
 
-function paintCel(c: Pen, src: HTMLImageElement | HTMLCanvasElement, mipScale: number, pose: Drawing, reach: number) {
+export function paintCel(c: Pen, src: HTMLImageElement | HTMLCanvasElement, mipScale: number, pose: Drawing, reach: number) {
   const { sheet, index, height, lift } = pose;
   const [rx, ry, rw, rh] = heroCels[sheet][index];
   const x = rx * mipScale, y = ry * mipScale, w = rw * mipScale, h = rh * mipScale;
