@@ -7,6 +7,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  type Ref,
 } from "react";
 import {
   ArmamentShineOverlay,
@@ -55,12 +56,14 @@ export function BountyBoardContainer({
   plaqueSubtitle,
   filterRail,
   isDark,
+  boardRef,
   children,
 }: {
   plaqueTitle: string;
   plaqueSubtitle?: string;
   filterRail?: ReactNode;
   isDark: boolean;
+  boardRef?: Ref<HTMLDivElement>;
   children: ReactNode;
 }) {
   return (
@@ -86,7 +89,7 @@ export function BountyBoardContainer({
         />
       </div>
 
-      <div className="op-bounty-board relative p-4 sm:p-6 lg:p-8">
+      <div ref={boardRef} className="op-bounty-board relative p-4 sm:p-6 lg:p-8">
         <CornerRivet position="tl" isDark={isDark} className="hidden sm:block" />
         <CornerRivet position="tr" isDark={isDark} className="hidden sm:block" />
         <CornerRivet position="bl" isDark={isDark} className="hidden sm:block" />
@@ -133,7 +136,7 @@ export function BountyBoardContainer({
 /**
  * Decorative Pin / Seal at the top of a PinnedPosterCard.
  */
-function PosterPin({
+export function PosterPin({
   pinStyle,
   isDark,
 }: {
@@ -146,7 +149,7 @@ function PosterPin({
         aria-hidden="true"
         className={`pointer-events-none absolute -top-3.5 left-1/2 z-20 grid h-7 w-7 -translate-x-1/2 place-items-center rounded-full border-2 font-display text-[11px] font-black shadow-[0_3px_0_rgba(0,0,0,0.3)] ${
           isDark
-            ? "border-[#FDE047] bg-[#B45309] text-[#FFFBEB]"
+            ? "border-[#2B0E12] bg-[#A3182F] text-[#FBF4E2]"
             : "border-[#1B1136] bg-[#D91B7A] text-white"
         }`}
       >
@@ -172,7 +175,7 @@ function PosterPin({
             cx="12"
             cy="17.5"
             r="2.8"
-            fill={isDark ? "#F59E0B" : "#D91B7A"}
+            fill={isDark ? "#A3182F" : "#D91B7A"}
             stroke="#1B1136"
             strokeWidth="2"
           />
@@ -235,7 +238,7 @@ export function PinnedPosterCard({
               ? "haki-observation-surface"
               : ""
         } ${
-          featured && !isDark && !armamentOn && !observationOn
+          featured && !armamentOn && !observationOn
             ? "ring-2 ring-[#6D28D9]/45"
             : ""
         } ${className}`}
@@ -246,11 +249,7 @@ export function PinnedPosterCard({
           className={`flex h-full flex-col rounded-lg border-2 border-dashed p-3.5 sm:p-4 ${
             armamentOn
               ? "border-[#FBBF24]/45"
-              : isDark
-                ? featured
-                  ? "border-[#E5A93C]/45"
-                  : "border-[#C8A677]/30"
-                : "border-[#1B1136]/20"
+              : "border-[#1B1136]/20"
           }`}
         >
           {children}
