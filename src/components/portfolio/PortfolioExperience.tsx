@@ -575,13 +575,7 @@ export function PortfolioExperience() {
           onActionBurst={conquerorOn ? releaseWave : triggerImpact}
         />
 
-        <GrandLineArcade
-          isDark={isDark}
-          armamentOn={armamentOn}
-          observationOn={observationOn}
-          obsBurstKey={obsBurstKey}
-          onHoverReadout={setHoverReadout}
-        />
+        <GrandLineArcade isDark={isDark} onHoverReadout={setHoverReadout} />
 
         {/* SECTION 03 · CAPTAIN'S OPEN LOGBOOK (About, Experience & Tech Stack) */}
         <LogbookExperienceSection

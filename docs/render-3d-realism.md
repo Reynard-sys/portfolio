@@ -31,6 +31,8 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 | `src/lib/render3d/atmosphere.ts` | Sky dome, ocean and their colour moods |
 | `src/lib/render3d/shapes.ts` | Cliffs and clouds |
 | `src/lib/render3d/goingMerry.ts` | The Going Merry |
+| `src/lib/render3d/wano.ts` | Wano scenery: torii, pagodas, cherry trees, Fuji, Onigashima, lanterns, petals |
+| `src/components/portfolio/WanoArcadeStage.tsx`, `wanoArcadeScene.ts` | Loads the arcade scene, and the scene itself: poster ring, camera, touch |
 | `src/components/portfolio/HeroSeaStage.tsx` | Loads and unloads the hero scene |
 | `src/components/portfolio/useReliefTilt.ts` | Pointer lean on posters, slabs and warrants |
 | `src/app/globals.css`, "RELIEF" section | Physical materials for page props |
