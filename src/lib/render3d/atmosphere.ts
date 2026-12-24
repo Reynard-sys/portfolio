@@ -269,7 +269,8 @@ const SKY_FRAG = /* glsl */ `
     float shape = bn + (top2 - up) * 2.3 - 0.5;
     float bd = smoothstep(0.0, 0.1, shape) * smoothstep(-0.02, 0.03, up);
     if (bd > 0.0) {
-      float side = sign(uSunDir.x * d.z - uSunDir.z * d.x + 1e-4);
+      // Eased across the sun's own bearing, or the bank splits in two there
+      float side = clamp((uSunDir.x * d.z - uSunDir.z * d.x) * 6.0, -1.0, 1.0);
       float bl = clamp(0.45 + (bn - bankCloud(bv + vec2(0.012 * side, 0.03))) * 4.5 + up * 0.7, 0.0, 1.0);
       vec3 bc = mix(s_cloudShade, s_cloudLit, bl);
       bc += s_sun * s_glow * pow(s, 8.0) * smoothstep(0.3, 0.0, shape) * 1.1;

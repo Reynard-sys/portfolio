@@ -62,6 +62,8 @@ export interface SurfaceOptions extends THREE.MeshStandardMaterialParameters {
   grain?: "x" | "y" | "z";
   detailScale?: number;
   detailBump?: number;
+  /** Takes the sheen off cloth, so printed ink stays black in full sun. */
+  matte?: boolean;
 }
 
 const GRAIN_SWIZZLE = { x: "yxz", y: "xyz", z: "xzy" } as const;
@@ -107,7 +109,7 @@ export function createSurface(
   options: SurfaceOptions = {}
 ): THREE.MeshStandardMaterial {
   const preset = PRESETS[kind];
-  const { grain = "y", detailScale, detailBump, ...params } = options;
+  const { grain = "y", detailScale, detailBump, matte = false, ...params } = options;
 
   const mat = new THREE.MeshStandardMaterial({
     roughness: preset.roughness,
@@ -155,8 +157,17 @@ export function createSurface(
         `#include <normal_fragment_maps>
         normal = surfBump(-vViewPosition, normal, faceDirection);`
       );
+    if (matte) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <lights_physical_fragment>",
+        `#include <lights_physical_fragment>
+        material.specularColor *= 0.15;
+        material.specularColorBlended *= 0.15;
+        material.specularF90 *= 0.15;`
+      );
+    }
   };
-  mat.customProgramCacheKey = () => `surface:${grain}`;
+  mat.customProgramCacheKey = () => `surface:${grain}${matte ? ":matte" : ""}`;
 
   return tracker.trackMat(mat);
 }

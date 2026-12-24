@@ -39,6 +39,9 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 | `src/components/portfolio/TreasureVault.tsx`, `treasureChestScene.ts` | Certificates in the chest: opening, closing, spinning and the full-screen dive |
 | `src/lib/render3d/knockUpStream.ts` | The Knock-Up Stream: column, spray and mist, all animated on the GPU |
 | `src/components/portfolio/CommentsSection.tsx`, `CommentStream.tsx`, `commentHelix.ts`, `commentsSeaScene.ts` | Comments for Me: the section, its motion and touch, the maths that places each note, and the sea behind them |
+| `src/lib/render3d/merryDeck.ts` | The Merry's foredeck: planks, rails, rope and lanterns, for scenes that stand on board |
+| `src/components/portfolio/GoingMerryNakamaSection.tsx`, `nakamaRing.ts`, `nakamaSeaScene.ts` | Sail With My Nakama: the section, its motion and touch, the maths that hangs each sail around the mast, and the deck and sea behind them |
+| `src/components/portfolio/CrewFlag.tsx` | Each friend's own Jolly Roger, dressed for their craft |
 | `src/app/globals.css`, "RELIEF" section | Physical materials for page props |
 | `src/components/portfolio/NavigatorDesk.tsx` | Charts and drafting tools behind the logbook |
 | `src/components/portfolio/SceneBackdrops.tsx` | Section scenery: rendered town behind the board and ship deck behind the chest (day and night), painted jungle behind the poneglyphs |
@@ -78,6 +81,11 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 1. Notes are page elements. `commentHelix.ts` holds the camera for both the page and the scene, so change positions there and never in one place only.
 2. Only the front note and three on each side are in the page. The rest are instanced blank paper, so the number of comments does not affect cost.
 3. The layout's empty `.frame` element decides the size and place of the front note.
+
+### Nakama sails
+1. Friends' sails are page elements. `nakamaRing.ts` places them; the scene only fits the Merry's mainsail into `view.sail`.
+2. The ropes are SVG paths drawn each frame from `yardarms()`, which gives the ends of the 3D yard in page pixels. Without WebGL there is no yard, so no ropes.
+3. A new `previewStyle` needs an entry in `MARKS` in `CrewFlag.tsx`, or the friend gets the default goggles.
 
 ## Performance
 

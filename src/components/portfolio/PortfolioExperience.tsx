@@ -660,14 +660,8 @@ export function PortfolioExperience() {
           onImpact={(el, lbl) => triggerImpact(el, isDark ? "eclipse" : "dawn", lbl)}
         />
 
-        {/* SECTION 10 · GOING MERRY AMPHITHEATER (Friends Portfolio Showcase) */}
-        <GoingMerryNakamaSection
-          sectionId="gl-nakama"
-          isDark={isDark}
-          armamentOn={armamentOn}
-          observationOn={observationOn}
-          onHoverReadout={setHoverReadout}
-        />
+        {/* SECTION 10 · SAIL WITH MY NAKAMA (Friends' Portfolios aboard the Going Merry) */}
+        <GoingMerryNakamaSection sectionId="gl-nakama" isDark={isDark} onHoverReadout={setHoverReadout} />
       </main>
 
       <footer className="border-t-[3px] border-border-ink bg-canvas pt-10 pb-24 xl:pb-10">
