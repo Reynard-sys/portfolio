@@ -26,7 +26,8 @@ export function HeroSeaStage({ isDark }: { isDark: boolean }) {
     let inRange = false;
     const sync = () => setNear(inRange && root.dataset.introOpaque !== "true");
     const io = new IntersectionObserver(
-      ([entry]) => {
+      (entries) => {
+        const entry = entries.at(-1);
         inRange = Boolean(entry?.isIntersecting);
         sync();
       },

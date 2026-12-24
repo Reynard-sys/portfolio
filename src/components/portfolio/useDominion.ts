@@ -118,10 +118,8 @@ export function useDominion(enabled: boolean, wave: DominionWave | null) {
     };
 
     const measure = () => {
-      const dock = document.querySelector(".voyage-dock")?.getBoundingClientRect();
-      const rightEdge = dock?.width ? dock.left : innerWidth;
       bodies = Array.from(document.querySelectorAll<HTMLElement>(panelSelector), (el) =>
-        panelBody(el, rightEdge),
+        panelBody(el, innerWidth),
       ).filter(
         ({ rect }) =>
           rect.bottom > 0 &&

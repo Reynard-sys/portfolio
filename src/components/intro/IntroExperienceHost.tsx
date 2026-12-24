@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAssetPreloader } from "@/lib/preloadAssets";
 import { unlockSiteAudio, type AudioPlaybackState } from "@/lib/siteAudio";
@@ -18,11 +19,21 @@ export function IntroExperienceHost({
   const { theme } = useTheme();
   const isDark = theme === "blackbeard";
 
-  const [active, setActive] = useState(true);
-  // Game exits return directly to the chapter, including on a full page load.
+  // Only a visit that begins on the landing page gets the intro, and only once.
+  const pathname = usePathname();
+  const [active, setActive] = useState(pathname === "/");
   useLayoutEffect(() => {
-    if (window.location.hash === "#gl-arcade") setActive(false);
+    if (document.documentElement.dataset.introSeen !== undefined) setActive(false);
   }, []);
+  useEffect(() => {
+    if (active) return;
+    document.documentElement.dataset.introSeen = "";
+    try {
+      sessionStorage.setItem("onepiece-portfolio-intro", "seen");
+    } catch {
+      // Without storage the intro simply plays again next time.
+    }
+  }, [active]);
 
   const [reducedMotion, setReducedMotion] = useState(false);
 

@@ -173,7 +173,7 @@ export default function Davy() {
       data-playing={screen === "play"}
     >
       <header>
-        <Link prefetch={false} href="/#gl-arcade">
+        <Link prefetch={false} href="/play">
           <ArrowLeft size={17} /> Arcade
         </Link>
         <div>

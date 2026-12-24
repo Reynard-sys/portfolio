@@ -22,8 +22,10 @@ function markReturnPoint() {
 
 export function GrandLineArcade({
   isDark = false,
+  titleAs: Title = "h2",
   onHoverReadout,
 }: {
+  titleAs?: "h1" | "h2";
   isDark?: boolean;
   onHoverReadout?: (text: string) => void;
 }) {
@@ -74,7 +76,7 @@ export function GrandLineArcade({
     <section
       id="gl-arcade"
       aria-labelledby="arcade-title"
-      className="wano-arcade relative isolate flex min-h-[max(640px,calc(100svh-75px))] scroll-mt-[75px] overflow-hidden border-b-[3px] border-border-ink lg:min-h-[max(660px,calc(100svh-75px))] landscape-phone:min-h-[max(290px,calc(100svh-75px))]"
+      className="wano-arcade relative isolate flex min-h-[max(640px,calc(100svh-75px-var(--tabbar)))] scroll-mt-[75px] overflow-hidden border-b-[3px] border-border-ink lg:min-h-[max(660px,calc(100svh-75px-var(--tabbar)))] landscape-phone:min-h-[max(290px,calc(100svh-75px-var(--tabbar)))]"
       onMouseEnter={() => onHoverReadout?.("OBSERVATION · GRAND LINE ARCADE")}
       onKeyDown={(e) => {
         if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
@@ -94,16 +96,16 @@ export function GrandLineArcade({
         onSupport={setHas3D}
       />
 
-      <div className="voyage-content pointer-events-none relative z-10 mx-auto flex w-full max-w-[1360px] flex-col px-4 pt-7 pb-[84px] sm:px-6 lg:flex-row lg:gap-6 lg:px-8 lg:py-6 landscape-phone:flex-row landscape-phone:gap-4 landscape-phone:py-3">
+      <div className="voyage-content pointer-events-none relative z-10 mx-auto flex w-full max-w-[1360px] flex-col px-4 pt-7 pb-7 sm:px-6 lg:flex-row lg:gap-6 lg:px-8 lg:py-6 landscape-phone:flex-row landscape-phone:gap-4 landscape-phone:py-3">
         <div className="contents lg:flex lg:w-[33%] lg:shrink-0 lg:flex-col lg:justify-center landscape-phone:flex landscape-phone:w-[43%] landscape-phone:shrink-0 landscape-phone:flex-col landscape-phone:justify-center">
           <div data-side="top" className="wano-mist order-1">
-            <h2
+            <Title
               id="arcade-title"
               tabIndex={-1}
               className="font-display text-[36px] leading-[1.02] font-extrabold tracking-[-0.03em] text-balance text-ink outline-none sm:text-[48px] lg:text-[clamp(48px,4.7vw,68px)] landscape-phone:text-[clamp(25px,3.6vw,30px)]"
             >
               Grand Line Arcade
-            </h2>
+            </Title>
             <p className="gear-scalable-copy mt-2 max-w-[38ch] text-[15px] leading-relaxed font-medium text-ink sm:text-base lg:mt-4 lg:text-lg landscape-phone:mt-1 landscape-phone:text-sm landscape-phone:leading-snug">
               Three browser games I built from scratch in TypeScript and Canvas.
             </p>

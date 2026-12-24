@@ -48,7 +48,7 @@ export function AllComments({
     const mark = moreRef.current;
     if (!mark || !more) return;
     const io = new IntersectionObserver(
-      ([entry]) => entry?.isIntersecting && setLimit((n) => n + PAGE),
+      (entries) => entries.at(-1)?.isIntersecting && setLimit((n) => n + PAGE),
       { root: scrollRef.current, rootMargin: "800px 0px" }
     );
     io.observe(mark);

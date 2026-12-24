@@ -175,7 +175,8 @@ export function mountHeroSea(
   });
   resize.observe(host);
   if (panel) resize.observe(panel);
-  const io = new IntersectionObserver(([entry]) => {
+  const io = new IntersectionObserver((entries) => {
+    const entry = entries.at(-1);
     visible = Boolean(entry?.isIntersecting);
     wake();
   });

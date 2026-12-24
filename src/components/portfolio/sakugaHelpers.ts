@@ -185,7 +185,8 @@ export function scrollToSection(targetId: string, gearMode: GearLevel = 0) {
   if (!el) return;
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const headerOffset = 84;
+  // Each section says how far below the sticky chrome it should land
+  const headerOffset = parseFloat(getComputedStyle(el).scrollMarginTop) || 75;
   const targetY = Math.max(
     0,
     el.getBoundingClientRect().top + window.scrollY - headerOffset

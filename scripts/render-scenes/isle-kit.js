@@ -18,10 +18,13 @@ const PY = 1040;
 const RISE = 0.69; // share of the picture above the waterline centre
 const TILT = (34 * PI) / 180; // matches the reef ellipse in oceanWaterEngine.ts
 
-function camera() {
+/** The same island from the deck of a ship, for the Log Pose. */
+const AT_SEA = { tilt: (9 * PI) / 180, rise: 0.86 };
+
+function camera({ tilt = TILT, rise = RISE } = {}) {
   const h = (VIEW * PY) / PX;
-  const cam = new THREE.OrthographicCamera(-VIEW / 2, VIEW / 2, h * RISE, -h * (1 - RISE), 1, 160);
-  cam.position.set(0, Math.sin(TILT) * 70, Math.cos(TILT) * 70);
+  const cam = new THREE.OrthographicCamera(-VIEW / 2, VIEW / 2, h * rise, -h * (1 - rise), 1, 160);
+  cam.position.set(0, Math.sin(tilt) * 70, Math.cos(tilt) * 70);
   cam.lookAt(0, 0, 0);
   cam.updateMatrixWorld();
   cam.updateProjectionMatrix();
@@ -441,14 +444,14 @@ recipe(SEA, `
 const DAY = { sun: [-0.62, 0.8, 0.5], sunColor: "#ffe8c0", sunPower: 3.9, sunSize: 0.05, skyColor: "#a9d2f5", horizon: "#e4f4f8", skyPower: 1.75, bounce: "#5fb4c4", fill: 0.75, env: 0.35, radius: 15, focus: [0, 4, 0], exposure: 0.8, glow: 0.03, saturation: 1.16 };
 const NIGHT = { sun: [0.55, 0.8, 0.25], sunColor: "#a9c4ff", sunPower: 1.05, sunSize: 0.04, skyColor: "#5a7bd0", horizon: "#33529a", skyPower: 0.72, bounce: "#1d4a72", fill: 0.5, env: 0.3, radius: 15, focus: [0, 4, 0], exposure: 0.95, glow: 0.1, saturation: 1.08 };
 
-export const picture = (build, seed, night) => () => {
+export const picture = (build, seed, night, atSea = false) => () => {
   const scene = new THREE.Scene();
   const sky = night ? { top: "#0a1638", horizon: "#2a4a86", cover: 0.4, gain: 0.6, sunGlow: 0.2 } : { top: "#2b83d6", horizon: "#cdeaf5", cover: 0.5, gain: 1.2, sunGlow: 0.4 };
   const kit = new Isle(scene, seed, night);
   kit.frame(0, 0, 0);
   build(kit);
   kit.finish();
-  return { width: PX, height: PY, frames: 160, transparent: true, scene, skyScene: new THREE.Scene().add(skyDome(sky)), camera: camera(), look: night ? NIGHT : DAY };
+  return { width: PX, height: PY, frames: 160, transparent: true, scene, skyScene: new THREE.Scene().add(skyDome(sky)), camera: camera(atSea ? AT_SEA : {}), look: night ? NIGHT : DAY };
 };
 
 /** Just the surf, white on nothing. The page swells it in and out. */

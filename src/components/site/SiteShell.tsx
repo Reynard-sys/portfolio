@@ -1,0 +1,412 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { usePathname } from "next/navigation";
+import { useTheme } from "@/components/ThemeProvider";
+import { Gear5CompanionHost } from "@/components/gear5-companion/Gear5CompanionHost";
+import { IntroExperienceHost } from "@/components/intro/IntroExperienceHost";
+import {
+  ConquerorImpactOverlay,
+  GlobalObservationCursor,
+} from "@/components/portfolio/HakiEffects";
+import { Gear5ScrollStage, chapterProbe } from "@/components/portfolio/RubberScroll";
+import { V4DetailModals } from "@/components/portfolio/V4DetailModals";
+import {
+  PORTFOLIO_GEARS,
+  type GearLevel,
+  type HakiKind,
+  type PortfolioEvent,
+  type PortfolioProject,
+} from "@/components/portfolio/portfolioData";
+import { fireGear5Pop } from "@/components/portfolio/sakugaHelpers";
+import { useDominion, type DominionWave } from "@/components/portfolio/useDominion";
+import { useReliefTilt } from "@/components/portfolio/useReliefTilt";
+import { GEAR_ACTIVATION_DURATIONS } from "@/lib/gearActivationEffects";
+import type { HakiActivation } from "@/lib/hakiActivationEffects";
+import {
+  getAudioPlaybackState,
+  stopAllSiteAudio,
+  subscribeAudioPlaybackState,
+  syncSiteAudio,
+  unlockSiteAudio,
+  type AudioPlaybackState,
+} from "@/lib/siteAudio";
+import { LogPose } from "./LogPose";
+import { PowersDock } from "./PowersDock";
+import { PowersMenu, type PowersProps } from "./PowersMenu";
+import { SeaCrossing, useCrossing } from "./SeaCrossing";
+import { SiteFooter } from "./SiteFooter";
+import { SiteHeader } from "./SiteHeader";
+import { SiteTabBar } from "./SiteTabBar";
+import type { SitePage } from "./siteNav";
+
+const SOUND_KEY = "onepiece-portfolio-sound";
+
+type BurstVariant = "armament" | "observation" | "gear2" | "gear4" | "dawn" | "eclipse";
+
+interface SiteContextValue {
+  isDark: boolean;
+  gearMode: GearLevel;
+  soundOn: boolean;
+  armamentOn: boolean;
+  observationOn: boolean;
+  conquerorOn: boolean;
+  obsBurstKey: number;
+  setHoverReadout: (text: string) => void;
+  openProject: (project: PortfolioProject) => void;
+  openEvent: (event: PortfolioEvent) => void;
+  /** Impact frame, or King's Dominion while Conqueror's Haki is on. */
+  actionBurst: (el: Element | null, variant?: BurstVariant) => void;
+  triggerImpact: (el: Element | null, variant?: BurstVariant, label?: string) => void;
+  releaseWave: (el: Element | null) => void;
+  /** Leaves for another page behind a wave, with the Sunny riding it. */
+  setSail: (page: SitePage, to?: string) => void;
+}
+
+const SiteContext = createContext<SiteContextValue | null>(null);
+
+export function useSite() {
+  const site = useContext(SiteContext);
+  if (!site) throw new Error("useSite must be used inside SiteShell");
+  return site;
+}
+
+/**
+ * Everything that outlives a page: the masthead, music, Gears, Haki, Luffy and the
+ * detail dialogs. It sits in the (site) layout, so moving between pages never
+ * restarts the music or drops a power.
+ */
+export function SiteShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const { theme } = useTheme();
+  const isDark = theme === "blackbeard";
+
+  const [gearMode, setGearMode] = useState<GearLevel>(0);
+  const [gearBurst, setGearBurst] = useState<{ level: GearLevel; duration: number } | null>(null);
+  const [drumSound, setDrumSound] = useState(true);
+  const [companionEnabled, setCompanionEnabled] = useState(false);
+  const [audioPlaybackState, setAudioPlaybackState] =
+    useState<AudioPlaybackState>("waiting-gesture");
+
+  useEffect(() => {
+    const unsubscribe = subscribeAudioPlaybackState(setAudioPlaybackState);
+    return () => {
+      unsubscribe();
+      stopAllSiteAudio();
+    };
+  }, []);
+
+  // Someone who muted the site last time stays muted.
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(SOUND_KEY) === "off") setDrumSound(false);
+    } catch {
+      // Storage is optional.
+    }
+  }, []);
+
+  useEffect(() => {
+    syncSiteAudio(gearMode === 5 ? "drums" : "lofi", drumSound);
+  }, [gearMode, drumSound]);
+
+  const handleToggleSiteSound = () => {
+    const targetMode = gearMode === 5 ? "drums" : "lofi";
+    // If audio is enabled but still waiting on browser autoplay gesture unlock,
+    // clicking the audio toggle should start music right away instead of muting it.
+    if (drumSound && getAudioPlaybackState() === "waiting-gesture") {
+      unlockSiteAudio();
+      syncSiteAudio(targetMode, true);
+      return;
+    }
+
+    const next = !drumSound;
+    if (next) unlockSiteAudio();
+    syncSiteAudio(targetMode, next);
+    setDrumSound(next);
+    try {
+      localStorage.setItem(SOUND_KEY, next ? "on" : "off");
+    } catch {
+      // Private browsing can disable storage; the choice still holds for this visit.
+    }
+  };
+
+  const [activeHaki, setActiveHaki] = useState<HakiKind | null>(null);
+  const [hakiReady, setHakiReady] = useState(true);
+  const [wave, setWave] = useState<DominionWave | null>(null);
+  const [obsBurstKey, setObsBurstKey] = useState(0);
+  const [hoverReadout, setHoverReadout] = useState("OBSERVATION · X-RAY INVERT");
+
+  const [impact, setImpact] = useState<{
+    tick: number;
+    label: string;
+    variant:
+    | HakiActivation
+    | "gear5-impact"
+    | "armament"
+    | "observation"
+    | "gear2"
+    | "gear3"
+    | "gear4"
+    | "dawn"
+    | "eclipse";
+  }>({ tick: 0, label: "", variant: "dawn" });
+
+  const [selectedProject, setSelectedProject] = useState<PortfolioProject | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<PortfolioEvent | null>(null);
+
+  // Another impact (e.g. a Gear change) can interrupt the cut before its reveal.
+  const revealed = hakiReady || (impact.variant !== "pulse" && impact.variant !== "ink");
+  const observationOn = revealed && activeHaki === "observation";
+  const armamentOn = revealed && activeHaki === "armament";
+  useReliefTilt(gearMode === 0 && activeHaki === null);
+  const conquerorOn = activeHaki === "conqueror";
+  const { fieldRef, trailRef } = useDominion(conquerorOn, wave);
+
+  // Haki details and Gear Third typography can resize cards above the reader.
+  const chapterAnchor = useRef<{ section: HTMLElement; top: number } | null>(null);
+  const rememberChapter = useCallback(() => {
+    chapterAnchor.current = null;
+    const probe = chapterProbe();
+    const sections = document.querySelectorAll<HTMLElement>("#main-content section[id]");
+    // The first section has nothing above it that could push it around.
+    for (let i = sections.length - 1; i > 0; i--) {
+      const top = sections[i].getBoundingClientRect().top;
+      if (top <= probe) {
+        chapterAnchor.current = { section: sections[i], top };
+        break;
+      }
+    }
+  }, []);
+
+  const revealHaki = useCallback(() => {
+    rememberChapter();
+    setHakiReady(true);
+  }, [rememberChapter]);
+
+  useLayoutEffect(() => {
+    const anchor = chapterAnchor.current;
+    if (!anchor) return;
+    chapterAnchor.current = null;
+    const delta = Math.round(anchor.section.getBoundingClientRect().top) - Math.round(anchor.top);
+    if (delta) window.scrollBy({ top: delta, behavior: "instant" });
+  }, [activeHaki, revealed, gearMode]);
+
+  const triggerImpact = (
+    el: Element | null,
+    variant:
+      | "armament"
+      | "observation"
+      | "gear2"
+      | "gear4"
+      | "dawn"
+      | "eclipse" = isDark ? "eclipse" : "dawn",
+    label = ""
+  ) => {
+    setImpact((prev) => ({ tick: prev.tick + 1, label, variant }));
+    fireGear5Pop(el, {
+      sfxText: label || (isDark ? "ZEHAHAHA!!" : "GOMU GOMU NO!"),
+      withBurst: true,
+      withDonut: true,
+      intensity: "soft",
+      silentText: Boolean(label),
+    });
+  };
+
+  const releaseWave = (el: Element | null) => {
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const cardEl = el.closest("[data-dominion]");
+    const card = Boolean(cardEl) && cardEl?.getAttribute("data-dominion") !== "poster";
+    const source = card ? cardEl : document.querySelector("[data-dominion-portrait]");
+    const rect = source?.getBoundingClientRect();
+    const y = rect && rect.top + rect.height * (card ? 0.5 : 0.22);
+    const visible = y !== undefined && y > 76 && y < innerHeight;
+    setWave({
+      x: visible && rect ? rect.left + rect.width / 2 : innerWidth / 2,
+      y: visible ? y : innerHeight / 2,
+      card,
+    });
+  };
+
+  const handleSelectHaki = (next: HakiKind | null, el: Element | null) => {
+    rememberChapter();
+    setActiveHaki(next);
+    if (next === "conqueror") releaseWave(el);
+    else setWave(null);
+
+    if (next === "observation") setObsBurstKey((key) => key + 1);
+    const animate =
+      (next === "observation" || next === "armament") &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setHakiReady(!animate);
+    if (animate) {
+      setImpact((prev) => ({
+        tick: prev.tick + 1,
+        label: "",
+        variant: next === "observation" ? "pulse" : "ink",
+      }));
+    } else if (
+      next === "conqueror" ||
+      impact.variant === "ink" || impact.variant === "pulse" ||
+      impact.variant === "armament" || impact.variant === "observation"
+    ) {
+      setImpact({ tick: 0, label: "", variant: isDark ? "eclipse" : "dawn" });
+    }
+  };
+
+  const handleShiftGear = (next: GearLevel, el: Element | null) => {
+    // Unlock AudioContext on this exact click gesture and begin the seamless
+    // crossfade between calm Lofi BGM <-> Drums of Liberation immediately!
+    if (drumSound) {
+      unlockSiteAudio();
+    }
+    syncSiteAudio(next === 5 ? "drums" : "lofi", drumSound);
+    if (next !== gearMode) rememberChapter();
+    setGearMode(next);
+    setGearBurst(
+      next === 2 || next === 3 || next === 4
+        ? { level: next, duration: GEAR_ACTIVATION_DURATIONS[`gear${next}`] }
+        : null
+    );
+    const spec = PORTFOLIO_GEARS.find((g) => g.level === next);
+    if (next === 2) {
+      setImpact((prev) => ({
+        tick: prev.tick + 1,
+        label: "GEAR SECOND!",
+        variant: "gear2",
+      }));
+    } else if (next === 3) {
+      setImpact((prev) => ({
+        tick: prev.tick + 1,
+        label: "GEAR THIRD!",
+        variant: "gear3",
+      }));
+    } else if (next === 4) {
+      setImpact((prev) => ({
+        tick: prev.tick + 1,
+        label: "GEAR FOURTH!",
+        variant: "gear4",
+      }));
+    } else if (next === 5) {
+      setImpact((prev) => ({
+        tick: prev.tick + 1,
+        label: "GEAR FIFTH!",
+        variant: "gear5-impact",
+      }));
+    }
+    fireGear5Pop(el, {
+      sfxText: spec?.callout ?? "GOMU GOMU NO!",
+      withBurst: next !== 0,
+      withDonut: next >= 3,
+      intensity: next === 5 || next === 4 ? "loud" : "soft",
+      silentText: next === 2 || next === 3 || next === 4 || next === 5,
+    });
+  };
+
+
+  const { crossing, setSail } = useCrossing(pathname, drumSound);
+
+  const context = useMemo<SiteContextValue>(
+    () => ({
+      isDark,
+      gearMode,
+      soundOn: drumSound,
+      armamentOn,
+      observationOn,
+      conquerorOn,
+      obsBurstKey,
+      setHoverReadout,
+      openProject: setSelectedProject,
+      openEvent: setSelectedEvent,
+      actionBurst: conquerorOn ? releaseWave : triggerImpact,
+      triggerImpact,
+      releaseWave,
+      setSail,
+    }),
+    // The two effects read only the values already listed here
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isDark, gearMode, drumSound, armamentOn, observationOn, conquerorOn, obsBurstKey, setSail]
+  );
+
+  const powers: PowersProps = {
+    gearMode: gearMode,
+    onSelectGear: handleShiftGear,
+    activeHaki: activeHaki,
+    onSelectHaki: handleSelectHaki,
+    companionEnabled: companionEnabled,
+    onToggleCompanion: () => setCompanionEnabled((on) => !on),
+    soundOn: drumSound,
+    audioState: audioPlaybackState,
+    onToggleSound: handleToggleSiteSound,
+  };
+
+  return (
+    <SiteContext.Provider value={context}>
+      <Gear5ScrollStage gearMode={gearMode} gearBurst={gearBurst} activeHaki={activeHaki} pageKey={pathname}>
+        {conquerorOn && (
+          <>
+            <canvas ref={fieldRef} aria-hidden="true" className="dominion-field" />
+            <canvas ref={trailRef} aria-hidden="true" className="dominion-trail" />
+          </>
+        )}
+        <ConquerorImpactOverlay
+          tick={impact.tick}
+          label={impact.label}
+          variant={impact.variant}
+          onHakiReveal={revealHaki}
+        />
+        <GlobalObservationCursor active={observationOn} readout={hoverReadout} />
+        <IntroExperienceHost
+          soundOn={drumSound}
+          audioState={audioPlaybackState}
+          onToggleSound={handleToggleSiteSound}
+        />
+
+        <SiteHeader
+          soundOn={drumSound}
+          audioState={audioPlaybackState}
+          onToggleSound={handleToggleSiteSound}
+          powers={
+            <PowersMenu {...powers} />
+          }
+        />
+
+        <main id="main-content">
+          {children}
+          {pathname !== "/" && <LogPose key={pathname} />}
+        </main>
+
+        <PowersDock {...powers} />
+        <SiteFooter />
+        <SiteTabBar />
+        <SeaCrossing crossing={crossing} isDark={isDark} />
+
+        <V4DetailModals
+          selectedProject={selectedProject}
+          selectedEvent={selectedEvent}
+          onCloseProject={() => setSelectedProject(null)}
+          onCloseEvent={() => setSelectedEvent(null)}
+        />
+
+        <Gear5CompanionHost
+          key={pathname}
+          enabled={companionEnabled}
+          isDark={isDark}
+          gearMode={gearMode}
+          activeHaki={activeHaki}
+          soundOn={drumSound}
+          onToggleEnabled={() => setCompanionEnabled((on) => !on)}
+        />
+      </Gear5ScrollStage>
+    </SiteContext.Provider>
+  );
+}

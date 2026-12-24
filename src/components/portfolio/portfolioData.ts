@@ -40,6 +40,8 @@ export interface PortfolioProject {
 }
 
 export interface PortfolioEvent {
+  /** The build that came out of it, in PORTFOLIO_PROJECTS. */
+  projectId?: string;
   id: string;
   title: string;
   eventType: "Hackathon" | "Tech Conference" | "Dev Jam" | "Workshop";
@@ -660,6 +662,7 @@ export const PORTFOLIO_PROJECTS: PortfolioProject[] = [
 export const PORTFOLIO_EVENTS: PortfolioEvent[] = [
   {
     id: "event-sparkfest-2026",
+    projectId: "accesspulse",
     title: "SparkFest 2026 Hackathon",
     eventType: "Hackathon",
     date: "Jul 2026",
@@ -676,6 +679,7 @@ export const PORTFOLIO_EVENTS: PortfolioEvent[] = [
   },
   {
     id: "event-polkadot-2026",
+    projectId: "aniverse-nexus",
     title: "Polkadot Ecosystem Hackathon",
     eventType: "Hackathon",
     date: "Mar 2026",
@@ -692,6 +696,7 @@ export const PORTFOLIO_EVENTS: PortfolioEvent[] = [
   },
   {
     id: "event-innolympics-2026",
+    projectId: "kublian",
     title: "InnOlympics 2026 Hackathon",
     eventType: "Hackathon",
     date: "Apr 2026",
@@ -708,6 +713,7 @@ export const PORTFOLIO_EVENTS: PortfolioEvent[] = [
   },
   {
     id: "event-gdg-pup-2026",
+    projectId: "gdg-pup-platform",
     title: "GDG on Campus PUP — Nexus & Study Jams",
     eventType: "Workshop",
     date: "Nov 2025 – Jul 2026",

@@ -546,7 +546,7 @@ export default function Campaign() {
       {title && (
         <div className={s.title}>
           <header>
-            <Link href="/#gl-arcade" prefetch={false}>
+            <Link href="/play" prefetch={false}>
               <ArrowLeft size={18} /> Arcade
             </Link>
             {audioButton}

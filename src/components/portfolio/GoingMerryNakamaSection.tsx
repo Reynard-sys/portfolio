@@ -226,12 +226,13 @@ export function GoingMerryNakamaSection({
     layout();
     const resize = new ResizeObserver(layout);
     [root, title, panel, frame].forEach((el) => resize.observe(el));
-    const seen = new IntersectionObserver(([entry]) => {
+    const seen = new IntersectionObserver((entries) => {
+      const entry = entries.at(-1);
       l.visible = Boolean(entry?.isIntersecting);
       wake();
     });
     seen.observe(root);
-    const approach = new IntersectionObserver(([entry]) => setNear(Boolean(entry?.isIntersecting)), {
+    const approach = new IntersectionObserver((entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)), {
       rootMargin: "500px 0px",
     });
     approach.observe(root);

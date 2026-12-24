@@ -8,7 +8,7 @@
   position: relative;
   isolation: isolate;
   display: flex;
-  min-height: max(592px, calc(100svh - 75px));
+  min-height: max(592px, calc(100svh - 75px - var(--tabbar) - var(--lead, 0px)));
   overflow: hidden;
   scroll-margin-top: 75px;
   border-top: 3px solid var(--color-stroke-ink);
@@ -203,7 +203,6 @@
 
 .stepper {
   grid-area: stepper;
-  /* Shares its line with the floating Voyage button on the right */
   justify-self: start;
   display: flex;
   align-items: center;
@@ -442,7 +441,7 @@
     );
   }
   .section {
-    min-height: max(660px, calc(100svh - 75px));
+    min-height: max(660px, calc(100svh - 75px - var(--tabbar) - var(--lead, 0px)));
   }
   .content {
     padding: 34px 32px 26px;
@@ -465,7 +464,7 @@
    Same query as the `landscape-phone` variant in globals.css */
 @media (36rem <= width < 64rem) and (height <= 31.25rem) {
   .section {
-    min-height: max(290px, calc(100svh - 75px));
+    min-height: max(290px, calc(100svh - 75px - var(--tabbar) - var(--lead, 0px)));
   }
   .content {
     grid-template: "title title" auto "sea panel" 1fr "stepper panel" auto / 38% minmax(0, 1fr);
@@ -484,9 +483,7 @@
     grid-template: "frame who" auto "frame note" 1fr "links links" auto / 40% minmax(0, 1fr);
     align-self: center;
     justify-self: stretch;
-    /* Clear of the floating Voyage button */
     width: auto;
-    margin-right: 118px;
     padding: 12px;
   }
   .who h3 {
@@ -519,5 +516,19 @@
   .sea,
   .cloth {
     transition: none;
+  }
+}
+
+/* The narrowest phones */
+@media (width < 23rem) {
+  .mate {
+    gap: 8px;
+  }
+  .flag {
+    width: 34px;
+    height: 30px;
+  }
+  .who h3 {
+    font-size: 16.5px;
   }
 }
