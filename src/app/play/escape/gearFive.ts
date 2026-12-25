@@ -6,15 +6,38 @@ type Sheet = keyof typeof heroCels;
 const sheets = Object.keys(heroCels) as Sheet[];
 
 export function loadHero() {
-  return sheets.map(name => {
+  return sheets.map((name, i) => {
     const image = new Image();
     image.decoding = "async";
     image.src = "/arcade/escape/gear-five/" + name + ".webp";
     if (typeof image.decode === "function") {
-      image.decode().catch(() => {});
+      // One sheet at a time, behind the title, so no pose costs a frame the first time it is struck
+      image.decode().then(() => setTimeout(() => steady(image), 60 * i)).catch(() => {});
     }
     return image;
   });
+}
+
+const plates = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+/**
+ * A decoded copy of a sheet that the browser will not throw away. A compressed picture can be
+ * decoded again on first use, which showed up as a 30 to 60 ms frame for every new move.
+ */
+export function steady(image: HTMLImageElement): HTMLImageElement | HTMLCanvasElement {
+  let plate = plates.get(image);
+  if (plate || !image.naturalWidth || typeof document === "undefined") return plate ?? image;
+  plate = document.createElement("canvas");
+  plate.width = image.naturalWidth;
+  plate.height = image.naturalHeight;
+  const g = plate.getContext("2d");
+  if (!g) return image;
+  g.drawImage(image, 0, 0);
+  // One draw at playing size settles the smaller copies the graphics card keeps
+  const warm = document.createElement("canvas");
+  warm.width = warm.height = 160;
+  warm.getContext("2d")?.drawImage(plate, 0, 0, 380, 340, 0, 0, 90, 80);
+  plates.set(image, plate);
+  return plate;
 }
 
 // On low-power / mobile / DRS-reduced devices, pre-downscale each 1536x1024

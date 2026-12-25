@@ -351,6 +351,7 @@ export type Input = {
 };
 
 export type Cue =
+  | "soarCharge"
   | "jump" | "doubleJump" | "wallKick" | "shade" | "hit" | "guard"
   | "battle" | "battleRise" | "battleFinal"
   | "land" | "step" | "bird" | "district" | "clear" | "fail" | "victory"

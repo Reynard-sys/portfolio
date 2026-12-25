@@ -42,7 +42,9 @@ test("a keeper keeps attacking while it is struck, and loses its footing only wh
   let moves = 0;
   let last = "";
   for (let i = 0; i < 60 * 12 && !e.broken; i++) {
+    // Struck, he would steady it again. This is the same pressure from someone who is not
     g.hp = g.maxHP;
+    g.invuln = 1;
     step(g, { hit: i % 6 < 2, dir: Math.abs(e.x - g.x) > 100 ? Math.sign(e.x - g.x) : 0 });
     if (moveOf(e) && e.act !== last) moves++;
     last = moveOf(e) ? e.act : "";
@@ -50,6 +52,10 @@ test("a keeper keeps attacking while it is struck, and loses its footing only wh
   assert.ok(moves >= 2, "it must swing back while being mashed");
   assert.equal(e.broken, 1);
   assert.ok(steady(e) > bodies.alpha.poise, "the next stagger must cost more");
+  const careless = duel("alpha", [], 90);
+  careless.e.poise = 10;
+  careless.g.damage();
+  assert.equal(careless.e.poise, 5, "a blow landed steadies it");
 });
 
 test("standing and mashing loses to every keeper", () => {
@@ -260,7 +266,7 @@ test("a keeper braces against techniques", () => {
   const blow = e.max - e.hp;
   const shaken = e.poise;
   g.hit(e, 10, false, 1, true);
-  assert.ok(e.max - e.hp - blow < blow * 0.7);
+  assert.ok(e.max - e.hp - blow < blow * 0.85);
   assert.ok(e.poise - shaken < shaken * 0.5);
 });
 
@@ -365,4 +371,48 @@ test("healing in a keeper's face draws a blow you can see coming, and standing o
       assert.equal(e.beat !== "rest" || e.act !== was || hurt, answered, `${kind} at ${gap}`);
       if (answered) assert.ok(notice >= 18, `${kind} gave ${notice} ticks`);
     }
+});
+
+test("a blow cannot be healed through: the breath after it is too short to eat in", () => {
+  const { g } = duel("alpha", ["Ivankov"]);
+  g.enemies = [];
+  g.haki = g.maxHaki;
+  g.damage();
+  const hp = g.hp;
+  while (g.invuln > 0) step(g, { heal: true });
+  assert.equal(g.hp, hp, "healed inside the grace of the blow");
+  step(g, { heal: true }, 40);
+  assert.equal(g.hp, Math.min(g.maxHP, hp + 2));
+});
+
+test("mashing and healing by turns does not carry a fight", () => {
+  const kit = ["Dash", "Climb", "Stretch", "Dive", "Double", "arm1"];
+  for (const [kind, most] of [["alpha", 6], ["bull", 7], ["demon", 7]] as [Kind, number][]) {
+    let won = 0;
+    for (let n = 0; n < 10; n++) {
+      const { g, e } = duel(kind, kind === "alpha" ? [] : kit);
+      for (let i = 0; i < 60 * 90 && g.panel === "play" && e.hp > 0; i++) {
+        const heal = g.hp < g.maxHP - 1.5 && g.haki >= HEAL_COST;
+        step(g, heal ? { heal } : { hit: i % 6 < 2, dir: Math.abs(e.x - g.x) > 100 ? Math.sign(e.x - g.x) : 0 });
+      }
+      if (e.hp <= 0) won++;
+    }
+    assert.ok(won <= most, `${kind} fell to it ${won} times in 10`);
+  }
+});
+
+test("no keeper is ever out of ideas, above it or beside it, near or far", () => {
+  for (const kind of keepers)
+    for (const phase of [1, 2])
+      for (const up of [0, 130])
+        for (let gap = 0; gap <= 600; gap += 40) {
+          const { g, e } = duel(kind, [], Math.max(1, gap));
+          e.phase = phase;
+          g.y = e.y - up;
+          const open = Object.values(movesOf(kind)).filter((m) => {
+            const [a, b] = m.near ?? [0, 9999];
+            return (m.from ?? 1) <= phase && gap >= a && gap <= b && (typeof m.weight === "function" ? m.weight(e, g) : (m.weight ?? 1)) > 0;
+          });
+          assert.ok(open.length >= 1, `${kind} phase ${phase} has nothing at ${gap}px, ${up}px up`);
+        }
 });

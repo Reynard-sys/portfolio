@@ -4,15 +4,17 @@ import {
   CRUMBLE_SECONDS,
   crests,
   depthAtY,
+  flies,
   flipState,
   floorNumber,
   floors,
   hazardPos,
+  isKeeper,
   retractState,
   springs,
   TILE,
   world,
-  roster,
+  SOAR_CHARGE,
   zoneAt,
   WORLD_H,
   WORLD_W,
@@ -28,6 +30,8 @@ import {
 } from "./world";
 import type { Input, Cue } from "../engine";
 import { bodies, clamp, helpless, makeFoe, moveOf, setAct, stagger, steady, stepFoe, type Foe } from "./foes";
+import { begin, catchUp, dueTale, inkMarks, scenes, stepTelling, type InkMark, type Telling } from "./tale";
+import { boonOf } from "./boons";
 import { makeBolt, stepShots, strikeShots, type Bolt, type Shot } from "./shots";
 import { castArt, dropArt, finishArt, stepFlurry, stepStrike, stepTouch, stepVortex, touch, strongArt } from "./crest";
 
@@ -52,14 +56,16 @@ export function readSave(raw: string | null): Save | null {
       Array.isArray(s.flags) &&
       s.flags.every((f: unknown) => typeof f === "string") &&
       Array.isArray(s.seen) &&
-      s.seen.every((id: string) => Object.hasOwn(world.zoneById, id)) &&
-      (s.cell === "dock" || world.cells.some((c) => c.item.id === s.cell)) &&
       Object.hasOwn(crests, s.crest) &&
       s.flags.includes(s.crest) &&
       Number.isFinite(s.seconds) &&
       Number.isInteger(s.deaths)
-    )
-      return s;
+    ) {
+      // A room that was renamed or cut since must cost one room, never the whole campaign
+      const seen = s.seen.filter((id: unknown) => typeof id === "string" && Object.hasOwn(world.zoneById, id));
+      const cell = world.cells.some((c) => c.item.id === s.cell) ? s.cell : "dock";
+      return { ...s, seen: seen.length ? seen : ["dock"], cell };
+    }
   } catch {}
   return null;
 }
@@ -124,11 +130,14 @@ const dt = 1 / 60;
 const HALF_W = 16;
 const BODY_H = 64;
 const NEVER = -1e9;
+/** From the last blow to the dark. */
+export const DYING = 0.95;
 
+/** Seconds an upgrade is held up before its card opens. */
+const CLAIM = 0.95;
 export const PHYSICS = {
   RUN_SPEED: 360,
   SPRINT_SPEED: 580,
-  RAIL_SPEED: 660,
   GROUND_ACCEL: 5000,
   GROUND_TURN: 8800,
   GROUND_DECEL: 6100,
@@ -173,6 +182,10 @@ export const PHYSICS = {
 
 /** Haki for one bind, which gives back two hearts. */
 export const HEAL_COST = 5;
+/** Seconds after a blow before a heal can start. Shorter than this, being hit bought a free heal. */
+export const WINDED = 1;
+/** For this long after a blow, striking back at a keeper feeds him little: trading hits does not pay for a heal. */
+const TRADED = 2.4;
 
 export { clamp };
 const near = (a: Point, b: Point, w = 72, h = 70) => Math.abs(a.x - b.x) < w && Math.abs(a.y - b.y) < h;
@@ -194,26 +207,15 @@ export const keeperNames: Partial<Record<Kind, readonly [string, string]>> = {
   hanny: ["Hannyabal", "Vice Warden of Impel Down"],
   venom: ["Magellan", "Chief Warden of Impel Down"],
   demon: ["Magellan", "Hell’s Judgment"],
+  tally: ["The Tallyman", "Clerk of the Undertow"],
 };
 
 export const story: Record<string, string> = {
-  dock: "Ace’s Vivre Card is fading. Reach Level 6 before the transfer.",
-  hub: "Climb east for the cell block, or drop into the gorge.",
   kennels: "Strike down on the wings to bounce and refresh your dash.",
   bridge: "The Sphinx is awake. Blue ledges buy you time.",
-  dust: "Level 3 · Starvation Hell. Flip both tower overrides to blast open the center pit.",
-  magma: "Level 4 · Blazing Hell. Find Double Jump east before plunging into the Cauldron.",
-  frozen: "Magellan’s poison is spreading. Push west for shelter.",
-  sanctuary: "Level 5.5 · Newkama Land — “Still breathing? Get over here, straw boy!”",
-  abyss: "Level 6 · Eternal Hell (−950m). Ace’s cell lies at the bottom of the vault.",
-  ace: "Broken chains and a smoldering Vivre Card. Take the ember.",
-  shaft: "Venom rising. Vault between rings and kick up the outer walls.",
-  lift: "Defend the rising Cargo Lift as it climbs back toward Level 3!",
-  riot: "The Great Riot · Climb the tiers.",
+  shaft: "Venom rising. Swing between the rings and kick off the outer walls.",
   threshold: "Rest here first. Something is breathing below.",
-  throat: "The way out runs through the dark.",
   bulkhead: "Outrun the rising lava. Daylight is above.",
-  gates: "Sea level. Beat Magellan before the gates close.",
 };
 
 /** How long a struck thing rings, and how long the star on it lasts. */
@@ -245,6 +247,14 @@ export class Run {
   hp = 6;
   haki = 6;
   focus = 0;
+  /** When he was last hurt. The breath after a blow is for getting away, not for eating. */
+  struckAt = NEVER;
+  /** Seconds left of his fall, between the last blow and the defeat. */
+  dying = 0;
+  /** The last blow came from the floor or the tide: there is nothing to fall onto. */
+  drowned = false;
+  /** Where moving things stood a tick ago, so a fast screen can draw them in between. */
+  private stood = new WeakMap<Point, Point>();
   /** Times in this fight a keeper has caught him healing beside it. */
   caught = 0;
 
@@ -329,6 +339,8 @@ export class Run {
   /** When somebody last threw at him on a ledge, and how far the view has dipped to show it. */
   throwAt = NEVER;
   throwDip = 0;
+  /** How far the camera has tipped up to fit the giant in. */
+  giantLift = 0;
   camFocusX = 240;
   camFocusY = 560;
   camFloorY = 560;
@@ -351,7 +363,28 @@ export class Run {
   veil = 0;
 
   // UI Banners & State
-  panel: "play" | "cell" | "chart" | "end" | "dead" = "play";
+  /** The story. Off unless the campaign asks for it, so a bare simulation never stops to talk. */
+  tales = false;
+  /** Reduced motion: text appears whole and pictures wait to be turned. */
+  taleCalm = false;
+  tale?: Telling;
+  /** Seconds the world has spent waiting on the story. The scenery keeps moving through them. */
+  taleTime = 0;
+  /** Lets a rescue finish before anybody speaks about it. */
+  taleHold = 0;
+  /** A keeper whose scene waits for the player to land. */
+  private taleArena?: ArenaDef;
+  panel: "play" | "cell" | "chart" | "end" | "dead" | "boon" = "play";
+  /** The upgrade in his hands: held up for a moment, then shown on its card. */
+  claiming?: { id: string; left: number };
+  /** When a keeper last dropped one. */
+  boonAt = NEVER;
+  /** The upgrade he has yet to try. The HUD keeps its keys in view until he does. */
+  get learning(): string | undefined {
+    for (const f of [...this.flags].reverse()) if (f.startsWith("new:")) return f.slice(4);
+  }
+  /** A new crest only needs saying once: it is worn by choice, not learned. */
+  crestTill = -1;
   message = "";
   notice = 0;
   floorBanner = "";
@@ -371,6 +404,10 @@ export class Run {
   /** Hold Dash past the end of a dash to keep running fast, even through a jump. */
   sprint = false;
   private sprintArmed = false;
+  /** Ticks without a direction during a sprint. Rolling between two keys must not end it. */
+  private coasting = 0;
+  /** A jump or dash asked for while the claw had hold of him. */
+  private clawAsk: { jump?: boolean; dash?: boolean } = {};
   airDash = true;
   double = true;
   dive = false;
@@ -386,6 +423,8 @@ export class Run {
   soarTop = 0;
   private soarHeld = false;
   soarCharge = 0;
+  /** Winding up on a golden beacon, which needs no silk of his own. */
+  private beam = false;
   inUpdraft = false;
   cut = false;
   kick = 0;
@@ -510,7 +549,7 @@ export class Run {
   }
 
   get objective(): string {
-    if (this.bypass) return "Bon Clay’s hatch · Press R at the left lift wall!";
+    if (this.bypass) return "Bon Clay’s hatch is open at the left wall. It skips the last wave";
     if (this.activeArena) {
       if (this.activeArena.waves.length > 1)
         return `Lockdown · Wave ${Math.max(1, this.wave)} / ${this.activeArena.waves.length}`;
@@ -518,20 +557,23 @@ export class Run {
     }
     if (this.abyssActive) {
       return this.y <= 1040 && Math.abs(this.x - world.metrics.abyssSoarX) < 220
-        ? "Hold Up + Jump at the golden beacon"
+        ? "Up + Jump at the golden beacon, and keep holding Up"
         : "Beat the rising lava to the golden chimney";
     }
     if (this.zone.id === "dust") {
       return this.has("West") && this.has("East")
-        ? "Center Blast Door open · Plunge down to Minotaurus Pit!"
-        : `Overrides · ${this.has("West") ? "✓ " : ""}West / ${this.has("East") ? "✓ " : ""}East`;
+        ? "Both levers are down. Drop through the middle door"
+        : `Two levers hold the middle door · ${this.has("West") ? "✓ " : ""}West / ${this.has("East") ? "✓ " : ""}East`;
     }
+    const prize = world.items.find((i) => i.type === "boon" && this.activeItem(i));
+    if (prize && zoneAt(prize.x, prize.y - 20).id === this.zone.id) return `Claim the ${prize.label}`;
+    if (this.zone.id === "alpha" && this.has("Key")) return "The key fits the door to the east";
     if (this.zone.id === "pit" && this.has("Dive") && !this.has("smash:pit"))
-      return "Jump and press Down + Cast (Dive) to smash the cracked floor!";
+      return "Jump, then Down + Cast to break the cracked floor";
     if (this.zone.id === "magma" && this.has("Double"))
-      return "Cauldron Chute open · Drop straight down to face Magellan!";
+      return "The chute is open. Drop down to the warden";
     if (this.zone.id === "sanctuary" && this.has("Burst"))
-      return "Secret Tunnel open · Plunge east into Level 6 Eternal Hell!";
+      return "The tunnel east is open. It leads to the lowest floor";
     if (this.zone.id === "ace" && this.has("Flame"))
       return "Climb the shaft above the cell";
     return this.zone.goal;
@@ -570,6 +612,45 @@ export class Run {
   has = (key: string) => this.flags.has(key);
   count(prefix: string) {
     return [...this.flags].filter((f) => f.startsWith(prefix)).length;
+  }
+  tellStories() {
+    this.tales = true;
+    catchUp(this);
+  }
+  /** Opens a scene, once. Notes in ink may be read again. */
+  tell(id: string): boolean {
+    if (!this.tales || (!id.startsWith("ink:") && this.has("tale:" + id))) return false;
+    this.tale = begin(id);
+    this.notice = 0;
+    if (this.tale.scene.beats[0].toll) this.cue("slam");
+    return true;
+  }
+  /** Presses that turn a page never reach the fight behind it. */
+  private stepTale(a: Controls) {
+    const t = this.tale!;
+    const beat = t.beat;
+    this.taleTime += dt;
+    this.clock += dt;
+    this.trauma = Math.max(0, this.trauma - 2.8 * dt);
+    this.held = a.hit;
+    this.charge = 0;
+    this.pending = {};
+    const pressed = Boolean(a.jump || a.hit || a.use || a.cast || a.dash || a.parry || a.claw);
+    if (stepTelling(t, dt, pressed, Boolean(a.jumpHeld || a.hit), this.taleCalm)) this.endTale();
+    else if (t.beat !== beat && t.scene.beats[t.beat].toll) this.cue("slam");
+  }
+  endTale() {
+    const t = this.tale;
+    if (!t) return;
+    this.tale = undefined;
+    this.held = true;
+    this.invuln = Math.max(this.invuln, 0.3);
+    if (t.scene.kind === "paint") this.veil = 1;
+    this.mark(t.id.startsWith("ink:") ? t.id : "tale:" + t.id);
+  }
+  /** A note within reach. */
+  get inkMark(): InkMark | undefined {
+    return this.tales && !this.activeArena ? inkMarks.find((m) => near(m, this, 62, 40)) : undefined;
   }
   save(): Save {
     return {
@@ -713,7 +794,7 @@ export class Run {
       const extra = ["clash", "lift", "riot"].includes(arenaId) ? this.count("arm") : 0;
       if (extra > 0) e.hp = e.max = Math.round(e.max * (1 + extra * 0.15) * 10) / 10;
     }
-    if (!e.boss && kind !== "bat") {
+    if (!e.boss && !flies(kind)) {
       e.y -= 260 + i * 46;
       setAct(e, "notice", 0.62 + i * 0.12);
     }
@@ -721,7 +802,32 @@ export class Run {
     return e;
   }
 
+  /** The same scene again, from the notebook. */
+  retell(id: string) {
+    if (scenes[id]) this.tale = begin(id);
+  }
+  /** Draws with everything that moves part of the way between two ticks. */
+  between(alpha: number, paint: () => void) {
+    const moved: [Point, number, number][] = [];
+    if (alpha < 1 && this.panel === "play")
+      for (const list of [this.enemies, this.bolts, this.platforms] as Point[][])
+        for (const o of list) {
+          const at = this.stood.get(o);
+          if (!at || (at.x === o.x && at.y === o.y) || Math.abs(o.x - at.x) > 48 || Math.abs(o.y - at.y) > 48) continue;
+          moved.push([o, o.x, o.y]);
+          o.x = at.x + (o.x - at.x) * alpha;
+          o.y = at.y + (o.y - at.y) * alpha;
+        }
+    try {
+      paint();
+    } finally {
+      for (const [o, x, y] of moved) (o.x = x), (o.y = y);
+    }
+  }
+
   respawn() {
+    this.dying = 0;
+    this.drowned = false;
     const c = world.cells.find((entry) => entry.item.id === this.cell);
     this.panel = "play";
     this.hp = this.maxHP;
@@ -767,6 +873,7 @@ export class Run {
     this.cut = false;
     this.claw = undefined;
     this.sprint = this.sprintArmed = false;
+    this.clawAsk = {};
     this.climb = 0;
     this.airDash = this.double = this.airClaw = true;
     this.scaleX = 1;
@@ -853,16 +960,18 @@ export class Run {
   }
 
   get prompt(): string {
-    if (this.onSoarBeacon && !this.soar) return "Silk Soar · Up + Jump to launch";
+    if (this.onSoarBeacon && !this.soar) return this.soarCharge > 0 ? "" : "Silk Soar · Up + Jump, keep holding Up";
     if (this.bypass && this.x < world.metrics.bypassX) return "Bon Clay’s hatch · Skip the last wave";
     const it = this.interactable;
     if (it) {
       if (it.type === "cell") return "Rest · Den Den Mushi";
       if (it.type === "ally") return `Rescue ${it.label}`;
       if (it.type === "switch") return `Flip ${it.label}`;
+      if (it.type === "boon") return `Claim ${it.label}`;
       if (it.type === "story") return it.id === "Ivankov" ? "Speak to Ivankov" : "Take Vivre Card";
       return `Take ${it.label}`;
     }
+    if (this.inkMark) return "Read the note";
     const locked = world.solids.find(
       (s) =>
         s.openWhen &&
@@ -874,7 +983,32 @@ export class Run {
     return "";
   }
 
+  /** The card has been read. What it taught stays on the HUD until he has done it once. */
+  closeBoon() {
+    if (!this.claiming) return;
+    const { id } = this.claiming;
+    if (id in crests) this.crestTill = this.time + 6;
+    else this.flags.add("new:" + id);
+    this.claiming = undefined;
+    this.persist(this.save());
+  }
+
+  /** Held up to the light first. The card waits until he has it. Only where there is a screen to show it on. */
+  private claim(id: string) {
+    if (!this.tales || !boonOf(id)) return;
+    this.claiming = { id, left: CLAIM };
+    this.invuln = Math.max(this.invuln, CLAIM + 0.3);
+    this.vx = 0;
+    this.notice = 0;
+  }
+
   take(it: Item) {
+    const known = this.has(it.id);
+    this.receive(it);
+    if (it.type !== "cell" && !known) this.claim(it.id);
+  }
+
+  private receive(it: Item) {
     if (it.type === "cell") {
       this.cell = it.id;
       this.hp = this.maxHP;
@@ -886,21 +1020,26 @@ export class Run {
     }
     if (it.id === "Ivankov") {
       this.mark("Ivankov", "Gear 5", "Burst");
+      this.taleHold = 3;
       this.hp = this.maxHP;
       this.haki = this.maxHaki;
       this.effect(it, "#fff2c9", 125, 5);
-      this.say("Poison cured! Gear 5 & Conqueror’s Haki Burst unlocked · Secret Tunnel open", 4.6);
+      this.say("Poison cured · Gear 5 crest and Haki Burst are yours", 4.6);
       this.cue("relicPickup");
       return;
     }
     if (it.id === "Flame") {
       this.mark("Flame");
+      this.taleHold = 1.6;
       this.effect(it, "#ff7d47", 125, 5);
       this.say("Flame Crest claimed · Red alert. The chimney above is open", 5.0);
       this.cue("alert");
       return;
     }
     this.mark(it.id);
+    // The alpha wore the key to its own door
+    if (it.id === "Dash") this.mark("Key");
+    if (it.type === "ally") this.taleHold = 2.6;
     if (it.id.startsWith("meat")) this.hp = this.maxHP;
     if (it.id.startsWith("haki")) this.haki = this.maxHaki;
     this.effect(it, "#ffe39c", 86, 3);
@@ -908,7 +1047,7 @@ export class Run {
       this.say("Clawline unlocked · Face west and fire again at each gold lock.", 4.8);
       this.cue("relicPickup");
     } else if (it.id === "Soar") {
-      this.say("Silk Soar unlocked · Hold Up + Clawline on the ground. Jump to cancel.", 5.0);
+      this.say("Silk Soar claimed · Hold Up + Clawline until it launches", 5.0);
       this.cue("relicPickup");
     } else if (it.id === "Lift") {
       this.say("Cargo Lift rising! Defend the deck!", 3.2);
@@ -961,13 +1100,13 @@ export class Run {
     pack.forEach((k, i) => {
       // Keepers wait across the room, in plain sight
       const across = this.x < a.x + a.w / 2 ? 0.74 : 0.26;
-      const sx = a.x + a.w * (roster[k][0] <= 8 && k !== "white" && k !== "axe" ? (a.id === "gates" ? 0.5 : across) : [0.76, 0.26, 0.54, 0.88][i % 4]);
+      const sx = a.x + a.w * (isKeeper(k) ? (a.id === "gates" ? 0.5 : across) : [0.76, 0.26, 0.54, 0.88][i % 4]);
       // Nobody drops in on top of you
       const near = Math.abs(sx - this.x) < 170;
       const spot = near ? (this.x < a.x + a.w / 2 ? this.x + 190 + i * 24 : this.x - 190 - i * 24) : sx;
       // A keeper's entrance has to fit a phone held upright
-      const at = roster[k][0] <= 8 && k !== "white" && k !== "axe" ? clamp(spot, this.x - 360, this.x + 360) : spot;
-      const sy = k === "bat" ? baseY - 145 : baseY;
+      const at = isKeeper(k) ? clamp(spot, this.x - 360, this.x + 360) : spot;
+      const sy = flies(k) ? baseY - 145 : baseY;
       this.enter(k, at, sy, a.id, i);
     });
     this.waveDelay = 0;
@@ -999,7 +1138,13 @@ export class Run {
       this.say(this.trueEnding ? "“Everybody aboard!”" : "“Keep going, Straw Hat!”", 3.8);
       return;
     }
-    this.mark("clear:" + a.id, ...(a.grants ?? []));
+    this.mark("clear:" + a.id);
+    const prize = world.items.find((i) => i.type === "boon" && i.need.includes("clear:" + a.id));
+    if (prize && !this.has(prize.id)) {
+      this.boonAt = this.time;
+      this.effect({ x: prize.x, y: prize.y - 40 }, "#ffe39c", 110, 4);
+      this.cue("relicHum");
+    }
     this.activeArena = undefined;
     this.bolts = [];
     this.cue("shutter");
@@ -1022,7 +1167,7 @@ export class Run {
   }
 
   damage(n = 1, element = false, fall = false, from = this.x + this.face) {
-    if ((!fall && (this.invuln > 0 || this.untouchable || this.soar > 0)) || this.panel !== "play") return;
+    if ((!fall && (this.invuln > 0 || this.untouchable || this.soar > 0)) || this.panel !== "play" || this.dying) return;
     this.hp = Math.max(
       0,
       this.hp -
@@ -1030,8 +1175,13 @@ export class Run {
     );
     this.fury = this.focus = this.charge = 0;
     this.invuln = 1.3;
+    this.struckAt = this.time;
+    // Every blow it lands steadies a keeper again
+    for (const e of this.enemies) if (e.boss) e.poise *= 0.5;
     this.hurt = 0.22;
     this.claw = undefined;
+    this.clawAsk = {};
+    this.lastJumpPressTick = this.lastDashPressTick = NEVER;
     this.sprint = this.sprintArmed = false;
     this.dash = this.dashCarry = 0;
     // Always thrown away from the blow, but never far enough to miss a ledge
@@ -1044,7 +1194,11 @@ export class Run {
     this.cue("hurt");
     this.effect(this, "#ff654e", 62, 9);
     if (this.hp <= 0) {
-      this.panel = "dead";
+      this.dying = DYING;
+      this.drowned = fall;
+      this.freeze = 16;
+      this.focus = 0;
+      this.vx *= 0.7;
       this.deaths++;
       this.persist(this.save());
     } else if (fall) {
@@ -1067,6 +1221,9 @@ export class Run {
       n *= [0.6, 0.4, 0.28, 0.2][e.worn];
     } else if (art && e.arenaId) n *= 0.75;
     if (e.boss && moveOf(e)?.clip === "roar") n *= 0.3;
+    // A keeper on its guard shrugs off part of a blow and gives him little to live on. Its recovery is the time to strike
+    const braced = melee && e.boss && e.beat !== "rest" && e.act !== "stagger" && e.act !== "down";
+    if (braced) n *= 0.75;
     e.hp -= n;
     e.flash = 0.13;
     e.hitAt = this.time;
@@ -1075,7 +1232,7 @@ export class Run {
     const { heft, h } = bodies[e.kind];
     if (melee) {
       // A crowd is easy to hit, so it feeds him less than a duel does
-      this.gain((this.has("Inazuma") ? 1.2 : 1) * (e.arenaId && !e.boss ? 0.7 : 1));
+      this.gain((this.has("Inazuma") ? 1.2 : 1) * (e.arenaId && !e.boss ? 0.7 : 1) * (braced ? 0.4 : 1) * (e.boss && this.time - this.struckAt < TRADED ? 0.35 : 1));
       if (this.crest === "Zoan") this.fury = Math.min(5, this.fury + 1);
       touch(this, e);
       if (this.crest === "Dark" && !e.boss) e.x += (this.x - e.x) * 0.24;
@@ -1170,7 +1327,7 @@ export class Run {
 
   corpse(e: Foe) {
     const dir = this.time - e.hitAt < 0.3 ? e.hitDir : -e.face;
-    this.corpses.push({ foe: { ...e, heads: [] }, x: e.x, y: e.y, vx: dir * (210 + Math.random() * 120), vy: -330, spin: dir * (5 + Math.random() * 4), angle: 0, life: 0.95, floor: e.kind === "bat" ? e.y + 260 : e.base.y });
+    this.corpses.push({ foe: { ...e, heads: [] }, x: e.x, y: e.y, vx: dir * (210 + Math.random() * 120), vy: -330, spin: dir * (5 + Math.random() * 4), angle: 0, life: 0.95, floor: flies(e.kind) ? e.y + 260 : e.base.y });
     this.spawnBurst(e.x, e.y - 34, 10, "#fff0cf", { speed: 220, up: 80, kind: "silk", gravity: 160, life: 0.5 });
   }
   /** The last breath of a keeper. */
@@ -1539,7 +1696,7 @@ export class Run {
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
       const dx = (e.x - this.x) * d;
-      const ey = e.y - (e.kind === "bat" ? 16 : 36);
+      const ey = e.y - (flies(e.kind) ? 16 : 36);
       const dy = Math.abs(ey - rayY);
       if (dx >= 28 && dx <= maxReach && dy <= PHYSICS.CLAW_BAND_Y) {
         const score = dx + dy * 1.4;
@@ -1839,45 +1996,53 @@ export class Run {
 
     // 2. Active Horizontal-Only Clawline overrides normal physics while casting/pulling
     if (this.claw) {
+      // The pull outlasts the ordinary buffers, so what was asked for during it is kept until it lets go
+      this.clawAsk.jump ||= a.jump;
+      this.clawAsk.dash ||= Boolean(a.dash);
+      if (this.clawAsk.jump) this.lastJumpPressTick = this.tickCount;
+      if (this.clawAsk.dash) this.lastDashPressTick = this.tickCount;
       this.stepClawline(a);
       return;
     }
+    this.clawAsk = {};
+    // Off a wall there is only one useful way to go
+    const offWall = !this.onGround && this.wallDir !== 0 && this.has("Climb") && (!dir || Math.sign(dir) === this.wallDir) ? -this.wallDir : 0;
 
-    // 3. Authentic Silksong SILK SOAR — Hold Up + Claw (W + Q) anywhere on solid ground OR Up + Space on Golden Beacon!
-    const chargingSoar =
-      this.soar <= 0 &&
-      this.onGround &&
-      this.hasSoar &&
-      aim < 0 &&
-      Boolean(a.clawHeld || a.claw);
-
-    if (chargingSoar) {
+    // 3. Silk Soar. Up + Claw on solid ground, or Up + Jump on a golden beacon, held until it is wound tight
+    if (this.onSoarBeacon && aim < 0 && this.soar <= 0 && (this.tickCount - this.lastJumpPressTick <= PHYSICS.BUFFER_TICKS || a.cast || a.claw)) this.beam = true;
+    if (!this.onSoarBeacon || aim >= 0 || this.soar > 0) this.beam = false;
+    const winding = this.soar <= 0 && !a.dash && !this.hurt && (this.beam || (this.onGround && this.hasSoar && aim < 0 && Boolean(a.clawHeld || a.claw)));
+    if (winding) {
+      const before = this.soarCharge;
       this.soarCharge += dt;
+      const u = Math.min(1, this.soarCharge / SOAR_CHARGE);
+      if (!before) this.cue("soarCharge");
       this.vx = approach(this.vx, 0, 5200 * dt);
-      this.lastClawPressTick = NEVER; // Holding Up + Claw charges Silk Soar instead of firing horizontal Clawline!
-      this.squash(1.16, 0.84);
-      if (this.tickCount % 3 === 0) {
-        this.spawnBurst(this.x + (Math.random() - 0.5) * 44, this.y - 10, 2, "#ffe896", {
-          speed: 55,
-          up: 260,
-          kind: "silk",
-          gravity: -120,
-          life: 0.35,
-        });
+      if (!this.onGround) this.vy = 0;
+      this.lastClawPressTick = this.lastJumpPressTick = NEVER;
+      this.trauma = Math.max(this.trauma, u * u * 0.22);
+      // Threads run in along the floor and up his legs, faster as it tightens
+      if (this.tickCount % (u < 0.4 ? 5 : u < 0.75 ? 3 : 2) === 0) {
+        const side = this.tickCount % 2 ? 1 : -1;
+        this.spawnBurst(this.x + side * (96 - u * 40), this.y - 6, 1, "#ffe896", { speed: 260, up: 20, kind: "silk", gravity: -160, life: 0.32, angle: side > 0 ? Math.PI : 0, spread: 0.3 });
       }
-      if (this.soarCharge >= 0.22) {
+      if (this.soarCharge >= SOAR_CHARGE) {
         this.soarCharge = 0;
+        this.beam = false;
         this.launchSoar(true);
+        this.lastClawPressTick = this.lastJumpPressTick = NEVER;
         this.onGround = false;
         this.on = undefined;
         this.airDash = this.double = this.airClaw = true;
-        this.addTrauma(0.38);
-        this.effect(this, "#ffe88c", 130, 2);
-        this.spawnBurst(this.x, this.y, 18, "#ffe896", { speed: 260, up: 240, kind: "silk", gravity: 60 });
+        this.addTrauma(0.45);
+        this.effect(this, "#ffe88c", 140, 2);
+        this.spawnBurst(this.x, this.y, 22, "#ffe896", { speed: 320, up: 200, kind: "silk", gravity: 60 });
         this.cue("spring");
         this.cue("leap");
       }
     } else {
+      // Let go early and the silk falls slack
+      if (this.soarCharge > 0.12 && this.soar <= 0) this.spawnBurst(this.x, this.y - 20, 6, "#ffe896", { speed: 90, up: 30, kind: "silk", gravity: 300, life: 0.4 });
       this.soarCharge = 0;
     }
 
@@ -1911,23 +2076,6 @@ export class Run {
           return;
         }
       }
-    } else if (
-      this.onSoarBeacon &&
-      aim < 0 &&
-      (this.tickCount - this.lastJumpPressTick <= PHYSICS.BUFFER_TICKS || a.cast || a.claw)
-    ) {
-      this.launchSoar(false);
-      this.lastJumpPressTick = NEVER;
-      this.lastClawPressTick = NEVER;
-      this.onGround = false;
-      this.on = undefined;
-      this.airDash = this.double = this.airClaw = true;
-      this.addTrauma(0.45);
-      this.effect(this, "#ffe88c", 140, 2);
-      this.spawnBurst(this.x, this.y, 18, "#ffe896", { speed: 260, up: 220, kind: "silk", gravity: 60 });
-      this.cue("spring");
-      this.cue("leap");
-      if (this.zone.id === "bulkhead") this.say("Silk Soar · Break through to daylight!", 2.4);
     }
 
     // 4. Buffered Horizontal-Only Clawline trigger (Q / LT — NEVER W + Space!)
@@ -1939,7 +2087,7 @@ export class Run {
       this.tickCount - this.lastClawPressTick <= PHYSICS.CLAW_BUFFER_TICKS
     ) {
       this.lastClawPressTick = NEVER;
-      const fireDir: -1 | 1 = dir !== 0 ? (dir > 0 ? 1 : -1) : this.face >= 0 ? 1 : -1;
+      const fireDir: -1 | 1 = offWall ? (offWall > 0 ? 1 : -1) : dir !== 0 ? (dir > 0 ? 1 : -1) : this.face >= 0 ? 1 : -1;
       this.launchClawline(fireDir);
       return;
     }
@@ -1955,7 +2103,7 @@ export class Run {
     ) {
       this.lastDashPressTick = NEVER;
       this.dash = 9;
-      this.dashDir = dir !== 0 ? Math.sign(dir) : this.face;
+      this.dashDir = offWall || (dir !== 0 ? Math.sign(dir) : this.face);
       this.sprintArmed = true;
       this.face = this.dashDir;
       this.dashCD = (this.has("Jinbe") ? 0.72 : 1) * (this.onGround ? (this.sprint ? 1.05 : 0.7) : 0.48);
@@ -2014,10 +2162,6 @@ export class Run {
             this.dashCarry = 0.14;
             this.sprint = Boolean(a.dashHeld);
             this.vx = this.dashDir * 520;
-          } else if (this.on?.kind === "rail" && Math.abs(this.vx) > 260) {
-            // Express Rail high-velocity horizontal momentum launch across wide chasms!
-            this.dashCarry = 0.3;
-            this.vx = Math.sign(this.vx) * 620;
           } else if (this.platVx !== 0) {
             // Moving Horizontal Ferry inherited jump momentum (capped so it feels physical, never flinging!)
             this.vx = clamp(this.vx + this.platVx * 0.75, -560, 560);
@@ -2057,13 +2201,17 @@ export class Run {
     // keeps the speed until landing, so a runway always buys a longer leap.
     if (!a.dashHeld) this.sprintArmed = false;
     if (!this.dash) {
-      if (this.sprintArmed && this.onGround && dir === this.dashDir) this.sprint = true;
-      if (this.sprint && (!dir || dir !== this.dashDir || (this.onGround && !a.dashHeld))) {
-        if (this.onGround && dir === -this.dashDir) {
+      if (this.sprintArmed && dir === this.dashDir) this.sprint = true;
+      this.coasting = dir ? 0 : this.coasting + 1;
+      const reversed = dir === -this.dashDir;
+      if (this.sprint && (this.coasting > 5 || reversed || (this.onGround && !a.dashHeld))) {
+        if (this.onGround && reversed) {
           this.squash(1.16, 0.88);
           this.spawnBurst(this.x + this.dashDir * 14, this.y, 7, "#dfd4be", { speed: 150, up: 50, kind: "dust", gravity: 340 });
         }
-        this.sprint = this.sprintArmed = false;
+        // Turn on your heel with Dash still down and the sprint turns with you
+        if (this.onGround && reversed && a.dashHeld) this.dashDir = dir;
+        else this.sprint = this.sprintArmed = false;
       }
     }
 
@@ -2081,7 +2229,7 @@ export class Run {
       if (dir !== Math.sign(this.vx)) this.dashCarry = 0;
       if (this.kick <= 0 && this.recoil <= 0 && this.dashCarry <= 0) {
         const atApex = !this.onGround && jumpHeld && Math.abs(this.vy) < PHYSICS.APEX_THRESHOLD;
-        const baseMax = this.on?.kind === "rail" ? PHYSICS.RAIL_SPEED : this.sprint ? PHYSICS.SPRINT_SPEED : PHYSICS.RUN_SPEED;
+        const baseMax = this.sprint ? PHYSICS.SPRINT_SPEED : PHYSICS.RUN_SPEED;
         const maxSpeed = atApex ? baseMax * PHYSICS.APEX_AIR_BOOST : baseMax;
         if (dir || this.onGround) this.arc = 0;
         const target = (this.arc || dir * maxSpeed) + (this.onGround ? 0 : this.wind);
@@ -2564,6 +2712,52 @@ export class Run {
     if (this.panel !== "play") return;
     this.previousX = this.x;
     this.previousY = this.y;
+    for (const list of [this.enemies, this.bolts, this.platforms] as Point[][])
+      for (const o of list) {
+        const at = this.stood.get(o);
+        if (at) (at.x = o.x), (at.y = o.y);
+        else this.stood.set(o, { x: o.x, y: o.y });
+      }
+    if (this.tale) {
+      this.stepTale(a);
+      return;
+    }
+    if (this.dying > 0) {
+      a = { dir: 0, jump: false, hit: false, cast: false };
+      this.pending = {};
+      if (!this.freeze && (this.dying -= dt) <= 0) {
+        this.dying = 0;
+        this.panel = "dead";
+        return;
+      }
+      if (this.drowned) {
+        this.time += dt;
+        this.clock += dt;
+        this.freeze = Math.max(0, this.freeze - 1);
+        this.trauma = Math.max(0, this.trauma - 2.8 * dt);
+        this.settleFx();
+        return;
+      }
+    }
+    if (this.claiming) {
+      a = { dir: 0, jump: false, hit: false, cast: false };
+      this.pending = {};
+      this.held = true;
+      if (this.tickCount % 3 === 0) {
+        const q = Math.random() * Math.PI * 2;
+        this.spawnBurst(this.x + Math.cos(q) * 62, this.y - 66 + Math.sin(q) * 46, 1, "#ffe39c", { speed: 20, up: 60, kind: "silk", gravity: -90, life: 0.5 });
+      }
+      if (this.onGround && (this.claiming.left -= dt) <= 0) {
+        this.panel = "boon";
+        return;
+      }
+    }
+    if (this.learning)
+      for (const f of [...this.flags])
+        if (f.startsWith("new:") && (boonOf(f.slice(4))?.used(this) ?? true)) {
+          this.flags.delete(f);
+          this.persist(this.save());
+        }
     if (this.ending > 0) {
       this.ending -= dt;
       this.time += dt;
@@ -2571,6 +2765,11 @@ export class Run {
       this.trauma = Math.max(0, this.trauma - 2.8 * dt);
       this.settleFx();
       if (this.ending <= 0) {
+        // One last picture, then the tally of the run
+        if (this.tell(this.trueEnding ? "end:all" : "end:some")) {
+          this.ending = 1e-6;
+          return;
+        }
         this.panel = "end";
         this.persist(null);
       }
@@ -2701,6 +2900,8 @@ export class Run {
         this.take(this.interactable);
         return;
       }
+      const note = this.inkMark;
+      if (note && this.tell("ink:" + note.id)) return;
     }
 
     if (a.parry && !this.parryCD) {
@@ -2728,7 +2929,7 @@ export class Run {
     this.charge = a.hit ? this.charge + dt : 0;
     this.held = a.hit;
 
-    if (a.heal && !a.hit && this.hp < this.maxHP && this.haki >= HEAL_COST && !this.hurt && !this.claw && !this.soar && !this.dash) {
+    if (a.heal && !a.hit && this.hp < this.maxHP && this.haki >= HEAL_COST && this.time - this.struckAt >= WINDED && !this.claw && !this.soar && !this.dash) {
       // A bind: brief, costly, and lost to any blow. In the air he sinks slowly while it lasts, so it is no hiding place.
       this.focus += dt;
       this.vx *= 0.72;
@@ -2757,7 +2958,7 @@ export class Run {
       this.seen.add(nextZone.id);
       if (nextZone.id === "armory" && this.y <= 1540 && !this.has("gate:armory")) {
         this.mark("gate:armory");
-        this.say("Express Rail unlocked above Crimson Watch!", 3.5);
+        this.say("A way back opens above Crimson Watch", 3.5);
         this.cue("shutter");
       }
       if (nextZone.floor !== prevFloor) {
@@ -2782,8 +2983,15 @@ export class Run {
       if (this.trail.length > 500) this.trail.shift();
     }
 
+    if (this.tales) {
+      this.taleHold = Math.max(0, this.taleHold - dt);
+      const calm = this.onGround && !this.dying && !this.hurt && !this.taleHold && !this.activeArena && !this.sphinxActive && !this.venomActive && !this.abyssActive;
+      const due = calm ? dueTale(this) : undefined;
+      if (due && this.tell(due)) return;
+    }
+
     // Trigger uncleared Boss / Lockdown Arenas when stepping inside
-    if (!this.activeArena) {
+    if (!this.activeArena && !this.dying) {
       for (const ar of world.arenas) {
         if (this.has("clear:" + ar.id)) continue;
         if (ar.needSwitch && !this.has(ar.needSwitch)) continue;
@@ -2792,8 +3000,15 @@ export class Run {
           this.x <= ar.x + ar.w &&
           this.y >= ar.y &&
           this.y <= ar.y + ar.h + 24 &&
-          Math.abs(this.x - ar.triggerX) < 200
+          (Math.abs(this.x - ar.triggerX) < 200 || this.taleArena === ar)
         ) {
+          // Words first, with both feet on the floor
+          if (this.tales && !this.has("tale:fight:" + ar.id) && scenes["fight:" + ar.id]) {
+            this.taleArena = ar;
+            if (this.onGround && this.tell("fight:" + ar.id)) return;
+            break;
+          }
+          this.taleArena = undefined;
           this.startArena(ar);
           break;
         }
@@ -2801,7 +3016,7 @@ export class Run {
     }
 
     // Walking past a Den Den Mushi saves your return point without interrupting flow
-    if (this.onGround) {
+    if (this.onGround && !this.dying) {
       const snail = world.items.find((i) => i.type === "cell" && near(this, i, 72, 24));
       if (snail && this.cell !== snail.id) {
         this.ledge = { x: snail.x, y: snail.y };
