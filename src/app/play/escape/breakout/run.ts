@@ -1074,6 +1074,19 @@ export class Run {
     this.cue("hit");
   }
 
+  /** Rings, sparks and dust fade on their own, even once the fight is over. */
+  private settleFx() {
+    this.fx = this.fx.filter((f) => (f.life -= dt) > 0);
+    this.sparks = this.sparks.filter((f) => (f.life -= dt) > 0);
+    for (const pt of this.particles) {
+      pt.life -= dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += (pt.gravity ?? 420) * dt;
+    }
+    this.particles = this.particles.filter((pt) => pt.life > 0);
+  }
+
   /** Dust, a jolt and a low note where something heavy came down. */
   thud(x: number, y: number, dust: number, shake = 0.3) {
     const close = clamp(1.5 - Math.hypot(x - this.x, y - this.y) / 700, 0, 1);
@@ -2526,6 +2539,10 @@ export class Run {
     this.previousY = this.y;
     if (this.ending > 0) {
       this.ending -= dt;
+      this.time += dt;
+      this.clock += dt;
+      this.trauma = Math.max(0, this.trauma - 2.8 * dt);
+      this.settleFx();
       if (this.ending <= 0) {
         this.panel = "end";
         this.persist(null);
@@ -2577,8 +2594,6 @@ export class Run {
     ] as const)
       this[key] = Math.max(0, this[key] - dt);
     this.trauma = Math.max(0, this.trauma - 2.8 * dt);
-    this.fx = this.fx.filter((f) => (f.life -= dt) > 0);
-    this.sparks = this.sparks.filter((f) => (f.life -= dt) > 0);
     for (const [k, j] of this.jolts) if ((j.life -= dt) <= 0) this.jolts.delete(k);
     this.fresh = Math.max(0, this.fresh - dt);
     this.kickX = Math.abs(this.kickX) < 0.05 ? 0 : this.kickX * 0.8;
@@ -2594,13 +2609,7 @@ export class Run {
     this.tilt += (targetTilt - this.tilt) * (1 - Math.exp(-14 * dt));
 
     // Update particles & orb resonance pulses
-    for (const pt of this.particles) {
-      pt.life -= dt;
-      pt.x += pt.vx * dt;
-      pt.y += pt.vy * dt;
-      pt.vy += (pt.gravity ?? 420) * dt;
-    }
-    this.particles = this.particles.filter((pt) => pt.life > 0);
+    this.settleFx();
     for (const [k, v] of this.orbPulses) {
       if (v - dt <= 0) this.orbPulses.delete(k);
       else this.orbPulses.set(k, v - dt);

@@ -282,8 +282,10 @@ export function poseOf(e: Foe, t: number): Pose {
       const v = (u - 0.26) / 0.74;
       // The Warden never lies down. He sinks into his own venom, still on his knees.
       if (e.kind === "venom" || e.kind === "demon") {
-        const sink = ease(clamp01(v / 0.4));
-        return { cel: STAND, goal: { sy: 1 - 0.4 * sink + S(t * 6) * 0.008, sx: 1 + 0.2 * sink, lean: 0.2 * sink, head: 0.42 * sink, arm: 0.26 * sink, off: 0.2 * sink, wing: -0.6 * sink, hem: S(t * 5) * 12, jaw: 4 }, stiff: 150, loose: 0.55 };
+        // One last reach for the gate, then the pool takes him. `drawFoes` hides what is under the floor.
+        const sink = ease(clamp01((v - 0.12) / 0.8));
+        const reach = S(clamp01((v - 0.2) / 0.6) * PI);
+        return { cel: COIL, goal: { y: sink * roster[e.kind][2] * 0.98, sy: 0.97, lean: 0.1 + 0.08 * reach, rot: S(t * 3.4) * 0.03 * (1 - sink), head: 0.3 - 0.5 * reach, arm: 0.2 - 0.7 * reach, off: 0.14, wing: -0.5 * sink, hem: S(t * 5) * 14, chest: S(t * 6) * 0.05, jaw: 4 + 8 * reach }, stiff: 240, loose: 0.8 };
       }
       return fall(e, v, t);
     }
@@ -385,7 +387,7 @@ function stageFoe(e: Foe, g: Run, sheet: HTMLImageElement, t: number, reduce: bo
   p.sy = row * 288;
   p.rig = rig;
   p.bend = s.now;
-  p.lies = e.act === "down" || e.act === "rise" || e.act === "dying";
+  p.lies = e.act === "down" || e.act === "rise" || (e.act === "dying" && e.kind !== "venom" && e.kind !== "demon");
   // Cels were not all drawn to one scale. Even them out so nobody shrinks as they swing.
   p.height = size * 1.12 * (rig.scale ** 0.8);
   return p;
@@ -862,6 +864,45 @@ function blowTrail(c: Pen, e: Foe, a: Actor) {
   }
 }
 
+/** The venom that takes the Warden back: half of it behind him, half in front. */
+function bog(c: Pen, e: Foe, t: number, side: "back" | "front") {
+  const u = clamp01(e.clock / e.span);
+  const grow = ease(clamp01(u / 0.4)) * (1 - 0.55 * ease(clamp01((u - 0.86) / 0.14)));
+  const wide = 40 + 116 * grow;
+  const { dark, mid, lit } = e.kind === "demon" && e.phase > 2 ? { dark: "#4a0612", mid: "#c01530", lit: "#ff6a78" } : { dark: "#2c0b4a", mid: "#7a2fc0", lit: "#cf8bff" };
+  const y = e.base.y;
+  c.save();
+  if (side === "back") {
+    c.fillStyle = dark;
+    c.beginPath();
+    c.ellipse(e.x, y - 1, wide, 5 + 13 * grow, 0, PI, 0);
+    c.fill();
+  } else {
+    c.beginPath();
+    c.moveTo(e.x - wide, y + 5);
+    for (let i = 0; i <= 14; i++) {
+      const k = i / 14;
+      c.lineTo(e.x - wide + wide * 2 * k, y - S(k * PI) * (3 + 11 * grow) * (0.7 + 0.3 * S(t * 7 + i * 1.9)));
+    }
+    c.lineTo(e.x + wide, y + 5);
+    c.closePath();
+    c.fillStyle = mid;
+    c.fill();
+    c.strokeStyle = lit;
+    c.lineWidth = 2;
+    c.stroke();
+    for (let i = 0; i < 6; i++) {
+      const life = (t * 1.3 + i * 0.37) % 1;
+      c.globalAlpha = grow * (1 - life);
+      c.fillStyle = lit;
+      c.beginPath();
+      c.arc(e.x + S(i * 2.4) * wide * 0.7, y - 6 - life * 34, 3 + (i % 3) * 1.6, 0, PI * 2);
+      c.fill();
+    }
+  }
+  c.restore();
+}
+
 /** Held fast. The block cracks in its last moments. */
 function iceBlock(c: Pen, e: Foe, t: number) {
   const { w: half, h } = bodies[e.kind];
@@ -968,11 +1009,19 @@ export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, re
       continue;
     }
     const [offX, offY] = offstage(e);
+    const sinking = e.act === "dying" && (e.kind === "venom" || e.kind === "demon");
+    if (sinking) bog(c, e, t, "back");
     c.save();
+    if (sinking) {
+      c.beginPath();
+      c.rect(e.x - 260, e.base.y - 420, 520, 424);
+      c.clip();
+    }
     c.translate(e.x + offX, e.y + offY + (fly ? 12 : 0));
     c.scale(e.face, 1);
     putPuppet(c, a.puppet);
     c.restore();
+    if (sinking) bog(c, e, t, "front");
     if (e.frozen > 0) iceBlock(c, e, t);
     blowTrail(c, e, a);
     tell(c, e, a);
