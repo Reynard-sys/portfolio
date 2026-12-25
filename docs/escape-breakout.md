@@ -52,6 +52,7 @@ The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/fe
 - A blow out of a dash or sprint drives forward and hits harder.
 - The fruit dive is a stomp from a hop and a crater from a long fall. It has a short recovery, so it can't be repeated on the spot.
 - Two common foes may attack at once, three in the last brawls when four or more are left. The late crews gain 15% health for every arm upgrade you carry.
+- In an arena, guards, shields and axes throw something at a hero standing on a ledge out of their reach.
 - Wolves leap at a hero on a low ledge, and bats on the Cargo Lift ride up with it.
 - Keepers brace against techniques: 60% damage, about a third of the posture, and your fists are busy while you cast. Spend Haki on openings, or keep it to heal.
 - Conqueror’s Haki Burst needs three seconds between uses, and never clears poison off the floor.
@@ -59,7 +60,7 @@ The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/fe
 - Minotaurus gets up once after you beat him. Hannyabal gets up twice.
 - Magellan’s Hydra is beaten by backing away or dashing out. Hell’s Judgment commits to a spot, so leave the ring once it stops following you.
 
-`tests/escape-combat.test.ts` holds these rules in place, including that mashing loses to every keeper it covers and that no crest does more than 1.7 times the damage of another.
+`tests/escape-combat.test.ts tests/escape-touch.test.ts` holds these rules in place, including that mashing loses to every keeper it covers and that no crest does more than 1.7 times the damage of another.
 
 ## Handcrafted Biome Contraptions
 
@@ -120,7 +121,7 @@ The active campaign lives in [breakout](../src/app/play/escape/breakout/).
 - [foes.ts](../src/app/play/escape/breakout/foes.ts) runs every foe’s attacks, posture, turns and movement. [keepers.ts](../src/app/play/escape/breakout/keepers.ts) holds the bosses’ attacks and rules, and [shots.ts](../src/app/play/escape/breakout/shots.ts) moves projectiles and pools.
 - [crest.ts](../src/app/play/escape/breakout/crest.ts) holds what each Devil Fruit crest changes about strikes and casts.
 - [foeArt.ts](../src/app/play/escape/breakout/foeArt.ts) poses foes from their current attack. [puppet.ts](../src/app/play/escape/breakout/puppet.ts) bends their drawings as WebGL meshes on the joints in [rigs.ts](../src/app/play/escape/breakout/rigs.ts), and falls back to flat drawings without WebGL.
-- [heroArt.ts](../src/app/play/escape/breakout/heroArt.ts) and [shotArt.ts](../src/app/play/escape/breakout/shotArt.ts) draw the hero’s techniques and every projectile. [allyArt.ts](../src/app/play/escape/breakout/allyArt.ts) draws and animates the six prisoners you free, and [sphinxArt.ts](../src/app/play/escape/breakout/sphinxArt.ts) the Sphinx. [voices.ts](../src/app/play/escape/breakout/voices.ts) makes the combat sounds.
+- [heroArt.ts](../src/app/play/escape/breakout/heroArt.ts) and [shotArt.ts](../src/app/play/escape/breakout/shotArt.ts) draw the hero’s techniques and every projectile. [allyArt.ts](../src/app/play/escape/breakout/allyArt.ts) draws and animates the six prisoners you free, and [sphinxArt.ts](../src/app/play/escape/breakout/sphinxArt.ts) the Sphinx. [shipArt.ts](../src/app/play/escape/breakout/shipArt.ts) draws the ship and times the whole ending. [voices.ts](../src/app/play/escape/breakout/voices.ts) makes the combat sounds.
 - [rock.ts](../src/app/play/escape/breakout/rock.ts) paints the carved walls, floors and ceilings in 480 px chunks and reuses them, plus the pillars, brackets and chains that hold every ledge up. Collision stays on the 40 px grid.
 - [barriers.ts](../src/app/play/escape/breakout/barriers.ts) draws doors, portcullises, ability seals, trapdoors, cracked walls and their rubble.
 - [life.ts](../src/app/play/escape/breakout/life.ts) adds what lives there: growth that bends and can be cut, beetles, moths, drips, prisoners in their cells and dark shapes in the foreground. It only reads the run and respects reduced motion.
@@ -131,4 +132,4 @@ The active campaign lives in [breakout](../src/app/play/escape/breakout/).
 
 The browser stores campaign milestones under `arcade:escape:breakout:3` and custom map pins under `arcade:escape:pins:3`. Continue restores progress at the last Den Den Mushi; enemies and partial waves reset. Completing a run clears the campaign save and records the best time under `arcade:escape:campaign-best`.
 
-Run `npx tsx --test tests/escape-breakout.test.ts tests/escape-movement.test.ts tests/escape-runs.test.ts tests/escape-combat.test.ts` for campaign and movement checks. The route tests start at the entrance to each section and advance through player inputs. They cover the dock, moving ferry, Sphinx chase, East Override, every Switchback sector, the whole Throat in one climb with the lava live, final launch to Safe Cell #7 and timed Riot crossing. They also cover the sprint, the ledge pull-up, knockback and the camera’s room framing. `tests/escape-runs.test.ts` holds every route. Use `npm run build` to verify the production bundle.
+Run `npx tsx --test tests/escape-breakout.test.ts tests/escape-movement.test.ts tests/escape-runs.test.ts tests/escape-combat.test.ts tests/escape-touch.test.ts` for campaign and movement checks. The route tests start at the entrance to each section and advance through player inputs. They cover the dock, moving ferry, Sphinx chase, East Override, every Switchback sector, the whole Throat in one climb with the lava live, final launch to Safe Cell #7 and timed Riot crossing. They also cover the sprint, the ledge pull-up, knockback and the camera’s room framing. `tests/escape-runs.test.ts` holds every route. Use `npm run build` to verify the production bundle.

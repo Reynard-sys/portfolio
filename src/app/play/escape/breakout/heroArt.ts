@@ -1,5 +1,6 @@
 import { pool, sprite, type PrisonArt } from "../prisonArt";
 import { drawBoarding } from "./allyArt";
+import { FAR, FLIGHT, heroGo, sceneTime, seat } from "./shipArt";
 import { paintCel } from "../gearFive";
 import { heroCels } from "../heroCels";
 import type { Pen } from "../cel";
@@ -101,7 +102,13 @@ function drawing(g: Run, m: Mem, leap: number, reduce: boolean): Pose {
     return u < 0.05 ? pose("guard", 4, 72, 0, 0, -0.12, back) : u < 0.17 ? pose("guard", 5, 69, 3, 0, -0.22, back) : pose("guard", 6, 62, 0, 0, 0, back);
   }
   if (now - m.wonAt < 0.2) return pose("guard", now - m.wonAt < 0.1 ? 2 : 3, 70);
-  if (leap > 0) return jump(4);
+  if (leap > 0) return jump(leap < 0.3 ? 2 : leap < 0.8 ? 6 : 8);
+  // The gates are open: he laughs about it until it is his turn to jump
+  if (g.ending && sceneTime(g) > 0.4 && g.onGround && !g.swing) {
+    if (sceneTime(g) > heroGo - 0.1) return jump(0);
+    const i = 5 + (Math.floor(sceneTime(g) * 9) % 4);
+    return pose("ready", i, idleHeights[i]);
+  }
   if (g.soar > 0) return pose("jump", 2, 84);
   if (g.claw) return pose("dash", 2, 52);
   if (g.climb > 4) return pose("jump", 10, 56);
@@ -787,16 +794,23 @@ function drawParryWon(c: Pen, u: number) {
 export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boolean) {
   lendHero(a.hero);
   const m = recall(g);
-  const leap = g.ending ? clamp((2.9 - g.ending) / 1.7, 0, 1) : 0;
+  const leap = g.ending ? clamp((sceneTime(g) - heroGo) / FLIGHT, 0, 1) : 0;
   if (g.ending && g.trueEnding) {
     const w = world.metrics;
-    drawBoarding(c, 3.8 - g.ending, Array.from({ length: 6 }, (_, j) => [clamp(g.x - 210 + j * 85, w.gatesPierX1 + j * 72, w.gatesPierX2), w.gatesFloorY] as const), reduce);
+    const from = clamp(g.x, w.gatesPierX1 + 250, w.gatesPierX2 - 250);
+    drawBoarding(c, g, [-238, -160, -82, 78, 160, 246].map((d) => {
+      // Near the ends of the pier the row slides along, and still leaves him his place in it
+      const off = from + d - g.x;
+      return [Math.abs(off) < 66 ? g.x + (off < 0 ? -66 : 66) : from + d, w.gatesFloorY] as const;
+    }), reduce);
   }
   if (leap >= 1) return;
   c.save();
   c.imageSmoothingQuality = "high";
-  c.translate(g.x + leap * 250, g.y + (reduce ? 0 : g.climb) - Math.sin(leap * Math.PI) * 245 - leap * 75);
-  if (g.onGround) pool(c, 0, -2, 50, 10, "#000013dd");
+  const [bowX, bowY] = leap ? seat(g, 6) : [g.x, g.y];
+  c.translate(g.x + (bowX - g.x) * leap, g.y + (reduce ? 0 : g.climb) + (bowY - g.y) * leap - Math.sin(leap * Math.PI) * 150);
+  if (leap) c.scale(1 + (FAR - 1) * leap, 1 + (FAR - 1) * leap);
+  if (g.onGround && !leap) pool(c, 0, -2, 50, 10, "#000013dd");
 
   const pose = drawing(g, m, leap, reduce), age = g.time - g.lastStrike;
   if (m.path.at(-1)?.x !== g.x || m.path.at(-1)?.y !== g.y) {
@@ -829,6 +843,23 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boole
     c.scale(g.face, 1);
   }
   drawHaki(c, since, true, reduce);
+  c.restore();
+}
+/** Last aboard, first to the bow: he lands on the lion, laughs, and throws a fist at the open sea. */
+export function drawHeroAboard(c: Pen, g: Run, a: PrisonArt, reduce: boolean) {
+  const age = sceneTime(g) - heroGo - FLIGHT;
+  if (!g.ending || age < 0) return;
+  const pose = (sheet: Sheet, index: number, height: number): Pose => ({ sheet, index, height, lift: 0, shift: 0, angle: 0, dir: 1 });
+  const i = 5 + (Math.floor(age * 9) % 4), up = age > 0.3;
+  const p = age < 0.05 ? pose("jump", 9, 66) : age < 0.13 ? pose("jump", 10, 56) : up ? pose("vertical", 1, 74) : pose("ready", i, idleHeights[i]);
+  const image = sheetOf(a, p.sheet), [x, y] = seat(g, 6);
+  if (!image?.naturalWidth) return;
+  c.save();
+  c.imageSmoothingQuality = "high";
+  c.translate(x, y);
+  c.scale(FAR, FAR);
+  // The arm shoots out past its length, snaps back and keeps pumping
+  paintCel(c, image, 1, p, up ? 50 + 34 * Math.exp(-(age - 0.3) * 9) + (reduce ? 0 : Math.sin(age * 11) * 7) : 0);
   c.restore();
 }
 function drawBody(c: Pen, g: Run, a: PrisonArt, m: Mem, pose: Pose, age: number, reduce: boolean) {

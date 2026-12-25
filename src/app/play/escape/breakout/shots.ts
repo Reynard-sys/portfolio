@@ -68,7 +68,7 @@ export function stepShots(g: Run) {
         g.spawnBurst(b.x, b.y + 12, 2, "#cdb9a8", { speed: 30, up: -30, size: 2.6, life: 0.7, kind: "dust", gravity: 500 });
       continue;
     }
-    if (b.kind === "rock") b.dy = Math.min(900, b.dy + 2100 * dt);
+    if (b.kind === "rock" && !b.friendly) b.dy = Math.min(900, b.dy + 2100 * dt);
     if (b.kind === "axe") {
       // Out, a hang in the air, and home to the hand that threw it
       const home = b.owner && b.owner.hp > 0 ? b.owner : undefined;

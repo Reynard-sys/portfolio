@@ -1,5 +1,7 @@
 import type { Pen } from "../cel";
+import { pool } from "../prisonArt";
 import { clamp, type Run } from "./run";
+import { crewGo, FAR, FLIGHT, sceneTime, seat } from "./shipArt";
 import { cloud, crescent, lick, paint, path, poly, puff, rnd, smooth, star, TAU, unit, type V } from "./shotArt";
 import { world, type allies } from "./world";
 
@@ -24,10 +26,12 @@ type Mood = {
   joy: number;
   /** Feet off the ground. */
   air: number;
+  /** Reduced motion: nothing quick. */
+  calm: boolean;
 };
 type Draw = (c: Pen, m: Mood) => void;
 
-const ink = "#140b1c", LINE = 1.5;
+const ink = "#140b1c", LINE = 1.05;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const soft = (k: number) => { const u = unit(k); return u * u * (3 - 2 * u); };
 /** Up, held, and down again over a gesture. */
@@ -45,12 +49,40 @@ const d = (s: string) => {
   if (!p) outlines.set(s, (p = new Path2D(s)));
   return p;
 };
-const shape = (c: Pen, s: string, fill: string, line = LINE) => paint(c, d(s), fill, line, "", ink);
+const tints = new Map<string, readonly [string, string]>();
+/** The shadow and the lit edge that go with a colour. */
+function tintsOf(fill: string) {
+  let t = tints.get(fill);
+  if (!t) {
+    const n = parseInt(fill.slice(1, 7), 16), to = (r: number, g: number, b: number, k: number) => `rgb(${Math.round(mix(n >> 16, r, k))},${Math.round(mix((n >> 8) & 255, g, k))},${Math.round(mix(n & 255, b, k))})`;
+    tints.set(fill, (t = [to(38, 16, 74, 0.32), to(255, 240, 208, 0.42)]));
+  }
+  return t;
+}
+/** A solid piece: flat colour, a shadow down the side away from the light, a thin lit edge on the other.
+ * Filled three times rather than stroked, so overlapping parts of one piece leave no seams. */
+export function lit(c: Pen, p: Path2D, fill: string, line: number, edge: string, deep: number) {
+  if (fill.length !== 7) return paint(c, p, fill, line, "", edge);
+  const [shade, glow] = tintsOf(fill), rim = deep * 0.3;
+  paint(c, p, glow, line, "", edge);
+  c.save();
+  c.clip(p);
+  c.translate(rim, rim * 0.9);
+  c.clip(p);
+  c.fillStyle = shade;
+  c.fill(p);
+  c.translate(-rim - deep, -rim - deep * 0.7);
+  c.fillStyle = fill;
+  c.fill(p);
+  c.restore();
+}
+/** Pieces smaller than this read better flat. */
+const shape = (c: Pen, s: string, fill: string, line = LINE) => (line === LINE ? lit(c, d(s), fill, line, ink, 3.4) : paint(c, d(s), fill, line * 0.7, "", ink));
 const flat = (c: Pen, s: string, fill: string) => {
   c.fillStyle = fill;
   c.fill(d(s));
 };
-const live = (c: Pen, make: (p: Path2D) => void, fill: string, line = LINE, edge = ink) => paint(c, path(make), fill, line, "", edge);
+const live = (c: Pen, make: (p: Path2D) => void, fill: string, line = LINE, edge = ink) => (line === LINE ? lit(c, path(make), fill, line, edge, 2) : paint(c, path(make), fill, line * 0.7, "", edge));
 /** A pen line, for lashes, scars and folds. */
 function scratch(c: Pen, s: string, w = 1.2, color = ink) {
   c.lineCap = c.lineJoin = "round";
@@ -70,21 +102,27 @@ function tube(c: Pen, [a, b, e]: readonly [V, V, V], w: number, fill: string, ba
   c.strokeStyle = fill;
   c.lineWidth = w;
   c.stroke(p);
-  if (shade) {
+  const round = () => {
     c.save();
-    c.translate(w * 0.22, w * 0.1);
-    c.strokeStyle = shade;
-    c.lineWidth = w * 0.42;
+    c.lineCap = "butt";
+    c.translate(w * 0.26, w * 0.12);
+    c.strokeStyle = shade || "#1c0f4452";
+    c.lineWidth = w * 0.46;
+    c.stroke(p);
+    c.translate(-w * 0.58, -w * 0.28);
+    c.strokeStyle = "#fff4dc70";
+    c.lineWidth = w * 0.14;
     c.stroke(p);
     c.restore();
-  }
-  if (!bands) return;
+  };
+  if (!bands) return round();
   c.lineCap = "butt";
   c.setLineDash([3.4, 3.8]);
   c.strokeStyle = bands;
   c.lineWidth = w;
   c.stroke(p);
   c.setLineDash([]);
+  round();
 }
 /** A body in prison stripes that swell with its breath. */
 function striped(c: Pen, s: string, top: number, bottom: number, breath: number) {
@@ -100,7 +138,8 @@ function striped(c: Pen, s: string, top: number, bottom: number, breath: number)
     c.quadraticCurveTo(0, y + 5 + breath, 26, y);
   }
   c.stroke();
-  flat(c, "M6,-64 C12,-50 10,-40 6,-28 L26,-28 L26,-64 Z", "#1a10283c");
+  flat(c, "M4,-66 C11,-50 9,-40 4,-28 L26,-28 L26,-66 Z", "#1c0f4458");
+  flat(c, "M-26,-66 L26,-66 L26,-59 C8,-55 -8,-56 -26,-61 Z", "#1c0f4440");
   c.restore();
 }
 function finger(p: Path2D, x: number, y: number, a: number, long: number, r: number) {
@@ -178,10 +217,12 @@ function trunk(c: Pen, m: Mood, draw: () => void) {
   draw();
   c.restore();
 }
-function head(c: Pen, m: Mood, x: number, y: number, draw: () => void) {
+function head(c: Pen, m: Mood, x: number, y: number, draw: () => void, size = 0.86) {
   c.save();
   c.translate(x + m.look * 1.4, y - m.breath * 0.5);
+  c.translate(0, (1 - size) * 15);
   c.rotate(m.tilt * 0.12 + m.look * 0.035);
+  c.scale(size, size);
   draw();
   c.restore();
 }
@@ -193,7 +234,7 @@ const RED = "#e23b36", BLUE = "#3f86dc", SKIN = "#f6cfa8", GLOVE = "#fdfaf2";
 function buggyHand(m: Mood): { at: V; a: number; open: number } {
   if (!m.act) return { at: [21 + m.sway * 2, -36], a: 1.3, open: 0 };
   const wave = hold(m.act, 0.3, 0.7);
-  return { at: along(m.act, [[21, -36], [35, -52], [38, -84], [6, -114], [-30, -92], [30, -66], [21, -36]]), a: mix(1.3, -1.5, wave) + Math.sin(m.t * 15) * 0.45 * wave, open: wave };
+  return { at: along(m.act, [[21, -36], [35, -52], [38, -84], [6, -114], [-30, -92], [30, -66], [21, -36]]), a: mix(1.3, -1.5, wave) + Math.sin(m.t * (m.calm ? 2.6 : 15)) * (m.calm ? 0.2 : 0.45) * wave, open: wave };
 }
 const buggy: Draw = (c, m) => {
   const swing = Math.sin(m.t * 1.7) * 3 - m.look * 3, loose = m.act > 0;
@@ -509,7 +550,7 @@ const ivankov: Draw = (c, m) => {
       mouth(c, 0, 14, 10, Math.max(m.joy, wind * 0.25, blow * 0.9), "#d4274f");
       if (Math.max(m.joy, wind, blow) < 0.12) shape(c, "M-10,13 C-6,8 -2,10 0,11 C2,10 6,8 10,13 C6,20 -6,20 -10,13 Z", "#d4274f", 1);
       c.restore();
-    });
+    }, 1);
     c.restore();
   });
 };
@@ -589,7 +630,8 @@ const jinbe: Draw = (c, m) => {
   arm(1);
   c.translate(m.look * 1.4, -79 + bow * 17);
   c.rotate(m.look * 0.04 + m.tilt * 0.07);
-  c.scale(1, 1 - bow * 0.18);
+  c.translate(0, 2.4);
+  c.scale(0.88, 0.88 * (1 - bow * 0.18));
   const L = m.look * 3.4;
   live(c, (p) => smooth(p, [[-6, -17], [-9, -29], [-2, -34 + m.sway], [6, -31], [6, -17]]), "#1c1824");
   shape(c, "M-19,2 C-21,-20 21,-20 19,2 C23,14 17,24 9,21 L-9,21 C-17,24 -23,14 -19,2 Z", "#1c1824");
@@ -635,6 +677,9 @@ const cast: Record<Ally, { draw: Draw; front?: Draw; size: number }> = {
 };
 export const crew = Object.keys(cast) as Ally[];
 const PERIOD = 5.4, GESTURE = 2.4;
+/** With reduced motion each gesture only begins, slowly, and is taken back. Nothing spins or flashes before these points. */
+const HINT: Record<Ally, number> = { Buggy: 0.36, "Mr. 3": 0.37, "Bon Clay": 0.13, Inazuma: 0.23, Ivankov: 0.27, Jinbe: 0.26 };
+const SLOW = 5.2, REST = 3.6;
 
 export type Scene = {
   /** Which way the hero is, -1 to 1, and how much that matters. */
@@ -658,7 +703,8 @@ function moodOf(who: Ally, t: number, s: Scene): Mood {
     look: mix(wander, s.look, s.near),
     tilt: Math.sin(now * 0.9 + seed) * 0.6 * k,
     blink,
-    act: s.act ?? (s.still || s.joy ? 0 : since < GESTURE ? Math.max(0.001, since / GESTURE) : 0),
+    act: s.act ?? (s.joy ? 0 : s.still ? HINT[who] * Math.sin(unit((now % (SLOW + REST)) / SLOW) * Math.PI) ** 2 : since < GESTURE ? Math.max(0.001, since / GESTURE) : 0),
+    calm: !!s.still,
     joy: s.joy ?? 0,
     air: s.air ?? 0,
   };
@@ -669,6 +715,7 @@ export function drawAlly(c: Pen, who: Ally, x: number, y: number, height: number
   const { draw, front, size } = cast[who], m = moodOf(who, t, s), k = (height / 100) * size;
   c.save();
   c.translate(x, y);
+  if (layer !== "front" && m.air < 0.98) pool(c, 0, 0, height * 0.36 * size * (1 - m.air * 0.4), height * 0.075, "#04020cd8");
   c.scale(k, k);
   if (layer !== "front") draw(c, m);
   if (layer !== "body") front?.(c, m);
@@ -755,16 +802,34 @@ function drawHost(c: Pen, g: Run, reduce: boolean) {
   drawAlly(c, "Ivankov", x, y, 92, g.time, { ...toward(g, x, y), still: reduce, joy: age < 1.6 ? hold(age / 1.6) : 0 });
 }
 
+const BIG = 74;
 /** The pier at the end: everyone cheers, then one after another they jump for the ship. */
-export function drawBoarding(c: Pen, t: number, spots: V[], reduce: boolean) {
+export function drawBoarding(c: Pen, g: Run, spots: V[], reduce: boolean) {
+  const t = sceneTime(g);
   spots.forEach(([x, y], i) => {
-    const go = 0.8 + (5 - i) * 0.18, leap = unit((t - go) / 0.95);
+    const go = crewGo(i), leap = unit((t - go) / FLIGHT);
+    // From here on the ship carries them
     if (leap >= 1) return;
-    const hop = reduce || leap ? 0 : Math.abs(Math.sin(t * 6.4 + i * 0.9)) * (i === 5 ? 6 : 12), dip = t > go - 0.14 && !leap ? 1 : 0;
+    const [dx, dy] = seat(g, i), k = mix(1, FAR, leap);
+    const hop = reduce || leap ? 0 : Math.abs(Math.sin(t * 6.4 + i * 0.9)) * (i === 5 ? 6 : 12), dip = t > go - 0.12 && !leap ? 1 : 0;
     c.save();
-    c.translate(x + leap * (300 + (5 - i) * 40), y - hop - Math.sin(leap * Math.PI) * 235 - leap * 75);
-    c.scale((1 + dip * 0.12) * (1 - leap * 0.25), (1 - dip * 0.16) * (1 - leap * 0.25));
-    drawAlly(c, crew[i], 0, 0, 72, 40 + t, { look: 0.9, near: 1, joy: soft((t - 0.1 * i) / 0.2), air: leap ? 1 : hop / 14, still: reduce });
+    c.translate(mix(x, dx, leap), mix(y, dy, leap) - hop - Math.sin(leap * Math.PI) * (118 + (i % 3) * 16));
+    c.scale(k * (1 + dip * 0.12), k * (1 - dip * 0.16 + Math.sin(leap * Math.PI) * 0.08));
+    drawAlly(c, crew[i], 0, 0, BIG, 40 + t, { look: 0.9, near: 1, joy: soft((t - 0.1 * i) / 0.2), air: leap ? 1 : hop / 14, still: reduce });
     c.restore();
   });
+}
+/** Everyone who has landed, on deck behind the rail and cheering all the way out. */
+export function drawCrewAboard(c: Pen, g: Run, reduce: boolean) {
+  const t = sceneTime(g);
+  for (let i = 0; i < 6; i++) {
+    const age = t - crewGo(i) - FLIGHT;
+    if (age < 0) continue;
+    const [x, y] = seat(g, i), squash = Math.exp(-age * 14) * Math.cos(age * 30) * 0.2, hop = reduce || age < 0.16 ? 0 : Math.abs(Math.sin(t * 6.4 + i * 1.3)) * (i === 5 ? 5 : 9);
+    c.save();
+    c.translate(x, y - hop);
+    c.scale(FAR * (1 + squash), FAR * (1 - squash));
+    drawAlly(c, crew[i], 0, 0, BIG, 40 + t, { look: i < 3 ? 0.9 : 0.5, near: 1, joy: 1, air: hop / 12, still: reduce });
+    c.restore();
+  }
 }

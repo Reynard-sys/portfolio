@@ -290,3 +290,21 @@ test("a wolf can reach a hero hiding on a ledge", () => {
   }
   assert.ok(top < perch + 40, `it only rose to ${Math.round(perch - top)} px of the ledge`);
 });
+
+test("hiding on a ledge draws a thrown weapon, and staying put gets you hit", () => {
+  for (const kind of ["guard", "shield", "axe"] as Kind[]) {
+    const { g, e } = duel(kind, [], 160);
+    const perch = g.y - 135;
+    g.platforms.push({ x: g.x - 60, y: perch, w: 120, h: 20, kind: "ledge" } as never);
+    g.y = perch;
+    let thrown = 0;
+    let was = "";
+    const hp = g.hp;
+    for (let i = 0; i < 60 * 12 && g.hp === hp; i++) {
+      step(g);
+      if (e.act === "hurl" && was !== "hurl") thrown++;
+      was = e.act;
+    }
+    assert.ok(thrown > 0 && g.hp < hp, `${kind} threw ${thrown} times, hp ${g.hp}`);
+  }
+});

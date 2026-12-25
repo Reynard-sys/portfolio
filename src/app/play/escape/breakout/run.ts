@@ -1931,7 +1931,7 @@ export class Run {
       this.dashDir = dir !== 0 ? Math.sign(dir) : this.face;
       this.sprintArmed = true;
       this.face = this.dashDir;
-      this.dashCD = (this.has("Jinbe") ? 0.72 : 1) * (this.onGround ? 0.7 : 0.48);
+      this.dashCD = (this.has("Jinbe") ? 0.72 : 1) * (this.onGround ? (this.sprint ? 1.05 : 0.7) : 0.48);
       this.airDash = false;
       this.dive = false;
       this.cut = false;
@@ -2453,7 +2453,7 @@ export class Run {
     // It wakes under your feet at the bottom, or the moment you leave the last bench
     const wakes =
       this.zone.id === "bulkhead" ||
-      (this.zone.id === "throat" && this.x >= m.abyssTriggerX) ||
+      (this.zone.id === "throat" && this.x >= m.abyssTriggerX && this.y > 4900) ||
       (this.zone.id === "threshold" && this.x > 9780 && this.y < 2150);
     if (!this.has("escaped:abyss") && inAbyssZones && (this.abyssActive || wakes)) {
       if (!this.abyssActive) {

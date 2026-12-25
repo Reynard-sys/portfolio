@@ -529,6 +529,7 @@ test("Escape the Abyss climax: eruption trigger, Thermal Updraft, Stage 4 Silk S
   for (let i = 0; i < 700 && !g.abyssActive; i++) g.step(ctrl({ dir: g.y < 2300 ? (g.x < 9640 ? 1 : 0) : g.y < 2460 ? -1 : g.y < 5100 ? 0 : 1 }));
   assert.equal(g.zone.id, "throat");
   assert.equal(g.abyssActive, true, "Walking into the pit MUST erupt rising Void-Magma!");
+  assert.ok(g.y > 4900, `it woke at ${Math.round(g.y)}, while the hero was still in the shaft`);
   assert.equal(g.hp, 6, "nothing hurts you on the way down");
   const startAbyssY = g.abyssY;
   tick(g, 40);
@@ -859,4 +860,19 @@ test("both Cogwork towers climb by plain jumps, with no ability needed", () => {
   }
   assert.ok(on >= 12, `boarded the ferry ${on} of 19`);
   assert.ok(off >= on / 2, `reached the step ${off} of ${on}`);
+});
+
+test("whoever steps off the last bench reaches the pit alive", () => {
+  for (let k = 0; k < 14; k++) {
+    const g = new Run();
+    g.mark("Key", "Dash", "Climb", "Dive", "Double", "Burst", "Stretch", "Flame", "Soar", "clear:riot");
+    g.teleport(9180 + k * 20, 2200);
+    let landed = false;
+    for (let i = 0; i < 60 * 20 && !landed && g.panel === "play"; i++) {
+      const below = g.y > 2250;
+      g.step(ctrl({ dir: below ? (Math.abs(g.x - 9240) < 10 ? 0 : Math.sign(9240 - g.x)) : 1, dash: k % 2 === 1 && i % 50 === 5, dashHeld: k % 2 === 1 } as never));
+      landed = g.y > 4900 && g.onGround;
+    }
+    assert.ok(landed && g.hp === g.maxHP, `start ${k}: ${Math.round(g.x)}, ${Math.round(g.y)}, hp ${g.hp}`);
+  }
 });

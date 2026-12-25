@@ -766,8 +766,8 @@ function buildWorld(): WorldData {
   foe("watch", "bat", 1790, 1650);
   // Wings beside the long lines: the crossing and the fight are one thing
   foe("forge", "bat", 5400, 9760);
-  foe("lab", "bat", 4540, 10560);
-  foe("vault", "bat", 4485, 16800);
+  foe("lab", "bat", 4660, 10640);
+  foe("vault", "bat", 4580, 16830);
   foe("snow", "bat", 1700, 13330);
   foe("watch", "bat", 3330, 1560);
   haz(2715, 1740, "orb", 44);
@@ -2718,7 +2718,7 @@ function buildWorld(): WorldData {
     gatesPierX1: 8360,
     gatesPierX2: 9560,
     gatesFloorY: 560,
-    abyssTriggerX: 9560,
+    abyssTriggerX: 9700,
     abyssStartY: 5540,
     abyssTopY: 560,
     abyssLeftX: 7280,

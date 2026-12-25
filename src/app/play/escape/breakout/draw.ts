@@ -1,5 +1,6 @@
 import { loadPrisonArt, pool, sprite } from "../prisonArt";
-import { drawCaptive, drawFreed, type Ally } from "./allyArt";
+import { drawCaptive, drawCrewAboard, drawFreed, type Ally } from "./allyArt";
+import { drawShip, moor, sceneTime } from "./shipArt";
 import { paintCel } from "../gearFive";
 import { heroCels } from "../heroCels";
 import { dot, type Pen } from "../cel";
@@ -18,7 +19,7 @@ import { drawBackdrop, drawGlint, drawHeroLight, drawVignette } from "./atmosphe
 import { drawArenaGate, drawBarrier } from "./barriers";
 import { drawForeground, drawLife, drawLifeBehind } from "./life";
 import { drawFoes, drawJudgment, drawSphinx, stageFoes } from "./foeArt";
-import { drawHero, drawRings, drawSparks } from "./heroArt";
+import { drawHero, drawHeroAboard, drawRings, drawSparks } from "./heroArt";
 import { drawShot } from "./shotArt";
 import { drawRock, drawSupport, syncWalls } from "./rock";
 import { Run, clamp, HIT_KEY, JOLT, SPARK } from "./run";
@@ -81,7 +82,25 @@ function drawSiren(c: Pen, x: number, y: number, t: number, reduce: boolean) {
   }
 }
 
-function landscape(c: Pen, g: Run, a: Art, w: number, h: number, t: number, elapsed: number) {
+/** The ship and whoever is aboard, in world units. */
+function sunny(c: Pen, g: Run, a: Art, w: number, t: number, reduce: boolean) {
+  drawShip(c, moor(g, w, t), t + Math.max(0, sceneTime(g)), () => {
+    if (g.ending && g.trueEnding) drawCrewAboard(c, g, reduce);
+  }, () => drawHeroAboard(c, g, a, reduce));
+}
+/** Coming alongside it passes in front of the raised landings, but never of the pier itself. */
+function sunnyAlongside(c: Pen, g: Run, a: Art, w: number, t: number, reduce: boolean) {
+  if (!g.ending || g.zone.id !== "gates") return;
+  c.save();
+  c.beginPath();
+  c.rect(g.camX - 200, g.camY - 200, w + 400, world.metrics.gatesFloorY - g.camY + 200);
+  c.clip();
+  c.globalAlpha = clamp(sceneTime(g) / 0.7, 0, 1);
+  sunny(c, g, a, w, t, reduce);
+  c.restore();
+}
+
+function landscape(c: Pen, g: Run, a: Art, w: number, h: number, t: number, elapsed: number, reduce: boolean) {
   const th = BIOME_THEME[g.zone.biome];
   const biome = g.zone.biome;
   const inAbyss = biome === "eternal" || g.zone.id === "threshold" || g.zone.id === "throat" || g.zone.id === "bulkhead" || g.abyssActive;
@@ -102,45 +121,10 @@ function landscape(c: Pen, g: Run, a: Art, w: number, h: number, t: number, elap
         line(c, 0, 0, 0, h, gold, 4);
         c.restore();
       }
+      // The Sunny lies just past the pier, and takes everyone away at the end
       c.save();
-      // The Sunny rides at anchor just past the pier
-      c.translate(
-        8990 - g.camX * 0.9 - 832 + Math.sin(t * 0.2) * 18 + (g.ending ? Math.max(0, 1.25 - g.ending) * w * 0.54 : 0),
-        532 - g.camY + Math.sin(t * 1.4) * 3,
-      );
-      c.scale(1.5, 1.5);
-      for (let i = -1; i <= 1; i++) {
-        line(c, i * 52, 0, i * 52, -115 + Math.abs(i) * 24, ink, 4);
-        for (let j = 0; j < 2; j++) {
-          const x = i * 52,
-            y = -98 + Math.abs(i) * 24 + j * 39;
-          c.fillStyle = "#dfd3b7";
-          c.beginPath();
-          c.moveTo(x - 23, y);
-          c.lineTo(x + 23, y);
-          c.quadraticCurveTo(x + 16, y + 14, x + 27, y + 31);
-          c.lineTo(x - 28, y + 31);
-          c.fill();
-        }
-      }
-      c.beginPath();
-      c.moveTo(-104, -20);
-      c.quadraticCurveTo(-40, -6, 62, -12);
-      c.lineTo(112, -30);
-      c.quadraticCurveTo(96, 16, 70, 26);
-      c.lineTo(-78, 26);
-      c.quadraticCurveTo(-98, 8, -104, -20);
-      c.fillStyle = "#2a1a1c";
-      c.fill();
-      c.strokeStyle = gold;
-      c.lineWidth = 2;
-      c.beginPath();
-      c.moveTo(-103, -18);
-      c.quadraticCurveTo(-40, -4, 62, -10);
-      c.lineTo(110, -28);
-      c.stroke();
-      pool(c, 112, -32, 16, 16, "#ffd36aaa");
-      dot(c, 112, -32, 8, "#f2b544");
+      c.translate(-g.camX, -g.camY);
+      if (sceneTime(g) < 0.7) sunny(c, g, a, w, t, reduce);
       c.restore();
     }
   }
@@ -779,7 +763,11 @@ export function followCamera(
   g.camFocusX = clamp(g.camFocusX, x - side, x + side);
   const look = Math.min(w, 960) * (g.claw ? 0.19 : 0.15);
   // Let quick corrections happen inside the frame before changing the lead.
-  const lead = g.claw ? g.claw.dir : clamp(g.vx / 330, -1, 1);
+  // A keeper is always worth seeing: lean its way in a fight, and share the frame while it makes its entrance
+  const keeper = g.activeArena && g.enemies.find((e) => e.boss && e.hp > 0 && e.arenaId === g.activeArena?.id);
+  const apart = keeper ? keeper.x - x : 0;
+  const entering = !!keeper && keeper.act === "intro";
+  const lead = g.claw ? g.claw.dir : keeper ? clamp(g.vx / 660 + apart / (w * 0.7), -1, 1) : clamp(g.vx / 330, -1, 1);
   g.leadX += ((reduce ? 0 : lead * look) - g.leadX) * ease(g.claw ? 10 : 5.8);
 
   // Crossing the top of the dead zone on a jump must not trigger a
@@ -800,7 +788,11 @@ export function followCamera(
   const settle = g.cameraCut ? 1 : ease(4.2);
   g.frameX += (frame.x - g.frameX) * settle;
   g.frameY += (frame.y - g.frameY) * (falling || launch ? ease(9) : settle);
-  desiredX += g.frameX;
+  // The ship takes everyone away, and the eye goes with it
+  const leaving = g.ending ? Math.min(1.2, Math.max(0, 1.2 - g.ending)) : 0;
+  desiredX += leaving * leaving * 190;
+  if (entering) desiredX = x + clamp(apart / 2, -w * 0.36, w * 0.36) - w / 2;
+  else desiredX += g.frameX;
   desiredY += g.frameY;
 
   if (chase && !launch) {
@@ -810,15 +802,15 @@ export function followCamera(
     }
   }
 
-  const blendX = g.cameraCut ? 1 : ease(g.claw || g.dash ? 15 : 10);
+  const blendX = g.cameraCut ? 1 : ease(entering ? 5 : g.claw || g.dash ? 15 : keeper ? 6 : 10);
   const blendY = g.cameraCut ? 1 : ease(launch || falling ? 14 : 10);
   g.cameraCut = false;
   const nextX = g.camX + (desiredX - g.camX) * blendX;
   const nextY = g.camY + (desiredY - g.camY) * blendY;
   // Keep a safety margin even during a spring reversal, resize or long frame.
   // Against a wall the player may stand nearer the edge: there is nothing past it.
-  const far = g.frameX < -20 ? 0.93 : 0.78;
-  const near = g.frameX > 20 ? 0.07 : 0.22;
+  const far = g.frameX < -20 || keeper ? 0.93 : 0.78;
+  const near = leaving ? -0.4 : g.frameX > 20 || keeper ? 0.07 : 0.22;
   g.camX = clamp(clamp(nextX, x - w * far, x - w * near), 0, Math.max(0, WORLD_W - w));
   g.camY = clamp(clamp(nextY, y - h * 0.79, y - h * 0.31), -100, Math.max(0, WORLD_H - h));
 }
@@ -830,7 +822,7 @@ export function draw(
   const x = g.previousX + (g.x - g.previousX) * alpha;
   const y = g.previousY + (g.y - g.previousY) * alpha;
   followCamera(g, w, h, reduce, elapsed, x, y);
-  landscape(c, g, a, w, h, t, elapsed);
+  landscape(c, g, a, w, h, t, elapsed, reduce);
 
   c.save();
   const shake = reduce ? 0 : g.trauma * g.trauma * 12;
@@ -1116,6 +1108,7 @@ export function draw(
     const u = g.fresh / 0.3;
     pool(c, g.x, g.y - 34, 62, 66, "#fff0c0" + Math.round(u * 120).toString(16).padStart(2, "0"));
   }
+  sunnyAlongside(c, g, a, w, t, reduce);
   drawHero(c, g, a, t, reduce);
   c.restore();
 

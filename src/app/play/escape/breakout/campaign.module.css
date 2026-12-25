@@ -376,7 +376,7 @@
 .card {
   position: absolute;
   left: 5vw;
-  top: 23%;
+  top: max(23%, 112px);
   pointer-events: none;
   display: grid;
   gap: 2px;
@@ -598,22 +598,46 @@
   .touch small {
     display: none;
   }
-  .touch [data-key="left"] {
+  /* One pad under one thumb: slide to turn, lean on a corner to do both */
+  .steer {
+    --pad: calc(var(--d) * 2.4);
+    position: absolute;
     left: var(--direction-inset);
+    bottom: 12px;
+    width: var(--pad);
+    height: var(--pad);
+    border-radius: 50%;
+    border: 1px solid #d8c69a80;
+    background: radial-gradient(circle, #071528d9 0 21%, #07152899 22%);
+    pointer-events: auto;
+    touch-action: none;
+    user-select: none;
+    color: #f3e5c4;
   }
-  .touch [data-key="right"] {
-    left: calc(var(--direction-inset) + var(--d) * 1.14);
+  .steer span {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    padding: 9%;
+    place-items: center start;
+    opacity: 0.75;
+    pointer-events: none;
   }
-  .touch [data-key="up"] {
-    left: var(--direction-inset);
-    bottom: calc(16px + var(--d) * 1.15);
+  .steer [data-way="right"] {
+    place-items: center end;
   }
-  .touch [data-key="down"] {
-    left: calc(var(--direction-inset) + var(--d) * 1.14);
-    bottom: calc(16px + var(--d) * 1.15);
+  .steer [data-way="up"] {
+    place-items: start center;
+  }
+  .steer [data-way="down"] {
+    place-items: end center;
+  }
+  .steer [data-on="true"] {
+    opacity: 1;
+    color: #ffb45a;
   }
   .touch [data-key="use"] {
-    left: calc(var(--direction-inset) + var(--d) * 2.27);
+    left: calc(var(--direction-inset) + var(--d) * 2.6);
   }
   .touch [data-key="jump"] {
     right: 3vw;
@@ -923,8 +947,21 @@
   .root canvas {
     height: 89%;
   }
+  .touch :is([data-key="jump"], [data-key="hit"]) {
+    width: 60px;
+    height: 60px;
+  }
+  .touch [data-key="hit"] {
+    right: calc(3vw + 66px);
+  }
+  .touch [data-key="dash"] {
+    right: calc(3vw + 132px);
+  }
+  .touch :is([data-key="cast"], [data-key="parry"], [data-key="heal"]) {
+    bottom: 82px;
+  }
   .touch [data-key="claw"] {
-    right: calc(3vw + var(--d) * 3.42);
+    right: calc(3vw + 138px + var(--d));
     bottom: 16px;
   }
 }
@@ -2285,4 +2322,10 @@
     top: calc(50% - 47vw);
     bottom: auto;
   }
+}
+
+/* The last scene plays without the controls over it */
+.tools[hidden],
+.touch[hidden] {
+  display: none;
 }

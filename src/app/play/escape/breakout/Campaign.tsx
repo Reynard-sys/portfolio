@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import {
   Anchor,
   ArrowLeft,
@@ -23,6 +23,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { leaning } from "./steer";
 import { BOSS_NAMES, MiniMap, PrisonMap } from "./PrisonMap";
 import { draw, loadArt } from "./draw";
 import { Run, readSave, SAVE, type Save } from "./run";
@@ -77,11 +78,13 @@ const keys = [
   ["Toggle Mini-Map", "Tab", "—"],
   ["Map / Pause", "M / Esc", "Start"],
 ];
-const touch = [
+const ways = [
+  ["up", ArrowUp],
   ["left", ArrowLeft],
   ["right", ArrowRight],
-  ["up", ArrowUp],
   ["down", ArrowDown],
+] as const;
+const touch = [
   ["use", Hand],
   ["heal", Heart],
   ["parry", Shield],
@@ -143,6 +146,8 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
   if (since.current.heading !== heading || since.current.at > g.time) since.current = { heading, at: g.time };
   const urgent = Boolean(g.activeArena) || g.abyssActive || g.venomActive || g.sphinxActive;
   const quiet = !urgent && g.time - since.current.at > 6.5;
+  // Nothing over the last scene but the shout that starts it
+  if (g.ending > 0) return g.notice > 0 ? <div className={s.toast} role="status">{g.message}</div> : null;
   return (
     <>
       <div className={s.health}>
@@ -421,6 +426,18 @@ export default function Campaign() {
     g.persist(g.save());
     show("play");
   }
+  function steer(e: PointerEvent<HTMLDivElement>, up = false) {
+    const pad = e.currentTarget;
+    const box = pad.getBoundingClientRect();
+    const lean = up ? [] : leaning((e.clientX - box.left) / box.width * 2 - 1, (e.clientY - box.top) / box.height * 2 - 1);
+    for (const [way] of ways) {
+      const on = lean.includes(way);
+      if (on && !down.current.has(way)) taps.current.add(way);
+      if (on) down.current.add(way);
+      else down.current.delete(way);
+      pad.querySelector(`[data-way="${way}"]`)?.setAttribute("data-on", String(on));
+    }
+  }
   useEffect(() => {
     try {
       setSaved(readSave(localStorage.getItem(SAVE)));
@@ -666,8 +683,8 @@ export default function Campaign() {
       {screen === "play" && g && (
         <>
           <Hud g={g} gamepad={gamepad} compact={compact} />
-          {showMiniMap && !compact && <MiniMap g={g} onOpenMap={() => show("chart")} />}
-          <div className={s.tools}>
+          {showMiniMap && !compact && !g.ending && <MiniMap g={g} onOpenMap={() => show("chart")} />}
+          <div className={s.tools} hidden={g.ending > 0}>
             <button
               className={s.icon}
               data-active={showMiniMap}
@@ -683,7 +700,28 @@ export default function Campaign() {
             </button>
             {audioButton}
           </div>
-          <div className={s.touch}>
+          <div className={s.touch} hidden={g.ending > 0}>
+            <div
+              className={s.steer}
+              role="group"
+              aria-label="Move and aim"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                steer(e);
+                setGamepad(false);
+              }}
+              onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && steer(e)}
+              onPointerUp={(e) => steer(e, true)}
+              onPointerCancel={(e) => steer(e, true)}
+              onLostPointerCapture={(e) => steer(e, true)}
+            >
+              {ways.map(([id, Icon]) => (
+                <span key={id} data-way={id}>
+                  <Icon />
+                </span>
+              ))}
+            </div>
             {touch.map(([id, Icon]) => {
               if ((id === "dash" && !g.has("Dash")) || (id === "claw" && !g.hasClawline)) return null;
               return (
@@ -856,8 +894,8 @@ export default function Campaign() {
                 <h2>{g.trueEnding ? "All hands aboard" : "Through the gates"}</h2>
                 <p>
                   {g.trueEnding
-                    ? "Jinbe calls the whale sharks. Mr. 3 and Ivankov hold the dock as the last prisoners climb aboard. From the control room, Bon Clay salutes. The Gates of Justice swing wide. Next stop, Marineford!"
-                    : "Magellan falls back through the prison doors. You launch yourself onto a drifting warship. As the gates close behind you, Bon Clay’s farewell crackles over the snail."}
+                    ? "Jinbe’s whale sharks clear the way, Bon Clay dances on the rail, and nobody is left behind. The Gates of Justice swing wide. Next stop, Marineford!"
+                    : "Magellan sinks back into his own venom. You leap aboard alone and slip out as the gates close behind you. Some friends are still down there."}
                 </p>
                 <p>
                   {g.crew.length}/6 allies rescued · {g.deaths} defeats

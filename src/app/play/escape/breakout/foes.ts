@@ -176,6 +176,11 @@ export const roll = () => Math.random();
 /** Moves the common prisoners' keepers know. */
 const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
   guard: {
+    // Someone hiding on a ledge gets something thrown at them
+    hurl: {
+      clip: "overhead", wind: 0.62, live: 0.14, rest: 0.8, weight: 0, track: 0.5,
+      onLive: (e, g) => hurl(e, g, "rock"),
+    },
     thrust: {
       clip: "thrust", wind: 0.48, live: 0.15, rest: 0.55, near: [30, 178], weight: 3, parry: true, track: 0.7,
       boxes: () => [[14, -58, 122, -22]],
@@ -189,6 +194,11 @@ const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
     },
   },
   shield: {
+    // Someone hiding on a ledge gets something thrown at them
+    hurl: {
+      clip: "overhead", wind: 0.62, live: 0.14, rest: 0.8, weight: 0, track: 0.5, guard: true,
+      onLive: (e, g) => hurl(e, g, "rock"),
+    },
     bash: {
       clip: "bash", wind: 0.46, live: 0.26, rest: 0.85, near: [20, 190], weight: 3, parry: true, track: 0.75, guard: true,
       boxes: () => [[8, -72, 58, 0]],
@@ -275,6 +285,11 @@ const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
     },
   },
   axe: {
+    // Someone hiding on a ledge gets something thrown at them
+    hurl: {
+      clip: "overhead", wind: 0.62, live: 0.14, rest: 0.8, weight: 0, track: 0.5,
+      onLive: (e, g) => hurl(e, g, "axe"),
+    },
     chop: {
       clip: "overhead", wind: 0.62, live: 0.14, rest: 0.72, near: [0, 130], weight: 3, parry: true, track: 0.6,
       boxes: () => [[-6, -124, 104, 0]],
@@ -305,6 +320,19 @@ export const moveOf = (e: Foe): Move | undefined => movesOf(e.kind)[e.act];
 export function leap(e: Foe, far: number, time: number) {
   e.vx = far / time;
   e.vy = (-GRAVITY * time) / 2;
+}
+/** A lobbed axe or stone, on an arc that ends where the target stood. */
+function hurl(e: Foe, g: Run, kind: "rock" | "axe") {
+  const time = 0.56;
+  const axe = kind === "axe";
+  const x = e.x + e.face * 26;
+  const y = e.y - 66;
+  // Stones already fall at their own rate, and an axe is always being called home (see stepShots)
+  const fall = axe ? 900 : 2100;
+  g.shoot({
+    kind, x, y, grav: axe ? fall : 0, r: 17, color: axe ? "#e5e9f2" : "#b9a08c", life: 1.5, parry: true, owner: e, floor: e.base.y,
+    dx: (g.x - x) / time + (axe ? e.face * 450 * time : 0), dy: (g.y - 30 - y) / time - (fall * time) / 2,
+  });
 }
 /** A wolf's leap: flat at a target on the floor, tall at one perched on a ledge. */
 function spring(e: Foe, g: Run, far: number, time: number) {
@@ -651,7 +679,9 @@ function roam(e: Foe, g: Run, t: number, far: number, gap: number, level: boolea
     e.vy += ((hover - e.y) * 3.4 - e.vy) * 0.08;
   }
 
-  if (e.wait > 0 || !level || e.y < e.base.y - 1 && !fly) return;
+  // Out of a blade's reach, but not out of a throw's
+  const perched = !!e.arenaId && !level && g.onGround && g.y < e.y - 90 && e.y - g.y < 330 && gap < 520 && !!movesOf(e.kind).hurl;
+  if (e.wait > 0 || (!level && !perched) || (e.y < e.base.y - 1 && !fly)) return;
   // Two keepers share one turn, so you are never asked to dodge both at once
   if (e.boss && g.enemies.some((o) => o !== e && o.boss && moveOf(o) && o.beat !== "rest")) {
     e.wait = 0.16;
@@ -668,7 +698,7 @@ function roam(e: Foe, g: Run, t: number, far: number, gap: number, level: boolea
       return;
     }
   }
-  const id = choose(e, g);
+  const id = perched ? "hurl" : choose(e, g);
   if (id) useMove(e, g, id);
   else e.wait = 0.12;
 }

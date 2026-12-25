@@ -1,5 +1,6 @@
 import type { Pen } from "../cel";
 import { pool } from "../prisonArt";
+import { lit } from "./allyArt";
 import { clamp, type Run } from "./run";
 import { cloud, lick, paint, path, poly, puff, rnd, smooth, TAU, tone, unit, type V } from "./shotArt";
 
@@ -11,10 +12,11 @@ import { cloud, lick, paint, path, poly, puff, rnd, smooth, TAU, tone, unit, typ
  */
 const FUR = "#c98f45", FUR_DARK = "#8f5a2a", BELLY = "#e6bd7c", MANE = "#4a2218", MANE_LIT = "#7a3b24";
 const FACE = "#6b4234", FACE_LIT = "#8d5c46", FACE_DARK = "#44251f", ink = "#120a12";
-const LINE = 3;
+const LINE = 2.45;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const soft = (k: number) => { const u = unit(k); return u * u * (3 - 2 * u); };
-const live = (c: Pen, make: (p: Path2D) => void, fill: string, line = LINE, edge = ink) => paint(c, path(make), fill, line, "", edge);
+const live = (c: Pen, make: (p: Path2D) => void, fill: string, line = LINE, edge = ink) =>
+  (line === LINE ? lit(c, path(make), fill, line, edge, 7) : paint(c, path(make), fill, line * 0.8, "", edge));
 
 type Paw = { x: number; y: number };
 type Pose = {
@@ -263,22 +265,25 @@ function shout(c: Pen, word: string, x: number, y: number, side: number, u: numb
   const pop = u < 0.14 ? mix(0.3, 1.22, u / 0.14) : 1 + 0.22 * Math.exp(-(u - 0.14) * 22), shake = still ? 0 : (1 - u) * 1.8;
   c.save();
   c.globalAlpha *= 1 - unit((u - 0.8) / 0.2);
-  c.translate(x + side * (10 + u * 26) + Math.sin(u * 190) * shake, y - u * 16);
+  // Over the mane, never over the hero, and always inside the picture
+  const m = c.getTransform(), half = word.length * 11 + 22, left = -m.e / m.a, top = -m.f / m.d;
+  const sx = clamp(x + side * u * 14, left + half, left + c.canvas.width / m.a - half), sy = Math.max(top + 112, y - u * 10);
+  c.translate(sx + Math.sin(u * 190) * shake, sy);
   c.rotate(side * -0.07);
   c.scale(pop, pop);
   c.textAlign = "center";
-  c.font = "italic 900 42px Archivo, 'Arial Black', sans-serif";
+  c.font = "italic 900 28px Archivo, 'Arial Black', sans-serif";
   c.lineJoin = "round";
   [...word].forEach((ch, i) => {
-    const k = i - (word.length - 1) / 2, at = k * 31;
+    const k = i - (word.length - 1) / 2, at = k * 21;
     c.save();
     c.translate(at, Math.abs(k) * -1.6 + (i % 2 ? 3 : -3));
     c.rotate(k * 0.035);
     c.strokeStyle = ink;
-    c.lineWidth = 10;
+    c.lineWidth = 7;
     c.strokeText(ch, 0, 0);
     c.strokeStyle = "#d8352a";
-    c.lineWidth = 4;
+    c.lineWidth = 2.8;
     c.strokeText(ch, 0, 0);
     c.fillStyle = "#fff3cf";
     c.fillText(ch, 0, 0);
@@ -362,7 +367,7 @@ export function drawBeast(c: Pen, g: Run, x: number, y: number, reduce: boolean)
   beast(c, pose, t);
   c.restore();
   if (!hunting && pose.lid > 0.9) snore(c, side, t, reduce);
-  shout(c, MENU[((word % MENU.length) + MENU.length) % MENU.length], side * 196, pose.y - 70, side, call, reduce);
+  shout(c, MENU[((word % MENU.length) + MENU.length) % MENU.length], side * 70, pose.y - 158, side, call, reduce);
   c.restore();
 }
 function snore(c: Pen, side: number, t: number, still: boolean) {
