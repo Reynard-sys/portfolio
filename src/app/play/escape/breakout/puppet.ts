@@ -67,8 +67,40 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** Which mesh corners have ink under them, so a fallen body can be laid on what is really drawn. */
+const inked = new Map<string, Uint8Array>();
+const pixels = new WeakMap<HTMLImageElement, CanvasRenderingContext2D>();
+function ink(p: Puppet) {
+  const key = `${p.sheet.src}:${p.sx}:${p.sy}`;
+  let found = inked.get(key);
+  if (found) return found;
+  let c = pixels.get(p.sheet);
+  if (!c) {
+    const sheet = document.createElement("canvas");
+    sheet.width = p.sheet.naturalWidth;
+    sheet.height = p.sheet.naturalHeight;
+    c = sheet.getContext("2d", { willReadFrequently: true })!;
+    c.drawImage(p.sheet, 0, 0);
+    pixels.set(p.sheet, c);
+  }
+  const { data } = c.getImageData(p.sx, p.sy, p.size, p.size);
+  inked.set(key, (found = new Uint8Array(VERTS)));
+  for (let r = 0, i = 0; r <= N; r++)
+    for (let q = 0; q <= N; q++, i++) {
+      let hits = 0;
+      for (let dy = -6; dy <= 6; dy += 3)
+        for (let dx = -6; dx <= 6; dx += 3) {
+          const x = Math.round((q / N) * p.size) + dx;
+          const y = Math.round((r / N) * p.size) + dy;
+          if (x >= 0 && y >= 0 && x < p.size && y < p.size && data[(y * p.size + x) * 4 + 3] > 120) hits++;
+        }
+      if (hits > 6) found[i] = 1;
+    }
+  return found;
+}
+
 /** Weight of a point on a limb: 1 along it, fading to 0 off it and at its root. */
-function grip(px: number, py: number, path: readonly Joint[], reach: number) {
+function grip(px: number, py: number, path: readonly Joint[], reach: number, steel = 0) {
   let best = 1e9;
   let along = 0;
   let run = 0;
@@ -87,7 +119,9 @@ function grip(px: number, py: number, path: readonly Joint[], reach: number) {
     }
     run += len;
   }
-  return (1 - smooth(reach * 0.45, reach, best)) * smooth(0, 0.34, along);
+  // An axe head is wider than the arm that swings it, and it is steel: it turns as one piece
+  const wide = reach + steel * smooth(0.55, 0.85, along);
+  return (1 - smooth(wide * (steel && along > 0.6 ? 0.8 : 0.45), wide, best)) * smooth(0, 0.34, along);
 }
 
 type Weights = {
@@ -111,7 +145,7 @@ function weigh(rig: Rig, size: number): Weights {
     for (let q = 0; q <= N; q++, i++) {
       const px = (q / N) * size;
       const py = (r / N) * size;
-      if (rig.arm) w.arm[i] = grip(px, py, rig.arm, 46 * unit);
+      if (rig.arm) w.arm[i] = grip(px, py, rig.arm, 46 * unit, rig.arm.length > 2 ? 34 * unit : 0);
       if (rig.off) w.off[i] = grip(px, py, rig.off, 40 * unit) * (1 - w.arm[i]);
       if (rig.tail) w.tail[i] = grip(px, py, rig.tail, 44 * unit);
       if (rig.wingA) w.wingA[i] = grip(px, py, rig.wingA, 62 * unit);
@@ -176,6 +210,8 @@ export type Puppet = {
   slot?: Slot;
   /** Where the weapon (or the snout) really is after bending, from the feet, facing right. */
   tip: [number, number];
+  /** A body on its way down or lying there. Whatever part hangs lowest rests on the floor. */
+  lies?: boolean;
 };
 
 class Stage {
@@ -338,6 +374,8 @@ class Stage {
       dx += (x - jx) * c - (y - jy) * s;
       dy += (x - jx) * s + (y - jy) * c;
     };
+    const solid = p.lies ? ink(p) : undefined;
+    let lowest = -1e9;
     for (let r = 0, i = 0, o = 0; r <= N; r++)
       for (let q = 0; q <= N; q++, i++) {
         const px = (q / N) * size;
@@ -368,11 +406,16 @@ class Stage {
         const ly = (py + dy - rig.feet) * b.sy;
         const fx = lx * cosR - ly * sinR + size / 2 + b.x * unit;
         const fy = lx * sinR + ly * cosR + rig.feet + b.y * unit;
+        if (solid?.[i]) lowest = Math.max(lowest, fy);
         this.verts[o++] = ((fx + size * PAD) / span) * 2 - 1;
         this.verts[o++] = 1 - ((fy + size * PAD * 1.5) / span) * 2;
         this.verts[o++] = (p.sx + px) / tw;
         this.verts[o++] = (p.sy + py) / th;
       }
+    if (lowest > -1e9) {
+      const drop = ((rig.feet - lowest + Math.min(0, b.y) * unit) / span) * 2;
+      for (let o = 1; o < this.verts.length; o += 4) this.verts[o] -= drop;
+    }
     // Follow the vertex beside the weapon's tip to find where the bend has carried it
     const [ax, ay] = rig.arm?.at(-1) ?? rig.head?.[1] ?? rig.chest;
     const q = Math.round((ax / size) * N);

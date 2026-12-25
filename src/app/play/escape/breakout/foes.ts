@@ -460,6 +460,10 @@ export function stepFoe(e: Foe, g: Run) {
       g.addTrauma(0.14);
       g.cue("hit");
     }
+    if (e.boss && u >= 0.52 && u - t / e.span < 0.52) {
+      g.thud(e.x, e.base.y, 26, 0.7);
+      g.cue("slam");
+    }
     if (u >= 1) {
       e.beat = "rest";
       e.hp = -1e6;
@@ -473,6 +477,12 @@ export function stepFoe(e: Foe, g: Run) {
     }
     settle(e, lo, hi, fly, g);
     return;
+  }
+  // The floor feels a body arrive
+  const lands = (at: number) => e.clock >= at && e.clock - t < at;
+  if ((e.act === "intro" && e.kind === "alpha" && lands(e.span * 0.24)) || (e.act === "down" && lands(e.span * 0.36))) {
+    g.thud(e.x, e.base.y, 22, 0.55);
+    g.cue("slam");
   }
   if (e.act === "intro" || e.act === "down" || e.act === "rise" || e.act === "stun" || e.act === "stagger") {
     if (e.act === "stagger" || e.act === "stun" || e.act === "down") e.vx *= 0.86;

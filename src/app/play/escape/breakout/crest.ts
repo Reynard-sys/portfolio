@@ -234,9 +234,17 @@ export function stepVortex(g: Run) {
     if (b.kind !== "vortex" || !b.friendly || b.r < 100) continue;
     for (const e of g.enemies)
       if (!e.boss && Math.abs(e.x - b.x) < b.r + 110 && Math.abs(e.y - g.y) < 140) e.x += (b.x - e.x) * 0.08;
-    for (const o of g.bolts) if (!o.friendly && !o.pool && Math.hypot(o.x - b.x, o.y - b.y) < b.r + 40 && o.life > 0) {
+    for (const o of g.bolts) if (o.eaten) {
+      // Round and down the drain
+      const dx = b.x - o.x;
+      const dy = b.y - 30 - o.y;
+      const far = Math.hypot(dx, dy) || 1;
+      if (far < 26) o.life = 0;
+      o.dx = (dx / far) * 520 - (dy / far) * 210;
+      o.dy = (dy / far) * 520 + (dx / far) * 210;
+    } else if (!o.friendly && !o.pool && Math.hypot(o.x - b.x, o.y - b.y) < b.r + 40 && o.life > 0) {
         // Everything it swallows comes back with interest
-        o.life = 0;
+        Object.assign(o, { eaten: true, friendly: true, pierce: true, power: 0, grav: 0, life: 0.5 });
         const blast = g.bolts.find((d) => d.kind === "debris" && d.friendly && d.age < d.delay);
         if (blast) blast.power = Math.min(5, blast.power + 0.5);
       }

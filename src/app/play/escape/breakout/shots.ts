@@ -33,6 +33,8 @@ export type Bolt = Point & {
   /** What a friendly blow is worth, in strikes, and whether it goes through. */
   power: number;
   pierce: boolean;
+  /** Caught in a Black Hole and on its way in. */
+  eaten?: boolean;
   owner?: Foe;
   hit: Set<Foe>;
 };
@@ -102,6 +104,7 @@ export function stepShots(g: Run) {
       continue;
     }
     if (b.kind === "chloro" && !b.friendly && b.life <= 0) gas(g, b);
+    if (b.eaten) continue;
     if (b.friendly) {
       for (const e of g.enemies) {
         if (b.hit.has(e) || e.hp <= 0 || e.act === "dying") continue;

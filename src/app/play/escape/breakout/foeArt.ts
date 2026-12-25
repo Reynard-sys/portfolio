@@ -120,7 +120,7 @@ function coil(clip: Clip, u: number, t: number): Pose {
     case "rise":
       return { cel: u < 0.2 ? STAND : STRIKE, goal: { ...base, sy: 1 - 0.13 * settle, sx: 1 + 0.08 * settle, lean: 0.17 * settle, arm: 0.2 * settle - last * 0.1, head: 0.05, x: -9 * settle, hem: 9 }, stiff: 380 };
     case "thrust": case "bash":
-      return { cel: STAND, goal: { ...base, lean: -0.22 * settle + last * 0.12, x: -17 * settle, arm: -0.26 * settle, off: 0.2 * settle, sx: 1 + 0.06 * settle, sy: 1 - 0.09 * settle, head: 0.07, stepA: 9 * settle, stepB: -15 * settle, hem: 10 }, stiff: 320, loose: 0.5 };
+      return { cel: u < 0.16 ? STAND : COIL, goal: { ...base, lean: -0.36 * settle + last * 0.16, x: -32 * settle, arm: -0.3 * settle, off: 0.3 * settle, sx: 1 + 0.08 * settle, sy: 1 - 0.15 * settle, head: 0.1, stepA: 15 * settle, stepB: -21 * settle, hem: 14 }, stiff: 340, loose: 0.5 };
     case "charge": {
       // Paw the ground, head down
       const paw = S(t * 21) * (1 - last);
@@ -188,10 +188,12 @@ function blow(clip: Clip, e: Foe, u: number, t: number): Pose {
 }
 
 /** Spent. It heaves for breath, then pulls itself together. */
-function slump(clip: Clip, u: number, t: number): Pose {
+function slump(clip: Clip, u: number, t: number, coat = false): Pose {
   const up = clamp01((u - 0.62) / 0.38);
   const heave = S(t * 7.5) * 0.045;
   if (up > 0.35) return { cel: STAND, goal: { lean: 0.09 * (1 - up), chest: heave, sy: 0.96 + 0.04 * up, head: 0.09 * (1 - up), arm: 0.1 * (1 - up) }, stiff: 190, loose: 0.42 };
+  // Magellan is too heavy to fold. He stoops, and the venom goes on dripping.
+  if (coat) return { cel: u < 0.22 ? STRIKE : STAND, goal: { lean: 0.1, chest: heave * 1.4, sy: 0.95 + heave * 0.4, sx: 1.03, head: 0.1, arm: 0.04, off: 0.06, hem: S(t * 3) * 9, wing: -0.2, jaw: 5 + heave * 60 }, stiff: 170, loose: 0.5 };
   const low = clip === "thrust" || clip === "bash" || clip === "sweep" ? 0.04 : 0.09;
   return { cel: clip === "cast" || clip === "roar" || clip === "howl" ? STAND : STRIKE, goal: { lean: 0.13, sy: 1 - low + heave * 0.5, sx: 1 + low * 0.7, chest: heave, head: 0.15, arm: 0.09, off: 0.1, hem: S(t * 3) * 4, wing: -0.16, jaw: 5 + heave * 60, tail: -0.25 }, stiff: 150, loose: 0.38 };
 }
@@ -201,11 +203,58 @@ function flying(e: Foe, t: number, pose: Pose): Pose {
   return { ...pose, goal: { wing: flap * 0.55, y: -flap * 7, rot: Math.max(-0.35, Math.min(0.35, (e.vx * e.face) / 620)), sy: 1 + flap * 0.035, ...pose.goal }, stiff: pose.stiff ?? 700 };
 }
 
+/** Knees first, then over on its back with its whole weight, and a bounce. */
+function fall(e: Foe, u: number, t: number): Pose {
+  if (u < 0.2) return { cel: STAND, goal: { sy: 0.74, sx: 1.12, lean: -0.12, head: 0.3, arm: 0.3, off: 0.2, stepA: 14, stepB: -14, jaw: 7 }, stiff: 300, loose: 0.6 };
+  const bounce = Math.abs(S(clamp01((u - 0.36) / 0.3) * PI)) * (u < 0.66 ? 1 : 0);
+  const breath = e.act === "down" ? S(t * 5) * 0.035 : 0;
+  return { cel: STAND, goal: { rot: -1.42, x: 30, y: -13 * bounce, sy: 0.97, sx: 0.96, arm: 0.34, off: 0.3, head: -0.14, chest: breath, wing: -0.5, tail: -0.4, stepA: 8, stepB: -8, jaw: 6 }, stiff: 330, loose: 0.6 };
+}
+
+/** How each keeper walks on. Then they all roar, because this is Impel Down. */
+function entrance(e: Foe, u: number, t: number): Pose {
+  if (u >= 0.86) return idle(e, t);
+  if (u >= 0.5) return blow("roar", e, u, t);
+  switch (e.kind) {
+    case "alpha":
+      if (u < LANDS) return { cel: STRIDE, goal: { sy: 1.1, sx: 0.93, arm: -0.4, stepA: 10, stepB: -10, hem: 20 }, stiff: 700 };
+      return { cel: STRIKE, goal: { sy: 0.7 + 0.2 * ((u - LANDS) / 0.26), sx: 1.2, lean: 0.2, head: 0.2, arm: 0.12 }, stiff: 900, loose: 0.42 };
+    case "bull": case "rhino":
+      if (u < 0.36) return gallop({ ...e, stride: u * 1700 }, 1.2);
+      return { cel: STAND, goal: { lean: -0.32, sx: 1.06, sy: 0.94, stepA: 20, stepB: -6, head: 0.2, arm: -0.1 }, stiff: 420, loose: 0.42 };
+    case "hanny": {
+      // He has practised this in a mirror
+      const beat = Math.floor(u / 0.125);
+      const snap = 1 - clamp01((u % 0.125) / 0.05);
+      return [
+        { cel: STAND, goal: { chest: 0.22, lean: -0.16, head: -0.2, sy: 1.06 + snap * 0.12, sx: 0.96 }, stiff: 700, loose: 0.4 },
+        { cel: STRIKE, goal: { lean: 0.12, sx: 1.08 + snap * 0.14, sy: 0.95, stepA: 14, stepB: -10 }, stiff: 700, loose: 0.4 },
+        { cel: COIL, goal: { lean: -0.2, sy: 1.08 + snap * 0.12, sx: 0.95, arm: -0.2, head: -0.16 }, stiff: 700, loose: 0.4 },
+        { cel: STAND, goal: { chest: 0.3, lean: -0.24, head: -0.28, sy: 1.04, sx: 1 + snap * 0.1, off: 0.3 }, stiff: 700, loose: 0.4 },
+      ][Math.min(3, beat)];
+    }
+    default: {
+      // The Warden comes up out of a pool of himself
+      const up = ease(clamp01(u / 0.42));
+      return { cel: STAND, goal: { sy: 0.06 + 0.94 * up, sx: 1.7 - 0.7 * up, hem: S(t * 9) * 16 * (1 - up * 0.6), wing: -0.7 * (1 - up), head: 0.3 * (1 - up), lean: 0.1 * (1 - up) }, stiff: 520, loose: 0.7 };
+    }
+  }
+}
+const LANDS = 0.24;
+/** Where an entrance has got to, away from the spot it ends on. */
+function offstage(e: Foe): [number, number] {
+  if (e.act !== "intro") return [0, 0];
+  const u = e.clock / e.span;
+  if (e.kind === "alpha" && u < LANDS) return [0, -620 * (1 - (u / LANDS) ** 2)];
+  if ((e.kind === "bull" || e.kind === "rhino") && u < 0.36) return [-230 * e.face * (1 - u / 0.36), 0];
+  return [0, 0];
+}
+
 export function poseOf(e: Foe, t: number): Pose {
   const u = e.span ? clamp01(e.clock / e.span) : 0;
   const m = moveOf(e);
   if (m) {
-    const p = e.beat === "wind" ? coil(m.clip, u, t) : e.beat === "live" ? blow(m.clip, e, u, t) : slump(m.clip, u, t);
+    const p = e.beat === "wind" ? coil(m.clip, u, t) : e.beat === "live" ? blow(m.clip, e, u, t) : slump(m.clip, u, t, e.kind === "venom" || e.kind === "demon");
     return e.kind === "bat" ? flying(e, t, p) : p;
   }
   switch (e.act) {
@@ -213,20 +262,29 @@ export function poseOf(e: Foe, t: number): Pose {
       // A start, up on the toes, before it comes for you
       return { cel: e.kind === "bat" || isBeast(e.kind) ? COIL : STAND, goal: { y: -S(Math.min(1, u * 1.7) * PI) * 17, sy: u < 0.25 ? 0.88 : 1.07, sx: u < 0.25 ? 1.1 : 0.96, lean: -0.11, head: -0.13, jaw: 7, arm: -0.12, wing: 0.5, tail: -0.4 }, stiff: 620, loose: 0.4 };
     case "turn": return { cel: STAND, goal: { sx: 1 - 0.55 * S(u * PI), lean: 0.05, sy: 1.02 }, stiff: 900, loose: 0.8 };
-    case "intro": {
-      if (u < 0.36) return { cel: STAND, goal: { sy: 0.97, lean: 0.06, head: 0.12, chest: 0.03 }, stiff: 170 };
-      if (u < 0.5) return coil("roar", (u - 0.36) / 0.14, t);
-      return u < 0.86 ? blow("roar", e, u, t) : idle(e, t);
-    }
+    case "intro": return entrance(e, u, t);
     case "stun": case "stagger": {
       const sway = S(t * 4.2);
-      return { cel: STRIKE, goal: { rot: -0.05 + sway * 0.045, lean: -0.05 + sway * 0.09, sy: 0.85 + S(t * 8.4) * 0.014, sx: 1.07, head: 0.3 + sway * 0.12, arm: 0.25 + sway * 0.05, off: 0.3, jaw: 9, tail: -0.5, wing: -0.45, hem: sway * 8, y: 1 }, stiff: 120, loose: 0.36 };
+      // Knees gone, arms hanging, head rolling. Nothing about it looks like a blow.
+      return { cel: STAND, goal: { rot: sway * 0.055, lean: 0.17 + sway * 0.09, sy: 0.82 + S(t * 8.4) * 0.018, sx: 1.08, head: 0.36 + sway * 0.16, arm: 0.34 + sway * 0.08, off: 0.24 - sway * 0.08, jaw: 9, tail: -0.5, wing: -0.45, hem: sway * 10, stepA: 13, stepB: -13 }, stiff: 130, loose: 0.36 };
     }
-    case "down": return { cel: STRIKE, goal: { rot: -1.32, y: -64, x: 22, sy: 0.96, arm: 0.5, head: -0.2, chest: S(t * 5) * 0.03, wing: -0.5 }, stiff: 190, loose: 0.55 };
-    case "rise": return { cel: u < 0.55 ? STRIKE : COIL, goal: { rot: -1.32 * (1 - ease(u)), y: -64 * (1 - ease(u)), x: 22 * (1 - u), lean: 0.25 * (1 - u), sy: 0.88 + 0.12 * u, head: 0.2, chest: 0.12 * u, jaw: 9 }, stiff: 260, loose: 0.5 };
+    case "down": return fall(e, u, t);
+    case "rise": {
+      const up = ease(clamp01((u - 0.12) / 0.6));
+      return { cel: u < 0.78 ? STAND : COIL, goal: { rot: -1.42 * (1 - up), x: 30 * (1 - up), lean: 0.3 * up * (1 - u), sy: 0.86 + 0.14 * u, head: 0.24 * (1 - u), arm: 0.3 * (1 - up), chest: 0.12 * u + S(t * 9) * 0.03, stepA: 12 * up, stepB: -12 * up, jaw: 9 }, stiff: 260, loose: 0.6 };
+    }
     case "dying": {
-      const k = S(t * 71) * 0.03 * (0.4 + u);
-      return { cel: COIL, goal: { rot: -0.12 + k, lean: -0.17 + k * 2, sy: 1.04 + k, head: -0.32, jaw: 15, chest: 0.13 + S(t * 44) * 0.07, arm: S(t * 33) * 0.17, off: S(t * 37) * 0.17, wing: 0.6, hem: S(t * 30) * 17, y: -7 * u }, stiff: 520, loose: 0.42 };
+      if (u < 0.26) {
+        const k = S(t * 71) * 0.03 * (0.4 + u * 2);
+        return { cel: COIL, goal: { rot: -0.12 + k, lean: -0.17 + k * 2, sy: 1.04 + k, head: -0.32, jaw: 15, chest: 0.13 + S(t * 44) * 0.07, arm: S(t * 33) * 0.17, off: S(t * 37) * 0.17, wing: 0.6, hem: S(t * 30) * 17 }, stiff: 520, loose: 0.42 };
+      }
+      const v = (u - 0.26) / 0.74;
+      // The Warden never lies down. He sinks into his own venom, still on his knees.
+      if (e.kind === "venom" || e.kind === "demon") {
+        const sink = ease(clamp01(v / 0.4));
+        return { cel: STAND, goal: { sy: 1 - 0.4 * sink + S(t * 6) * 0.008, sx: 1 + 0.2 * sink, lean: 0.2 * sink, head: 0.42 * sink, arm: 0.26 * sink, off: 0.2 * sink, wing: -0.6 * sink, hem: S(t * 5) * 12, jaw: 4 }, stiff: 150, loose: 0.55 };
+      }
+      return fall(e, v, t);
     }
   }
   const p = walking(e, t);
@@ -286,6 +344,8 @@ function stageFoe(e: Foe, g: Run, sheet: HTMLImageElement, t: number, reduce: bo
     }
     if (e.act === "stagger" || e.act === "stun") s.kick({ rot: -2.6, sy: -3, sx: 2.4, head: -7 });
     if (e.beat === "rest" && m && (m.clip === "leap" || m.clip === "pounce" || m.clip === "plunge")) s.kick({ sy: -7.5, sx: 6, hem: 200, wing: 6 });
+    // The Warden starts as a puddle, not as a man who shrinks into one
+    if (e.act === "intro" && (e.kind === "venom" || e.kind === "demon")) s.snap({ sy: 0.06, sx: 1.7 });
     a.act = e.act;
     a.beat = e.beat;
   }
@@ -324,6 +384,7 @@ function stageFoe(e: Foe, g: Run, sheet: HTMLImageElement, t: number, reduce: bo
   p.sy = row * 288;
   p.rig = rig;
   p.bend = s.now;
+  p.lies = e.act === "down" || e.act === "rise" || e.act === "dying";
   // Cels were not all drawn to one scale. Even them out so nobody shrinks as they swing.
   p.height = size * 1.12 * (rig.scale ** 0.8);
   return p;
@@ -896,8 +957,9 @@ export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, re
       neck(c, { i: 0, lane: "low", age: 9, rear: 0, lunge: 99, hold: 0, x: e.x + e.face * 40, y: e.y - 40, fromX: a.fromX, fromY: e.y - 16, toX: e.x + 100, toY: e.y - 40, bitten: false, red: false }, goo, e.face, t);
       continue;
     }
+    const [offX, offY] = offstage(e);
     c.save();
-    c.translate(e.x, e.y + (fly ? 12 : 0));
+    c.translate(e.x + offX, e.y + offY + (fly ? 12 : 0));
     c.scale(e.face, 1);
     putPuppet(c, a.puppet);
     c.restore();
