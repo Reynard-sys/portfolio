@@ -136,7 +136,7 @@ const BountyScrollCard = memo(function BountyScrollCard({
                 <button
                   type="button"
                   onClick={(e) => onOpenRaiseModal(plan, e.currentTarget)}
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-extrabold transition-colors ${
+                  className={`tap inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-extrabold transition-colors ${
                     armamentOn
                       ? "border-[#FBBF24]/60 bg-black/60 text-[#FDE047] hover:bg-[#F59E0B] hover:text-black"
                       : isDark

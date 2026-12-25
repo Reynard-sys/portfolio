@@ -155,7 +155,7 @@ export function GrandLineArcade({
               {`${game.title}, game ${index + 1} of ${COUNT}`}
             </p>
 
-            <div className="pointer-events-auto mt-4 flex w-full items-center gap-2.5 sm:w-fit lg:mt-6 landscape-phone:mt-3">
+            <div data-clear-corner="" className="pointer-events-auto mt-4 flex w-full items-center gap-2.5 sm:w-fit lg:mt-6 landscape-phone:mt-3">
               <Link
                 prefetch={false}
                 href={`/play/${game.id}`}

@@ -168,7 +168,7 @@ export function mountHeroSea(
 
   const tick = (now: number) => {
     raf = 0;
-    if (!visible || document.hidden || contextLost) return;
+    if ((!visible && announced) || document.hidden || contextLost) return;
     const frameInterval = getAmbientFrameIntervalMs();
     if (
       announced &&
@@ -193,7 +193,7 @@ export function mountHeroSea(
   };
   const wake = () => {
     interactiveUntil = performance.now() + 800;
-    if (raf || !visible || document.hidden || contextLost) return;
+    if (raf || (!visible && announced) || document.hidden || contextLost) return;
     last = performance.now();
     raf = requestAnimationFrame(tick);
   };

@@ -4,9 +4,11 @@ import React, { useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import type { AudioPlaybackState } from "@/lib/siteAudio";
 import { DetachableStrawHat, ExactStrawHatLogo, SunnyShipWheel } from "./IntroAssets";
-import { loadLuffySpriteSheets, type LoadedLuffySheets } from "./luffySpriteAtlas";
+import { loadLuffySpriteSheets, releaseLuffySpriteSheets, type LoadedLuffySheets } from "./luffySpriteAtlas";
 import { clamp } from "./toonHelpers";
-import { DURATION, paintCut, SNATCH, WIPE } from "./introCut";
+import { DURATION, pace, paintCut, paintSky, SNATCH, WIPE } from "./introCut";
+import { createGlStage, type GlStage } from "@/lib/fx/glStage";
+import { SKY_ROAD_FRAG } from "@/lib/fx/skyRoad";
 import type { Scene } from "./rubberRunwayHelper";
 import { beginIntroPerfGuard, endIntroPerfGuard, releaseIntroOpaqueGuard } from "@/lib/theme";
 import { getCanvasDpr } from "@/lib/perfProfile";
@@ -46,6 +48,8 @@ export function GrandSlamIntro({
 
   const barTrackRef = useRef<HTMLDivElement | null>(null);
   const barPctRef = useRef<HTMLSpanElement | null>(null);
+  const cameraRef = useRef<HTMLDivElement | null>(null);
+  const skyRef = useRef<GlStage | null>(null);
   const flyingHatRef = useRef<HTMLDivElement | null>(null);
   const hudSkipRef = useRef<HTMLDivElement | null>(null);
   const [sheets, setSheets] = useState<LoadedLuffySheets | null | undefined>(undefined);
@@ -76,6 +80,7 @@ export function GrandSlamIntro({
       perfGuardReleasedRef.current = true;
       endIntroPerfGuard(false);
     }
+    releaseLuffySpriteSheets();
     onFinishRef.current();
   };
 
@@ -84,6 +89,8 @@ export function GrandSlamIntro({
       perfGuardReleasedRef.current = true;
       endIntroPerfGuard(false);
     }
+    finishedRef.current = true;
+    releaseLuffySpriteSheets();
     onSkip();
   };
 
@@ -150,30 +157,47 @@ export function GrandSlamIntro({
     setClimaxStarted(true);
   }, [complete, climaxStarted, reachedClimaxThreshold, reducedMotion, sheets]);
 
-  // Paint solid Dawn/Eclipse backdrop on bgCanvas before climax
+  // One sky for the whole intro: paper while loading, then the real thing.
   useEffect(() => {
     const canvas = bgCanvasRef.current;
-    if (!canvas || climaxStarted) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const paint = () => {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      const dpr = getCanvasDpr(1.75);
-      canvas.width = Math.max(1, Math.round(w * dpr));
-      canvas.height = Math.max(1, Math.round(h * dpr));
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = isDark ? "#08050E" : "#FCFBF8";
-      ctx.fillRect(0, 0, w, h);
+    if (!canvas || reducedMotion) return;
+    const sky = createGlStage(canvas, { frag: SKY_ROAD_FRAG, maxDpr: 1.25 });
+    skyRef.current = sky;
+    return () => {
+      skyRef.current = null;
+      // StrictMode remounts onto this same canvas, so only let go of the GPU once it is really gone.
+      window.setTimeout(() => {
+        if (!canvas.isConnected) sky?.destroy();
+      }, 0);
     };
-    paint();
-    window.addEventListener("resize", paint, { passive: true });
-    return () => window.removeEventListener("resize", paint);
-  }, [climaxStarted, isDark]);
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    if (climaxStarted) return;
+    let raf = 0;
+    let previous = 0;
+    const began = performance.now();
+    const fit = () => skyRef.current?.resize(window.innerWidth, window.innerHeight);
+    const paint = (now: number) => {
+      raf = requestAnimationFrame(paint);
+      // Paper only drifts, so half rate leaves the thread to the loading page.
+      if (document.hidden || now - previous < 32) return;
+      previous = now;
+      if (skyRef.current)
+        paintSky(skyRef.current, { w: window.innerWidth, h: window.innerHeight, barY: 0, dark: isDark }, Math.min(0, now - began - 9000));
+    };
+    fit();
+    window.addEventListener("resize", fit, { passive: true });
+    raf = requestAnimationFrame(paint);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", fit);
+    };
+  }, [climaxStarted, isDark, reducedMotion]);
 
   useEffect(() => {
     if (!climaxStarted || !sheets) return;
-    const bg = bgCanvasRef.current?.getContext("2d");
+    const camera = cameraRef.current;
     const c = fxCanvasRef.current?.getContext("2d");
     const logo = emblemGroupRef.current;
     const wheel = wheelWrapRef.current;
@@ -181,13 +205,15 @@ export function GrandSlamIntro({
     const track = barTrackRef.current;
     const badge = barPctRef.current;
     const hud = hudSkipRef.current;
-    if (!bg || !c || !logo || !wheel || !hat || !track || !badge || !hud) {
+    if (!camera || !c || !logo || !wheel || !hat || !track || !badge || !hud) {
       completeIntro();
       return;
     }
 
     const stage = {
       sheets,
+      camera,
+      sky: skyRef.current,
       logo,
       wheel,
       hat,
@@ -201,11 +227,11 @@ export function GrandSlamIntro({
       const w = window.innerWidth,
         h = window.innerHeight;
       const ratio = getCanvasDpr(1.75);
-      for (const pen of [bg, c]) {
-        pen.canvas.width = Math.round(w * ratio);
-        pen.canvas.height = Math.round(h * ratio);
-        pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-      }
+      c.canvas.width = Math.round(w * ratio);
+      c.canvas.height = Math.round(h * ratio);
+      c.setTransform(ratio, 0, 0, ratio, 0, 0);
+      stage.sky?.resize(w, h);
+      camera.style.transform = "";
       logo.style.transform = "";
       const box = logo.getBoundingClientRect();
       stage.logoY = box.top + box.height / 2;
@@ -233,12 +259,14 @@ export function GrandSlamIntro({
     let previous = performance.now(),
       raf = 0;
     const frame = (now: number) => {
+      if (finishedRef.current) return;
       const before = scene.ms;
-      if (!document.hidden) scene.ms += clamp(now - previous, 0, 50);
+      const dt = document.hidden ? 0 : clamp(now - previous, 0, 50);
+      scene.ms += dt * pace(scene.ms);
       previous = now;
       if (before < SNATCH && scene.ms >= SNATCH) setHatRemoved(true);
       if (before < WIPE && scene.ms >= WIPE) releaseIntroOpaqueGuard();
-      paintCut(bg, c, scene, stage);
+      paintCut(c, scene, stage, dt);
       if (scene.ms < DURATION) raf = requestAnimationFrame(frame);
       else completeIntro();
     };
@@ -259,63 +287,12 @@ export function GrandSlamIntro({
       data-site-intro=""
       aria-label="Loading Grand Line portfolio"
     >
+      <div ref={cameraRef} className="absolute inset-0 flex flex-col items-center justify-center will-change-transform">
       <canvas
         ref={bgCanvasRef}
-        className="pointer-events-none fixed inset-0 z-[1] h-full w-full"
+        className={`pointer-events-none absolute inset-0 z-[1] h-full w-full ${climaxStarted ? "" : isDark ? "bg-[#08050E]" : "bg-[#FCFBF8]"}`}
         aria-hidden="true"
       />
-
-      {/* Top HUD — Brand tag during pre-load; Skip Intro stays clickable until Beat 4 wipe */}
-      <div className="pointer-events-none fixed top-4 right-4 left-4 z-50 flex items-center justify-between gap-2 sm:top-5 sm:right-5 sm:left-5 sm:gap-3">
-        {!climaxStarted ? (
-          <span className="inline-flex min-w-0 items-center gap-2 rounded-xl border-[2.5px] border-border-ink bg-surface px-2.5 py-1.5 font-mono text-[11px] font-bold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] sm:px-3.5 sm:text-xs">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent" />
-            <span className="truncate">
-              {isDark ? "REYNARD RABANAL · ECLIPSE" : "REYNARD RABANAL · SETTING SAIL"}
-            </span>
-          </span>
-        ) : (
-          <span />
-        )}
-        <div ref={hudSkipRef} className="pointer-events-auto flex shrink-0 items-center gap-2">
-          {onToggleSound && (
-            <button
-              type="button"
-              onClick={onToggleSound}
-              aria-label={
-                soundOn && audioState !== "waiting-gesture"
-                  ? "Mute background music"
-                  : "Play background music"
-              }
-              className="rubber-pill inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-[2.5px] border-border-ink bg-surface px-2.5 py-1.5 font-mono text-[11px] font-bold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] hover:bg-surface-alt sm:px-3 sm:text-xs"
-            >
-              {soundOn && audioState !== "waiting-gesture" ? (
-                <>
-                  <Volume2 className="h-3.5 w-3.5 text-punch" />
-                  <span className="hidden sm:inline">BGM</span>
-                </>
-              ) : soundOn ? (
-                <>
-                  <Volume2 className="h-3.5 w-3.5 text-accent" />
-                  <span>Tap for BGM</span>
-                </>
-              ) : (
-                <>
-                  <VolumeX className="h-3.5 w-3.5 text-muted" />
-                  <span className="hidden sm:inline">Muted</span>
-                </>
-              )}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleSkipClick}
-            className="rubber-pill shrink-0 cursor-pointer rounded-xl border-[2.5px] border-border-ink bg-surface px-3 py-1.5 font-mono text-[11px] font-bold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] hover:bg-surface-alt sm:px-3.5 sm:text-xs"
-          >
-            Skip Intro →
-          </button>
-        </div>
-      </div>
 
       {/* Center Stage */}
       <div className="relative z-10 flex -translate-y-8 flex-col items-center justify-center">
@@ -383,16 +360,69 @@ export function GrandSlamIntro({
       {/* Awakened Rubber Runway, Rubber Arm, Cloud Puffs, Speed Lines & Smoke Silhouette Canvas */}
       <canvas
         ref={fxCanvasRef}
-        className="pointer-events-none fixed inset-0 z-25 h-full w-full"
+        className="pointer-events-none absolute inset-0 z-25 h-full w-full"
         aria-hidden="true"
       />
 
       {/* Flying Straw Hat during Beat 2 snatch arc */}
       <div
         ref={flyingHatRef}
-        className="pointer-events-none fixed top-0 left-0 z-35 invisible will-change-transform"
+        className="pointer-events-none absolute top-0 left-0 z-35 invisible will-change-transform"
       >
         <DetachableStrawHat className="h-20 w-44 sm:h-24 sm:w-52" />
+      </div>
+      </div>
+
+      {/* Top HUD — Brand tag during pre-load; Skip Intro stays clickable until Beat 4 wipe */}
+      <div className="pointer-events-none fixed top-4 right-4 left-4 z-50 flex items-center justify-between gap-2 sm:top-5 sm:right-5 sm:left-5 sm:gap-3">
+        {!climaxStarted ? (
+          <span className="inline-flex min-w-0 items-center gap-2 rounded-xl border-[2.5px] border-border-ink bg-surface px-2.5 py-1.5 font-mono text-[11px] font-bold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] sm:px-3.5 sm:text-xs">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent" />
+            <span className="truncate">
+              {isDark ? "REYNARD RABANAL · ECLIPSE" : "REYNARD RABANAL · SETTING SAIL"}
+            </span>
+          </span>
+        ) : (
+          <span />
+        )}
+        <div ref={hudSkipRef} className="pointer-events-auto flex shrink-0 items-center gap-2">
+          {onToggleSound && (
+            <button
+              type="button"
+              onClick={onToggleSound}
+              aria-label={
+                soundOn && audioState !== "waiting-gesture"
+                  ? "Mute background music"
+                  : "Play background music"
+              }
+              className="rubber-pill inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-[2.5px] border-border-ink bg-surface px-2.5 py-1.5 font-mono text-[11px] font-bold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] hover:bg-surface-alt sm:px-3 sm:text-xs"
+            >
+              {soundOn && audioState !== "waiting-gesture" ? (
+                <>
+                  <Volume2 className="h-3.5 w-3.5 text-punch" />
+                  <span className="hidden sm:inline">BGM</span>
+                </>
+              ) : soundOn ? (
+                <>
+                  <Volume2 className="h-3.5 w-3.5 text-accent" />
+                  <span>Tap for BGM</span>
+                </>
+              ) : (
+                <>
+                  <VolumeX className="h-3.5 w-3.5 text-muted" />
+                  <span className="hidden sm:inline">Muted</span>
+                </>
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleSkipClick}
+            className="rubber-pill shrink-0 cursor-pointer rounded-xl border-[2.5px] border-border-ink bg-surface px-3 py-1.5 font-mono text-[11px] font-bold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] hover:bg-surface-alt sm:px-3.5 sm:text-xs"
+          >
+            Skip Intro →
+          </button>
+        </div>
       </div>
     </div>
   );

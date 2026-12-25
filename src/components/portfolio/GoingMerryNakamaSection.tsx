@@ -1,5 +1,6 @@
 "use client";
 
+import { calm, stageMargin } from "@/lib/calm";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Github } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { getAmbientFrameIntervalMs } from "@/lib/perfProfile";
@@ -197,7 +198,7 @@ export function GoingMerryNakamaSection({
       const l = loop.current;
       const m = move.current;
       l.raf = 0;
-      if (!l.visible || document.hidden || !view.current) return;
+      if ((!l.visible && (l.painted || !sea.current)) || document.hidden || !view.current) return;
 
       const calm = Boolean(still.current?.matches);
       const moving = m.mode !== "rest" || (m.settled && m.open < 1);
@@ -266,7 +267,7 @@ export function GoingMerryNakamaSection({
 
   const wake = useCallback(() => {
     const l = loop.current;
-    if (l.raf || !l.visible || document.hidden) return;
+    if (l.raf || (!l.visible && (l.painted || !sea.current)) || document.hidden) return;
     l.lastDraw = performance.now();
     l.raf = requestAnimationFrame(tick);
   }, [tick]);
@@ -357,7 +358,7 @@ export function GoingMerryNakamaSection({
     );
     seen.observe(root);
     const approach = new IntersectionObserver((entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)), {
-      rootMargin: "120px 0px",
+      rootMargin: stageMargin(getAmbientFrameIntervalMs() > 0),
     });
     approach.observe(root);
     document.addEventListener("visibilitychange", wake);
@@ -378,8 +379,8 @@ export function GoingMerryNakamaSection({
     const host = hostRef.current;
     if (!near || !host) return;
     let cancelled = false;
-    import("./nakamaSeaScene")
-      .then(({ mountNakamaSea }) => {
+    Promise.all([import("./nakamaSeaScene"), calm()])
+      .then(([{ mountNakamaSea }]) => {
         if (cancelled || !view.current) return;
         sea.current = mountNakamaSea(host, {
           dark: dark.current,

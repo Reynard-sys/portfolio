@@ -170,7 +170,7 @@ async function loadTrackBuffer(
     const urls = getPreferredUrls(mode);
     for (const url of urls) {
       try {
-        const res = await fetch(url);
+        const res = await fetch(url, { priority: "low" });
         if (!res.ok) continue;
         const arrayBuf = await res.arrayBuffer();
         const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));

@@ -1,5 +1,7 @@
 "use client";
 
+import { getPerfTier } from "@/lib/perfProfile";
+import { calm, stageMargin } from "@/lib/calm";
 import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import type { ArcadeGame } from "./arcadeGames";
 import type { WanoArcadeHandle } from "./wanoArcadeScene";
@@ -43,7 +45,7 @@ export const WanoArcadeStage = memo(function WanoArcadeStage({
     if (!host) return;
     const io = new IntersectionObserver(
       (entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)),
-      { rootMargin: "220px 0px" }
+      { rootMargin: stageMargin(getPerfTier() === "low") }
     );
     io.observe(host);
     return () => io.disconnect();
@@ -62,8 +64,8 @@ export const WanoArcadeStage = memo(function WanoArcadeStage({
     if (!near || !host || !frame) return;
     let cancelled = false;
     let stop: (() => void) | undefined;
-    import("./wanoArcadeScene")
-      .then(({ mountWanoArcade }) => {
+    Promise.all([import("./wanoArcadeScene"), calm()])
+      .then(([{ mountWanoArcade }]) => {
         if (cancelled) return;
         const scene = mountWanoArcade(host, frame, {
           games,

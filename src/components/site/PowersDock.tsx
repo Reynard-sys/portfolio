@@ -25,15 +25,23 @@ export const PowersDock = React.memo(function PowersDock({
   const haki = HAKI.find((h) => h.id === activeHaki);
   const PillIcon = haki?.icon ?? Flame;
 
-  // The corner belongs to the Log Pose while its globes are there
+  // The corner belongs to the Log Pose's globes, or any controls marked for it, while they are there
   useEffect(() => {
-    const pose = document.getElementById("gl-logpose");
+    const claims = document.querySelectorAll("#gl-logpose, [data-clear-corner]");
     setAside(false);
-    if (!pose) return;
-    const io = new IntersectionObserver((entries) => setAside(Boolean(entries.at(-1)?.isIntersecting)), {
-      rootMargin: "-82% 0px -8% 0px",
-    });
-    io.observe(pose);
+    if (!claims.length) return;
+    const there = new Set<Element>();
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const { target, isIntersecting } of entries) {
+          if (isIntersecting) there.add(target);
+          else there.delete(target);
+        }
+        setAside(there.size > 0);
+      },
+      { rootMargin: "-82% 0px -8% 0px" }
+    );
+    claims.forEach((el) => io.observe(el));
     return () => io.disconnect();
   }, [pathname]);
 

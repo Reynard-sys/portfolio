@@ -5,7 +5,7 @@ import Link from "next/link";
 import { PORTFOLIO_NOW_STATUS } from "@/components/portfolio/portfolioData";
 import { SITE_PAGES } from "./siteNav";
 
-const LINK = "inline-flex min-h-11 items-center text-[15px] font-semibold text-ink hover:text-accent";
+const LINK = "inline-flex min-h-11 min-w-11 items-center text-[15px] font-semibold text-ink hover:text-accent";
 
 /** Every page and every way to get in touch. */
 export const SiteFooter = React.memo(function SiteFooter() {

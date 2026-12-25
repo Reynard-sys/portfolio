@@ -84,6 +84,8 @@ export type ChestPart = "gold" | "chest";
 export interface ChestScene {
   /** Moves the canvas to another host, or back. */
   attach: (host: HTMLElement) => void;
+  /** Builds the shaders off to the side. Resolves when a first draw will not stall. */
+  warm: () => Promise<void>;
   setFrame: (frame: ChestFrame) => void;
   /** Draws a frame. Returns true while coins or the frame are still settling. */
   draw: (state: VaultState, dt: number) => boolean;
@@ -173,6 +175,7 @@ export function createChestScene(opts: { dark: boolean; onLost: () => void }): C
   } catch {
     return null;
   }
+  renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
   const canvas = renderer.domElement;
   Object.assign(canvas.style, { position: "absolute", inset: "0", display: "block" });
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -553,6 +556,11 @@ function liteEnvTexture(dark: boolean): THREE.CanvasTexture {
   const hits: THREE.Intersection[] = [];
 
   return {
+    warm: () =>
+      Promise.race([
+        renderer.compileAsync(scene, camera).then(() => undefined, () => undefined),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 2500)),
+      ]),
     attach: (host) => {
       host.appendChild(canvas);
     },

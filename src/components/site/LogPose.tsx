@@ -1,5 +1,7 @@
 "use client";
 
+import { getPerfTier } from "@/lib/perfProfile";
+import { calm, stageMargin } from "@/lib/calm";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
@@ -43,7 +45,7 @@ export function LogPose() {
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const io = new IntersectionObserver((entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)), { rootMargin: "160px 0px" });
+    const io = new IntersectionObserver((entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)), { rootMargin: stageMargin(getPerfTier() === "low") });
     io.observe(el);
     return () => io.disconnect();
   }, []);
@@ -54,8 +56,8 @@ export function LogPose() {
     const el = host.current;
     if (!near || !el) return;
     let cancelled = false;
-    import("./logPoseScene")
-      .then(({ mountLogPose }) => {
+    Promise.all([import("./logPoseScene"), calm()])
+      .then(([{ mountLogPose }]) => {
         if (cancelled) return;
         scene.current = mountLogPose(el, {
           islands: ports.map((port) => port.island),

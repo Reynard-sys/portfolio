@@ -21,7 +21,7 @@ export const SiteTabBar = React.memo(function SiteTabBar() {
               aria-current={pathname === href ? "page" : undefined}
               className="group flex h-full flex-col items-center justify-center gap-0.5 text-xs font-semibold text-muted aria-[current]:font-bold aria-[current]:text-accent"
             >
-              <span className="grid h-7 w-12 place-items-center rounded-full transition-colors group-aria-[current]:bg-accent group-aria-[current]:text-on-accent">
+              <span className="grid h-7 w-12 place-items-center rounded-full transition-[color,background-color,transform] duration-150 group-active:scale-90 group-aria-[current]:bg-accent group-aria-[current]:text-on-accent">
                 <Icon className="size-5" aria-hidden="true" />
               </span>
               {label}
