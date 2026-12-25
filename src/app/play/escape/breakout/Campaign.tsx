@@ -872,7 +872,11 @@ export default function Campaign() {
               <>
                 <b>{g.room.name}</b>
                 <h2>Down for the count</h2>
-                <p>Your allies and upgrades are safe.</p>
+                <p>
+                  {g.caught
+                    ? "Keepers strike when you heal beside them. Step back first, or wait until they stagger."
+                    : "Your allies and upgrades are safe."}
+                </p>
                 <button
                   className={s.primary}
                   autoFocus

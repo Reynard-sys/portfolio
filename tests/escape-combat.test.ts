@@ -339,3 +339,26 @@ test("a keeper gets used to the same technique, and forgets again after a rest",
   g.time += 6;
   assert.equal(blow(), fresh);
 });
+
+test("healing in a keeper's face draws a blow you can see coming, and standing off does not", () => {
+  for (const kind of ["alpha", "bull", "hanny", "venom", "demon"] as Kind[])
+    for (const [gap, answered] of [[100, true], [300, false]] as const) {
+      const { g, e } = duel(kind, [], gap);
+      e.act = kind === "alpha" ? "chop" : kind === "bull" ? "homer" : kind === "hanny" ? "cleave" : "stab";
+      e.beat = "rest";
+      e.clock = 0;
+      e.span = 2;
+      g.hp = 2;
+      g.haki = g.maxHaki;
+      const was = e.act;
+      let notice = 0, hurt = false;
+      for (let i = 0; i < 45 && !hurt; i++) {
+        const hp = g.hp;
+        step(g, { heal: true });
+        if ((e.beat as string) === "wind") notice++;
+        hurt = g.hp < hp;
+      }
+      assert.equal(e.beat !== "rest" || e.act !== was || hurt, answered, `${kind} at ${gap}`);
+      if (answered) assert.ok(notice >= 18, `${kind} gave ${notice} ticks`);
+    }
+});

@@ -373,6 +373,29 @@ export function useMove(e: Foe, g: Run, id: string) {
   if (m.call) g.shout(e, m.call);
 }
 
+/** Heal in a keeper's face and it cuts its rest short. Its quickest close blow comes, wound up just long enough to see. */
+const PUNISH = 0.34;
+function punish(e: Foe, g: Run) {
+  const gap = Math.abs(g.x - e.x);
+  if (!e.boss || g.focus < 0.1 || e.clock < 0.1 || gap > 210 || Math.abs(g.y - e.y) > 90) return false;
+  if (g.enemies.some((o) => o !== e && o.boss && moveOf(o) && o.beat !== "rest")) return false;
+  const moves = movesOf(e.kind);
+  let best = "";
+  for (const id in moves) {
+    const m = moves[id];
+    const [a, b] = m.near ?? [0, 9999];
+    if ((m.from ?? 1) > e.phase || !m.boxes || gap < a || gap > b || b > 260 || m.wind < PUNISH) continue;
+    // An uppercut sails over somebody kneeling
+    if (!m.boxes(e, 1).some((r) => r[3] > -40)) continue;
+    if (!best || m.wind < moves[best].wind) best = id;
+  }
+  if (!best) return false;
+  useMove(e, g, best);
+  e.clock = e.span - PUNISH;
+  if (!g.caught++) g.say("It saw you heal! Step back first.", 2.4);
+  return true;
+}
+
 function choose(e: Foe, g: Run) {
   const gap = Math.abs(g.x - e.x);
   const moves = movesOf(e.kind);
@@ -592,6 +615,7 @@ export function stepFoe(e: Foe, g: Run) {
     } else {
       e.vx *= airborneClip(m) ? 0.8 : 0.84;
       m.during?.(e, g, u, t);
+      if (punish(e, g)) return;
       if (e.clock >= e.span) {
         setAct(e, "idle");
         const rule = keeperRules[e.kind];

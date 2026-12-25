@@ -263,7 +263,7 @@ export function touch(g: Run, e: Foe) {
     if (++e.chill < 3) return;
     e.chill = 0;
     if (e.boss) {
-      e.poise += 2;
+      e.poise += 0.6;
       return;
     }
     e.frozen = 1.3;

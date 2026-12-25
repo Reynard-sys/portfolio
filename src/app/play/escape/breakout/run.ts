@@ -245,6 +245,8 @@ export class Run {
   hp = 6;
   haki = 6;
   focus = 0;
+  /** Times in this fight a keeper has caught him healing beside it. */
+  caught = 0;
 
   platforms: Platform[] = [];
   onGround = true;
@@ -790,6 +792,7 @@ export class Run {
     this.cameraCut = true;
     this.lastStrike = NEVER;
     this.throwAt = NEVER;
+    this.caught = 0;
   }
 
   /** Recover onto the last breather / solid ledge after hitting spikes/lava/pit/rising hazard. */

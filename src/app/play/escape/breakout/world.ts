@@ -63,7 +63,7 @@ export const allies = {
   "Mr. 3": "Halves fire and poison damage",
   "Bon Clay": "Unlocks the cargo lift bypass",
   Inazuma: "Gain 20% more Haki per hit",
-  Ivankov: "Heal 40% faster",
+  Ivankov: "Heal faster",
   Jinbe: "Dash recovers faster",
 };
 
