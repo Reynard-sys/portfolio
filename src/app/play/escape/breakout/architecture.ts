@@ -1031,28 +1031,6 @@ export function drawSculptedPlatform(c: Pen, p: Platform, fallbackBiome: Biome, 
   }
 
   const drawPlatformBody = () => {
-    // 1. High-Speed Express Rail
-    if (style === "rail") {
-      for (let bx = x + 32; bx < x + w - 24; bx += 84) {
-        c.fillStyle = th.deep;
-        c.beginPath();
-        c.moveTo(bx - 12, y + 18);
-        c.lineTo(bx + 12, y + 18);
-        c.lineTo(bx, y + 36);
-        c.closePath();
-        c.fill();
-      }
-      box(c, x, y, w, 19, INK);
-      box(c, x, y, w, 4, GOLD);
-      box(c, x, y + 12, w, 3, "#9c6434");
-      for (let i = 0; i < w; i += 56) {
-        const [tail, tip] = p.west ? [30, 20] : [20, 30];
-        line(c, x + i + tail, y + 5, x + i + tip, y + 9, GOLD, 2);
-        line(c, x + i + tip, y + 9, x + i + tail, y + 13, GOLD, 2);
-      }
-      return;
-    }
-
     // 2. Heavy Chain-Hoisted Cargo Lift (Silksong Deep Docks forge elevator!)
     if (style === "lift") {
       for (const dx of [44, w - 44]) {

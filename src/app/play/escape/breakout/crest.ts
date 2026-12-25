@@ -279,7 +279,7 @@ export function touch(g: Run, e: Foe) {
     g.ring(e.x, y, "#ff9a3c", 120);
     g.spawnBurst(e.x, y, 18, "#ffb04a", { speed: 330, up: 90, size: 5, kind: "ember", gravity: -40, life: 0.5 });
     g.cue("cast");
-    for (const o of g.enemies) if (Math.hypot(o.x - e.x, o.y - e.y) < 116) g.hit(o, g.power * 0.9);
+    for (const o of g.enemies) if (Math.hypot(o.x - e.x, o.y - e.y) < 116) g.hit(o, g.power * (o.boss ? 0.35 : 0.9));
   }
 }
 

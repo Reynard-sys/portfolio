@@ -623,7 +623,7 @@ const roarOf = (kind: Kind): Voice => (kind === "venom" || kind === "demon" ? "r
 const yelpOf = (kind: Kind): Voice =>
   kind === "guard" || kind === "shield" || kind === "axe" || kind === "hanny"
     ? "yelp:guard"
-    : kind === "wolf" || kind === "white" ? "yelp:wolf" : kind === "bat" ? "yelp:eye" : "yelp:beast";
+    : kind === "wolf" || kind === "white" ? "yelp:wolf" : kind === "bat" || kind === "veil" ? "yelp:eye" : "yelp:beast";
 
 function releaseOf(e: Foe, clip: Clip): Voice | undefined {
   if (clip === "roar" || clip === "howl") return undefined;
@@ -673,7 +673,7 @@ export function combatAudio(play: Play) {
             play("impact:kill", o);
             if (!e.boss) play("die:small", o);
           } else {
-            play(e.kind === "shield" || e.kind === "axe" ? "impact:steel" : "impact:flesh", o);
+            play(e.kind === "shield" || e.kind === "axe" || e.kind === "toll" || e.kind === "tally" ? "impact:steel" : "impact:flesh", o);
             if (Math.random() < (e.boss ? 0.14 : 0.6)) play(yelpOf(e.kind), o);
           }
         }

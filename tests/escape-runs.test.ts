@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Run } from "../src/app/play/escape/breakout/run";
-import { flipState, hazardPos, retractState, world, zoneAt } from "../src/app/play/escape/breakout/world";
+import { flies, flipState, hazardPos, retractState, world, zoneAt } from "../src/app/play/escape/breakout/world";
 
 // Every long run, played along its intended line by a hand that is never frame-perfect.
 type Step = ["ring", number, number?] | ["pogo", number, number?] | ["land", number, number, number] | ["chimney", number, number, number] | ["rise", number, number] | ["thermal", number, number] | ["soar", number, number, number];
@@ -231,9 +231,11 @@ test("every soar beam delivers you to its own ledge and never far past it", () =
       g.teleport(beam.x, beam.y);
       let peak = beam.y;
       let landed = false;
-      for (let t = 0; t < 140 && !landed; t++) {
+      let gone = false;
+      for (let t = 0; t < 200 && !landed; t++) {
         g.enemies = [];
-        g.step({ dir: g.soar || t < 4 ? 0 : lean, aim: t < 4 ? -1 : 0, jump: t === 2, jumpHeld: true, hit: false, cast: false });
+        gone ||= g.soar > 0;
+        g.step({ dir: g.soar || !gone ? 0 : lean, aim: gone ? 0 : -1, jump: t === 2, jumpHeld: true, hit: false, cast: false });
         peak = Math.min(peak, g.y);
         landed = t > 10 && g.onGround && Math.abs(g.y - beam.top!) < 30;
       }
@@ -253,7 +255,7 @@ test("every prisoner's keeper stands on rock for its whole round, clear of bench
   for (const e of new Run().enemies) {
     const name = `${e.kind} at ${e.x}, ${e.y}`;
     assert.ok(!rockAt(e.x, e.y - 30), `${name} stands in a wall`);
-    if (e.kind !== "bat") for (let x = e.lo; x <= e.hi; x += 10) assert.ok(rockAt(x, e.y + 5) && !rockAt(x, e.y - 20), `${name} runs out of floor at ${x}`);
+    if (!flies(e.kind)) for (let x = e.lo; x <= e.hi; x += 10) assert.ok(rockAt(x, e.y + 5) && !rockAt(x, e.y - 20), `${name} runs out of floor at ${x}`);
     for (const { item } of world.cells) assert.ok(Math.hypot(item.x - e.x, item.y - e.y) >= 200, `${name} crowds ${item.id}`);
     for (const h of world.hazards) if (h.type === "spring") assert.ok(Math.hypot(h.x - e.x, h.y - e.y) >= 200, `${name} crowds a spring`);
   }
@@ -275,7 +277,7 @@ test("the sealed fights cannot be walked, climbed, clawed or soared out of, and 
         g.hp = 6;
         g.invuln = 9;
         if (roll() < 0.02) dir = -dir;
-        if (roll() < 0.01) up = 40;
+        if (roll() < 0.01) up = 70;
         const soar = up-- > 0;
         g.step({ dir: soar && g.onGround ? 0 : dir, aim: soar ? -1 : 0, clawHeld: soar, claw: !soar && roll() < 0.03, jump: !soar && roll() < 0.12, jumpHeld: true, hit: false, cast: false, dash: roll() < 0.03 });
         assert.ok(g.x > a.x - 80 && g.x < a.x + a.w + 80 && g.y > a.y - 70 && g.y < a.y + a.h + 60, `${a.id} leaks at ${Math.round(g.x)}, ${Math.round(g.y)}`);

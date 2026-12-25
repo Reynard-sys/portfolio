@@ -1,3 +1,4 @@
+import type { Part } from "./joints";
 import { world, type Point } from "./world";
 import type { Foe } from "./foes";
 import { bodies, stagger } from "./foes";
@@ -36,6 +37,8 @@ export type Bolt = Point & {
   /** Caught in a Black Hole and on its way in. */
   eaten?: boolean;
   owner?: Foe;
+  /** The part of its owner it comes out of. Where it can hurt is unchanged: only the drawing starts there. */
+  part?: Part;
   hit: Set<Foe>;
 };
 
@@ -152,7 +155,8 @@ export function stepShots(g: Run) {
   }
   // Never more floor denied than there is floor to stand on
   const pools = g.bolts.filter((b) => b.kind === "pool" && !b.friendly && b.life > 0.3);
-  for (const b of pools.slice(0, Math.max(0, pools.length - 6))) b.life = 0.3;
+  const most = g.enemies.some((e) => e.kind === "demon") ? 4 : 6;
+  for (const b of pools.slice(0, Math.max(0, pools.length - most))) b.life = 0.3;
   g.bolts = g.bolts.filter((b) => b.life > 0);
 }
 

@@ -45,7 +45,7 @@ test("only a directed landing mantles a near-miss ledge, from either side", () =
   }
 });
 
-test("holding dash turns into a sprint that lasts through a jump and ends on release or reversal", () => {
+test("holding dash turns into a sprint that lasts through a jump, turns with you and ends on release", () => {
   const leap = (hold: boolean) => {
     const g = new Run();
     g.mark("Dash");
@@ -67,10 +67,44 @@ test("holding dash turns into a sprint that lasts through a jump and ends on rel
   for (let i = 0; i < 6; i++) step(run.g, { dir: 1 });
   assert.ok(!run.g.sprint && run.g.vx === 360);
 
-  const g = leap(true).g;
-  g.sprint = true;
+  const g = new Run();
+  g.mark("Dash");
+  g.teleport(1680, 6160);
+  step(g, { dir: 1, dash: true, dashHeld: true });
+  for (let i = 0; i < 24; i++) step(g, { dir: 1, dashHeld: true });
+  // On his heel, with Dash still down
   step(g, { dir: -1, dashHeld: true });
+  for (let i = 0; i < 14; i++) step(g, { dir: -1, dashHeld: true });
+  assert.ok(g.sprint && g.vx === -580, "a held sprint turns round");
+  // Rolling from one key to the other leaves a gap of a tick or two
+  for (let i = 0; i < 3; i++) step(g, { dashHeld: true });
+  assert.ok(g.sprint);
+  step(g, { dir: 1 });
   assert.equal(g.sprint, false);
+});
+
+test("an air dash keeps its sprint, and a dash from a wall leaves the wall", () => {
+  const g = new Run();
+  g.mark("Dash", "Climb");
+  g.enemies = [];
+  g.teleport(1680, 6160);
+  step(g, { dir: 1, jump: true, jumpHeld: true });
+  for (let i = 0; i < 8; i++) step(g, { dir: 1, jumpHeld: true });
+  step(g, { dir: 1, dash: true, dashHeld: true, jumpHeld: true });
+  for (let i = 0; i < 12; i++) step(g, { dir: 1, dashHeld: true, jumpHeld: true });
+  assert.ok(!g.onGround && g.vx >= 580, `air speed ${g.vx}`);
+
+  const w = new Run();
+  w.mark("Dash", "Climb");
+  w.enemies = [];
+  w.teleport(1680, 6160);
+  w.onGround = false;
+  w.y -= 90;
+  w.wallDir = w.face = 1;
+  const from = w.x;
+  step(w, { dir: 1, dash: true });
+  for (let i = 0; i < 6; i++) step(w, {});
+  assert.ok(w.x < from - 60, "dashed off the wall");
 });
 
 test("damage throws the player away from the blow and a pit retry fades in on safe ground", () => {
@@ -270,6 +304,7 @@ test("the last beam in the Switchback carries you to the landing and its bench",
   g.mark("Dash", "Climb", "Double", "Stretch", "Soar", "Flame");
   g.teleport(7410, 10240);
   step(g, { aim: -1, jump: true, jumpHeld: true });
+  for (let i = 0; i < 60 && !g.soar; i++) step(g, { aim: -1 });
   for (let i = 0; i < 160 && g.cell !== "cell7"; i++) step(g, { dir: g.y < 9240 && g.x < 7640 ? 1 : 0 });
   assert.equal(g.cell, "cell7");
   assert.equal(g.hp, 6);

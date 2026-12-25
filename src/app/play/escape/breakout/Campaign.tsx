@@ -8,6 +8,7 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronsRight,
+  ChevronsUp,
   Compass,
   Flame,
   Hand,
@@ -24,10 +25,14 @@ import {
   Zap,
 } from "lucide-react";
 import { leaning } from "./steer";
-import { BOSS_NAMES, MiniMap, PrisonMap } from "./PrisonMap";
+import { Tale } from "./TaleView";
+import { chapters, inkMarks } from "./tale";
+import { Atlas } from "./Atlas";
+import { BOSS_NAMES, MiniMap } from "./PrisonMap";
 import { draw, loadArt } from "./draw";
 import { Run, readSave, SAVE, type Save } from "./run";
-import { crests, floorNumber, world, type Crest } from "./world";
+import { boonOf } from "./boons";
+import { captives, crests, floorNumber, floors, SOAR_CHARGE, world, type Crest } from "./world";
 import { GamepadTracker, readGamepads, rumble } from "../gamepad";
 import { soundBank } from "../sound";
 import { ambience } from "./score";
@@ -72,7 +77,7 @@ const keys = [
   ["Crest skill", "K", "RB"],
   ["Dash · hold to sprint", "Shift", "RT"],
   ["Clawline (Horizontal)", "Q / V", "LT"],
-  ["Silk Soar (Ground / Beacon)", "Hold W + Q", "Hold ↑ + LT"],
+  ["Silk Soar · hold until it launches", "Hold W + Q", "Hold ↑ + LT"],
   ["Dive in air", "↓ + K", "↓ + RB"],
   ["Haki Burst", "↑ + K", "↑ + RB"],
   ["Toggle Mini-Map", "Tab", "—"],
@@ -104,7 +109,7 @@ const THUMP: Partial<Record<string, [number, number, number]>> = {
   slam: [220, 1, 0.6],
 };
 const clock = (v: number) => Math.floor(v / 60) + ":" + String(Math.floor(v % 60)).padStart(2, "0");
-type Screen = "title" | "help" | "restart" | Run["panel"];
+type Screen = "title" | "help" | "restart" | "notes" | Run["panel"];
 function KeyList() {
   return (
     <div className={s.keys}>
@@ -118,6 +123,39 @@ function KeyList() {
     </div>
   );
 }
+/** What he has just gained, and the keys for it. It cannot be dismissed by the press that picked it up. */
+function BoonCard({ id, pad, close }: { id: string; pad: 0 | 1 | 2; close: () => void }) {
+  const [ready, setReady] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const wait = setTimeout(() => setReady(true), 650);
+    return () => clearTimeout(wait);
+  }, []);
+  useEffect(() => {
+    if (ready) button.current?.focus();
+  }, [ready]);
+  const boon = boonOf(id);
+  if (!boon) return null;
+  const Icon = boonIcon[id] ?? Sparkles;
+  const Button = boonButton[id];
+  return (
+    <div className={s.boon}>
+      <b>{id in crests ? "New crest" : "New ability"}</b>
+      <span className={s.boonSeal}>{id in crests ? <CrestIcon name={id as Crest} /> : <Icon size={46} />}</span>
+      <h2>{boon.name}</h2>
+      <p>{boon.line}</p>
+      <kbd>
+        {pad === 2 && Button && <Button size={17} aria-hidden />} {boon.how[pad]}
+      </kbd>
+      <button ref={button} className={s.primary} disabled={!ready} onClick={close}>
+        Continue
+      </button>
+    </div>
+  );
+}
+const boonIcon: Record<string, typeof Zap> = { Dash: ChevronsRight, Dive: ArrowDown, Climb: Hand, Stretch: Anchor, Double: ChevronsUp, Soar: ArrowUp, Ivankov: Zap };
+/** The picture on the touch button that does it. */
+const boonButton: Record<string, typeof Zap> = { Dash: ChevronsRight, Dive: Zap, Climb: ArrowUp, Stretch: Anchor, Double: ArrowUp, Soar: Anchor, Ivankov: Zap };
 function CrestIcon({ name }: { name: Crest }) {
   const Icon = name === "Flame" ? Flame : name === "Light" ? Zap : name === "Dark" ? Skull : Sparkles;
   return (
@@ -153,7 +191,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
       <div className={s.health}>
         <CrestIcon name={g.crest} />
         <div>
-          <div className={s.hearts} data-low={g.hp > 0 && g.hp <= 1} aria-label={g.hp + " of " + g.maxHP + " health"}>
+          <div className={s.hearts} data-poisoned={g.poisoned} data-low={g.hp > 0 && g.hp <= 1} aria-label={g.hp + " of " + g.maxHP + " health"}>
             {Array.from({ length: g.maxHP }, (_, i) => (
               <span key={i}>
                 <Heart fill="#302238" />
@@ -173,6 +211,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
           <small>
             {g.crest}　 {Math.floor(g.haki)} / {g.maxHaki} Haki {g.fury ? " · Fury " + g.fury : ""}
           </small>
+          {g.poisoned && <strong className={s.poison}>Poisoned · Weaker blows</strong>}
           {g.focus > 0 && (
             <div className={s.meter}>
               <i style={{ width: (g.focus / g.healTime) * 100 + "%" }} />
@@ -203,7 +242,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
                     className={s.soarFill}
                     style={{
                       width:
-                        (g.soar > 0 ? 100 : Math.min(100, (g.soarCharge / 0.22) * 100)) + "%",
+                        (g.soar > 0 ? 100 : Math.min(100, (g.soarCharge / SOAR_CHARGE) * 100)) + "%",
                     }}
                   />
                   <ArrowUp size={12} />
@@ -300,7 +339,13 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
           {prompt}
         </div>
       )}
-      {g.room.id === "dock" && !g.notice && !prompt && (
+      {g.learning && !prompt && !g.notice && boonOf(g.learning) && (
+        <div className={s.prompt}>
+          <kbd>{boonOf(g.learning)!.how[gamepad ? 1 : compact ? 2 : 0]}</kbd> {boonOf(g.learning)!.name}
+        </div>
+      )}
+      {!g.learning && !prompt && !g.notice && g.time < g.crestTill && <div className={s.prompt}>Equip your new crest at a snail</div>}
+      {g.room.id === "dock" && !g.notice && !prompt && !g.learning && (
         <div className={s.tips}>
           {gamepad
             ? "Stick   Move      A   Hold to jump higher      X   Strike      LB   Parry"
@@ -339,14 +384,17 @@ export default function Campaign() {
   const audio = useRef<AudioContext | null>(null),
     alert = useRef<HTMLAudioElement | null>(null);
   function show(next: Screen) {
+    const from = current.current;
     current.current = next;
     setScreen(next);
     // Movement keys still held when a menu opens should still count when it closes
-    if (next !== "play" && next !== "chart" && next !== "cell") down.current.clear();
+    if (next !== "play" && next !== "chart" && next !== "cell" && next !== "boon") down.current.clear();
     taps.current.clear();
     if (next !== "play") alert.current?.pause();
-    if (game.current && next !== "help" && next !== "title" && next !== "restart")
+    if (game.current && next !== "help" && next !== "notes" && next !== "title" && next !== "restart")
       game.current.panel = next;
+    // Only reading the card puts it away. A map opened while he is still holding it up does not
+    if (next === "play" && from === "boon") game.current?.closeBoon();
     music();
   }
   /** The score follows the room, swells for a fight and rests with the menus. */
@@ -420,6 +468,8 @@ export default function Campaign() {
         setUnavailable(true);
       }
     };
+    g.tellStories();
+    g.taleCalm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     game.current = g;
     // Lets the playtest rig hold the clock and look at single ticks. Never in a normal build.
     if (LAB) lab.run = g;
@@ -457,8 +507,11 @@ export default function Campaign() {
       pressed = taps.current;
     function back() {
       const sc = current.current;
-      if (sc === "play") show("chart");
-      else if (sc === "cell" || sc === "chart") show("play");
+      // A scene is only left on purpose, by holding
+      if (sc === "play" && (game.current?.tale || game.current?.dying)) return;
+      else if (sc === "play") show("chart");
+      else if (sc === "cell" || sc === "chart" || sc === "boon") show("play");
+      else if (sc === "notes") show("chart");
       else if (sc === "help") show(game.current ? "chart" : "title");
       else if (sc === "restart") show("title");
     }
@@ -479,9 +532,15 @@ export default function Campaign() {
       const code = ev.code;
       if (ev.type === "keyup") {
         keys.delete(binding[code]);
+        if (code === "Escape") keys.delete("jump");
         return;
       }
       if (ev.metaKey || ev.altKey || ev.ctrlKey) return;
+      if (code === "Escape" && current.current === "play" && game.current?.tale) {
+        if (!ev.repeat) keys.add("jump");
+        ev.preventDefault();
+        return;
+      }
       if (code === "Escape" || code === "KeyM") {
         if (!ev.repeat) back();
         ev.preventDefault();
@@ -519,7 +578,7 @@ export default function Campaign() {
       }
     }
     function blur() {
-      if (current.current === "play") back();
+      if (current.current === "play" && !game.current?.tale) back();
       keys.clear();
       pressed.clear();
     }
@@ -570,6 +629,12 @@ export default function Campaign() {
         });
         if (!silent.current) combat.current?.watch(g);
         pressed.clear();
+        if (g.panel === "dead") {
+          // No menu between a defeat and the next try
+          const hint = g.caught > 0;
+          g.respawn();
+          if (hint) g.say("Keepers strike when you heal beside them. Step back first", 4);
+        }
         if (g.panel !== "play") {
           show(g.panel);
           break;
@@ -637,7 +702,7 @@ export default function Campaign() {
     <main id="main-content" ref={root} className={s.root} data-title={title}>
       <canvas ref={canvas} aria-label="The Great Escape, action platformer" />
       {title && (
-        <div className={s.title}>
+        <div className={s.title} inert={screen !== "title"}>
           <header>
             <Link href="/play" prefetch={false}>
               <ArrowLeft size={18} /> Arcade
@@ -653,7 +718,7 @@ export default function Campaign() {
             </p>
             <div data-actions className={s.actions}>
               {saved && (
-                <button className={s.primary} onClick={() => start(saved)}>
+                <button className={s.primary} autoFocus onClick={() => start(saved)}>
                   Continue <ArrowRight />
                 </button>
               )}
@@ -680,7 +745,20 @@ export default function Campaign() {
           </footer>
         </div>
       )}
-      {screen === "play" && g && (
+      {screen === "play" && g?.tale && (
+        <Tale
+          g={g}
+          gamepad={gamepad}
+          compact={compact}
+          onPress={(on) => {
+            if (on) {
+              down.current.add("jump");
+              taps.current.add("jump");
+            } else down.current.delete("jump");
+          }}
+        />
+      )}
+      {screen === "play" && g && !g.tale && (
         <>
           <Hud g={g} gamepad={gamepad} compact={compact} />
           {showMiniMap && !compact && !g.ending && <MiniMap g={g} onOpenMap={() => show("chart")} />}
@@ -756,7 +834,7 @@ export default function Campaign() {
           <section
             role="dialog"
             aria-modal="true"
-            aria-label={screen === "chart" ? "Impel Down Prison Map" : screen}
+            aria-label={screen === "chart" ? "Prison chart" : screen === "boon" ? "New ability" : screen}
             data-actions
             className={s.panel}
             data-wide={screen === "cell"}
@@ -772,7 +850,7 @@ export default function Campaign() {
                   Haki or change crests. A heal mends two hearts for five Haki, on foot or in the air, and a
                   blow breaks it. Step away from a keeper before you try. A cast costs three.
                 </p>
-                <button className={s.primary} onClick={() => show(g ? "chart" : "title")}>
+                <button className={s.primary} autoFocus onClick={() => show(g ? "chart" : "title")}>
                   Back
                 </button>
               </>
@@ -782,7 +860,7 @@ export default function Campaign() {
                 <h2>Start over?</h2>
                 <p>This replaces your current campaign save.</p>
                 <div className={s.actions}>
-                  <button className={s.secondary} onClick={() => show("title")}>
+                  <button className={s.secondary} autoFocus onClick={() => show("title")}>
                     Cancel
                   </button>
                   <button className={s.primary} onClick={() => start()}>
@@ -792,32 +870,17 @@ export default function Campaign() {
               </>
             )}
             {g && screen === "chart" && (
-              <>
-                <header className={s.mapHeader}>
-                  <div className={s.mapTitleGroup}>
-                    <b>Impel Down · Architectural Chart</b>
-                    <div className={s.mapRunMeta}>
-                      <span>{g.zone.name}</span>
-                      <i>·</i>
-                      <span>{g.depthMeters === 0 ? "0m Surface" : `${g.depthMeters}m`}</span>
-                      <i>·</i>
-                      <span>
-                        Retry: {world.cells.find((c) => c.item.id === g.cell)?.zone.name ?? "Infiltration Dock"}
-                      </span>
-                      <i>·</i>
-                      <span>{clock(g.seconds)}</span>
-                    </div>
-                  </div>
-                  <div className={s.mapHeaderActions}>
-                    <button className={s.primary} onClick={resume} autoFocus>
+              <Atlas
+                g={g}
+                actions={
+                  <>
+                    <button data-main onClick={resume} autoFocus>
                       Resume
                     </button>
-                    <button className={s.secondary} onClick={() => show("help")}>
-                      Controls
-                    </button>
+                    <button onClick={() => show("notes")}>Notebook</button>
+                    <button onClick={() => show("help")}>Controls</button>
                     {audioButton}
                     <button
-                      className={s.secondary}
                       onClick={() => {
                         g.persist(g.save());
                         game.current = null;
@@ -826,11 +889,11 @@ export default function Campaign() {
                     >
                       Save & quit
                     </button>
-                  </div>
-                </header>
-                <PrisonMap g={g} />
-              </>
+                  </>
+                }
+              />
             )}
+            {g && screen === "boon" && g.claiming && <BoonCard id={g.claiming.id} pad={gamepad ? 1 : compact ? 2 : 0} close={resume} />}
             {g && screen === "cell" && (
               <>
                 <b>Den Den Mushi · {g.room.name}</b>
@@ -850,6 +913,7 @@ export default function Campaign() {
                         key={name}
                         data-chosen={g.crest === name}
                         disabled={!open}
+                        autoFocus={g.crest === name}
                         onClick={() => {
                           g.equip(name);
                           resume();
@@ -868,44 +932,49 @@ export default function Campaign() {
                 </button>
               </>
             )}
-            {g && screen === "dead" && (
+            {g && screen === "notes" && (
               <>
-                <b>{g.room.name}</b>
-                <h2>Down for the count</h2>
-                <p>
-                  {g.caught
-                    ? "Keepers strike when you heal beside them. Step back first, or wait until they stagger."
-                    : "Your allies and upgrades are safe."}
-                </p>
-                <button
-                  className={s.primary}
-                  autoFocus
-                  onClick={() => {
-                    g.respawn();
-                    resume();
-                  }}
-                >
-                  Return to {world.cells.find((c) => c.item.id === g.cell)?.zone.name ?? "the dock"}
+                <b>Orsa’s ink</b>
+                <h2>Notebook</h2>
+                <p>Everything she has told you, and the notes you’ve found on the walls.</p>
+                <div className={s.notebook}>
+                  {[
+                    ...chapters.filter(([id]) => g.has("tale:" + id)),
+                    ...inkMarks.filter((m) => g.has("ink:" + m.id)).map((m) => ["ink:" + m.id, `${m.title} · ${m.by}`] as const),
+                  ].map(([id, name]) => (
+                    <button key={id} onClick={() => { g.retell(id); resume(); }}>
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                <p>{inkMarks.filter((m) => g.has("ink:" + m.id)).length} of {inkMarks.length} wall notes found</p>
+                <button className={s.primary} autoFocus onClick={() => show("chart")}>
+                  Back
                 </button>
               </>
             )}
             {g && screen === "end" && (
               <>
                 <b>
-                  {g.trueEnding ? "True ending  /  Breakout Squad" : "The escape"}　 ·　{" "}
+                  {g.trueEnding ? "True ending" : "The escape"}　 ·　{" "}
                   {clock(g.seconds)}
                 </b>
-                <h2>{g.trueEnding ? "All hands aboard" : "Through the gates"}</h2>
+                <h2>{g.trueEnding ? "Nobody left behind" : "Through the gates"}</h2>
+                <ul className={s.roll}>
+                  {captives.map(([name, floor]) => (
+                    <li key={name} data-free={g.has(name)}>
+                      {g.has(name) ? <Heart size={15} fill="currentColor" /> : <LockKeyhole size={15} />}
+                      <strong>{name}</strong>
+                      <small>{g.has(name) ? "Free" : `Still in ${floors[floor]}`}</small>
+                    </li>
+                  ))}
+                </ul>
                 <p>
-                  {g.trueEnding
-                    ? "Jinbe’s whale sharks clear the way, Bon Clay dances on the rail, and nobody is left behind. The Gates of Justice swing wide. Next stop, Marineford!"
-                    : "Magellan sinks back into his own venom. You leap aboard alone and slip out as the gates close behind you. Some friends are still down there."}
-                </p>
-                <p>
-                  {g.crew.length}/6 allies rescued · {g.deaths} defeats
+                  {g.crew.length} of 6 freed · {g.deaths} {g.deaths === 1 ? "defeat" : "defeats"}
                 </p>
                 <button
                   className={s.primary}
+                  autoFocus
                   onClick={() => {
                     game.current = null;
                     show("title");

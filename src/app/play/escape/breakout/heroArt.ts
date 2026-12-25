@@ -1,14 +1,14 @@
 import { pool, sprite, type PrisonArt } from "../prisonArt";
 import { drawBoarding } from "./allyArt";
 import { FAR, FLIGHT, heroGo, sceneTime, seat } from "./shipArt";
-import { paintCel } from "../gearFive";
+import { paintCel, steady } from "../gearFive";
 import { heroCels } from "../heroCels";
 import type { Pen } from "../cel";
-import { crests, world, type Crest } from "./world";
+import { crests, SOAR_CHARGE, world, type Crest } from "./world";
 import { bodies } from "./foes";
 import { clamp, SPARK, type Run } from "./run";
 import {
-  cel, cloud, crescent, crystal, drawEndings, drawnFist, fire, fires, fork, lendHero, lick, murk, paint, path, poly,
+  cel, cloud, crescent, crystal, drawEndings, drawnFist, fire, fires, fork, lendHero, lick, murk, paint, path, poly, puff,
   rnd, rubble, smooth, stamp, star, stretchArm, swirl, TAU, tone, unit, wisp, type Tongue, type V,
 } from "./shotArt";
 
@@ -28,6 +28,7 @@ type Mem = {
   turnAt: number; dashAt: number; diveAt: number; slamAt: number; hurtAt: number; parryAt: number; wonAt: number; readyAt: number;
   ran: number; restedAt: number; ateAt: number; stopAt: number; stopDir: number; flipAt: number; jumpAt: number; wallAt: number; idleAt: number;
   dashX: number; dashY: number; path: Seen[];
+  clawAt: number; fastAt: number; pullAt: number; soarAt: number; soarEnd: number; loadAt: number; fallAt: number; goAt: number; dropAt: number; fell: number; hard: boolean; claw: boolean; pull: boolean; soar: boolean;
 };
 const memory = new WeakMap<Run, Mem>();
 const sliding = (g: Run) => !g.onGround && g.wallDir === g.face && g.has("Climb") && g.vy > 0 && g.vy <= 112;
@@ -36,6 +37,7 @@ const fresh = (g: Run): Mem => ({
   double: g.double, ground: g.onGround, wall: false, idle: false, crest: g.crest,
   turnAt: NEVER, dashAt: NEVER, diveAt: NEVER, slamAt: NEVER, hurtAt: NEVER, parryAt: NEVER, wonAt: NEVER, readyAt: NEVER,
   ran: 0, restedAt: NEVER, ateAt: NEVER, stopAt: NEVER, stopDir: 1, flipAt: NEVER, jumpAt: NEVER, wallAt: NEVER, idleAt: g.time, dashX: g.x, dashY: g.y, path: [],
+  clawAt: NEVER, fastAt: NEVER, pullAt: NEVER, soarAt: NEVER, soarEnd: NEVER, loadAt: NEVER, fallAt: g.time, goAt: NEVER, dropAt: g.time, fell: 0, hard: false, claw: false, pull: false, soar: false,
 });
 /** The simulation keeps few stamps, so the drawing notes when each state began. */
 function recall(g: Run) {
@@ -61,11 +63,28 @@ function recall(g: Run) {
   // Only a real run ends in a skid, not the shuffle of a blow
   const running = g.onGround && Math.abs(g.vx) > 230 && !g.swing && now - g.lastStrike > 0.3;
   if (running) m.ran += now - m.time;
-  if (g.onGround && Math.abs(g.vx) < 60 && m.ran > 0.12) {
+  // The skid starts as he digs his heels in, not once he has already stopped
+  // Coming out of a dash into a run is not a stop, so only a speed below running counts.
+  if (Math.abs(g.vx) > 420) m.fastAt = now;
+  if (g.onGround && !g.sprint && !g.dash && Math.abs(g.vx) < 340 && Math.abs(g.vx) < Math.abs(m.vx) - 15 && m.ran > 0.12) {
     m.stopAt = now;
     m.stopDir = Math.sign(m.vx) || g.face;
+    m.hard = now - m.fastAt < 0.14;
+    m.ran = 0;
   }
   if (Math.abs(g.vx) < 60 || g.swing) m.ran = 0;
+  if (g.onGround && Math.abs(g.vx) > 40 && Math.abs(m.vx) <= 40 && now - g.landedAt > 0.1) m.goAt = now;
+  if (g.claw && !m.claw) m.clawAt = now;
+  if (g.claw?.phase === "pull" && !m.pull) m.pullAt = now;
+  if (g.soar > 0 && !m.soar) m.soarAt = now;
+  if (g.soar <= 0 && m.soar) m.soarEnd = now;
+  if (g.soarCharge > 0 && m.loadAt < now - 0.4) m.loadAt = now;
+  if (g.onGround || g.vy < 455 || g.dash || g.claw) m.fallAt = now;
+  if (g.onGround && !m.ground) m.fell = now - m.dropAt;
+  if (g.onGround || g.vy <= 0 || g.dash || g.claw || g.dive || sliding(g)) m.dropAt = now;
+  m.claw = Boolean(g.claw);
+  m.pull = g.claw?.phase === "pull";
+  m.soar = g.soar > 0;
   if (!g.onGround && m.double && !g.double && g.vy < -300) m.flipAt = now;
   if (!g.onGround && m.ground && g.vy < 0) m.jumpAt = now;
   if (sliding(g) && !m.wall) m.wallAt = now;
@@ -91,12 +110,22 @@ function drawing(g: Run, m: Mem, leap: number, reduce: boolean): Pose {
     ({ sheet, index, height, lift, shift, angle: reduce ? 0 : angle, dir });
   const jump = (i: number, lift = 0) => pose("jump", i, jumpHeights[i], lift);
   const run = () => {
-    const i = Math.floor(g.stride / 15) % 12;
-    return pose("run", i, strideHeights[i % 6], strideLifts[i % 6]);
+    // Pushes off from the back foot before the first stride
+    if (now - m.goAt < 0.05 && !g.sprint) return now - m.goAt < 0.03 ? pose("jump", 11, 62, 0, 0, 0.1) : pose("run", 3, 62, 0, 0, 0.06);
+    // A sprint covers more floor with each stride, lower and leaning into it
+    const i = Math.floor(g.stride / (g.sprint ? 24 : 15)) % 12;
+    return g.sprint ? pose("run", i, strideHeights[i % 6] - 4, strideLifts[i % 6] * 1.3, 3, 0.12) : pose("run", i, strideHeights[i % 6], strideLifts[i % 6]);
   };
   const moving = Math.abs(g.vx) > 20 && g.onGround;
   const charging = moving && Math.abs(g.vx) > 200;
 
+  if (g.dying) {
+    // Thrown back, then down on his heels and sinking
+    const u = now - m.hurtAt, back = -Math.sign(g.vx || -g.face);
+    if (!g.onGround || u < 0.22) return pose("guard", u < 0.06 ? 4 : 5, 71, 3, 0, -0.18 - Math.min(0.5, u * 0.9), back);
+    const sink = clamp((u - 0.22) / 0.4, 0, 1);
+    return pose("guard", 6, 60 - sink * 8, 0, 0, 0.05 + sink * 0.16, back);
+  }
   if (g.hurt) {
     const u = now - m.hurtAt, back = -Math.sign(g.vx || -g.face);
     return u < 0.05 ? pose("guard", 4, 72, 0, 0, -0.12, back) : u < 0.17 ? pose("guard", 5, 69, 3, 0, -0.22, back) : pose("guard", 6, 62, 0, 0, 0, back);
@@ -109,8 +138,39 @@ function drawing(g: Run, m: Mem, leap: number, reduce: boolean): Pose {
     const i = 5 + (Math.floor(sceneTime(g) * 9) % 4);
     return pose("ready", i, idleHeights[i]);
   }
-  if (g.soar > 0) return pose("jump", 2, 84);
-  if (g.claw) return pose("dash", 2, 52);
+  if (g.claiming) {
+    // Lifted off his heels by what he is holding up
+    const u = clamp(1 - g.claiming.left / 0.95, 0, 1), up = Math.sin(Math.min(1, u * 1.6) * Math.PI * 0.5);
+    if (!g.onGround || u < 0.12) return pose("jump", g.onGround ? 11 : 8, g.onGround ? 65 : 74);
+    return pose("jump", 6, 74, 5 + up * 15 + Math.sin(now * 5) * 1.5, 0, Math.sin(now * 3.4) * 0.04);
+  }
+  if (g.soarCharge > 0) {
+    // Arms out, then down on his haunches, then pressed flat to the floor and shaking with it
+    const u = clamp(g.soarCharge / SOAR_CHARGE, 0, 1), shake = reduce ? 0 : Math.sin(now * 95) * u * u * 2;
+    if (!g.onGround) return pose("jump", 5, 60 - u * 6, 6, shake);
+    if (u < 0.12) return pose("jump", 11, 65);
+    if (u < 0.3) return pose("jump", 9, 64 - u * 16, 0, shake);
+    if (u < 0.62) return pose("jump", 0, 57 - (u - 0.3) * 14, 0, shake);
+    return pose("jump", 10, 54 - (u - 0.62) * 18, 0, shake);
+  }
+  if (g.soar > 0) {
+    const up = now - m.soarAt;
+    if (up < 0.04) return pose("jump", 1, 74);
+    const beat = Math.floor(up / 0.085) % 2;
+    return pose("jump", beat ? 3 : 2, beat ? 77 : 86, 0, 0, Math.sin(up * 19) * 0.055);
+  }
+  if (!g.onGround && now - m.soarEnd < 0.2 && !g.claw && !g.dash && !g.swing && !reduce) {
+    const i = Math.min(3, Math.floor((now - m.soarEnd) / 0.05));
+    return pose("power", 8 + i, [58, 44, 58, 43][i], [5, 12, 5, 12][i]);
+  }
+  if (g.claw) {
+    // Throws the line, is snatched off his feet, then tucks to go over the top
+    if (g.claw.phase === "cast") return pose("punch", step(now - m.clawAt, 2, [5, 6, 7]), 67, g.onGround ? 0 : 5, 0, 0, g.claw.dir);
+    const pulled = now - m.pullAt, left = Math.abs(g.claw.targetX - g.x);
+    if (pulled < 0.034) return pose("dash", 1, 60, 10, 0, 0, g.claw.dir);
+    if (left < 88 && g.claw.kind !== "wall" && g.claw.kind !== "air") return pose("power", 8, 58, 14, 0, 0, g.claw.dir);
+    return pose("dash", 2, 52, 20, 0, Math.sin(pulled * 34) * 0.06, g.claw.dir);
+  }
   if (g.climb > 4) return pose("jump", 10, 56);
   if (g.dive) return step(now - m.diveAt, 3, [pose("dash", 8, 80), pose("dash", 9, 64), pose("dash", 10, 83)]);
   if (cast < (g.crest === "Gear 5" ? 1 : 0.42) && !g.dash && !g.swing) {
@@ -146,12 +206,18 @@ function drawing(g: Run, m: Mem, leap: number, reduce: boolean): Pose {
       return pose("power", 8 + i, [58, 44, 58, 43][i], [5, 12, 5, 12][i], 0, ((q - Math.round(q)) * Math.PI) / 2);
     }
     if (now - m.jumpAt < 0.034 && g.vy < 0) return jump(1);
-    return jump(g.vy < -560 ? 2 : g.vy < -290 ? 3 : g.vy < -75 ? 4 : g.vy < 60 ? 5 : g.vy < 200 ? 6 : g.vy < 455 ? 7 : 8, Math.abs(g.vy) < 70 ? 6 : 0);
+    if (g.vy < 0) return jump(g.vy < -560 ? 2 : g.vy < -290 ? 3 : g.vy < -75 ? 4 : 5, g.vy > -70 ? 6 : 0);
+    return falling(g, m, pose, reduce);
   }
   if (now - m.slamAt < 0.17 && !moving) return pose("dash", 11, 49);
   const land = now - g.landedAt;
+  // The further he fell, the lower he goes and the longer he takes to get up
+  if (m.fell > 0.42 && !moving && land < 0.26) return land < 0.03 ? jump(9) : land < 0.15 ? pose("jump", 10, 52 + Math.max(0, land - 0.07) * 40) : land < 0.21 ? jump(9) : jump(11);
   if (land < (moving ? 0.04 : 0.1)) return jump(land < 0.035 ? 9 : land < 0.07 ? 10 : 11);
   if (now - m.turnAt < 0.055) return pose("jump", 8, 68, 0, 0, -0.1, -g.face);
+  // Braking: heels down, body thrown back, for as long as there is speed to lose
+  const brake = now - m.stopAt;
+  if (brake < (m.hard ? 0.15 : 0.1) && Math.abs(g.vx) > 60 && Math.sign(g.vx) === m.stopDir) return pose("jump", 8, 70, 0, 0, m.hard ? -0.17 : -0.1, m.stopDir);
   if (moving) return run();
   if (now - m.ateAt < 0.32) return pose("guard", 11, 74);
   if (g.charge > 0.12) {
@@ -159,8 +225,33 @@ function drawing(g: Run, m: Mem, leap: number, reduce: boolean): Pose {
     return g.charge < 0.36 ? pose("power", 1, 68) : g.charge < 0.54 ? pose("power", 2, 66) : pose("power", 3, 63);
   }
   const stop = now - m.stopAt;
-  if (stop < 0.13) return stop < 0.085 ? pose("jump", 8, 70, 0, 0, -0.08, m.stopDir) : jump(11);
+  const slide = m.hard ? 0.12 : 0.07;
+  if (stop < slide + 0.05) return stop < slide ? pose("jump", 8, 70, 0, 0, m.hard ? -0.14 : -0.08, m.stopDir) : jump(11);
   return idle(g, m, pose);
+}
+/** Pixels of air under his feet, up to `far`. */
+function airBelow(g: Run, far: number) {
+  let gap = far;
+  for (const p of g.platforms) if (g.x > p.x - 8 && g.x < p.x + p.w + 8 && p.y >= g.y - 2) gap = Math.min(gap, p.y - g.y);
+  const { solid } = world.grid, col = Math.floor(g.x / 40);
+  for (let row = Math.floor(g.y / 40); row * 40 - g.y < gap; row++) if (solid[row * 260 + col] === 1) return Math.max(0, row * 40 - g.y);
+  return gap;
+}
+/**
+ * The way down, drawing by drawing: knees tucked at the top, arms thrown wide as he tips over, one leg
+ * reaching, both trailing. On a long drop he paddles through them, then gets his feet under him for the floor.
+ */
+function falling(g: Run, m: Mem, pose: Make, reduce: boolean): Pose {
+  const t = g.time - m.dropAt, lean = clamp(g.vx / 2600, -0.12, 0.12) * g.face;
+  const soon = airBelow(g, 150) / Math.max(200, g.vy);
+  // Feet first, eyes on the spot
+  if (t > 0.12 && soon < 0.1) return pose("jump", 8, 75 + Math.max(0, 0.1 - soon) * 30, 0, 0, lean * 0.4);
+  if (t < 0.07) return pose("jump", 5, 60 + t * 60, 6 - t * 40, 0, lean);
+  if (t < 0.17) return pose("jump", 6, 70 + (t - 0.07) * 30, 0, 0, lean - 0.05);
+  if (t < 0.29) return pose("jump", 7, 69 + (t - 0.17) * 20, 0, 0, lean + (t - 0.17) * 0.4);
+  if (t < 0.42 || reduce) return pose("jump", 8, 74, 0, 0, lean + 0.05);
+  const beat = (t - 0.42) / 0.095, i = Math.floor(beat) % 4, cel = [7, 6, 8, 6][i];
+  return pose("jump", cel, [70, 73, 75, 74][i] + (beat % 1) * 1.6, 0, 0, lean + Math.sin(t * 8.2) * 0.1);
 }
 type Make = (sheet: Sheet, index: number, height: number, lift?: number, shift?: number, angle?: number, dir?: number) => Pose;
 function idle(g: Run, m: Mem, pose: Make) {
@@ -894,17 +985,93 @@ function drawFed(c: Pen, u: number) {
   }));
 }
 
-/** Silk drawn tight from the boots to the ceiling. */
+/** Silk run in along the floor, wound round him turn by turn, then pulled tight toward the ceiling. */
 function drawSoarCharge(c: Pen, g: Run, reduce: boolean) {
-  const u = unit(g.soarCharge / 0.22), i = reduce ? 0 : Math.floor(g.time * 24) % 4;
+  const u = unit(g.soarCharge / SOAR_CHARGE), i = reduce ? 0 : Math.floor(g.time * 24) % 6;
+  // 1. Threads across the floor, shorter as they are reeled in
+  const reel = Math.floor(u * 9);
+  stamp(c, cel(`soar-reel-${reel}-${i % 3}`, [-190, -30, 190, 14], (p) => {
+    const far = 178 * (1 - reel / 11);
+    paint(p, path((q) => { for (const d of [-1, 1]) for (let k = 0; k < 3; k++) lick(q, d * 6, 2 - k * 3, d > 0 ? -0.03 * k : Math.PI + 0.03 * k, far * (0.5 + rnd(k + i) * 0.45), 1.3, d * Math.sin(k * 2 + i) * 9, 0.1); }), "#fff3bd", 0, "#e0a030");
+  }));
+  // 2. Turns of silk climb from his heels to his shoulders
+  const turns = Math.floor(unit((u - 0.12) / 0.7) * 6);
+  if (turns)
+    stamp(c, cel(`soar-wind-${turns}-${i}`, [-62, -104, 62, 14], (p) => {
+      for (let k = 0; k < turns; k++) {
+        const y = -4 - k * 12, wide = 42 - Math.abs(k - 2) * 4 - turns * 1.6, ph = (i / 6) * TAU + k * 1.1;
+        const over: V[] = [], under: V[] = [];
+        for (let n = 0; n <= 14; n++) {
+          const a = ph + (n / 14) * 4.4, w = 2.7 * Math.sin((n / 14) * Math.PI);
+          over.push([Math.cos(a) * wide, y + Math.sin(a) * 7 - w]);
+          under.push([Math.cos(a) * wide, y + Math.sin(a) * 7 + w]);
+        }
+        paint(p, path((q) => poly(q, [...over, ...under.reverse()])), k % 2 ? "#ffda74" : "#fffbe6", 1, "", "#a86b14");
+      }
+    }));
+  // 3. At the last it is all pulled upward, and the floor lights under him
+  const tight = unit((u - 0.62) / 0.38);
+  if (tight > 0) {
+    pool(c, 0, -30, 70 + tight * 40, 60 + tight * 50, "#ffe27a" + Math.round(40 + tight * 100).toString(16).padStart(2, "0"));
+    c.save();
+    c.scale(1.5 - tight * 0.6, tight);
+    stamp(c, cel(`soar-pull-${i % 4}`, [-70, -330, 70, 12], (p) => {
+      paint(p, path((q) => { for (let k = 0; k < 7; k++) lick(q, (k - 3) * 9, 0, -Math.PI / 2 - (k - 3) * 0.012, 180 + ((k * 3 + i) % 4) * 38, 3, Math.sin(k + i * 1.6) * 5, 0.06); }), "#fff3bd", 0, "#e0a030");
+      fire(p, [-2, -1, 0, 1, 2].map((k) => [k * 13, 4, -Math.PI / 2 + k * 0.2, 40 - Math.abs(k) * 7 + ((i + k + 2) % 2) * 9, 8, k * 5] as const), fires.gold, 1.6);
+    }, 1.5));
+    c.restore();
+  }
+}
+/** Air torn past him on a long drop. */
+function drawPlunge(c: Pen, g: Run, fell: number, reduce: boolean) {
+  const u = unit((fell - 0.3) / 0.35);
+  if (!u || reduce) return;
+  const i = Math.floor(g.time * 20) % 4;
   c.save();
-  c.scale(1.25 - u * 0.4, 0.35 + u * 0.65);
-  stamp(c, cel(`soar-charge-${i}`, [-70, -390, 70, 12], (p) => {
-    paint(p, path((q) => { for (let k = 0; k < 7; k++) lick(q, (k - 3) * 9, 0, -Math.PI / 2 - (k - 3) * 0.012, 230 + ((k * 3 + i) % 4) * 42, 3.2, Math.sin(k + i * 1.6) * 5, 0.06); }), "#fff3bd", 0, "#e0a030");
-    fire(p, [-2, -1, 0, 1, 2].map((k) => [k * 13, 4, -Math.PI / 2 + k * 0.2, 40 - Math.abs(k) * 7 + ((i + k + 2) % 2) * 9, 8, k * 5] as const), fires.gold, 1.6);
-  }, 1.5));
+  c.globalAlpha *= u * 0.4;
+  stamp(c, cel(`plunge-${i}`, [-50, -190, 50, 10], (p) => {
+    paint(p, path((q) => { for (let k = 0; k < 6; k++) lick(q, (k - 2.5) * 13 + rnd(k + i * 7) * 6, -20 - rnd(k * 3 + i) * 60, -Math.PI / 2, 70 + rnd(k + i * 5) * 60, 0.8, 0, 0.12); }), "#e8e0f6", 0, "");
+  }));
   c.restore();
 }
+/** Light running into the hand that holds it up. */
+function drawClaim(c: Pen, g: Run, reduce: boolean) {
+  const u = unit(1 - g.claiming!.left / 0.95), i = reduce ? 0 : Math.floor(g.time * 18) % 4, y = -96 - u * 16;
+  pool(c, 0, y, 70 + u * 60, 70 + u * 60, "#ffe39ca8");
+  c.save();
+  c.translate(0, y);
+  c.rotate(reduce ? 0 : g.time * 0.7);
+  stamp(c, cel(`claim-rays-${i}`, [-90, -90, 90, 90], (p) => {
+    paint(p, path((q) => { for (let k = 0; k < 10; k++) lick(q, 0, 0, (k / 10) * TAU, 46 + ((k + i) % 3) * 15, 4, 0, 0.3); }), "#fff3c4", 0, "#e6a93c");
+  }));
+  c.restore();
+  drawBoon(c, 0, y, 13 + Math.sin(Math.min(1, u * 2) * Math.PI) * 5, g.time, reduce);
+}
+/** What a keeper was guarding: a knot of light, turning. */
+export function drawBoon(c: Pen, x: number, y: number, r: number, t: number, reduce: boolean) {
+  const i = reduce ? 0 : Math.floor(t * 12) % 12;
+  c.save();
+  c.translate(x, y);
+  c.scale(r / 16, r / 16);
+  stamp(c, cel(`boon-${i}`, [-34, -34, 34, 34], (p) => {
+    const ph = (i / 12) * TAU;
+    for (const k of [0, 1]) {
+      const over: V[] = [], under: V[] = [];
+      for (let n = 0; n <= 24; n++) {
+        const a = ph * (k ? -1 : 1) + (n / 24) * 4.9, w = 2.4 * Math.sin((n / 24) * Math.PI), tip = k ? 1 : -1;
+        const px = Math.cos(a) * 25, py = Math.sin(a) * 9;
+        over.push([px * 0.8 - py * 0.6 * tip, px * 0.6 * tip + py * 0.8 - w]);
+        under.push([px * 0.8 - py * 0.6 * tip, px * 0.6 * tip + py * 0.8 + w]);
+      }
+      paint(p, path((q) => poly(q, [...over, ...under.reverse()])), "#ffe08a", 1.2, "", "#8a5a12");
+    }
+    paint(p, path((q) => puff(q, 0, 0, 11)), "#ffc94f", 2, "", "#5a3208");
+    p.fillStyle = "#fff8dc";
+    p.fill(path((q) => puff(q, -3, -3.4, 5.4)));
+  }));
+  c.restore();
+}
+
 /** The climb itself: a needle of light with silk spiralling off it. */
 function drawSoar(c: Pen, g: Run, reduce: boolean) {
   const i = reduce ? 0 : Math.floor(g.time * 24) % 6;
@@ -1004,6 +1171,8 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boole
   if (g.onGround && g.time - m.stopAt < 0.17) drawSkid(c, g.time - m.stopAt, m.stopDir);
   if (g.soarCharge > 0 && g.soar <= 0) drawSoarCharge(c, g, reduce);
   if (g.soar > 0) drawSoar(c, g, reduce);
+  if (g.claiming) drawClaim(c, g, reduce);
+  else if (!g.onGround && g.vy > 455 && !g.dive && !g.claw && !g.dash) drawPlunge(c, g, g.time - recall(g).dropAt, reduce);
   if (g.dive) drawDive(c, g, reduce);
 
   c.save();
@@ -1039,7 +1208,7 @@ export function drawHeroAboard(c: Pen, g: Run, a: PrisonArt, reduce: boolean) {
   c.translate(x, y);
   c.scale(FAR, FAR);
   // The arm shoots out past its length, snaps back and keeps pumping
-  paintCel(c, image, 1, p, up ? 50 + 34 * Math.exp(-(age - 0.3) * 9) + (reduce ? 0 : Math.sin(age * 11) * 7) : 0);
+  paintCel(c, steady(image), 1, p, up ? 50 + 34 * Math.exp(-(age - 0.3) * 9) + (reduce ? 0 : Math.sin(age * 11) * 7) : 0);
   c.restore();
 }
 function drawBody(c: Pen, g: Run, a: PrisonArt, m: Mem, pose: Pose, age: number, reduce: boolean) {
@@ -1065,7 +1234,7 @@ function drawBody(c: Pen, g: Run, a: PrisonArt, m: Mem, pose: Pose, age: number,
     } else {
       const image = sheetOf(a, pose.sheet);
       c.save();
-      if (image.naturalWidth) paintCel(c, image, 1, pose, reachNow(g, age));
+      if (image.naturalWidth) paintCel(c, steady(image), 1, pose, reachNow(g, age));
       c.restore();
     }
   }

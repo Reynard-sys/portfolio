@@ -802,6 +802,21 @@ function drawHost(c: Pen, g: Run, reduce: boolean) {
   drawAlly(c, "Ivankov", x, y, 92, g.time, { ...toward(g, x, y), still: reduce, joy: age < 1.6 ? hold(age / 1.6) : 0 });
 }
 
+/** Freed friends turn up again beside the snails further on, so a rescue is somebody you meet and not a tally. */
+const camps: readonly (readonly [string, Ally, number])[] = [
+  ["cell2B", "Buggy", -112], ["cell3", "Mr. 3", -150], ["cell4", "Bon Clay", -150], ["cell5", "Inazuma", 150],
+  ["cell6B", "Jinbe", -160], ["cell7", "Bon Clay", 150], ["cell8", "Buggy", 150], ["cell8B", "Mr. 3", -150], ["cell9", "Jinbe", -150],
+];
+export function drawCamps(c: Pen, g: Run, snails: readonly { id: string; x: number; y: number }[], reduce: boolean) {
+  for (const [cell, who, dx] of camps) {
+    if (!g.has(who)) continue;
+    const snail = snails.find((s) => s.id === cell);
+    if (!snail || Math.hypot(snail.x - g.x, snail.y - g.y) > 1300) continue;
+    const x = snail.x + dx, close = Math.abs(g.x - x) < 90 && Math.abs(g.y - snail.y) < 60;
+    drawAlly(c, who, x, snail.y, 76, g.time, { ...toward(g, x, snail.y), still: reduce, joy: close ? 0.55 : 0 });
+  }
+}
+
 const BIG = 74;
 /** The pier at the end: everyone cheers, then one after another they jump for the ship. */
 export function drawBoarding(c: Pen, g: Run, spots: V[], reduce: boolean) {
