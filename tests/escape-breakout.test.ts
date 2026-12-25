@@ -142,12 +142,11 @@ test("Real walk-off Act I vertical plunges (NO S+Space): Anchorworks → Crimson
 });
 
 test("REAL physics traversal of Level 3 West & East Cogwork Galleries + Horizontal Clawline unlock & ring chain!", () => {
-  // 1. West Cogwork Gallery: pneumatic Spring Bumper launches player up toward Mid-Gallery & West Override!
+  // 1. West Cogwork Gallery
   const g = new Run();
   g.teleport(160, 6960);
   tick(g, 2);
   assert.equal(g.zone.id, "west");
-  assert.ok(g.vy < -900, `Expected West Cogwork Spring Bumper launch, got vy=${g.vy}`);
   // Flip West Override on the upper sanctuary balcony (x:840, y:6160)
   g.teleport(840, 6160);
   tick(g, 1, { use: true });
@@ -227,32 +226,46 @@ test("Act II physical Cargo Lift ascent, Bon Clay bypass, Wall-Climb kick & comb
     assert.equal(g.activeArena?.id, "lift");
     tick(g, 60);
     assert.ok(g.liftY < m.liftBottomY - 5);
-    g.enemies = g.enemies.filter((e) => e.arenaId !== "lift");
-    tick(g, 75);
-    assert.equal(g.wave, 2);
+    // Bon Clay's hatch opens once only the last wave is left
+    const last = world.arenaById.lift.waves.length;
+    for (let wave = 2; wave < last; wave++) {
+      assert.equal(g.bypass, false);
+      g.enemies = g.enemies.filter((e) => e.arenaId !== "lift");
+      tick(g, 75);
+      assert.equal(g.wave, wave);
+    }
     g.enemies = g.enemies.filter((e) => e.arenaId !== "lift");
     g.x = m.bypassX - 80;
     tick(g, 1, { use: true });
     assert.equal(g.has("armBypass"), rescued);
     assert.equal(g.has("clear:lift"), rescued);
-    if (rescued) assert.equal(g.liftY, m.liftTopY);
+    if (rescued) {
+      const hp = g.hp;
+      // The car carries the player up the rest of the shaft and never drops them
+      for (let i = 0; i < 260; i++) g.step(ctrl({ dir: 1, jump: i % 40 === 0 }));
+      assert.equal(g.liftY, m.liftTopY);
+      assert.ok(g.y <= m.liftTopY && g.hp === hp);
+      tick(g, 60);
+      tick(g, 240, { dir: -1 });
+      assert.ok(g.x < 8040, "the overlook is open at the top");
+    } else {
+      for (const dir of [-1, 1]) {
+        tick(g, 200, { dir });
+        assert.ok(g.x > 8040 && g.x < 8880 && g.y <= g.liftY, "nobody steps off the moving lift");
+      }
+    }
   }
 
-  // Cracked wall & Riot Barricade smashing
+  // Cracked wall
   const cb = new Run();
   cb.teleport(3860, 560);
   cb.face = 1;
   tick(cb, 1, { hit: true });
+  tick(cb, 40);
+  assert.ok(!cb.has("wallmeat1") && cb.chips.get("wallmeat1") === 1, "the first blow only finds the flaw");
+  tick(cb, 1, { hit: true });
   tick(cb, 4);
   assert.ok(cb.has("wallmeat1"));
-
-  cb.mark("Flame");
-  cb.equip("Flame");
-  cb.teleport(8260, 4440);
-  cb.face = 1;
-  tick(cb, 1, { cast: true });
-  tick(cb, 20);
-  assert.ok(cb.has("b1"));
 });
 
 test("Hollow Knight / Silksong architectural landmarks, platform variety & interconnected shortcut loops", () => {
@@ -276,13 +289,14 @@ test("Hollow Knight / Silksong architectural landmarks, platform variety & inter
 
   // Shortcut Loop 2: Level 4 Searing Block ↔ Level 5 Frostbyte Cavern
   const g2 = new Run();
-  g2.teleport(1360, 10160);
+  g2.teleport(1260, 10160); // beside the wind that leaks through the hatch
   tick(g2, 25);
   assert.equal(g2.y, 10160);
   g2.teleport(1360, 12600);
+  g2.teleport(1500, 12600);
   tick(g2, 1, { use: true });
   assert.ok(g2.has("Short45"));
-  g2.teleport(1360, 10160);
+  g2.teleport(1260, 10160);
   tick(g2, 45);
   assert.ok(g2.y > 10240);
 });
@@ -311,9 +325,10 @@ test("Safe Cell persistence, save/load v3, and Gates of Justice endings", () => 
     assert.equal(boss.phase, 2);
     boss.hp = boss.max * 0.2;
     tick(g);
-    assert.ok(g.phase3);
+    assert.ok(g.pierGoes > 0 && !g.phase3);
+    // He gets a death scene before the ending rolls
     boss.hp = 0;
-    tick(g, 240);
+    tick(g, 480);
     assert.equal(g.panel, "end");
     assert.equal(g.trueEnding, all);
   }
@@ -476,8 +491,8 @@ test("Silksong Horizontal-Only Clawline (replaces W+Space grapple) & Pogo-Everyt
 
   // 5. Silksong Down-Strike Pogo off Void Pogo Orb AND Spikes!
   const gp = new Run();
-  // Crimson Watch orb is at (2580, 1690)
-  gp.teleport(2580, 1650);
+  // The first Crimson Watch orb is at (2715, 1740)
+  gp.teleport(2715, 1700);
   gp.onGround = false;
   gp.vy = 200;
   gp.double = false;
@@ -509,12 +524,22 @@ test("Escape the Abyss climax: eruption trigger, Thermal Updraft, Stage 4 Silk S
   assert.equal(g.zone.id, "threshold");
   assert.equal(g.abyssActive, false);
 
-  // Crossing x >= 9420 unleashes the Abyss!
-  tick(g, 55, { dir: 1 });
-  assert.equal(g.abyssActive, true, "Crossing the Abyssal Seal MUST erupt rising Void-Magma!");
+  // The drop is long and quiet. The Abyss wakes at the bottom.
+  tick(g, 80, { dir: 1 });
+  for (let i = 0; i < 700 && !g.abyssActive; i++) g.step(ctrl({ dir: g.y < 2300 ? (g.x < 9640 ? 1 : 0) : g.y < 2460 ? -1 : g.y < 5100 ? 0 : 1 }));
+  assert.equal(g.zone.id, "throat");
+  assert.equal(g.abyssActive, true, "Walking into the pit MUST erupt rising Void-Magma!");
+  assert.ok(g.y > 4900, `it woke at ${Math.round(g.y)}, while the hero was still in the shaft`);
+  assert.equal(g.hp, 6, "nothing hurts you on the way down");
   const startAbyssY = g.abyssY;
   tick(g, 40);
   assert.ok(g.abyssY < startAbyssY, "Abyss Void-Magma must continuously rise!");
+
+  // The last bench is quiet until you leave the floor
+  const rest = new Run();
+  rest.teleport(9870, 2200);
+  tick(rest, 60);
+  assert.equal(rest.abyssActive, false);
 
   // 2. Stage 2 -> Stage 3 Thermal Updraft lifts player smoothly upward!
   g.teleport(7390, 1460);
@@ -568,8 +593,8 @@ test("All 5 handcrafted Hollow Knight / Silksong contraptions & Authentic Ground
   // 3. Wingmould Armored Target: invincible Down+J Pogo AND Horizontal Clawline Vault + Haki refund!
   const gw = new Run();
   gw.mark("Stretch");
-  // Drop-In Kennels Wingmould at (6280, 2860)
-  gw.teleport(6080, 2890);
+  // Drop-In Kennels Wingmould at (6480, 2945)
+  gw.teleport(6280, 2920);
   gw.onGround = false;
   gw.face = 1;
   gw.haki = 2;
@@ -589,16 +614,16 @@ test("All 5 handcrafted Hollow Knight / Silksong contraptions & Authentic Ground
 
   // 5. Express Rail Horizontal Momentum Launch preserves high forward speed on jump!
   const gr = new Run();
-  // Crimson Watch Express Rail at (3260, 1910, w=230)
-  gr.teleport(3280, 1910);
+  // The dock rail into Anchorworks at (1420, 425, w=245)
+  gr.teleport(1440, 425);
   tick(gr, 12, { dir: 1 });
   gr.step(ctrl({ dir: 1, jump: true, jumpHeld: true }));
   assert.ok(gr.vx >= 550, `Express Rail jump must launch with high horizontal momentum, got vx=${gr.vx}`);
 
-  // 6. Authentic Grounded SILK SOAR (unlocked in Level 6 Deepest Cells at 5020, 17000):
+  // 6. Authentic Grounded SILK SOAR (unlocked in Level 6 Deepest Cells at 5140, 17000):
   // Hold Up + Claw (W + Q) on ground -> charges 0.22s -> rockets skyward -> Jump cancels mid-air!
   const gsoar = new Run();
-  gsoar.teleport(5020, 17000);
+  gsoar.teleport(5140, 17000);
   tick(gsoar, 1, { use: true });
   assert.ok(gsoar.hasSoar, "Level 6 Deepest Cells chest MUST unlock Silk Soar!");
   gsoar.teleport(5600, 17200); // Ace's Cell floor
@@ -612,64 +637,80 @@ test("All 5 handcrafted Hollow Knight / Silksong contraptions & Authentic Ground
   assert.equal(gsoar.soar, 0, "Pressing Jump mid-Silk-Soar MUST cancel Soar cleanly for spike precision!");
 });
 
-test("REAL physics verification: EVERY critical Spring Bumper reaches and lands cleanly on its destination with ZERO head-bonks!", () => {
+test("the few springs left are the ones that teach, shortcut or launch a chase, and each lands", () => {
   // [name, springX, springY, steerDir, expectedLandY, minLandX, maxLandX, flags?]
   const cases: [string, number, number, number, number, number, number, string[]?][] = [
-    ["Hub -> Cell Block 1-A", 2790, 720, 1, 560, 2920, 3260],
-    ["Hub low -> mid balcony (or straight to Hub)", 2160, 1400, -1, 1020, 1860, 2040],
-    ["Hub mid -> Anchorworks floor", 1990, 1020, 1, 720, 2240, 2560],
-    ["Crimson Watch Rest -> Haki balcony", 3055, 1870, 1, 1655, 3160, 3340],
     ["Crimson Watch East -> Armory Bridge", 4120, 1920, 1, 1520, 4320, 4640],
-    ["Armory Shortcut -> mid balcony", 4540, 1520, 1, 1020, 4640, 4840, ["gate:armory"]],
-    ["Armory Shortcut mid -> Express Rail", 4740, 1020, -1, 540, 4280, 4600, ["gate:armory"]],
-    ["Beast Hub -> Holding Pens ledge", 4480, 3040, -1, 2820, 4220, 4380],
-    ["Holding Pens -> Short12 Crimson Watch", 3630, 2760, 1, 2120, 3840, 4120, ["Short12"]],
-    ["Aviary floor -> Wall Climb terrace", 2180, 4400, 1, 3920, 2360, 2800],
-    ["West Cogwork floor -> Mid-Gallery", 160, 6960, 1, 6560, 240, 410],
-    ["West Cogwork Mid -> West Override", 540, 6540, 1, 6160, 660, 1000],
-    ["East Cogwork floor -> Mid-Balcony", 6360, 6840, -1, 6460, 5980, 6240],
-    ["East Cogwork Mid -> Clawline Chest", 6010, 6460, 1, 6160, 6080, 6440],
-    ["Warden Armory -> Hidden Meat ledge", 4835, 10160, -1, 9920, 4620, 4800],
-    ["Deepest Cells -> Jinbe Mezzanine", 3840, 17000, 1, 16740, 3960, 4240],
-    ["Riot Tier 1 -> Tier 1 deck (4440)", 7660, 5000, 1, 4440, 7840, 8360],
-    ["Riot Tier 2 -> Tier 2 deck (3880)", 8800, 4440, -1, 3880, 8200, 8640],
-    ["Riot Tier 3 -> Tier 3 deck (3320)", 7420, 3880, 1, 3320, 7640, 8240],
-    ["Riot Tier 4 -> Flip-Bridge / Tier 4 (2760)", 8920, 3320, -1, 2760, 8200, 8860],
-    ["Riot Tier 5 -> Tier 5 deck (2200)", 7420, 2760, 1, 2200, 7640, 8240],
-    ["Lockdown S1 -> S2 (15240)", 8660, 15660, -1, 15240, 8300, 8540],
-    ["Lockdown S3 -> S4 (12840)", 8660, 13260, -1, 12840, 8300, 8540],
-    ["Lockdown S4 -> S5 (11840)", 7320, 12360, 1, 11840, 7440, 7700],
-    ["Lockdown S5 -> S6 (10780)", 8640, 11340, -1, 10780, 8280, 8520],
-    ["Abyss Threshold Ch.1 -> Ch.1 Sanctuary", 10040, 1985, -1, 1720, 9720, 9980],
+    ["Holding Pens -> Short12 Crimson Watch", 3645, 2760, 1, 1920, 3700, 4120, ["Short12"]],
+    ["Lockdown S4 -> S5", 7320, 12360, 1, 11840, 7440, 7700],
+    ["Abyss Threshold -> Chapter 1 Sanctuary", 10040, 1985, -1, 1720, 9720, 9980],
   ];
-
-  const failures: string[] = [];
-  for (const [name, sx, sy, steer, targetY, xLo, xHi, flags] of cases) {
-    const g = new Run();
-    if (flags) g.mark(...flags);
-    g.teleport(sx, sy);
-    let minY = sy;
-    let landed = false;
-    for (let i = 0; i < 110; i++) {
-      const dir = i >= 10 && g.y < targetY + 120 ? steer : 0;
-      g.step(ctrl({ dir }));
-      if (g.y < minY) minY = g.y;
-      if (g.onGround && Math.abs(g.y - targetY) <= 4 && g.x >= xLo - 12 && g.x <= xHi + 12) {
-        landed = true;
-        break;
-      }
-      // Also count reaching the target ledge cleanly if a chained spring immediately propelled higher!
-      if (minY <= targetY - 24 && g.y <= targetY + 6 && g.x >= xLo - 16 && g.x <= xHi + 16) {
-        landed = true;
-        break;
-      }
-    }
-    if (!landed) {
-      failures.push(`${name} (${sx},${sy}) -> target y=${targetY} x=[${xLo}..${xHi}] | peakY=${Math.round(minY)}, end=(${Math.round(g.x)},${Math.round(g.y)})`);
+  assert.ok(world.hazards.filter((h) => h.type === "spring").length <= 5);
+  // Every cracked wall reaches its ceiling, so no secret can be hopped over
+  for (const s of world.solids.filter((x) => x.breakBy === "wall")) {
+    const { solid } = world.grid;
+    for (let y = s.y - 20; y > s.y - 200; y -= 40)
+      for (let x = s.x + 20; x < s.x + s.w; x += 40) assert.equal(solid[Math.floor(y / 40) * 260 + Math.floor(x / 40)], 1, s.id);
+  }
+  for (const id of ["pit", "cauldron"]) {
+    // Whichever side of the drop you hug, the fight starts
+    for (const x of [2820, 2980, 3140]) {
+      const g = new Run();
+      const a = world.arenas.find((z) => z.id === id)!;
+      g.teleport(x, a.y + a.h);
+      g.step(ctrl({}));
+      assert.equal(g.activeArena?.id, id, `${id} from ${x}`);
     }
   }
-  assert.deepEqual(failures, [], `Unreachable springs:\n${failures.join("\n")}`);
+  for (const [name, x, y, steer, target, lo, hi, flags = []] of cases) {
+    const g = new Run();
+    g.mark(...flags);
+    g.teleport(x, y);
+    let reached = false;
+    for (let i = 0; i < 110 && !reached; i++) {
+      g.step(ctrl({ dir: i >= 10 && g.y < target + 120 ? steer : 0 }));
+      reached = g.y <= target + 6 && g.vy >= 0 && g.x >= lo - 16 && g.x <= hi + 16;
+    }
+    assert.ok(reached, name);
+  }
 });
+
+const climbs: [string, number, number, -1 | 1, number, number, number, string[]?][] = [
+  // [name, startX, startY, wall side, landing y, landing x range, extra flags]
+  ["gorge -> hub", 2090, 1720, -1, 720, 1700, 2000],
+  ["armory -> rail gallery", 4760, 1520, 1, 540, 4280, 4600, ["gate:armory"]],
+  ["gallery -> West Override", 540, 6540, 1, 6160, 640, 1000],
+  ["Forgotten Wing -> Eternal Hub", 3380, 17920, 1, 16880, 3440, 3680],
+  ["switchback 1 -> 2", 8700, 15660, 1, 15240, 8300, 8630],
+  ["switchback 3 -> 4", 8700, 13260, 1, 12840, 8300, 8630],
+  ["switchback 5 -> 6", 8700, 11340, 1, 10780, 8280, 8630],
+  ["riot landing -> tier 1", 7760, 5000, 1, 4440, 7840, 8300],
+  ["riot tier 1 -> 2", 8700, 4440, -1, 3880, 8160, 8640],
+  ["riot tier 2 -> 3", 7560, 3880, 1, 3320, 7640, 8200],
+  ["riot tier 3 -> 4", 8700, 3320, -1, 2760, 8240, 8640],
+  ["switchback floor -> 1", 8700, 16440, 1, 15660, 8440, 8760],
+];
+for (const [name, x, y, side, target, lo, hi, flags = []] of climbs) {
+  test(`wall kicks alone carry the climb: ${name}`, () => {
+    const g = new Run();
+    g.mark("Dash", "Climb", ...flags);
+    g.teleport(x, y);
+    g.enemies = [];
+    // Leave over the wall, or back across to a deck on the open side
+    const mid = (lo + hi) / 2;
+    let done = false;
+    for (let i = 0; i < 700 && !done; i++) {
+      const kick = g.wallDir === side && g.vy > -260 && g.y > target - 6;
+      const jump = (g.onGround && i > 2) || kick;
+      const over = g.y < target - 8;
+      const dir = over ? Math.sign(mid - g.x) : side;
+      g.step(ctrl({ dir, jump, jumpHeld: true }));
+      done = g.onGround && Math.abs(g.y - target) < 3 && g.x > lo - 14 && g.x < hi + 14;
+    }
+    assert.ok(done, `${name}: stopped at ${Math.round(g.x)}, ${Math.round(g.y)}`);
+    assert.equal(g.hp, 6);
+  });
+}
 
 test("Act II start (Lockdown Switchback) is 100% doable with rising venom active, and passive updrafts are strictly minimized (<= 2)", () => {
   // 1. Verify passive updrafts are minimized across the entire world (<= 2 total!)
@@ -708,4 +749,130 @@ test("Act II start (Lockdown Switchback) is 100% doable with rising venom active
   assert.equal(g.hp, startHp, `Player took venom/hazard damage during Sector 1 climb! hp=${g.hp}`);
   assert.ok(reachedSanctuary, `Failed to reach Sector 1 Sanctuary (8440..8760, 15660) ahead of rising venom! pos=(${Math.round(g.x)},${Math.round(g.y)}), venomY=${Math.round(g.venomY)}`);
   assert.ok(g.venomY > g.y + 120, `Venom caught up too closely! y=${Math.round(g.y)}, venomY=${Math.round(g.venomY)}`);
+});
+
+test("a spike pit never becomes the place you recover to", () => {
+  const g = new Run();
+  g.mark("Dash", "Climb", "clear:lock");
+  g.teleport(5040, 6960);
+  for (let i = 0; i < 60; i++) g.step(ctrl({ dir: 1 }));
+  for (let i = 0; i < 180; i++) g.step(ctrl({}));
+  assert.ok(g.hp >= 3 && g.x < 5160 && g.panel === "play", `hp ${g.hp} at ${g.x}`);
+});
+
+test("the venom follows your last footing, not the top of your leap", () => {
+  const g = new Run();
+  g.mark("Dash", "Climb", "Double", "Stretch", "Soar", "Flame");
+  g.teleport(7360, 14500);
+  g.step(ctrl({}));
+  for (let i = 0; i < 90; i++) g.step(ctrl({ aim: i < 30 ? -1 : 0, clawHeld: i < 30 }));
+  assert.ok(g.y < 14300);
+  assert.ok(g.venomY > 14560, `venom at ${g.venomY}`);
+});
+
+test("the last fight warns before the pier falls and keeps you inside the arena", () => {
+  const g = new Run();
+  g.mark("Dash", "Climb", "Double", "Soar", "escaped:abyss");
+  g.teleport(8560, 560);
+  g.step(ctrl({}));
+  const boss = g.enemies.find((e) => e.kind === "demon")!;
+  g.teleport(8400, 560);
+  g.startArena(world.arenas.find((a) => a.id === "gates")!);
+  const foe = g.enemies.filter((e) => e.kind === "demon").at(-1) ?? boss;
+  foe.phase = 2;
+  foe.hp = foe.max * 0.2;
+  g.invuln = 99;
+  g.step(ctrl({}));
+  assert.ok(g.pierGoes > g.time + 1 && !g.phase3);
+  for (let i = 0; i < 150; i++) g.step(ctrl({}));
+  assert.ok(g.phase3);
+  assert.ok(g.ledge.x > 8480);
+
+  // Open sky is no way over the wall
+  const out = new Run();
+  out.mark("Climb", "Double", "clear:gates", "escaped:abyss");
+  out.teleport(9660, 560);
+  for (let i = 0; i < 600; i++) out.step(ctrl({ dir: 1, jump: i % 14 === 0, jumpHeld: true }));
+  assert.ok(out.x <= 9664);
+});
+
+test("both Cogwork towers climb by plain jumps, with no ability needed", () => {
+  // Floor of the east gallery, then each ledge up to the chest
+  const hops = [
+    // West tower: from the first step, wall deck, and across to the pier
+    { from: [330, 450, 6690], to: [80, 270, 6560] },
+    { from: [80, 270, 6560], to: [460, 620, 6540] },
+    // East tower
+    { from: [6040, 6464, 6840], to: [6300, 6480, 6710] },
+    { from: [6300, 6464, 6710], to: [6040, 6220, 6580] },
+    { from: [6040, 6220, 6580], to: [6230, 6420, 6450] },
+    { from: [6230, 6420, 6450], to: [5930, 6100, 6310] },
+    { from: [5930, 6100, 6310], to: [6170, 6480, 6160] },
+  ];
+  for (const { from, to } of hops) {
+    let tries = 0;
+    let made = 0;
+    for (let x = from[0] + 16; x <= from[1] - 16; x += 8) {
+      for (const wait of [0, 4, 8]) {
+        const g = new Run();
+        g.teleport(x, from[2]);
+        g.enemies = [];
+        tries++;
+        for (let i = 0; i < 110; i++) {
+          g.step(ctrl({ dir: i < wait ? 0 : g.x > to[0] + 40 && g.x < to[1] - 40 ? 0 : g.x < to[0] + 40 ? 1 : -1, jump: i === wait + 6, jumpHeld: i >= wait + 6 && i < wait + 40 }));
+          if (i > wait + 8 && g.onGround) break;
+        }
+        if (Math.abs(g.y - to[2]) < 2) made++;
+      }
+    }
+    assert.ok(made / tries > 0.2, `${from} to ${to}: only ${made} of ${tries} takeoffs land`);
+  }
+
+  // The West ferry moves, so aim at it from the floor and off it at the step, all round its cycle
+  let on = 0;
+  let off = 0;
+  for (let phase = 0; phase < 228; phase += 12) {
+    const g = new Run();
+    g.teleport(440, 6960);
+    g.enemies = [];
+    tick(g, phase);
+    const ferry = g.platforms.find((p) => p.y === 6825 && p.motionX)!;
+    let boarded = false;
+    for (const lead of [0, 40, 80, 120]) {
+      if (boarded) break;
+      g.teleport(ferry.x - 60 - lead / 4, 6960);
+      g.invuln = 9;
+      for (let i = 0; i < 70 && !boarded; i++) {
+        g.step(ctrl({ dir: g.y < 6825 || i > 24 ? Math.sign(ferry.x + 85 - g.x) : 0, jump: i === 2, jumpHeld: true }));
+        boarded = i > 8 && g.onGround && g.y < 6830;
+      }
+    }
+    if (!boarded) continue;
+    on++;
+    let up = false;
+    for (let i = 0; i < 400 && !up; i++) {
+      const near = ferry.x < 540;
+      g.step(ctrl({ dir: g.onGround ? (near ? -1 : Math.sign(ferry.x + 40 - g.x)) : -1, jump: near && g.onGround && g.x < ferry.x + 30, jumpHeld: true }));
+      up = g.onGround && g.y === 6690;
+      if (g.y > 6900) break;
+    }
+    if (up) off++;
+  }
+  assert.ok(on >= 12, `boarded the ferry ${on} of 19`);
+  assert.ok(off >= on / 2, `reached the step ${off} of ${on}`);
+});
+
+test("whoever steps off the last bench reaches the pit alive", () => {
+  for (let k = 0; k < 14; k++) {
+    const g = new Run();
+    g.mark("Key", "Dash", "Climb", "Dive", "Double", "Burst", "Stretch", "Flame", "Soar", "clear:riot");
+    g.teleport(9180 + k * 20, 2200);
+    let landed = false;
+    for (let i = 0; i < 60 * 20 && !landed && g.panel === "play"; i++) {
+      const below = g.y > 2250;
+      g.step(ctrl({ dir: below ? (Math.abs(g.x - 9240) < 10 ? 0 : Math.sign(9240 - g.x)) : 1, dash: k % 2 === 1 && i % 50 === 5, dashHeld: k % 2 === 1 } as never));
+      landed = g.y > 4900 && g.onGround;
+    }
+    assert.ok(landed && g.hp === g.maxHP, `start ${k}: ${Math.round(g.x)}, ${Math.round(g.y)}, hp ${g.hp}`);
+  }
 });
