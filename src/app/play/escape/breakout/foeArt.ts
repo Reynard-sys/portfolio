@@ -1,3 +1,4 @@
+import { drawBeast } from "./sphinxArt";
 import type { Pen } from "../cel";
 import { pool } from "../prisonArt";
 import { BIOME_THEME } from "./architecture";
@@ -391,7 +392,6 @@ function stageFoe(e: Foe, g: Run, sheet: HTMLImageElement, t: number, reduce: bo
 }
 
 let onStage: Foe[] = [];
-const sphinx = { stride: 0, x: 0, awake: false, roost: {} };
 
 /** Bends everyone in view in one pass, before the scene is painted. */
 export function stageFoes(c: Pen, g: Run, sheet: HTMLImageElement, view: readonly [number, number, number, number], t: number, reduce: boolean) {
@@ -407,37 +407,14 @@ export function stageFoes(c: Pen, g: Run, sheet: HTMLImageElement, view: readonl
   for (const k of g.corpses) crowd.push(stageFoe({ ...k.foe, act: "corpse" } as Foe, g, sheet, t, reduce, clamp01((0.5 - k.life) / 0.5)));
   // Corpses are fresh copies each frame, so remember their puppets by body
   for (let i = 0; i < g.corpses.length; i++) dead.set(g.corpses[i], crowd[crowd.length - g.corpses.length + i]);
-  if (g.zone.id === "roost" || g.sphinxActive) crowd.push(stageSphinx(g, sheet, t, reduce));
+  hunt = { g, reduce };
   bendCast(crowd, c.getTransform().a);
 }
 const dead = new WeakMap<object, Puppet>();
 
-function stageSphinx(g: Run, sheet: HTMLImageElement, t: number, reduce: boolean): Puppet {
-  const a = actorFor(sphinx, -1, g.time);
-  if (g.sphinxActive) {
-    sphinx.stride += Math.abs(g.sphinxX - sphinx.x);
-    sphinx.x = g.sphinxX;
-    const p = (sphinx.stride / 190) * PI * 2;
-    play(a, { cel: Math.floor(sphinx.stride / 95) % 2 ? STRIKE : STRIDE, goal: { rot: S(p) * 0.09, y: -Math.abs(S(p)) * 15, sx: 1.03 + S(p * 2) * 0.05, sy: 0.98 - S(p * 2) * 0.05, stepA: Math.cos(p) * 30, stepB: -Math.cos(p) * 30, head: -S(p) * 0.12, jaw: 11 + S(p) * 9, tail: S(p) * 0.5, lean: 0.1 }, stiff: 700 }, g.time, reduce);
-  } else {
-    const b = S(t * 1.5);
-    play(a, { cel: STAND, goal: { chest: 0.05 + b * 0.05, sy: 0.97 + b * 0.017, head: 0.12 + b * 0.05, jaw: Math.max(0, b) * 7, tail: S(t * 0.9) * 0.35 }, stiff: 120 }, g.time, reduce);
-  }
-  const rig = rigs[3][a.cel];
-  Object.assign(a.puppet, { sheet, sx: a.cel * 288, sy: 3 * 288, rig, bend: a.springs.now, height: 250 * rig.scale ** 0.8 });
-  a.puppet.wash.rim = rimOf(g);
-  a.puppet.wash.shade = 0.92;
-  return a.puppet;
-}
+let hunt: { g: Run; reduce: boolean } | undefined;
 export function drawSphinx(c: Pen, x: number, y: number) {
-  const a = cast.get(sphinx);
-  if (!a?.puppet.sheet) return;
-  c.save();
-  c.translate(x, y);
-  pool(c, 0, 0, 120, 14, "#000008cc");
-  c.scale(-1, 1);
-  putPuppet(c, a.puppet);
-  c.restore();
+  if (hunt) drawBeast(c, hunt.g, x, y, hunt.reduce);
 }
 
 /** A blade's path through the air: thin at the start, full at the edge, gone in a blink. */
@@ -868,10 +845,10 @@ function blowTrail(c: Pen, e: Foe, a: Actor) {
   } else if (m.clip === "spin") {
     const fire = e.kind === "hanny";
     if (fire) {
-      // One blade before him, one behind
-      const heat = Math.min(1, e.clock * 3);
-      hellWheel(c, e.x - e.face * 44, e.y - 48, 40, -e.clock * 27 * e.face, heat);
-      hellWheel(c, e.x + e.face * 50, e.y + (y0 + y1) / 2 - 4, 62, e.clock * 24 * e.face, heat);
+      // Kessui's two blades, a full hoop on either side of him
+      const heat = Math.min(1, e.clock * 3), y = e.y - 52;
+      hellWheel(c, e.x - e.face * 60, y, 44, -e.clock * 25 * e.face, heat);
+      hellWheel(c, e.x + e.face * 74, y, 44, e.clock * 25 * e.face, heat);
       return;
     }
     c.save();

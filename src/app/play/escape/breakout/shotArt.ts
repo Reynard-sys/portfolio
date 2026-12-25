@@ -274,7 +274,7 @@ function origin(g: Run, b: Bolt) {
   if (!o) born.set(b, (o = { x: b.x, y: b.y, seed: ++count % 97, side: Math.sign(b.dx) || Math.sign(b.x - g.x) || 1 }));
   return o;
 }
-const rimOf = (b: Bolt) => (!b.friendly ? foeRim : b.parry ? sentRim : ownRim);
+const rimOf = (b: Bolt) => (b.eaten ? "#c07cff" : !b.friendly ? foeRim : b.parry ? sentRim : ownRim);
 
 type Art = (c: Pen, b: Bolt, o: Born, f: number, g: Run, reduce: boolean) => void;
 /** Drawings per second. */
@@ -408,7 +408,54 @@ const chloro: Art = (c, b, o, f) => {
   }));
 };
 
+type Lobe = readonly [number, number, number];
+/** Doku Gumo: the fog holds the shape of a spider, eight legs feeling their way toward him. */
+function spider(r: number, ph: number, k0: number) {
+  const lobes: Lobe[] = [], limbs: V[][] = [], thin = 1 - k0, loose = 1 + k0 * 0.5;
+  for (const s of [1, -1])
+    for (let k = 0; k < 4; k++) {
+      // Legs move in two alternating fours. The near side is a little lower
+      const step = Math.sin(ph + (k + (s > 0 ? 0 : 1)) * Math.PI), out = 0.5 - k * 0.34;
+      const root: V = [0.12 - k * 0.09, -0.06], knee: V = [out * 1.5 + 0.02, -0.72 - (k === 1 || k === 2 ? 0.14 : 0) + step * 0.05 + (s < 0 ? -0.1 : 0)];
+      const foot: V = [out * 2.7 + step * 0.13, 0.66 - Math.max(0, step) * 0.16 - (s < 0 ? 0.14 : 0)];
+      const one: V[] = [], two: V[] = [], n = 14;
+      for (let j = 0; j <= n; j++) {
+        // A smooth bend with a hard knee in it, thinning to a claw
+        const t = j / n, u = t < 0.45 ? t / 0.45 : (t - 0.45) / 0.55, [a, e] = t < 0.45 ? [root, knee] : [knee, foot];
+        const x = (a[0] + (e[0] - a[0]) * u) * r * loose, y = (a[1] + (e[1] - a[1]) * u - Math.sin(u * Math.PI) * 0.05) * r * loose;
+        const w = r * (0.085 * (1 - t) ** 0.7 + 0.014 + 0.02 * Math.exp(-(((t - 0.45) / 0.08) ** 2))) * thin, q = Math.atan2(e[1] - a[1], e[0] - a[0]);
+        one.push([x - Math.sin(q) * w, y + Math.cos(q) * w]);
+        two.push([x + Math.sin(q) * w, y - Math.cos(q) * w]);
+        if (k0 && j % 2) lobes.push([x + (rnd(j + k) - 0.5) * r * k0 * 0.4, y - rnd(j * k + 2) * r * k0 * 0.3, w * 1.5]);
+      }
+      if (!k0) limbs.push([...one, ...two.reverse()]);
+    }
+  const body: Lobe[] = [[-0.5, -0.16, 0.36], [-0.74, -0.06, 0.25], [-0.36, -0.36, 0.22], [-0.58, 0.12, 0.24], [-0.24, 0.04, 0.26], [0.1, 0, 0.25], [0.32, 0.02, 0.2], [0.24, 0.14, 0.17]];
+  body.forEach(([x, y, q], k) => lobes.push([(x * loose + Math.sin(ph + k) * 0.02) * r, (y * loose + Math.cos(ph + k * 2) * 0.02) * r, q * r * thin]));
+  return { lobes, limbs };
+}
+const GUMO = "#8d6ab9";
+const gumo: Art = (c, b, o, f, _g, reduce) => {
+  const r = b.r, form = unit(b.age / 0.34), end = 1 - unit(b.life / 0.4), i = reduce ? 0 : (f >> 1) % 8, d = Math.min(5, Math.floor(Math.max(end, 1 - form) * 6));
+  c.scale(o.side * (0.45 + 0.55 * form), 0.45 + 0.55 * form);
+  c.globalAlpha *= 0.9;
+  stamp(c, cel(`gumo-${r}-${d ? "d" + d : i}`, [-r * 2, -r * 1.25, r * 1.95, r * 0.95], (g) => {
+    const { lobes, limbs } = spider(r, (i / 8) * TAU, d / 6);
+    paint(g, path((p) => { limbs.forEach((l) => poly(p, l)); lobes.forEach(([x, y, q]) => puff(p, x, y, q)); }), tone(GUMO, -0.42), 1.8, d ? "" : foeRim + "c0", tone(GUMO, -0.8));
+    g.fillStyle = GUMO;
+    g.fill(path((p) => { limbs.slice(0, 4).forEach((l) => poly(p, l)); lobes.forEach(([x, y, q]) => puff(p, x - q * 0.12, y - q * 0.22, q * 0.76)); }));
+    g.fillStyle = tone(GUMO, 0.42);
+    g.fill(path((p) => lobes.slice(-8).forEach(([x, y, q], k) => { if (k % 2 === 0 && q > 3) shade(p, x - q * 0.1, y - q * 0.2, -q * 0.7); })));
+    if (d) return;
+    // A skull in the smoke of its back, the way Magellan marks what is his
+    g.fillStyle = tone(GUMO, -0.62);
+    g.fill(path((p) => { puff(p, -r * 0.62, -r * 0.2, r * 0.075); puff(p, -r * 0.4, -r * 0.2, r * 0.075); lick(p, -r * 0.51, -r * 0.12, Math.PI / 2, r * 0.08, r * 0.03); for (let k = -1; k <= 1; k++) lick(p, -r * 0.51 + k * r * 0.075, r * 0.0, Math.PI / 2, r * 0.13, r * 0.02); }));
+    paint(g, path((p) => { for (const s of [-1, 1]) lick(p, r * (0.42 + s * 0.05), r * 0.14, Math.PI / 2 - 0.3 * s, r * 0.22, r * 0.045, 0, 0.3); }), "#f4e6ff", 1.4, "", tone(GUMO, -0.8));
+    paint(g, path((p) => { puff(p, r * 0.44, -r * 0.03, r * 0.055); puff(p, r * 0.3, -r * 0.06, r * 0.045); puff(p, r * 0.38, -r * 0.14, r * 0.035); }), "#ffe45c", 1.6, "", "#a3122c");
+  }));
+};
 const gas: Art = (c, b, o, f, _g, reduce) => {
+  if (b.color === GUMO) return gumo(c, b, o, f, _g, reduce);
   const r = b.r, open = unit(b.age / 0.22), end = 1 - unit(b.life / 0.4);
   const i = reduce ? 0 : (f >> 1) % 8, d = Math.min(5, Math.floor(end * 6));
   const grow = 0.35 + 0.65 * (1 - (1 - open) ** 3);
@@ -988,6 +1035,8 @@ export function drawShot(c: Pen, g: Run, b: Bolt, _t: number, reduce: boolean) {
   if (b.x < g.camX - 500 || b.x > g.camX + 1700) return;
   c.save();
   c.translate(b.x, b.y);
+  // Swallowed shots dwindle on their way down the hole
+  if (b.eaten) c.scale(0.25 + 1.5 * unit(b.life), 0.25 + 1.5 * unit(b.life));
   arts[b.kind](c, b, o, Math.floor(b.age * (reduce ? 8 : RATE)), g, reduce);
   c.restore();
 }
@@ -1002,7 +1051,7 @@ export function drawEndings(c: Pen, g: Run) {
   if (!m) ghosts.set(g, (m = { live: [], dead: [], time: g.time }));
   if (g.time !== m.time) {
     const now = new Set(g.bolts);
-    for (const b of m.live) if (!now.has(b) && b.age >= b.delay) m.dead.push({ b, x: b.x, y: b.y, at: g.time });
+    for (const b of m.live) if (!now.has(b) && b.age >= b.delay && !b.eaten) m.dead.push({ b, x: b.x, y: b.y, at: g.time });
     m.live = [...g.bolts];
     m.dead = m.dead.filter((d) => g.time - d.at < LAST / SPEED && g.time >= d.at);
     m.time = g.time;

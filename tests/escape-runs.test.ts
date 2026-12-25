@@ -27,7 +27,7 @@ const routes: Route[] = [
   { name: "Bridge: three bounces to the rail", from: [2900, 5380], flags: [...L2, "Climb"], steps: [["pogo", 2560], ["pogo", 2320], ["pogo", 2080], ["land", 1520, 1940, 5380]] },
   { name: "Foundry I", from: [3800, 9960], flags: L4, steps: [["ring", 4200], ["ring", 4620], ["land", 4760, 4960, 9960]] },
   { name: "Foundry II", from: [4860, 9960], flags: L4, steps: [["pogo", 5160], ["pogo", 5400], ["pogo", 5640], ["land", 5860, 6060, 9960]] },
-  { name: "Foundry III", from: [5960, 9960], flags: L4, steps: [["ring", 6290], ["pogo", 6500], ["pogo", 6740], ["land", 6860, 7080, 9960]] },
+  { name: "Foundry III", from: [5960, 9960], flags: L4, steps: [["ring", 6290], ["pogo", 6500], ["pogo", 6720], ["land", 6860, 7080, 9960]] },
   { name: "Searing 1 · out to the shelf", from: [2100, 9960], flags: L4, steps: [["pogo", 1800], ["ring", 1560, 9750], ["thermal", 1360, 9660], ["land", 1100, 1250, 9700]] },
   { name: "Searing 2 · home", from: [1180, 9700], flags: L4, steps: [["ring", 1560, 9750], ["pogo", 1800], ["land", 2010, 2200, 9960]] },
   { name: "Snow 1 · two beats down", from: [1860, 13080], flags: L4, anytime: true, steps: [["land", 1400, 1570, 13170], ["land", 1150, 1320, 13270], ["land", 860, 1040, 13560]] },

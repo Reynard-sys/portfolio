@@ -1368,7 +1368,7 @@ function buildWorld(): WorldData {
   pit(6060, 10180, 800, "lava", 100);
   haz(6290, 9850, "ring", 44);
   wingmould(6500, 9985);
-  saw(6715, 10005, 6765, 10005, 2.4, 24);
+  saw(6695, 10005, 6745, 10005, 2.4, 24);
   fill(6960, 9960, 120, 320, "blazing");
   item("chest", "Double", 7015, 9960, "Double Jump");
   carve(6860, 10280, 100, 80, "mirror");

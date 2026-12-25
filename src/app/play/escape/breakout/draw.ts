@@ -1,4 +1,5 @@
-import { loadPrisonArt, pool, sailor, sprite } from "../prisonArt";
+import { loadPrisonArt, pool, sprite } from "../prisonArt";
+import { drawCaptive, drawFreed, type Ally } from "./allyArt";
 import { paintCel } from "../gearFive";
 import { heroCels } from "../heroCels";
 import { dot, type Pen } from "../cel";
@@ -12,11 +13,11 @@ import {
   drawLandmark,
   drawSculptedPlatform,
 } from "./architecture";
-import { allies, COLS, depthAtY, hazardPos, roster, ROWS, SEA_Y, springs, TILE, world, WORLD_H, WORLD_W } from "./world";
+import { COLS, depthAtY, hazardPos, roster, ROWS, SEA_Y, springs, TILE, world, WORLD_H, WORLD_W } from "./world";
 import { drawBackdrop, drawGlint, drawHeroLight, drawVignette } from "./atmosphere";
 import { drawArenaGate, drawBarrier } from "./barriers";
 import { drawForeground, drawLife, drawLifeBehind } from "./life";
-import { drawFoes, drawSphinx, stageFoes } from "./foeArt";
+import { drawFoes, drawJudgment, drawSphinx, stageFoes } from "./foeArt";
 import { drawHero, drawRings, drawSparks } from "./heroArt";
 import { drawShot } from "./shotArt";
 import { drawRock, drawSupport, syncWalls } from "./rock";
@@ -1050,8 +1051,7 @@ export function draw(
     if (type === "cell") {
       snail(c, a, ix, iy, t, g.cell === it.id);
     } else if (type === "ally" || it.id === "Ivankov") {
-      sailor(c, a, Object.keys(allies).indexOf(it.id), ix, iy, 76);
-      if (type === "ally") sprite(c, a, "cage", ix - 46, iy - 130, 92, 132);
+      drawCaptive(c, g, it.id as Ally, ix, iy, reduce, type === "ally" ? () => sprite(c, a, "cage", ix - 46, iy - 130, 92, 132) : undefined);
       label(it.label, ix, iy - 140);
     } else if (type === "chest") {
       box(c, ix - 32, iy - 44, 64, 42, ink);
@@ -1084,6 +1084,7 @@ export function draw(
       label(it.label, ix, iy - 68);
     }
   }
+  drawFreed(c, g, reduce, (x, y) => sprite(c, a, "cage", x - 46, y - 130, 92, 132));
   if (g.bypass) caption(c, "← Bon Clay Hatch (Press R)", world.metrics.bypassX - 40, g.liftY - 82, mint, 15);
 
   // 7. Enemies, Bosses, Sleeping/Chasing Sphinx, Bolts, Grapple & Hero
@@ -1104,6 +1105,7 @@ export function draw(
     drawSphinx(c, g.sphinxX, fy);
   }
   for (const b of g.bolts) drawShot(c, g, b, t, reduce);
+  drawJudgment(c);
   drawClawline(c, g, t, reduce);
   // The rising magma stays behind the hero, so the next ledge is never hidden
   drawAbyssRise(c, g, w, t, reduce);

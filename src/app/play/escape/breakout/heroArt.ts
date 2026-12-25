@@ -1,4 +1,5 @@
-import { pool, sailor, sprite, type PrisonArt } from "../prisonArt";
+import { pool, sprite, type PrisonArt } from "../prisonArt";
+import { drawBoarding } from "./allyArt";
 import { paintCel } from "../gearFive";
 import { heroCels } from "../heroCels";
 import type { Pen } from "../cel";
@@ -24,7 +25,7 @@ type Mem = {
   time: number; face: number; dash: number; dive: boolean; hurt: number; parry: number; focus: number; charge: number;
   hp: number; vx: number; vy: number; double: boolean; ground: boolean; wall: boolean; idle: boolean; crest: Crest;
   turnAt: number; dashAt: number; diveAt: number; slamAt: number; hurtAt: number; parryAt: number; wonAt: number; readyAt: number;
-  wonClock: number; ran: number; restedAt: number; ateAt: number; stopAt: number; stopDir: number; flipAt: number; jumpAt: number; wallAt: number; idleAt: number;
+  ran: number; restedAt: number; ateAt: number; stopAt: number; stopDir: number; flipAt: number; jumpAt: number; wallAt: number; idleAt: number;
   dashX: number; dashY: number; path: Seen[];
 };
 const memory = new WeakMap<Run, Mem>();
@@ -33,7 +34,7 @@ const fresh = (g: Run): Mem => ({
   time: g.time, face: g.face, dash: 0, dive: false, hurt: g.hurt, parry: 0, focus: 0, charge: 0, hp: g.hp, vx: g.vx, vy: g.vy,
   double: g.double, ground: g.onGround, wall: false, idle: false, crest: g.crest,
   turnAt: NEVER, dashAt: NEVER, diveAt: NEVER, slamAt: NEVER, hurtAt: NEVER, parryAt: NEVER, wonAt: NEVER, readyAt: NEVER,
-  wonClock: NEVER, ran: 0, restedAt: NEVER, ateAt: NEVER, stopAt: NEVER, stopDir: 1, flipAt: NEVER, jumpAt: NEVER, wallAt: NEVER, idleAt: g.time, dashX: g.x, dashY: g.y, path: [],
+  ran: 0, restedAt: NEVER, ateAt: NEVER, stopAt: NEVER, stopDir: 1, flipAt: NEVER, jumpAt: NEVER, wallAt: NEVER, idleAt: g.time, dashX: g.x, dashY: g.y, path: [],
 });
 /** The simulation keeps few stamps, so the drawing notes when each state began. */
 function recall(g: Run) {
@@ -53,7 +54,6 @@ function recall(g: Run) {
   if (g.parry > m.parry) m.parryAt = now;
   if (g.parriedAt > m.wonAt) {
     m.wonAt = g.parriedAt;
-    m.wonClock = g.clock;
   }
   if (g.charge >= 0.54 && m.charge < 0.54) m.readyAt = now;
   if (g.hp > m.hp && m.focus > 0) m.ateAt = now;
@@ -788,13 +788,13 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boole
   lendHero(a.hero);
   const m = recall(g);
   const leap = g.ending ? clamp((2.9 - g.ending) / 1.7, 0, 1) : 0;
+  if (g.ending && g.trueEnding) {
+    const w = world.metrics;
+    drawBoarding(c, 3.8 - g.ending, Array.from({ length: 6 }, (_, j) => [clamp(g.x - 210 + j * 85, w.gatesPierX1 + j * 72, w.gatesPierX2), w.gatesFloorY] as const), reduce);
+  }
   if (leap >= 1) return;
   c.save();
   c.imageSmoothingQuality = "high";
-  if (g.ending && g.trueEnding) {
-    const w = world.metrics;
-    for (let j = 0; j < 6; j++) sailor(c, a, j, clamp(g.x - 210 + j * 85, w.gatesPierX1 + j * 72, w.gatesPierX2), w.gatesFloorY, 69);
-  }
   c.translate(g.x + leap * 250, g.y + (reduce ? 0 : g.climb) - Math.sin(leap * Math.PI) * 245 - leap * 75);
   if (g.onGround) pool(c, 0, -2, 50, 10, "#000013dd");
 
@@ -893,22 +893,28 @@ function drawMarks(c: Pen, g: Run) {
 
 const SPARKS = 6;
 /** A blow lands: a hard star thrown the way the blow was going, then only its needles. */
+const marks = new WeakMap<object, { at: number; art: boolean }>();
 export function drawSparks(c: Pen, g: Run) {
   drawEndings(c, g);
   drawMarks(c, g);
+  // A technique is its own spectacle, so its hits are marked in its own colour and at half the size
+  const art = (g.strong && g.time - g.lastStrike < 0.6) || g.flurry > 0 || g.time - g.lastCast < 1.4;
   for (const s of g.sparks) {
-    // The long stop of a parry would hold the star over his face, so its star runs on real time
-    const held = s.color === WON ? Math.floor((g.clock - (memory.get(g)?.wonClock ?? 0)) * 40) : 0;
-    const i = clamp(Math.max(held, Math.floor((1 - s.life / SPARK) * SPARKS)), 0, SPARKS - 1);
+    // Hit-stop would hold the star over the blow, so stars run on real time
+    let mark = marks.get(s);
+    if (!mark) marks.set(s, (mark = { at: g.clock, art: art && s.color !== WON }));
+    const i = Math.max(Math.floor((g.clock - mark.at) * (mark.art ? 60 : 40)), Math.floor((1 - s.life / SPARK) * SPARKS), 0);
+    if (i >= SPARKS) continue;
+    const size = s.size * (mark.art ? 0.5 : 1), color = mark.art ? tone(crests[g.crest].color, 0.35) : s.color;
     c.save();
     c.translate(s.x, s.y);
     c.rotate(s.angle);
-    c.scale(s.size, s.size);
-    stamp(c, cel(`spark-${s.color}-${i}`, [-74, -66, 116, 66], (p) => {
-      const u = i / SPARKS, w = 1 - u, out = 1 - (1 - u) ** 2, edge = tone(s.color, -0.72);
+    c.scale(size, size);
+    stamp(c, cel(`spark-${color}-${i}`, [-74, -66, 116, 66], (p) => {
+      const u = i / SPARKS, w = 1 - u, out = 1 - (1 - u) ** 2, edge = tone(color, -0.72);
       if (i < 3) {
         const k = [1, 0.9, 0.62][i];
-        paint(p, path((q) => { star(q, 40 * k, 34 * k, 9, 0.44, 3 + i); lick(q, 0, 0, 0, 84 * k, 9 * k, 0, 0.1); lick(q, 0, 0, Math.PI, 50 * k, 7 * k, 0, 0.1); }), s.color, 1.8, "", edge);
+        paint(p, path((q) => { star(q, 40 * k, 34 * k, 9, 0.44, 3 + i); lick(q, 0, 0, 0, 84 * k, 9 * k, 0, 0.1); lick(q, 0, 0, Math.PI, 50 * k, 7 * k, 0, 0.1); }), color, 1.8, "", edge);
         p.fillStyle = "#ffffff";
         p.fill(path((q) => { star(q, 23 * k, 19 * k, 7, 0.5, 6 + i); lick(q, 0, 0, 0, 58 * k, 4 * k, 0, 0.1); }));
       }
@@ -918,7 +924,7 @@ export function drawSparks(c: Pen, g: Run) {
           const a = (k / 8 - 0.5) * (k % 3 ? 2.1 : 5), d = 20 + 44 * out;
           lick(q, Math.cos(a) * d, Math.sin(a) * d * 0.8, a, (22 + rnd(k) * 34) * w, 3.6 * w + 0.3, 0, 0.3);
         }
-      }), "#fffdf2", 0, s.color);
+      }), "#fffdf2", 0, color);
     }));
     c.restore();
   }
