@@ -1,6 +1,7 @@
-import { roster, world, TILE, COLS, type Kind, type Point } from "./world";
+import { flies, isKeeper, roster, world, TILE, COLS, type Kind, type Point } from "./world";
 import type { Bolt, Run } from "./run";
 import { keeperMoves, keeperRules } from "./keepers";
+import { silt, toll, veil, wick } from "./tide";
 
 /**
  * How everything in the prison fights.
@@ -105,6 +106,8 @@ export type Foe = Point & {
   struckHero: boolean;
   /** Seconds of the giant venom demon behind Magellan. */
   giant: number;
+  /** A move it has settled on and is walking into range for, and how long it will keep trying. */
+  plan?: { id: string; left: number };
 };
 
 export type Head = {
@@ -143,6 +146,11 @@ export const bodies: Record<Kind, { w: number; h: number; heft: number; sees: nu
   hanny: { w: 26, h: 104, heft: 0, sees: 2000, walk: 140, poise: 33 },
   venom: { w: 36, h: 136, heft: 0, sees: 2000, walk: 62, poise: 26 },
   demon: { w: 40, h: 150, heft: 0, sees: 2000, walk: 74, poise: 34 },
+  wick: { w: 20, h: 86, heft: 0.9, sees: 460, walk: 60, poise: 0 },
+  toll: { w: 32, h: 60, heft: 0.25, sees: 380, walk: 46, poise: 0 },
+  silt: { w: 24, h: 46, heft: 0.4, sees: 440, walk: 92, poise: 0 },
+  veil: { w: 28, h: 30, heft: 1, sees: 500, walk: 96, poise: 0 },
+  tally: { w: 38, h: 158, heft: 0, sees: 2000, walk: 78, poise: 30 },
 };
 
 /** The stretch of solid floor around a spawn, so no guard ever walks on air. */
@@ -161,15 +169,15 @@ function patrol(x: number, y: number, flying: boolean) {
 }
 
 export function makeFoe(id: string, kind: Kind, x: number, y: number, arenaId?: string): Foe {
-  const [row, hp] = roster[kind];
-  const boss = row <= 8 && !["white", "axe"].includes(kind);
+  const [, hp] = roster[kind];
+  const boss = isKeeper(kind);
   let seed = 7;
   for (const ch of id) seed = (seed * 31 + ch.charCodeAt(0)) % 9973;
   return {
     id, kind, hp, max: hp, x, y, base: { x, y }, face: -1, boss, phase: 1,
     act: "idle", beat: "wind", clock: (seed % 100) / 60, span: 0, vx: 0, vy: 0,
     wait: 0.3 + (seed % 7) * 0.05, awake: false, poise: 0, recent: [], artNo: 0, artAt: -9, worn: 0, slow: 0, burn: 0, haste: 0, flash: 0,
-    hitAt: -9, hitDir: 1, launch: 0, chill: 0, frozen: 0, embers: 0, ...patrol(x, y, kind === "bat"), arenaId,
+    hitAt: -9, hitDir: 1, launch: 0, chill: 0, frozen: 0, embers: 0, ...patrol(x, y, flies(kind)), arenaId,
     mark: 0, count: 0, rose: 0, broken: 0, heads: [], stride: seed % 80, seed, struckHero: false, giant: 0,
   };
 }
@@ -179,6 +187,7 @@ export const roll = () => Math.random();
 
 /** Moves the common prisoners' keepers know. */
 const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
+  wick, toll, silt, veil,
   guard: {
     // Someone hiding on a ledge gets something thrown at them
     hurl: {
@@ -222,7 +231,7 @@ const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
       onRest: (e, g) => g.thud(e.x, e.base.y, 3),
     },
     bite: {
-      clip: "bite", wind: 0.26, live: 0.12, rest: 0.4, near: [0, 96], weight: 2, parry: true, track: 0.5,
+      clip: "bite", wind: 0.34, live: 0.12, rest: 0.4, near: [0, 96], weight: 2, parry: true, track: 0.5,
       boxes: () => [[6, -48, 70, -6]],
       onLive: (e) => void (e.vx = e.face * 330),
       during: (e) => void (e.vx *= 0.86),
@@ -230,7 +239,10 @@ const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
   },
   white: {
     pounce: {
-      clip: "pounce", wind: 0.36, live: 0.46, rest: 0.32, near: [80, 360], weight: 3, parry: true, track: 0.85,
+      clip: "pounce", wind: 0.42, live: 0.46, rest: 0.45, near: [80, 360],
+      // One in the air at a time: two crossing pounces leave nowhere to stand
+      weight: (e, g) => (g.enemies.some((o) => o !== e && o.kind === "white" && o.act === "pounce" && o.beat !== "rest") ? 0 : 3),
+      parry: true, track: 0.85,
       boxes: () => [[-16, -48, 50, -4]],
       onLive: (e, g) => spring(e, g, clamp(g.x - e.x + e.face * 60, -360, 360), 0.46),
       onRest: (e, g) => g.thud(e.x, e.base.y, 3),
@@ -238,7 +250,7 @@ const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
       then: (e) => (e.count++ % 2 === 0 ? "pounce" : undefined),
     },
     bite: {
-      clip: "bite", wind: 0.24, live: 0.12, rest: 0.36, near: [0, 96], weight: 2, parry: true, track: 0.5,
+      clip: "bite", wind: 0.34, live: 0.12, rest: 0.36, near: [0, 96], weight: 2, parry: true, track: 0.5,
       boxes: () => [[6, -50, 74, -6]],
       onLive: (e) => void (e.vx = e.face * 380),
       during: (e) => void (e.vx *= 0.86),
@@ -334,7 +346,7 @@ function hurl(e: Foe, g: Run, kind: "rock" | "axe") {
   // Stones already fall at their own rate, and an axe is always being called home (see stepShots)
   const fall = axe ? 900 : 2100;
   g.shoot({
-    kind, x, y, grav: axe ? fall : 0, r: 17, color: axe ? "#e5e9f2" : "#b9a08c", life: 1.5, parry: true, owner: e, floor: e.base.y,
+    kind, x, y, grav: axe ? fall : 0, r: 17, color: axe ? "#e5e9f2" : "#b9a08c", life: 1.5, parry: true, owner: e, part: "hand", floor: e.base.y,
     dx: (g.x - x) / time + (axe ? e.face * 450 * time : 0), dy: (g.y - 30 - y) / time - (fall * time) / 2,
   });
 }
@@ -352,6 +364,7 @@ export function wave(e: Foe, g: Run, dir: number, speed = 420, life = 1.2, h = 4
 }
 
 export function setAct(e: Foe, act: string, span = 0, beat: Beat = "wind") {
+  if (act !== "walk" && act !== "idle") e.plan = undefined;
   e.act = act;
   e.beat = beat;
   e.clock = 0;
@@ -375,6 +388,8 @@ export function useMove(e: Foe, g: Run, id: string) {
 
 /** Heal in a keeper's face and it cuts its rest short. Its quickest close blow comes, wound up just long enough to see. */
 const PUNISH = 0.34;
+/** Shortest wind-up in real seconds. A trained player needs about 0.25 to react and a little more to choose. */
+const QUICKEST = 0.3;
 function punish(e: Foe, g: Run) {
   const gap = Math.abs(g.x - e.x);
   if (!e.boss || g.focus < 0.1 || e.clock < 0.1 || gap > 210 || Math.abs(g.y - e.y) > 200) return false;
@@ -391,12 +406,13 @@ function punish(e: Foe, g: Run) {
   }
   if (!best) return false;
   useMove(e, g, best);
-  e.clock = e.span - PUNISH;
+  // In real seconds, however fast its phase has made it
+  e.clock = e.span - PUNISH * pace(e);
   if (!g.caught++) g.say("It saw you heal! Step back first.", 2.4);
   return true;
 }
 
-function choose(e: Foe, g: Run) {
+function choose(e: Foe, g: Run, anywhere = false) {
   const gap = Math.abs(g.x - e.x);
   const moves = movesOf(e.kind);
   const last = e.recent.at(-1);
@@ -407,10 +423,10 @@ function choose(e: Foe, g: Run) {
     const m = moves[id];
     if ((m.from ?? 1) > e.phase) continue;
     const [a, b] = m.near ?? [0, 9999];
-    if (gap < a || gap > b) continue;
+    if (!anywhere && (gap < a || gap > b)) continue;
     let w = typeof m.weight === "function" ? m.weight(e, g) : (m.weight ?? 1);
     // Keepers never three times running and seldom twice. A common foe may only know one trick.
-    if (id === last) w *= e.boss ? (twice ? 0 : 0.18) : twice ? 0.35 : 0.6;
+    if (id === last) w *= e.boss ? (twice ? 0.02 : 0.18) : twice ? 0.35 : 0.6;
     else if (!e.recent.includes(id)) w *= 1.5;
     if (w <= 0) continue;
     total += w;
@@ -481,7 +497,8 @@ export function stepFoe(e: Foe, g: Run) {
   e.haste = Math.max(0, e.haste - dt);
   if (e.burn > 0 && e.act !== "dying") {
     e.burn -= dt;
-    e.hp -= 1.1 * dt;
+    // Keepers are too big to burn down while he only holds the button
+    e.hp -= (e.boss ? 0.4 : 1.1) * dt;
     if (g.tickCount % 9 === 0)
       g.spawnBurst(e.x + (roll() - 0.5) * body.w * 1.6, e.y - roll() * body.h, 1, "#ff8a3c", { speed: 24, up: 90, size: 4, life: 0.4, kind: "ember", gravity: -60 });
   }
@@ -494,7 +511,7 @@ export function stepFoe(e: Foe, g: Run) {
   }
 
   const arena = e.arenaId ? world.arenaById[e.arenaId] : undefined;
-  const fly = e.kind === "bat";
+  const fly = flies(e.kind);
   let lo = arena ? arena.x + body.w + 12 : e.lo;
   let hi = arena ? arena.x + arena.w - body.w - 12 : e.hi;
   if (arena?.id === "gates") {
@@ -511,7 +528,9 @@ export function stepFoe(e: Foe, g: Run) {
     e.base.y = deck;
   }
 
-  const t = dt * pace(e);
+  // However angry it gets, a wind-up is never shorter than a person can answer
+  const winding = e.beat === "wind" && !!moveOf(e);
+  const t = dt * (winding ? Math.min(pace(e), Math.max(1, e.span / QUICKEST)) : pace(e));
   e.clock += t;
   const far = g.x - e.x;
   const gap = Math.abs(far);
@@ -566,7 +585,9 @@ export function stepFoe(e: Foe, g: Run) {
   }
 
   // Walking into a body hurts, as it should. Beaten foes are safe to stand beside.
-  if (overlaps(g, e.x - body.w * 0.72, e.y - body.h * 0.86, e.x + body.w * 0.72, e.y - 4))
+  // One that is spent leans in less, so stepping up to punish it is safe.
+  const girth = body.w * (e.beat === "rest" && moveOf(e) ? 0.58 : 0.72);
+  if (overlaps(g, e.x - girth, e.y - body.h * 0.86, e.x + girth, e.y - 4))
     g.damage(1, e.kind === "venom" || e.kind === "demon", false, e.x);
 
   const m = moveOf(e);
@@ -644,7 +665,7 @@ const airborneClip = (m: Move) => m.clip === "leap" || m.clip === "pounce" || m.
 /** Everything between attacks: pacing, noticing, closing in, circling, giving up. */
 function roam(e: Foe, g: Run, t: number, far: number, gap: number, level: boolean, lo: number, hi: number) {
   const body = bodies[e.kind];
-  const fly = e.kind === "bat";
+  const fly = flies(e.kind);
   if (!e.awake) {
     const facing = far * e.face > 0 || gap < 110;
     if (e.arenaId || (gap < body.sees && level && facing)) {
@@ -687,7 +708,7 @@ function roam(e: Foe, g: Run, t: number, far: number, gap: number, level: boolea
   const dir = Math.sign(far) || 1;
   if (dir !== e.face) {
     // A shield is slow to come round. That is how you beat it.
-    if (e.kind === "shield" || e.kind === "axe") {
+    if (e.kind === "shield" || e.kind === "axe" || e.kind === "toll") {
       setAct(e, "turn", e.kind === "shield" ? 0.34 : 0.22);
       return;
     }
@@ -695,9 +716,14 @@ function roam(e: Foe, g: Run, t: number, far: number, gap: number, level: boolea
   }
   if (e.act === "idle") setAct(e, "walk");
 
-  const rest = keeperRules[e.kind]?.keep?.(e) ?? (fly ? 190 : e.kind === "wolf" || e.kind === "white" ? 170 : e.kind === "shield" ? 70 : 88);
+  const rest = keeperRules[e.kind]?.keep?.(e) ?? (fly ? 190 : e.kind === "wolf" || e.kind === "white" ? 170 : e.kind === "shield" ? 70 : e.kind === "wick" ? 128 : 88);
   let want = 0;
-  if (gap > rest + 26) want = dir;
+  if (e.plan) {
+    // Decided already: it comes to you, or gives ground, until the blow fits
+    const [a, b] = movesOf(e.kind)[e.plan.id]?.near ?? [0, 9999];
+    want = gap > b - 12 ? dir * 1.5 : gap < a + 12 ? -dir * 1.3 : 0;
+    e.plan.left -= t;
+  } else if (gap > rest + 26) want = dir;
   else if (gap < rest - 40 && (e.boss || e.kind === "wolf" || e.kind === "white" || fly)) want = -dir * 0.7;
   else if (e.kind === "wolf" || e.kind === "white") want = Math.sin(g.time * 2.1 + e.seed) > 0 ? 0.55 : -0.55;
   const speed = body.walk * (e.phase > 1 ? 1.15 : 1) * (e.haste > 0 ? 1.4 : 1) * (e.slow > 0 ? 0.6 : 1);
@@ -726,6 +752,21 @@ function roam(e: Foe, g: Run, t: number, far: number, gap: number, level: boolea
       return;
     }
   }
+  if (e.boss && e.phase > 1 && !e.plan && roll() < 0.35) {
+    const id = choose(e, g, true);
+    if (id) e.plan = { id, left: 0.7 };
+  }
+  if (e.plan) {
+    const { id, left } = e.plan;
+    const [a, b] = movesOf(e.kind)[id]?.near ?? [0, 9999];
+    if (gap >= a && gap <= b) {
+      e.plan = undefined;
+      useMove(e, g, id);
+      return;
+    }
+    if (left > 0) return;
+    e.plan = undefined;
+  }
   const id = perched ? "hurl" : choose(e, g);
   if (id) useMove(e, g, id);
   else e.wait = 0.12;
@@ -745,7 +786,7 @@ function settle(e: Foe, lo: number, hi: number, fly: boolean, g: Run) {
     if (Math.abs(e.vx) > 0) e.vx = 0;
   }
   if (fly) {
-    if (e.act !== "swoop") e.y += e.vy * dt;
+    if (moveOf(e)?.clip !== "swoop") e.y += e.vy * dt;
     e.vy *= 0.97;
     if (e.act === "stun") e.vy += 26;
     e.y = clamp(e.y, e.base.y - 170, e.base.y + 260);

@@ -374,6 +374,12 @@ export function soundBank(ctx: AudioContext): (cue: Cue, fruit?: Fruit, bossId?:
         tone("sine", 240, 760, 0.12, 0.13, 0.03);
         break;
       }
+      case "soarCharge":
+        // Silk wound tighter and tighter
+        tone("sine", 150, 640, 0.7, 0.15, 0, 0.28);
+        tone("triangle", 300, 1290, 0.7, 0.055, 0, 0.4);
+        noise("bandpass", 500, 4200, 2.4, 0.7, 0.1, 0, 0.5);
+        break;
       case "clawCast":
         noise("bandpass", 1500, 5200, 2.6, 0.085, 0.34, 0, 0.004);
         tone("sawtooth", 260, 920, 0.07, 0.07);

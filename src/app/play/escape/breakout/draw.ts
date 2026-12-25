@@ -1,5 +1,5 @@
 import { loadPrisonArt, pool, sprite } from "../prisonArt";
-import { drawCaptive, drawCrewAboard, drawFreed, type Ally } from "./allyArt";
+import { drawCaptive, drawCrewAboard, drawCamps, drawFreed, type Ally } from "./allyArt";
 import { drawShip, moor, sceneTime, swell } from "./shipArt";
 import { paintCel } from "../gearFive";
 import { heroCels } from "../heroCels";
@@ -17,12 +17,14 @@ import {
 import { COLS, depthAtY, hazardPos, roster, ROWS, SEA_Y, springs, TILE, world, WORLD_H, WORLD_W } from "./world";
 import { drawBackdrop, drawGlint, drawHeroLight, drawVignette } from "./atmosphere";
 import { drawArenaGate, drawBarrier } from "./barriers";
+import { drawInkMark, drawInkOrsa, drawPainting } from "./taleArt";
+import { inkMarks } from "./tale";
 import { drawForeground, drawLife, drawLifeBehind } from "./life";
 import { drawFoes, drawJudgment, drawSphinx, stageFoes } from "./foeArt";
-import { drawHero, drawHeroAboard, drawRings, drawSparks } from "./heroArt";
+import { drawHero, drawHeroAboard, drawRings, drawSparks, drawBoon } from "./heroArt";
 import { drawShot } from "./shotArt";
 import { drawRock, drawSupport, syncWalls } from "./rock";
-import { Run, clamp, HIT_KEY, JOLT, SPARK } from "./run";
+import { Run, clamp, HIT_KEY, JOLT, SPARK, DYING } from "./run";
 
 export function loadArt() {
   const depths = new Image();
@@ -523,7 +525,9 @@ function drawClawline(c: Pen, g: Run, t: number, reduce: boolean) {
   if (!g.claw) return;
   const cl = g.claw;
   const ly = cl.tipY;
-  const span = cl.tipX - g.x;
+  // Out of the fist, not out of his hair: it leads the body by an arm's length, and never passes the tip
+  const handX = g.x + cl.dir * Math.min(cl.phase === "cast" ? 40 : 66, Math.max(0, (cl.tipX - g.x) * cl.dir - 6));
+  const span = cl.tipX - handX;
   // The line leaves the hand level and bends to meet whatever it caught
   const full = Math.abs(cl.targetX - cl.originX) || 1;
   const tipY = ly + (cl.gripY - ly) * clamp(Math.abs(cl.tipX - cl.originX) / full, 0, 1);
@@ -533,7 +537,7 @@ function drawClawline(c: Pen, g: Run, t: number, reduce: boolean) {
     c.beginPath();
     for (let i = 0; i <= segs; i++) {
       const u = i / segs;
-      const sx = g.x + span * u;
+      const sx = handX + span * u;
       const vib = reduce
         ? 0
         : Math.sin(u * Math.PI) * Math.sin(u * Math.PI * 3 + t * 54) * cl.pluck * 10;
@@ -768,7 +772,7 @@ export function followCamera(
   const keeper = g.activeArena && g.enemies.find((e) => e.boss && e.hp > 0 && e.arenaId === g.activeArena?.id);
   const apart = keeper ? keeper.x - x : 0;
   const entering = !!keeper && keeper.act === "intro";
-  const lead = g.claw ? g.claw.dir : keeper ? clamp(g.vx / 660 + apart / (w * 0.7), -1, 1) : clamp(g.vx / 330, -1, 1);
+  const lead = g.claw ? g.claw.dir : keeper ? clamp(g.vx / 660 + apart / (w * 0.7), -1, 1) : clamp(g.vx / 330, -1, 1) * (g.sprint ? 1.6 : 1);
   g.leadX += ((reduce ? 0 : lead * look) - g.leadX) * ease(g.claw ? 10 : 5.8);
 
   // Crossing the top of the dead zone on a jump must not trigger a
@@ -801,6 +805,10 @@ export function followCamera(
   // One slow dip for the whole exchange, not one for every stone
   g.throwDip += ((g.time - g.throwAt < 1.7 ? h * 0.15 : 0) - g.throwDip) * (g.cameraCut ? 1 : ease(3));
   desiredY += g.throwDip;
+  // The giant stands taller than the room: tip the eye up while it is out
+  const tall = keeper?.giant || g.enemies.some((e) => e.kind === "demon" && e.act === "dying" && e.phase > 2 && e.clock < 1);
+  g.giantLift += ((tall ? h * 0.15 : 0) - g.giantLift) * (g.cameraCut ? 1 : ease(2.2));
+  desiredY -= g.giantLift;
 
   if (chase && !launch) {
     const threat = g.abyssActive ? g.abyssY : g.venomY;
@@ -825,7 +833,13 @@ export function followCamera(
 export function draw(
   c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number, alpha = 1,
 ) {
-  const t = reduce ? 0 : g.time;
+  g.between(alpha, () => paint(c, g, a, w, h, reduce, elapsed, alpha));
+}
+
+function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number, alpha: number) {
+  if (g.tale?.scene.kind === "paint") return drawPainting(c, g.tale, w, h, reduce);
+  // Scenery keeps moving while somebody talks
+  const t = reduce ? 0 : g.time + g.taleTime;
   const x = g.previousX + (g.x - g.previousX) * alpha;
   const y = g.previousY + (g.y - g.previousY) * alpha;
   followCamera(g, w, h, reduce, elapsed, x, y);
@@ -1052,6 +1066,27 @@ export function draw(
     } else if (type === "ally" || it.id === "Ivankov") {
       drawCaptive(c, g, it.id as Ally, ix, iy, reduce, type === "ally" ? () => sprite(c, a, "cage", ix - 46, iy - 130, 92, 132) : undefined);
       label(it.label, ix, iy - 140);
+    } else if (type === "boon") {
+      // It drops out of the air where the keeper fell, bounces once and waits to be picked up
+      const u = clamp((g.time - g.boonAt) / 0.7, 0, 1);
+      const drop = g.boonAt > 0 && u < 1 ? (u < 0.6 ? 190 * (1 - (u / 0.6) ** 2) : 34 * Math.sin(((u - 0.6) / 0.4) * Math.PI)) : 0;
+      const hy = iy - 40 - drop + Math.sin(t * 2.4) * 5 * u;
+      c.save();
+      c.globalAlpha = 0.5 + 0.16 * Math.sin(t * 3);
+      const beam = c.createLinearGradient(0, iy - 230, 0, iy);
+      beam.addColorStop(0, "#ffe39c00");
+      beam.addColorStop(1, "#ffe39c66");
+      c.fillStyle = beam;
+      c.beginPath();
+      c.moveTo(ix - 13, iy - 230);
+      c.lineTo(ix + 13, iy - 230);
+      c.lineTo(ix + 32, iy);
+      c.lineTo(ix - 32, iy);
+      c.fill();
+      c.restore();
+      pool(c, ix, hy, 64, 64, "#ffe39c90");
+      drawBoon(c, ix, hy, 18, t, reduce);
+      label(it.label, ix, iy - 92, gold, 15);
     } else if (type === "chest") {
       box(c, ix - 32, iy - 44, 64, 42, ink);
       box(c, ix - 29, iy - 41, 58, 36, "#7a3f22");
@@ -1083,6 +1118,8 @@ export function draw(
       label(it.label, ix, iy - 68);
     }
   }
+  if (g.tales) for (const m of inkMarks) if (m.x > vx1 && m.x < vx2 && m.y > vy1 && m.y - 90 < vy2) drawInkMark(c, m.x, m.y, t, g.has("ink:" + m.id));
+  drawCamps(c, g, world.cells.map((k) => k.item), reduce);
   drawFreed(c, g, reduce, (x, y) => sprite(c, a, "cage", x - 46, y - 130, 92, 132));
   if (g.bypass) caption(c, "← Bon Clay Hatch (Press R)", world.metrics.bypassX - 40, g.liftY - 82, mint, 15);
 
@@ -1104,7 +1141,7 @@ export function draw(
     drawSphinx(c, g.sphinxX, fy);
   }
   for (const b of g.bolts) drawShot(c, g, b, t, reduce);
-  drawJudgment(c);
+  drawJudgment(c, g, t, reduce);
   drawClawline(c, g, t, reduce);
   // The rising magma stays behind the hero, so the next ledge is never hidden
   drawAbyssRise(c, g, w, t, reduce);
@@ -1118,6 +1155,7 @@ export function draw(
   sunnyAlongside(c, g, a, w, t, reduce);
   drawHero(c, g, a, t, reduce);
   c.restore();
+  if (g.tale?.scene.kind === "talk") drawInkOrsa(c, g, reduce);
 
   // Rising Purple Venom Mist inside Lockdown Shaft!
   if (g.venomActive) {
@@ -1143,6 +1181,17 @@ export function draw(
   }
   drawForeground(c, g, w, h, t, reduce);
   drawVignette(c, g.zone, w, h);
+
+  if (g.dying) {
+    // The dark closes in on him, and whoever did it is still there to be seen
+    const u = clamp(1 - g.dying / DYING, 0, 1), end = clamp((u - 0.62) / 0.38, 0, 1);
+    const px = x - g.camX, py = y - 34 - g.camY, far = Math.hypot(w, h);
+    const shade = c.createRadialGradient(px, py, 40 + 90 * (1 - u), px, py, Math.max(180, far * (0.9 - 0.62 * u)));
+    shade.addColorStop(0, `rgba(8,4,14,${end.toFixed(3)})`);
+    shade.addColorStop(1, `rgba(8,4,14,${Math.min(1, 0.35 + u * 0.75).toFixed(3)})`);
+    c.fillStyle = shade;
+    c.fillRect(0, 0, w, h);
+  }
 
   if (g.poisoned) {
     const shade = c.createRadialGradient(w / 2, h / 2, h * 0.62, w / 2, h / 2, Math.hypot(w, h) * 0.56);

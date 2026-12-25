@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Run, readSave, type Controls } from "../src/app/play/escape/breakout/run";
+import { HOLD, inkMarks, scenes, speakers } from "../src/app/play/escape/breakout/tale";
+import { COLS, TILE, world } from "../src/app/play/escape/breakout/world";
+
+const none: Controls = { dir: 0, jump: false, hit: false, cast: false };
+const quiet = (g: Run) => ((g.cue = () => {}), (g.persist = () => {}), g);
+const arenaOf = (g: Run) => g.activeArena?.id;
+const taleOf = (g: Run) => g.tale?.id;
+const teller = () => { const g = quiet(new Run()); g.tellStories(); return g; };
+const told = (g: Run, ...ids: string[]) => ids.forEach((id) => g.flags.add("tale:" + id));
+/** Taps through whatever is being told. */
+function hear(g: Run) {
+  for (let i = 0; g.tale && i < 4000; i++) g.step({ ...none, jump: i % 4 === 0 });
+  assert.equal(g.tale, undefined);
+}
+
+test("a bare simulation never stops to talk", () => {
+  const g = quiet(new Run());
+  for (let i = 0; i < 120; i++) g.step(none);
+  assert.equal(g.tale, undefined);
+  assert.ok(g.time > 1.9);
+});
+
+test("the opening plays once, freezes the run and is remembered in the save", () => {
+  const g = teller();
+  for (let i = 0; i < 30 && !g.tale; i++) g.step(none);
+  assert.equal(g.tale?.id, "open");
+  const before = [g.x, g.y, g.time, g.seconds];
+  for (let i = 0; i < 60; i++) g.step({ ...none, dir: 1 });
+  assert.deepEqual([g.x, g.y, g.time, g.seconds], before);
+  hear(g);
+  assert.ok(readSave(JSON.stringify(g.save()))?.flags.includes("tale:open"));
+  for (let i = 0; i < 30; i++) g.step(none);
+  assert.equal(g.tale, undefined);
+});
+
+test("holding leaves a scene, but not with a button that was already down", () => {
+  const g = teller();
+  for (let i = 0; i < 120; i++) g.step({ ...none, jumpHeld: true });
+  assert.ok(g.tale);
+  g.step(none);
+  for (let i = 0; i < Math.ceil(HOLD * 60) + 2; i++) g.step({ ...none, jumpHeld: true });
+  assert.equal(g.tale, undefined);
+});
+
+test("the press that closes a scene does not strike", () => {
+  const g = teller();
+  for (let i = 0; i < 30 && !g.tale; i++) g.step(none);
+  g.endTale();
+  for (let i = 0; i < 5; i++) g.step({ ...none, hit: true });
+  assert.equal(g.swing, 0);
+  g.step(none);
+  g.step({ ...none, hit: true });
+  assert.ok(g.swing > 0);
+});
+
+test("pictures wait for the reader when motion is reduced", () => {
+  const g = teller();
+  g.taleCalm = true;
+  for (let i = 0; i < 1200; i++) g.step(none);
+  assert.equal(g.tale?.beat, 0);
+});
+
+test("every keeper is introduced once, and a retry goes straight to the fight", () => {
+  for (const id of ["alpha", "pit", "cauldron", "duo", "gates", "forgotten"]) {
+    const g = teller();
+    const a = world.arenaById[id];
+    told(g, "open", "bell", "undertow", ...Array.from({ length: 11 }, (_, i) => "hell:" + (i + 1)));
+    const enter = () => {
+      g.teleport(a.triggerX, id === "gates" ? 560 : a.y + a.h);
+      for (let i = 0; i < 90 && !g.tale && !g.activeArena; i++) g.step(none);
+    };
+    enter();
+    assert.equal(taleOf(g), "fight:" + id);
+    assert.equal(arenaOf(g), undefined);
+    hear(g);
+    for (let i = 0; i < 30 && !g.activeArena; i++) g.step(none);
+    assert.equal(arenaOf(g), id);
+    g.respawn();
+    enter();
+    assert.equal(taleOf(g), undefined);
+    assert.equal(arenaOf(g), id);
+  }
+});
+
+test("a rescue is spoken about after the cage has opened", () => {
+  const g = teller();
+  told(g, "open", "hell:1");
+  const captive = world.items.find((i) => i.type === "ally")!;
+  g.enemies = [];
+  g.teleport(captive.x, captive.y);
+  g.take(captive);
+  for (let i = 0; i < 60; i++) g.step(none);
+  assert.equal(taleOf(g), undefined);
+  for (let i = 0; i < 180 && !g.tale; i++) g.step(none);
+  assert.equal(taleOf(g), "rescue:1");
+});
+
+test("an older save is not told everything at once", () => {
+  const old = new Run();
+  for (const i of world.items.filter((i) => i.type === "ally").slice(0, 2)) old.flags.add(i.id);
+  old.seen.add("hub").add("watch");
+  const g = quiet(new Run(readSave(JSON.stringify(old.save()))));
+  g.tellStories();
+  for (let i = 0; i < 30; i++) g.step(none);
+  assert.equal(g.tale, undefined);
+});
+
+test("the ending shows its picture and then the results", () => {
+  for (const all of [true, false]) {
+    const g = teller();
+    told(g, "open");
+    if (all) for (const i of world.items.filter((i) => i.type === "ally" || i.id === "Ivankov")) g.flags.add(i.id);
+    g.ending = 0.1;
+    for (let i = 0; i < 20 && !g.tale; i++) g.step(none);
+    assert.equal(g.tale?.id, all ? "end:all" : "end:some");
+    hear(g);
+    g.step(none);
+    assert.equal(g.panel, "end");
+  }
+});
+
+test("notes stand on solid floor, clear of other things to use, and can be read twice", () => {
+  const solid = (x: number, y: number) => world.grid.solid[Math.floor(y / TILE) * COLS + Math.floor(x / TILE)] === 1;
+  for (const m of inkMarks) {
+    for (const d of [-20, 20]) assert.ok(solid(m.x + d, m.y + 4) && !solid(m.x + d, m.y - 60), m.id);
+    assert.ok(world.items.every((i) => Math.abs(i.x - m.x) >= 140 || Math.abs(i.y - m.y) >= 97), m.id);
+  }
+  const g = teller();
+  told(g, "open", "hell:1");
+  g.enemies = [];
+  g.teleport(inkMarks[0].x, inkMarks[0].y);
+  for (let i = 0; i < 2; i++) {
+    g.step(none);
+    assert.equal(g.prompt, "Read the note");
+    g.step({ ...none, use: true });
+    assert.equal(g.tale?.id, "ink:" + inkMarks[0].id);
+    hear(g);
+  }
+});
+
+test("scenes are short, and painted ones run 20 to 35 seconds", () => {
+  for (const [id, s] of Object.entries(scenes)) {
+    if (s.kind === "talk") assert.ok(s.beats.length >= 2 && s.beats.length <= 5, id);
+    if (s.kind === "paint") {
+      const secs = s.beats.reduce((n, b) => n + (b.secs ?? 0), 0);
+      assert.ok(secs >= 20 && secs <= 35, `${id} ${secs}`);
+    }
+    for (const b of s.beats) {
+      assert.ok(b.text.length <= (s.kind === "mark" ? 260 : 150), `${id}: ${b.text.length}`);
+      // Time to read at an easy pace
+      if (b.secs) assert.ok(b.secs >= b.text.length / 19, `${id}: ${b.text}`);
+      if (b.who) assert.ok(speakers[b.who]);
+    }
+  }
+});

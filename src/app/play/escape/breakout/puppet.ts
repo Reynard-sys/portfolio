@@ -1,4 +1,5 @@
 import type { Pen } from "../cel";
+import type { Part, Spot } from "./joints";
 
 /**
  * Drawings that bend. Each cel is a 16×16 sheet of rubber pinned to a few joints,
@@ -210,6 +211,8 @@ export type Puppet = {
   slot?: Slot;
   /** Where the weapon (or the snout) really is after bending, from the feet, facing right. */
   tip: [number, number];
+  /** The same for the mouth, hands, shoulders and so on. */
+  at?: Partial<Record<Part, Spot>>;
   /** A body on its way down or lying there. Whatever part hangs lowest rests on the floor. */
   lies?: boolean;
 };
@@ -417,15 +420,21 @@ class Stage {
       for (let o = 1; o < this.verts.length; o += 4) this.verts[o] -= drop;
     }
     // Follow the vertex beside the weapon's tip to find where the bend has carried it
-    const [ax, ay] = rig.arm?.at(-1) ?? rig.head?.[1] ?? rig.chest;
-    const q = Math.round((ax / size) * N);
-    const r = Math.round((ay / size) * N);
-    const v = (r * (N + 1) + q) * 4;
     const k = p.height / size;
-    p.tip = [
-      (((this.verts[v] + 1) / 2) * span - size * PAD + ax - (q / N) * size - size / 2) * k,
-      (((1 - this.verts[v + 1]) / 2) * span - size * PAD * 1.5 + ay - (r / N) * size - rig.feet) * k,
-    ];
+    const follow = ([ax, ay]: Joint): Spot => {
+      const q = Math.max(0, Math.min(N, Math.round((ax / size) * N)));
+      const r = Math.max(0, Math.min(N, Math.round((ay / size) * N)));
+      const v = (r * (N + 1) + q) * 4;
+      return [
+        (((this.verts[v] + 1) / 2) * span - size * PAD + ax - (q / N) * size - size / 2) * k,
+        (((1 - this.verts[v + 1]) / 2) * span - size * PAD * 1.5 + ay - (r / N) * size - rig.feet) * k,
+      ];
+    };
+    p.tip = follow(rig.arm?.at(-1) ?? rig.head?.[1] ?? rig.chest);
+    p.at = {
+      hand: p.tip, grip: follow(rig.arm?.[1] ?? rig.chest), jaw: follow(rig.jaw ?? rig.head?.[1] ?? rig.chest),
+      back: follow(rig.wingA?.[0] ?? rig.chest), chest: follow(rig.chest), crown: follow(rig.head?.[1] ?? rig.chest),
+    };
   }
 }
 

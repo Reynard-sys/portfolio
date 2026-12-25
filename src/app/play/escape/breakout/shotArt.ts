@@ -1,3 +1,4 @@
+import { jointOf } from "./joints";
 import { makeOffscreenCanvas, pool } from "../prisonArt";
 import type { Pen } from "../cel";
 import type { Bolt } from "./shots";
@@ -266,12 +267,15 @@ export function cloud(g: Pen, lobes: (readonly [number, number, number])[], line
 }
 
 // ---------------------------------------------------------------- memory of each bolt
-type Born = { x: number; y: number; seed: number; side: number };
+type Born = { x: number; y: number; seed: number; side: number; from?: boolean };
 const born = new WeakMap<Bolt, Born>();
 let count = 0;
 function origin(g: Run, b: Bolt) {
   let o = born.get(b);
-  if (!o) born.set(b, (o = { x: b.x, y: b.y, seed: ++count % 97, side: Math.sign(b.dx) || Math.sign(b.x - g.x) || 1 }));
+  if (!o) {
+    const at = b.part && !b.friendly ? jointOf(b.owner, b.part) : undefined;
+    born.set(b, (o = { x: b.x, y: b.y, seed: ++count % 97, side: Math.sign(b.dx) || Math.sign(b.x - g.x) || 1, from: Boolean(at) && b.age < 0.1 }));
+  }
   return o;
 }
 const rimOf = (b: Bolt) => (b.eaten ? "#c07cff" : !b.friendly ? foeRim : b.parry ? sentRim : ownRim);
@@ -436,7 +440,8 @@ function spider(r: number, ph: number, k0: number) {
 }
 const GUMO = "#8d6ab9";
 const gumo: Art = (c, b, o, f, _g, reduce) => {
-  const r = b.r, form = unit(b.age / 0.34), end = 1 - unit(b.life / 0.4), i = reduce ? 0 : (f >> 1) % 8, d = Math.min(5, Math.floor(Math.max(end, 1 - form) * 6));
+  // Each picks its feet up in its own time, and the small ones scuttle
+  const r = b.r, form = unit(b.age / 0.34), end = 1 - unit(b.life / 0.4), i = reduce ? 0 : ((r < 70 ? f : f >> 1) + o.seed * 3) % 8, d = Math.min(5, Math.floor(Math.max(end, 1 - form) * 6));
   c.scale(o.side * (0.45 + 0.55 * form), 0.45 + 0.55 * form);
   c.globalAlpha *= 0.9;
   stamp(c, cel(`gumo-${r}-${d ? "d" + d : i}`, [-r * 2, -r * 1.25, r * 1.95, r * 0.95], (g) => {
@@ -1034,7 +1039,11 @@ export function drawShot(c: Pen, g: Run, b: Bolt, _t: number, reduce: boolean) {
   if (b.age < b.delay && !early.has(b.kind)) return;
   if (b.x < g.camX - 500 || b.x > g.camX + 1700) return;
   c.save();
-  c.translate(b.x, b.y);
+  // Out of the mouth or the hand, and onto its own path within a few frames
+  const near = o.from ? Math.max(0, 1 - b.age / 0.32) ** 1.5 : 0;
+  const mouth = near ? jointOf(b.owner, b.part!) : undefined;
+  c.translate(b.x + (mouth ? mouth[0] - b.x : 0) * near, b.y + (mouth ? mouth[1] - b.y : 0) * near);
+  if (near) c.scale(1 - near * 0.62, 1 - near * 0.62);
   // Swallowed shots dwindle on their way down the hole
   if (b.eaten) c.scale(0.25 + 1.5 * unit(b.life), 0.25 + 1.5 * unit(b.life));
   arts[b.kind](c, b, o, Math.floor(b.age * (reduce ? 8 : RATE)), g, reduce);

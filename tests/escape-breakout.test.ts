@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { boonOf } from "../src/app/play/escape/breakout/boons";
 import { Run, readSave, type Controls } from "../src/app/play/escape/breakout/run";
-import { allies, world, zoneAt, WORLD_W, WORLD_H, SEA_Y } from "../src/app/play/escape/breakout/world";
+import { allies, SOAR_CHARGE, world, zoneAt, WORLD_W, WORLD_H, SEA_Y } from "../src/app/play/escape/breakout/world";
 
 function ctrl(a: Partial<Controls> = {}): Controls {
   return { dir: 0, jump: false, hit: false, cast: false, ...a };
@@ -72,7 +73,6 @@ test("Zero full-width solid platform blockers & generous ceiling headroom above 
       `SOFT-LOCK BLOCKER: plat(${p.x}, ${p.y}, w=${p.w}, kind=${p.kind}) seals BOTH walls!`,
     );
 
-    if (p.kind === "rail") continue;
     // Check actual solid ceiling directly above the middle of the platform!
     const midX = p.x + p.w / 2;
     let lowestCeil = -Infinity;
@@ -270,7 +270,7 @@ test("Act II physical Cargo Lift ascent, Bon Clay bypass, Wall-Climb kick & comb
 
 test("Hollow Knight / Silksong architectural landmarks, platform variety & interconnected shortcut loops", () => {
   const styles = new Set(world.platforms.map((p) => p.style));
-  for (const req of ["archBridge", "cantilever", "outcrop", "truss", "crystal", "shrine", "crumble", "lift", "rail"]) {
+  for (const req of ["archBridge", "cantilever", "outcrop", "truss", "crystal", "shrine", "crumble", "lift"]) {
     assert.ok(styles.has(req as never), `Missing sculpted platform style: ${req}`);
   }
   assert.ok(world.landmarks.length >= 60);
@@ -555,6 +555,8 @@ test("Escape the Abyss climax: eruption trigger, Thermal Updraft, Stage 4 Silk S
   assert.equal(g.has("escaped:abyss"), false);
   // Press Up + Space to trigger Silk Soar!
   g.step(ctrl({ aim: -1, jump: true, jumpHeld: true }));
+  assert.ok(g.soar === 0 && g.soarCharge > 0, "A beacon is wound up like any other soar");
+  for (let i = 0; i <= SOAR_CHARGE * 60; i++) g.step(ctrl({ aim: -1, jumpHeld: true }));
   assert.ok(g.soar > 0, "Up + Space on Golden Silk-Soar Beacon must launch Silk Soar!");
   for (let i = 0; i < 45; i++) {
     g.step(ctrl({ aim: -1, jumpHeld: true }));
@@ -612,23 +614,20 @@ test("All 5 handcrafted Hollow Knight / Silksong contraptions & Authentic Ground
   tick(gf, 20);
   assert.ok(Math.abs(gf.x - startX) > 12, `Horizontal Moving Ferry must carry standing rider! dx=${gf.x - startX}`);
 
-  // 5. Express Rail Horizontal Momentum Launch preserves high forward speed on jump!
-  const gr = new Run();
-  // The dock rail into Anchorworks at (1420, 425, w=245)
-  gr.teleport(1440, 425);
-  tick(gr, 12, { dir: 1 });
-  gr.step(ctrl({ dir: 1, jump: true, jumpHeld: true }));
-  assert.ok(gr.vx >= 550, `Express Rail jump must launch with high horizontal momentum, got vx=${gr.vx}`);
-
   // 6. Authentic Grounded SILK SOAR (unlocked in Level 6 Deepest Cells at 5140, 17000):
-  // Hold Up + Claw (W + Q) on ground -> charges 0.22s -> rockets skyward -> Jump cancels mid-air!
+  // Hold Up + Claw (W + Q) on ground -> winds up -> rockets skyward -> Jump cancels mid-air!
   const gsoar = new Run();
   gsoar.teleport(5140, 17000);
   tick(gsoar, 1, { use: true });
   assert.ok(gsoar.hasSoar, "Level 6 Deepest Cells chest MUST unlock Silk Soar!");
   gsoar.teleport(5600, 17200); // Ace's Cell floor
-  // Charge grounded Silk Soar for 15 ticks (0.25s > 0.22s)
-  for (let i = 0; i < 16; i++) gsoar.step(ctrl({ aim: -1, clawHeld: true }));
+  const charge = Math.ceil(SOAR_CHARGE * 60);
+  // Let go halfway and nothing happens
+  for (let i = 0; i < charge / 2; i++) gsoar.step(ctrl({ aim: -1, clawHeld: true }));
+  assert.ok(gsoar.soarCharge > 0.2 && gsoar.onGround && gsoar.soar === 0, "It has to be wound up first");
+  tick(gsoar, 2);
+  assert.ok(gsoar.soarCharge === 0 && gsoar.onGround, "Letting go early drops the silk");
+  for (let i = 0; i <= charge; i++) gsoar.step(ctrl({ aim: -1, clawHeld: true }));
   assert.ok(gsoar.soar > 0 && gsoar.vy < -1200, `Grounded Silk Soar failed to launch! soar=${gsoar.soar}, vy=${gsoar.vy}`);
   // Advance 10 ticks upward, then cancel mid-air with Jump (avoiding ceiling spikes!)
   tick(gsoar, 10);
@@ -765,7 +764,7 @@ test("the venom follows your last footing, not the top of your leap", () => {
   g.mark("Dash", "Climb", "Double", "Stretch", "Soar", "Flame");
   g.teleport(7360, 14500);
   g.step(ctrl({}));
-  for (let i = 0; i < 90; i++) g.step(ctrl({ aim: i < 30 ? -1 : 0, clawHeld: i < 30 }));
+  for (let i = 0; i < 110; i++) g.step(ctrl({ aim: i < 50 ? -1 : 0, clawHeld: i < 50 }));
   assert.ok(g.y < 14300);
   assert.ok(g.venomY > 14560, `venom at ${g.venomY}`);
 });
@@ -874,5 +873,94 @@ test("whoever steps off the last bench reaches the pit alive", () => {
       landed = g.y > 4900 && g.onGround;
     }
     assert.ok(landed && g.hp === g.maxHP, `start ${k}: ${Math.round(g.x)}, ${Math.round(g.y)}, hp ${g.hp}`);
+  }
+});
+
+test("a save from an older map loses the rooms that are gone and nothing else", () => {
+  const g = new Run();
+  g.mark("Dash", "Buggy");
+  const old = { ...g.save(), seen: ["dock", "hub", "a-room-since-removed"], cell: "a-snail-since-removed", deaths: 4 };
+  const back = readSave(JSON.stringify(old));
+  assert.deepEqual(back?.seen, ["dock", "hub"]);
+  assert.equal(back?.cell, "dock");
+  assert.ok(back?.flags.includes("Buggy") && back.deaths === 4);
+  assert.equal(readSave(JSON.stringify({ ...old, flags: [1] })), null);
+});
+
+test("a defeat has a moment: the fall is seen, nothing more can happen in it, then the panel", () => {
+  const g = new Run();
+  g.teleport(1680, 6160);
+  g.invuln = 0;
+  g.hp = 1;
+  g.damage();
+  assert.equal(g.panel, "play");
+  assert.equal(g.deaths, 1);
+  tick(g, 30, { dir: 1, jump: true, hit: true });
+  g.damage();
+  assert.equal(g.deaths, 1);
+  assert.equal(g.panel, "play");
+  let wait = 30;
+  for (; g.panel === "play" && wait < 200; wait++) tick(g);
+  assert.ok(String(g.panel) === "dead" && wait < 90, `took ${wait} ticks`);
+  g.respawn();
+  assert.ok(g.hp === g.maxHP && !g.dying);
+});
+
+test("things between two ticks are drawn between them and put back", () => {
+  const g = new Run();
+  tick(g, 2);
+  const e = g.enemies[0];
+  const x = e.x;
+  e.x += 10;
+  let seen = 0;
+  g.between(0.5, () => { seen = e.x; });
+  assert.equal(seen, x + 5);
+  assert.equal(e.x, x + 10);
+});
+
+test("a keeper's gift is claimed by hand, shown on a card, and stays in view until it is used", () => {
+  for (const [id, arena] of [["Dash", "alpha"], ["Dive", "pit"]]) {
+    const gift = world.items.find((i) => i.id === id)!;
+    const g = new Run();
+    g.tellStories();
+    g.mark("tale:open");
+    g.teleport(gift.x, gift.y);
+    tick(g, 2, { use: true });
+    assert.ok(!g.has(id), `${id} is not there before the keeper falls`);
+    g.mark("clear:" + arena);
+    assert.equal(g.prompt, `Claim ${gift.label}`);
+    assert.ok(!g.has(id), `beating ${arena} alone does not hand over ${id}`);
+    g.tale = undefined;
+    g.step(ctrl({ use: true }));
+    assert.ok(g.has(id) && g.claiming, `${id} is held up first`);
+    if (id === "Dash") assert.ok(g.has("Key"), "and the key with it");
+    for (let i = 0; i < 90 && g.panel === "play"; i++) (g.tale = undefined), g.step(ctrl());
+    assert.equal(g.panel, "boon");
+    assert.ok(boonOf(id)!.how.every(Boolean));
+    g.panel = "play";
+    g.closeBoon();
+    assert.equal(g.learning, id);
+    assert.ok(new Run(g.save()).has(id), "and it is saved");
+    if (id === "Dash") {
+      for (let i = 0; i < 40 && g.learning; i++) (g.tale = undefined), g.step(ctrl({ dir: 1, dash: true }));
+      assert.equal(g.learning, undefined);
+    }
+  }
+});
+
+test("every ability and crest in the prison has a card", () => {
+  for (const it of world.items) if (it.type === "chest" || it.type === "boon" || it.type === "story") assert.ok(boonOf(it.id), `${it.id} has none`);
+});
+
+test("a shut West Duct Gate leaves no way down past Sun-Baked Cells", () => {
+  const g = new Run();
+  g.mark("Dash", "Climb", "Dive", "Double");
+  g.teleport(1200, 6100);
+  // Every way of leaning on it: walking at the gate, dropping through, diving, dashing
+  for (let i = 0; i < 900; i++) {
+    g.hp = 6;
+    g.step(ctrl({ dir: i % 300 < 200 ? -1 : 1, aim: i % 40 < 20 ? 1 : 0, jump: i % 50 === 0, dash: i % 70 === 0, cast: i % 90 === 45 }));
+    assert.ok(g.y <= 6161 || g.x > 2400, `he got under the duct at ${Math.round(g.x)},${Math.round(g.y)}`);
+    assert.ok(g.x > 1080, `he got past the shut gate at ${Math.round(g.x)}`);
   }
 });

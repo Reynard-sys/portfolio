@@ -17,13 +17,23 @@ Open `/play/escape` and choose **Begin descent**. The first goal is to reach Ace
 | Use crest skill | K or C | RB |
 | Dash · keep holding to sprint | Shift or L | RT |
 | Clawline (Horizontal) | Q or V | LT |
-| Silk Soar (Ground / Beacon) | Hold W + Q (or Up + Space at Beacon) | Hold ↑ + LT (or ↑ + A at Beacon) |
+| Silk Soar · hold until it launches | Hold W + Q (at a beacon: W + Space, keep holding W) | Hold ↑ + LT (at a beacon: ↑ + A, keep holding ↑) |
 | Dive in the air | Down + K | Down + RB |
 | Conqueror’s Haki Burst | Up + K | Up + RB |
 | Toggle Corner Mini-Map Radar | Tab | — |
 | Pause and open Cartographer’s Map | M or Esc | Start |
 
-Hold Jump for height. After finding **Wall Climb**, press toward a wall to cling and jump away. Unlock the **Horizontal Clawline** in **Level 3 · East Cogwork Gauntlet**, then press **Q** / **V** / **LT** to fire a fast horizontal harpoon that zips into golden rings, Wingmoulds, Void Pogo Orbs, enemies (executing an aerial vault), and walls. Unlock **Silk Soar** in **Level 6 · The Deepest Cells**, then **hold W + Q** (**↑ + LT**) anywhere on solid ground to charge and rocket skyward (press Jump, Dash, Clawline, or Down to cancel mid-air; **Up + Space** also launches inside Golden Soar Beacons). Pogo (**Down + J**) resets your air dash, double jump, and Clawline when rebounding off enemies, Void Orbs, patrolling sawblades, or Wingmoulds. On touchscreens the hand button interacts with nearby objects and the dedicated **Claw** button supports both Clawline taps and holding **↑ + Claw** for Silk Soar, lighting up gold when locked onto a horizontal target or charging.
+Hold Jump for height. After finding **Wall Climb**, press toward a wall to cling and jump away. Unlock the **Horizontal Clawline** in **Level 3 · East Cogwork Gauntlet**, then press **Q** / **V** / **LT** to fire a fast horizontal harpoon that zips into golden rings, Wingmoulds, Void Pogo Orbs, enemies (executing an aerial vault), and walls. Unlock **Silk Soar** in **Level 6 · The Deepest Cells**, then **hold W + Q** (**↑ + LT**) anywhere on solid ground. It winds up for 0.7 seconds and then launches. Letting go early or taking a hit drops the charge, and Jump, Dash, Clawline or Down cancels the climb. In a Golden Soar Beacon, press **Up + Space** and keep holding Up. Pogo (**Down + J**) resets your air dash, double jump, and Clawline when rebounding off enemies, Void Orbs, patrolling sawblades, or Wingmoulds. On touchscreens the hand button interacts with nearby objects and the dedicated **Claw** button supports both Clawline taps and holding **↑ + Claw** for Silk Soar, lighting up gold when locked onto a horizontal target or charging.
+
+### Claiming abilities
+
+A beaten keeper drops what it was guarding. Walk up and press **R** (**↑** on a gamepad) to claim it. He holds it up, a card says what it does and which keys use it, and the HUD keeps those keys in view until he has used it once. **Rubber Dash** drops from Blugori Alpha and **Aerial Dive** from Minotaurus. Ability chests, crests, Ivankov and the Vivre Card show the same card. The text is in [boons.ts](../src/app/play/escape/breakout/boons.ts).
+
+### Map, story and defeat
+
+- **M** opens the hand-inked map ([Atlas.tsx](../src/app/play/escape/breakout/Atlas.tsx)). Its Notebook replays any scene or wall note already seen.
+- Story scenes are in [tale.ts](../src/app/play/escape/breakout/tale.ts). Press a button to turn the page, or hold Escape to skip.
+- After a defeat he wakes at the last Den Den Mushi, with no menu in between.
 
 Strike enemies to build Haki. A cast costs three Haki. A heal costs five and returns two hearts, and you can start one in the air, where you sink slowly while it lasts. Walk past a Den Den Mushi on its platform to set your return point. Rest there to refill health and Haki or change crests. Your active Den Den Mushi pulses in mint on both the mini-map and full chart. Before the first one, a defeat sends you back to the dock.
 
@@ -50,6 +60,8 @@ The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/fe
 - A parry turns aside any blow you can meet with a fist and opens the attacker up. A missed parry locks your strikes for 0.4 seconds.
 - Only the first part of a dash passes through a blow. As light, all of it does.
 - A blow out of a dash or sprint drives forward and hits harder.
+- A keeper on its guard shrugs off a quarter of each blow and gives back little Haki. Strike while it recovers.
+- For 2.4 seconds after he is hit, blows on a keeper give very little Haki, and he cannot heal for the first second. Every blow a keeper lands also steadies it, so trading hits does not pay.
 - The fruit dive is a stomp from a hop and a crater from a long fall. It has a short recovery, so it can't be repeated on the spot.
 - Two common foes may attack at once, three in the last brawls when four or more are left. The late crews gain 15% health for every arm upgrade you carry.
 - Heal within 210 px of a resting keeper, even in the air above it, and it cuts the rest short: its quickest close blow lands 0.34 s later (`punish` in foes.ts). Healing at a distance or while it staggers is safe.
@@ -60,9 +72,23 @@ The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/fe
 - Conqueror’s Haki Burst needs three seconds between uses, and never clears poison off the floor.
 - Each Armament Infusion adds 21% of your starting strength. Keepers gain 17% health for each one past what the normal route gives, so exploring helps without ending a fight early.
 - Minotaurus gets up once after you beat him. Hannyabal gets up twice.
-- Magellan’s Hydra is beaten by backing away or dashing out. Hell’s Judgment commits to a spot, so leave the ring once it stops following you.
+- Magellan’s Hydra is beaten by backing away or dashing out. Hell’s Judgment commits to a spot, so leave the ring once it stops following you. The ring is broken while it hunts and whole once it has chosen; the hand lands when the second ring closes on it.
 
 `tests/escape-combat.test.ts tests/escape-touch.test.ts` holds these rules in place, including that mashing loses to every keeper it covers and that no crest does more than 1.7 times the damage of another.
+
+## The Undertow
+
+Original creatures, built by the tide under the prison from the things it drowned. Their attacks are in [tide.ts](../src/app/play/escape/breakout/tide.ts). [tideArt.ts](../src/app/play/escape/breakout/tideArt.ts) draws them joint by joint every frame, with no sprite sheet: feet stay planted, knees bend, and cloth and tails trail behind.
+
+| Creature | What it asks | Answer |
+| --- | --- | --- |
+| Wickbearer | Spacing. Its hooked pole outreaches you. | Step inside the hook, or parry it |
+| Tollback | When to jump. It tucks into its bell and rings a wave both ways. | Jump the wave, then strike while it recovers |
+| Siltmaw | Standing still. It swims under you, stops, then erupts. | Keep walking, then hit it while it lies slumped |
+| Veilray | Looking up. It glides through you or fans three spines. | Stand between the spines, or parry |
+| The Tallyman | All four, at the end of the Forgotten Wing. | At 55% health it adds a leap and a second cut |
+
+No wind-up is shorter than 0.3 real seconds, however fast a foe has become. From their second phase, keepers sometimes choose a blow first and then walk into range for it. `tests/escape-tide.test.ts` holds these rules.
 
 ## Handcrafted Biome Contraptions
 
@@ -94,19 +120,19 @@ Map shortcuts: **WASD** pans, scroll/pinch or **+/−** zooms, **C** locates you
 
 | Floor | Critical path | Side routes |
 | --- | --- | --- |
-| 1 · Crimson Hell | Descend from Anchorworks Hub through The Crimson Watch (retracting thorns, one orb where the fall is short, then a ferry into two orbs in a row, and a spring up the last shaft). Rest at Safe Cell #1B in Armory Bridge before Blugori Alpha for the Warden Key & Rubber Dash. Jump and dash east into the Level 2 plunge shaft. | Climb east from Anchorworks to rescue Buggy in Cell Block 1-A and break the cracked wall. Reaching Armory Bridge unlocks the Express Rail shortcut. |
-| 2 · Wild Beast Hell | Cross Drop-In Kennels (Wingmould intro), ride the Beastmaster Hub gondola into Shattered Aviary (two wings that rise and fall in turn, then three wings home over thorns) for Wall Climb, and rest at Safe Cell #2B in Sphinx Roost before fleeing west across The Crumbling Bridge (low-ceiling dash tunnel, retracting spikes, then one, two and three bounces between breathers & Express Rail). | Vault west from Beastmaster Hub to Holding Pens to rescue Mr. 3 and unlock the Level 1 Shortcut Lever (`Short12` spring lift). |
-| 3 · Starvation Hell | Clear West Cogwork Gallery (sawblades, retracting spikes, moving ferry, Express Rail return) for West Override, battle through Lockdown Cell-Block (5 waves → Zoan), then enter **East Cogwork Gauntlet** (retracting spikes, patrolling saw, moving ferry, wall climb) to claim **Horizontal Clawline (`Stretch`)** and chain rings to East Override. Drop through the Dustbowl blast door to defeat Minotaurus for Aerial Dive & smash the cracked center floor. | Free Bon Clay in Sun-Baked Cells. Grab Hidden Meat off the Wingmould pogo ledge above East Cogwork Gauntlet. |
-| 4 · Blazing Hell | Claim Double Jump in Warden’s Armory, a foundry run in three movements over lava (Clawline, wings, then both with a saw). The ore rail above carries you home to Magma Hub. Then plunge into The Boiling Cauldron to survive Magellan. | Descend west to Searing Block (lava Clawline, moving lava ferry, saw) for Inazuma & `Short45` thermal chimney. From the end of the armory, drop through the Prism Shaft into Light-Light Labyrinth, which runs back west under the foundry for Light and lets out above the Cauldron. |
+| 1 · Crimson Hell | Descend from Anchorworks Hub through The Crimson Watch (retracting thorns, one orb where the fall is short, then a ferry into two orbs in a row, and a spring up the last shaft). Rest at Safe Cell #1B in Armory Bridge before Blugori Alpha for the Warden Key & Rubber Dash. Jump and dash east into the Level 2 plunge shaft. | Climb east from Anchorworks to rescue Buggy in Cell Block 1-A and break the cracked wall. Reaching Armory Bridge unlocks the shortcut home. |
+| 2 · Wild Beast Hell | Cross Drop-In Kennels (Wingmould intro), ride the Beastmaster Hub gondola into Shattered Aviary (two wings that rise and fall in turn, then three wings home over thorns) for Wall Climb, and rest at Safe Cell #2B in Sphinx Roost before fleeing west across The Crumbling Bridge (low-ceiling dash tunnel, retracting spikes, then one, two and three bounces between breathers). | Vault west from Beastmaster Hub to Holding Pens to rescue Mr. 3 and unlock the Level 1 Shortcut Lever (`Short12` spring lift). |
+| 3 · Starvation Hell | Clear West Cogwork Gallery (sawblades, retracting spikes, moving ferry, then a duct home) for West Override, battle through Lockdown Cell-Block (5 waves → Zoan), then enter **East Cogwork Gauntlet** (retracting spikes, patrolling saw, moving ferry, wall climb) to claim **Horizontal Clawline (`Stretch`)** and chain rings to East Override. Drop through the Dustbowl blast door to defeat Minotaurus for Aerial Dive & smash the cracked center floor. | Free Bon Clay in Sun-Baked Cells. Grab Hidden Meat off the Wingmould pogo ledge above East Cogwork Gauntlet. |
+| 4 · Blazing Hell | Claim Double Jump in Warden’s Armory, a foundry run in three movements over lava (Clawline, wings, then both with a saw). The ore walk above carries you home to Magma Hub. Then plunge into The Boiling Cauldron to survive Magellan. | Descend west to Searing Block (lava Clawline, moving lava ferry, saw) for Inazuma & `Short45` thermal chimney. From the end of the armory, drop through the Prism Shaft into Light-Light Labyrinth, which runs back west under the foundry for Light and lets out above the Cauldron. |
 | 5 · Freezing Hell | Push west through Glacier Outpost and Blizzard Pass (hinged ice floors to a rhythm: two beats, a crossing, three beats) while poisoned. Drop through the western trapdoor to reach Newkama Land. | Climb the crystal shelf & Wingmould at Blizzard Pass to reach Frostbyte Cavern for Ice and the Level 4 Thermal Shortcut Lever (`Short45`). |
 | 5.5 · Newkama Land | Meet Ivankov to cure the poison, awaken Gear 5, and unlock Conqueror’s Haki Burst & the Secret Tunnel to Level 6. | Equip the new crest at the next Den Den Mushi. |
 | 6 · Eternal Hell | Rescue Jinbe and claim **Silk Soar (`Soar`)** across The Deepest Cells (dark-space Clawline ring, Wingmould & saw chasm). Practice grounded Silk Soar in Ace’s Empty Cell, take Ace’s Vivre Card (**Flame**), rest at Safe Cell #6B, and launch up the Red Alert chimney via Silk Soar. | Drop below Eternal Hub into Forgotten Wing for Dark, then climb back by the hanging wall & Wingmoulds (with a second chance at Blackbeard’s Clash mid-switchback). |
 
 ### Act II · Red Alert & Escape the Abyss
 
-1. **Lockdown Switchback (`6→4`, `w: 1600`)**: Six sectors climb away from rising venom, and each has one idea. Sector 2 is a ladder of four wings that doubles back on itself, sector 3 a relay across a moving deck, sector 4 a laser shelf, sector 5 a rail into a pair of Clawline rings, and sector 6 strings all of it together. Wall kicks and Silk Soar link the sectors.
+1. **Lockdown Switchback (`6→4`, `w: 1600`)**: Six sectors climb away from rising venom, and each has one idea. Sector 2 is a ladder of four wings that doubles back on itself, sector 3 a relay across a moving deck, sector 4 a laser shelf, sector 5 a running jump into a pair of Clawline rings, and sector 6 strings all of it together. Wall kicks and Silk Soar link the sectors.
 2. **Cargo Lift & Warden’s Stand (`4→3`)**: Rest at Safe Cell #7 before activating the Cargo Lift. With Bon Clay aboard, interact at the left wall before the fifth and last wave to skip it for an Armament Infusion. Rest at Safe Cell #7B, then defeat Vice Warden Hannyabal & Minorhinoceros and launch upward with Silk Soar.
-3. **The Great Riot (`2→1`)**: Rest at Safe Cell #8 and climb five tiers: ramparts to kick up, a soar out over the edge, the riot’s own stand behind torn doors, three hinges that turn over in a wave, and an Express Rail.
+3. **The Great Riot (`2→1`)**: Rest at Safe Cell #8 and climb five tiers: ramparts to kick up, a soar out over the edge, the riot’s own stand behind torn doors, three hinges that turn over in a wave, and a last run to the threshold.
 4. **Escape the Abyss (`Abyssal Threshold` → `The Throat` → `The Abyssal Ascent`)**: Rest at Safe Cell #8B, then drop 2,900 px down a quiet shaft. The Abyss wakes when you walk into the pit at the bottom.
    - *Chapter 1 · The Throat* (`throat`): climb 2,900 px back out ahead of the lava. Three stages: ribs (rings and wing ladders), teeth (a kicked chimney with two sawblades) and the gullet (a ring, two wings and a turn up through the hall floor). Blue ledges hold the lava back between them, and Safe Cell #8C waits at the top.
    - *Chapter 2 · The Void Lake Relay* (`bulkhead` lower): 2,400px continuous east-to-west horizontal dash across Clawline rings, Wingmoulds, patrolling sawblade, crumbling ledge, Skullwing flyers, Chapter 2 Sanctuary, moving lava ferry, Void Orb, and western thermal updraft.
@@ -117,7 +143,7 @@ Map shortcuts: **WASD** pans, scroll/pinch or **+/−** zooms, **C** locates you
 ## Implementation and verification
 
 The active campaign lives in [breakout](../src/app/play/escape/breakout/).
-- [world.ts](../src/app/play/escape/breakout/world.ts) builds the continuous 10,400×18,400 Impel Down geometry, greedy-meshed bedrock, platforms (`flip`, `motion`, `motionX`, `rail`, `lift`, `rest`, `crumble`), traversal hazards (`saw`, `retract`, `wingmould`, `spring`, `ring`, `orb`, `updraft`, `soar`, `boulder`), landmarks, arenas, and items.
+- [world.ts](../src/app/play/escape/breakout/world.ts) builds the continuous 10,400×18,400 Impel Down geometry, greedy-meshed bedrock, platforms (`flip`, `motion`, `motionX`, `lift`, `rest`, `crumble`), traversal hazards (`saw`, `retract`, `wingmould`, `spring`, `ring`, `orb`, `updraft`, `soar`, `boulder`), landmarks, arenas, and items.
 - [run.ts](../src/app/play/escape/breakout/run.ts) advances at 60 fixed steps per second with horizontal-only Clawline physics, grounded **Silk Soar** charging (`soarCharge`, `clawHeld`), whole-tick coyote/buffer timers, moving ferry jump momentum, and rising Venom/Abyss chases.
 - [draw.ts](../src/app/play/escape/breakout/draw.ts) renders the sculpted cavern scenery, dynamic lighting, particles, contraptions, Clawline harpoon, Silk Soar charge effects, and character animations.
 - [foes.ts](../src/app/play/escape/breakout/foes.ts) runs every foe’s attacks, posture, turns and movement. [keepers.ts](../src/app/play/escape/breakout/keepers.ts) holds the bosses’ attacks and rules, and [shots.ts](../src/app/play/escape/breakout/shots.ts) moves projectiles and pools.
@@ -135,3 +161,5 @@ The active campaign lives in [breakout](../src/app/play/escape/breakout/).
 The browser stores campaign milestones under `arcade:escape:breakout:3` and custom map pins under `arcade:escape:pins:3`. Continue restores progress at the last Den Den Mushi; enemies and partial waves reset. Completing a run clears the campaign save and records the best time under `arcade:escape:campaign-best`.
 
 Run `npx tsx --test tests/escape-breakout.test.ts tests/escape-movement.test.ts tests/escape-runs.test.ts tests/escape-combat.test.ts tests/escape-touch.test.ts` for campaign and movement checks. The route tests start at the entrance to each section and advance through player inputs. They cover the dock, moving ferry, Sphinx chase, East Override, every Switchback sector, the whole Throat in one climb with the lava live, final launch to Safe Cell #7 and timed Riot crossing. They also cover the sprint, the ledge pull-up, knockback and the camera’s room framing. `tests/escape-runs.test.ts` holds every route. Use `npm run build` to verify the production bundle.
+- [joints.ts](../src/app/play/escape/breakout/joints.ts) records where a boss's mouth, hands and shoulders are each frame. Shots with a `part` are drawn leaving that spot. Where they can hurt is unchanged.
+- [giantArt.ts](../src/app/play/escape/breakout/giantArt.ts) draws the masked giant behind Magellan in his last phase. It is built from joints every frame: planted hands that step, springs for weight, and simulated chains. It only draws. The blow itself is `judgment` in keepers.ts.

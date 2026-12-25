@@ -117,15 +117,26 @@ export const roster = {
   bat: [12, 4, 54, 134],
   white: [1, 8, 78, 92],
   axe: [0, 13, 92, 74],
-  alpha: [0, 150, 136, 95],
-  bull: [4, 160, 152, 108],
+  alpha: [0, 108, 136, 95],
+  bull: [4, 150, 152, 108],
   rhino: [2, 100, 144, 102],
   sphinx: [3, 24, 198, 128],
-  hanny: [5, 178, 132, 126],
+  hanny: [5, 138, 132, 126],
   venom: [6, 150, 166, 96],
-  demon: [6, 225, 192, 118],
+  demon: [6, 175, 192, 118],
+  // Drawn in code by tideArt.ts, so they have no row on the keeper sheet
+  wick: [20, 8, 96, 70],
+  toll: [21, 13, 78, 54],
+  silt: [22, 8, 70, 96],
+  veil: [23, 5, 60, 110],
+  tally: [24, 200, 190, 84],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type Kind = keyof typeof roster;
+const keepers = new Set<Kind>(["alpha", "bull", "rhino", "sphinx", "hanny", "venom", "demon", "tally"]);
+export const isKeeper = (kind: Kind) => keepers.has(kind);
+export const flies = (kind: Kind) => kind === "bat" || kind === "veil";
+/** Built by the Undertow, and drawn joint by joint in code. */
+export const isTide = (kind: Kind) => roster[kind][0] >= 20;
 
 export type Biome =
   | "dock"
@@ -175,15 +186,14 @@ export type PlatformStyle =
   | "crystal"
   | "shrine"
   | "crumble"
-  | "lift"
-  | "rail";
+  | "lift";
 
 export type Platform = {
   x: number;
   y: number;
   w: number;
   h: number;
-  kind: "ledge" | "rest" | "crumble" | "ice" | "edge" | "lift" | "rail" | "flip";
+  kind: "ledge" | "rest" | "crumble" | "ice" | "edge" | "lift" | "flip";
   style?: PlatformStyle;
   biome?: Biome;
   timer?: number;
@@ -193,8 +203,6 @@ export type Platform = {
   flipOffset?: number;
   unlock?: string;
   id?: string;
-  /** The way a rail carries you. East unless it says so. */
-  west?: boolean;
 };
 
 export type Hazard = {
@@ -268,10 +276,13 @@ export function retractState(h: Hazard, time: number): "down" | "warn" | "up" {
   return "up";
 }
 
+/** Seconds Silk Soar has to be held before it goes. */
+export const SOAR_CHARGE = 0.7;
+
 export type Item = {
   id: string;
   label: string;
-  type: "ally" | "stat" | "chest" | "switch" | "crate" | "story" | "cell";
+  type: "ally" | "stat" | "chest" | "boon" | "switch" | "crate" | "story" | "cell";
   x: number;
   y: number;
   need: string[];
@@ -331,7 +342,6 @@ export type ArenaDef = {
   triggerX: number;
   waves: Kind[][];
   doors: { x: number; y: number; w: number; h: number }[];
-  grants?: string[];
   clearMsg?: string;
   needSwitch?: string;
 };
@@ -569,7 +579,7 @@ function buildWorld(): WorldData {
       x,
       y,
       w,
-      h: kind === "lift" ? 36 : kind === "rail" ? 20 : 28,
+      h: kind === "lift" ? 36 : 28,
       kind,
       ...extra,
     });
@@ -660,7 +670,7 @@ function buildWorld(): WorldData {
   // ============================================================================
   // ACT I · LEVEL 1: CRIMSON HELL (y = 0 .. 2,200 · 0m → −120m)
   // Signature Toys: Pneumatic Spring Bumpers, Retracting Thorn Floors, Horizontal
-  // Stone Ferries & Express Rail Momentum Launches (Forgiving Exploration!)
+  // Stone Ferries (Forgiving Exploration!)
   // ============================================================================
   // 01. Infiltration Dock (Grand Calm Belt stone harbor pier entering Impel Down sea-gate)
   addZone({
@@ -681,7 +691,7 @@ function buildWorld(): WorldData {
   plat(700, 440, 180, "ledge", { style: "archBridge" });
   // The high line over the guard rehearses the gaps before the thorn gorge.
   plat(1040, 400, 210, "ledge", { style: "cantilever" });
-  plat(1420, 425, 245, "rail", { biome: "dock" });
+  plat(1420, 425, 245, "ledge", { biome: "dock" });
   item("crate", "crate1", 460, 560, "Strike");
   item("crate", "crate2", 550, 560, "Strike");
   foe("dock", "guard", 980, 560);
@@ -698,7 +708,7 @@ function buildWorld(): WorldData {
     y: 80,
     w: 1400,
     h: 640,
-    goal: "Climb east to Cell Block 1-A or drop into The Crimson Watch",
+    goal: "Drop into the gorge. Someone is caged to the east (optional)",
     flow: "down",
   });
   fill(1520, 560, 160, 160, "crimson");
@@ -714,7 +724,7 @@ function buildWorld(): WorldData {
   fill(2800, 640, 120, 80, "crimson");
   sign(2760, 548, "Cell Block 1-A ↗", true);
 
-  // 03. Cell Block 1-A (Express Rail Momentum Launch Gallery!)
+  // 03. Cell Block 1-A
   addZone({
     id: "block",
     name: "Cell Block 1-A",
@@ -725,7 +735,7 @@ function buildWorld(): WorldData {
     y: 40,
     w: 1320,
     h: 520,
-    goal: "Rescue Buggy and break the cracked eastern wall",
+    goal: "Free Buggy, then break the cracked wall to the east",
     flow: "east",
   });
   foe("block", "shield", 3260, 560);
@@ -733,11 +743,11 @@ function buildWorld(): WorldData {
   item("ally", "Buggy", 3680, 560);
   doorway(3920, 40, 560, "crimson", { breakBy: "wall", id: "wallmeat1", hides: { x: 4040, y: 40, w: 160, h: 520 } });
   item("stat", "meat1", 4120, 560, "Hidden Meat", ["wallmeat1"]);
-  // Shortcut home from Armory Bridge: kick up the shaft, then ride the rail
+  // Shortcut home from Armory Bridge: kick up the shaft, then walk the gallery
   carve(4240, 160, 620, 400, "crimson");
   carve(4460, 560, 400, 960, "crimson");
-  doorway(4200, 40, 560, "crimson", { openWhen: ["gate:armory"], look: "portcullis", label: "Express Rail Gate" });
-  plat(4320, 540, 360, "rail", { unlock: "gate:armory" });
+  doorway(4200, 40, 560, "crimson", { openWhen: ["gate:armory"], look: "portcullis", label: "Armory Gate" });
+  plat(4320, 540, 360, "ledge", { unlock: "gate:armory" });
 
   // 04. The Crimson Watch (2,800px Sweeping Horizontal Thorn Gorge — Springs, Retracting Thorns & Moving Ferry!)
   addZone({
@@ -750,7 +760,7 @@ function buildWorld(): WorldData {
     y: 1240,
     w: 2800,
     h: 920,
-    goal: "Ride the ferry east or bounce off the violet orb",
+    goal: "Cross the thorns to the east, by ferry or off the violet orb",
     flow: "east",
   });
   fill(1520, 1720, 720, 440, "crimson");
@@ -801,7 +811,7 @@ function buildWorld(): WorldData {
     y: 920,
     w: 880,
     h: 600,
-    goal: "Rest at Safe Cell #1B before Blugori Alpha",
+    goal: "Rest here. The keeper of this floor is through the next door",
     flow: "east",
   });
   cell("1B", 4680, 1520);
@@ -820,7 +830,7 @@ function buildWorld(): WorldData {
     y: 920,
     w: 960,
     h: 600,
-    goal: "Defeat Blugori Alpha for the Warden Key & Rubber Dash",
+    goal: "Beat Blugori Alpha and take the warden’s key",
     flow: "east",
     arenaId: "alpha",
   });
@@ -836,9 +846,9 @@ function buildWorld(): WorldData {
     triggerX: 5420,
     waves: [["alpha"]],
     doors: [{ x: 5184, y: 1320, w: 32, h: 200 }],
-    grants: ["Key", "Dash"],
-    clearMsg: "Warden Key & Rubber Dash unlocked!",
+    clearMsg: "Something fell from the keeper. Pick it up",
   });
+  item("boon", "Dash", 5660, 1520, "Rubber Dash", ["clear:alpha"]);
 
   walls.push([5160, 920, 80, 400, "crimson"]);
   lintel(2880, 80, 560, "crimson");
@@ -855,7 +865,7 @@ function buildWorld(): WorldData {
     y: 920,
     w: 1000,
     h: 800,
-    goal: "Jump + Dash east across the chasm, then plunge straight down to Level 2!",
+    goal: "Jump and dash across the gap, then drop to Level 2",
     flow: "down",
   });
   fill(6160, 1520, 240, 200, "crimson");
@@ -887,7 +897,7 @@ function buildWorld(): WorldData {
     y: 2440,
     w: 1520,
     h: 680,
-    goal: "Dash west across the kennel pit to Beastmaster Hub",
+    goal: "Cross the kennels to the west",
     flow: "west",
   });
   // One wing over a gap you could jump anyway, then the same bounce where you need it
@@ -912,7 +922,7 @@ function buildWorld(): WorldData {
     y: 2440,
     w: 1560,
     h: 600,
-    goal: "Vault west to Holding Pens or ride the timber gondola into Shattered Aviary",
+    goal: "Ride the gondola down. Someone is caged to the west (optional)",
     flow: "down",
   });
   cell(2, 4960, 3040);
@@ -944,7 +954,7 @@ function buildWorld(): WorldData {
     y: 2240,
     w: 1480,
     h: 520,
-    goal: "Rescue Mr. 3 and unlock the spring-lift shortcut back to Level 1",
+    goal: "Free Mr. 3, then open the shortcut back up",
     flow: "west",
   });
   carve(3960, 2240, 200, 560, "beast");
@@ -969,7 +979,7 @@ function buildWorld(): WorldData {
     y: 3320,
     w: 2640,
     h: 1080,
-    goal: "Bounce west on the wings for Wall Climb, then drop to Sphinx Roost",
+    goal: "Bounce west along the wings to learn Wall Climb",
     flow: "down",
   });
   fill(3520, 3760, 960, 160, "beast");
@@ -1032,7 +1042,7 @@ function buildWorld(): WorldData {
     y: 4920,
     w: 4680,
     h: 800,
-    goal: "Run west · Dash under the arch, then bounce off the wings",
+    goal: "Run west and don’t stop",
     flow: "west",
   });
   fill(5240, 5400, 440, 320, "beast");
@@ -1051,11 +1061,11 @@ function buildWorld(): WorldData {
   wingmould(3480, 5405);
   haz(3240, 5400, "orb", 44);
   plat(2760, 5380, 290, "rest"); // Chase Breather #2!
-  // Beat 4: three bounces, then the rail throws you off the edge into Level 3
+  // Beat 4: three bounces, then the edge into Level 3
   wingmould(2560, 5405);
   wingmould(2320, 5405);
   wingmould(2080, 5405);
-  plat(1520, 5380, 420, "rail", { west: true });
+  plat(1520, 5380, 420, "ledge");
   fill(1360, 5400, 160, 320, "beast");
   sign(1440, 5332, "↓ Level 3");
   carve(1000, 5400, 360, 1560, "starvation");
@@ -1076,7 +1086,7 @@ function buildWorld(): WorldData {
     y: 6400,
     w: 1240,
     h: 560,
-    goal: "Free Bon Clay and enter the West Cogwork Gallery",
+    goal: "Free Bon Clay. The west lever is past the next door",
     flow: "west",
   });
   foe("baked", "guard", 1900, 6960);
@@ -1097,7 +1107,7 @@ function buildWorld(): WorldData {
     y: 5840,
     w: 920,
     h: 1120,
-    goal: "Weave the Cogwork Sawblades & Moving Ferries to flip the West Override",
+    goal: "Get past the saws and pull the west lever",
     flow: "up",
   });
   // Lower runway (1000 → 160, floor at y=6960): ride the ferry over the saw, then step up west and back east
@@ -1114,14 +1124,16 @@ function buildWorld(): WorldData {
   saw(682, 6400, 682, 6630, 2.6, 26);
   // An iron-bound pier under the override balcony carries the second climb
   plat(460, 6540, 160, "ledge", { style: "truss", biome: "starvation" });
-  fill(620, 6160, 40, 240, "starvation");
-  // Upper West Override Balcony (x: 660..1000, y=6160) + Express Rail Return Duct to Dustbowl!
-  plat(660, 6160, 340, "rest");
+  fill(620, 6200, 40, 200, "starvation");
+  // Upper West Override Balcony (x: 620..1000, y=6160) + Return Duct to Dustbowl!
+  plat(620, 6160, 380, "rest");
   item("switch", "West", 840, 6160, "West Override");
   carve(1000, 5840, 1760, 320, "starvation");
   carve(2440, 6160, 320, 240, "starvation");
   doorway(1000, 5840, 6160, "starvation", { openWhen: ["West"], look: "portcullis", label: "West Duct Gate" });
-  plat(1120, 6140, 520, "rail"); // Turbo Express Rail straight back to Dustbowl Hub!
+  // Solid rock under the gate and the foot of the shaft. The only way west is through the cells below
+  fill(1000, 6160, 360, 80, "starvation");
+  fill(1240, 6240, 120, 160, "starvation");
   foe("dust", "shield", 2060, 6160);
   foe("dust", "bat", 1960, 6010);
 
@@ -1138,13 +1150,13 @@ function buildWorld(): WorldData {
     y: 6360,
     w: 1480,
     h: 600,
-    goal: "Flip both West & East Overrides to blast open the Center Pit!",
+    goal: "Two levers hold the middle door shut",
     flow: "down",
   });
   cell(3, 2560, 6960);
   sign(2980, 6892, "↓ Center Pit · Minotaurus");
   carve(2800, 6960, 360, 840, "starvation");
-  gate(2800, 6960, 360, 64, "starvation", { openWhen: ["West", "East"], look: "hatch", label: "Blast Door (West + East)" });
+  gate(2800, 6960, 360, 64, "starvation", { openWhen: ["West", "East"], look: "hatch", label: "Middle Door · Two Levers" });
   // The loft over the blast door. One wing climbs to it: stay on its back all the way up.
   carve(2800, 6160, 400, 120, "starvation");
   carve(2900, 6280, 160, 80, "starvation");
@@ -1162,7 +1174,7 @@ function buildWorld(): WorldData {
     y: 6400,
     w: 1120,
     h: 560,
-    goal: "Clear five waves to claim Zoan and enter the East Cogwork Gauntlet",
+    goal: "Beat the guards. The way to the east lever is behind them",
     flow: "east",
     arenaId: "lock",
   });
@@ -1181,7 +1193,7 @@ function buildWorld(): WorldData {
     waves: [
       ["guard", "guard"],
       ["wolf", "wolf"],
-      ["shield", "bat", "bat"],
+      ["shield", "bat"],
       ["axe", "shield", "bat"],
     ],
     doors: [{ x: 3704, y: 6760, w: 32, h: 200 }],
@@ -1230,12 +1242,12 @@ function buildWorld(): WorldData {
   // Optional high Hidden Meat reached by Wingmould pogo!
   plat(5480, 5990, 190, "ledge", { style: "cantilever" });
   item("stat", "meat3", 5575, 5990, "Hidden Meat");
-  // Express Rail Overhead Return Duct straight back into Dustbowl Hub!
+  // Overhead Return Duct straight back into Dustbowl Hub!
   carve(3200, 5840, 1640, 320, "starvation");
   carve(3200, 6160, 320, 240, "starvation");
   doorway(4720, 5840, 6160, "starvation", { openWhen: ["East"], look: "portcullis", label: "East Duct Gate" });
-  plat(4120, 6140, 520, "rail", { west: true });
-  foe("dust", "axe", 3820, 6160);
+  plat(4120, 6140, 520, "ledge");
+  foe("dust", "wick", 3820, 6160);
   foe("dust", "bat", 3900, 6010);
 
   // 19. Minotaurus Pit
@@ -1249,7 +1261,7 @@ function buildWorld(): WorldData {
     y: 7800,
     w: 1240,
     h: 600,
-    goal: "Defeat Minotaurus for Aerial Dive, then smash the cracked center floor!",
+    goal: "Beat Minotaurus, then break the cracked floor",
     flow: "down",
     arenaId: "pit",
   });
@@ -1270,9 +1282,9 @@ function buildWorld(): WorldData {
     triggerX: 2980,
     waves: [["bull"]],
     doors: grille(2800, 7636, 360),
-    grants: ["Dive"],
-    clearMsg: "Aerial Dive unlocked! Jump & press Down + Cast on the cracked floor!",
+    clearMsg: "Something fell from the keeper. Pick it up",
   });
+  item("boon", "Dive", 2620, 8400, "Aerial Dive", ["clear:pit"]);
 
   // ============================================================================
   // ACT I · LEVEL 4: BLAZING HELL (y = 9,240 .. 11,480 · −440m → −580m)
@@ -1290,14 +1302,14 @@ function buildWorld(): WorldData {
     y: 9240,
     w: 1480,
     h: 600,
-    goal: "Explore east to Warden’s Armory for Double Jump, then plunge into the Cauldron!",
+    goal: "Find Double Jump in the armory to the east, then drop to the warden",
     flow: "down",
   });
   cell(4, 2600, 9840);
   sign(2980, 9772, "↓ Boiling Cauldron · Magellan");
   // Three jets that fire in turn and march at you. Follow the last one out.
   for (const x of [3240, 3330, 3420]) haz(x, 9840, "vent", 135);
-  foe("magma", "axe", 3570, 9840);
+  foe("magma", "toll", 3570, 9840);
   foe("magma", "bat", 3530, 9680);
   carve(2800, 9840, 360, 1000, "blazing");
   gate(2800, 9840, 360, 64, "blazing", { openWhen: ["Double"], look: "seal", label: "Cauldron Chute (Double Jump)" });
@@ -1313,7 +1325,7 @@ function buildWorld(): WorldData {
     y: 9520,
     w: 1400,
     h: 760,
-    goal: "Wing, lock and wind: cross the lava to Inazuma",
+    goal: "Cross the lava to the west. Inazuma is caged there (optional)",
     flow: "west",
   });
   carve(2120, 9320, 240, 520, "blazing");
@@ -1329,7 +1341,7 @@ function buildWorld(): WorldData {
   carve(1240, 11120, 240, 920, "freezing");
   gate(1240, 10160, 240, 48, "blazing", { openWhen: ["Short45"], look: "hatch", label: "Thermal Shortcut (Level 5)" });
   haz(1360, 12600, "updraft", 2970, 160); // it leaks up through the hatch and lifts the block above
-  foe("sear", "shield", 1200, 10160);
+  foe("sear", "wick", 1200, 10160);
   foe("sear", "bat", 1290, 10010);
   item("ally", "Inazuma", 1150, 10160);
   doorway(960, 9520, 10160, "blazing", { breakBy: "wall", id: "wallhaki4", hides: { x: 840, y: 9520, w: 120, h: 640 } });
@@ -1347,9 +1359,9 @@ function buildWorld(): WorldData {
     y: 9520,
     w: 3360,
     h: 760,
-    goal: "Cross the foundry to claim Double Jump",
+    goal: "Cross the foundry to the chest",
     flow: "east",
-    annexes: [{ x: 3720, y: 9240, w: 3360, h: 280 }], // the ore rail overhead
+    annexes: [{ x: 3720, y: 9240, w: 3360, h: 280 }], // the ore walk overhead
   });
   carve(3600, 9320, 240, 520, "blazing");
   fill(3720, 9960, 240, 320, "blazing");
@@ -1373,12 +1385,12 @@ function buildWorld(): WorldData {
   item("chest", "Double", 7015, 9960, "Double Jump");
   carve(6860, 10280, 100, 80, "mirror");
   gate(6860, 9960, 100, 64, "mirror", { openWhen: ["Double"], look: "seal", label: "Prism Shaft" });
-  // Kick up the end wall to the ore rail, which runs straight home to the hub
+  // Kick up the end wall to the ore walk, which runs straight home to the hub
   carve(3720, 9240, 3360, 160, "blazing");
   carve(6940, 9400, 140, 120, "blazing");
-  plat(3960, 9380, 2900, "rail", { biome: "blazing", west: true });
+  plat(3960, 9380, 2900, "ledge", { biome: "blazing" });
   gate(3860, 9240, 52, 160, "blazing", { openWhen: ["Double"], look: "seal", label: "Double Jump" });
-  sign(6900, 9800, "↑ Ore rail to Magma Hub");
+  sign(6900, 9800, "↑ Way back to Magma Hub");
   item("stat", "meat4", 6780, 9380, "Hidden Meat");
 
   // 23. Light-Light Labyrinth: the optional gauntlet. It runs back west under the foundry
@@ -1393,7 +1405,7 @@ function buildWorld(): WorldData {
     y: 10360,
     w: 3320,
     h: 640,
-    goal: "Optional · Run the prism gauntlet west for the Light Crest",
+    goal: "Go west through the mirrors for the Light Crest (optional)",
     flow: "west",
     annexes: [{ x: 6860, y: 10280, w: 100, h: 80 }, { x: 3600, y: 10560, w: 160, h: 200 }],
   });
@@ -1420,7 +1432,7 @@ function buildWorld(): WorldData {
   item("chest", "Light", 3900, 10760, "Light");
   carve(3160, 10560, 600, 200, "mirror");
   sign(3560, 10692, "← Boiling Cauldron");
-  foe("lab", "axe", 3440, 10760);
+  foe("lab", "silt", 3440, 10760);
   foe("lab", "bat", 3500, 10620);
 
   // 24. The Boiling Cauldron (Magellan Phase 1 Boss Chamber)
@@ -1434,7 +1446,7 @@ function buildWorld(): WorldData {
     y: 10840,
     w: 1240,
     h: 640,
-    goal: "Survive Magellan’s Venom Hydra",
+    goal: "Beat Magellan",
     flow: "down",
     arenaId: "cauldron",
   });
@@ -1471,11 +1483,11 @@ function buildWorld(): WorldData {
     y: 12360,
     w: 1240,
     h: 560,
-    goal: "Poisoned! Push west through the frost to find shelter",
+    goal: "You’re poisoned. Go west and find shelter",
     flow: "west",
   });
   foe("frozen", "white", 3440, 12920);
-  foe("frozen", "wolf", 3540, 12920);
+  foe("frozen", "toll", 3540, 12920);
   // They are guarding something: the far wall is only packed ice
   doorway(3760, 12360, 12920, "freezing", { breakBy: "wall", id: "wallhaki6", hides: { x: 3880, y: 12360, w: 160, h: 560 } });
   carve(3880, 12360, 160, 560, "freezing");
@@ -1493,14 +1505,14 @@ function buildWorld(): WorldData {
     y: 12320,
     w: 720,
     h: 640,
-    goal: "Rest at Safe Cell #5 before crossing Blizzard Pass",
+    goal: "Rest here, then keep going west",
     flow: "west",
   });
   plat(2140, 12720, 320, "ledge", { style: "archBridge" });
   cell(5, 2320, 12960);
   // The roost on the bridge never comes down to the bench
   foe("glacier", "bat", 2170, 12500);
-  foe("glacier", "bat", 2480, 12500);
+  foe("glacier", "veil", 2480, 12500);
 
   // 27. Blizzard Pass (Mount Fay Horizontal Flip-Platform Cascade + Glacial Updraft Climb — ZERO zig-zag spam!)
   addZone({
@@ -1553,7 +1565,7 @@ function buildWorld(): WorldData {
     y: 12040,
     w: 1160,
     h: 560,
-    goal: "Claim the Ice-Ice Crest and open the thermal updraft shortcut to Level 4",
+    goal: "Take the Ice Crest and open the way back up (optional)",
     flow: "west",
   });
   item("chest", "Ice", 880, 12600, "Ice");
@@ -1577,7 +1589,7 @@ function buildWorld(): WorldData {
     y: 14560,
     w: 1800,
     h: 600,
-    goal: "Reach Ivankov’s stage to cure the poison and awaken Gear 5",
+    goal: "Reach the stage and ask Ivankov for a cure",
     flow: "east",
   });
   plat(1060, 15010, 190, "ledge", { style: "archBridge" });
@@ -1603,13 +1615,13 @@ function buildWorld(): WorldData {
     y: 16120,
     w: 960,
     h: 760,
-    goal: "Descend the obsidian terraces to Eternal Hub",
+    goal: "Go down to the lowest floor",
     flow: "down",
   });
   fill(1720, 16560, 600, 320, "eternal");
   fill(2320, 16680, 180, 200, "eternal");
   fill(2500, 16780, 180, 100, "eternal");
-  foe("abyss", "white", 2600, 16760);
+  foe("abyss", "silt", 2600, 16760);
   foe("abyss", "bat", 2520, 16560);
 
   // 31. Eternal Hub (Clean Updraft well to Forgotten Wing — NO staggeredShaft!)
@@ -1623,7 +1635,7 @@ function buildWorld(): WorldData {
     y: 16320,
     w: 1000,
     h: 560,
-    goal: "Drop down for Forgotten Wing or push east into The Deepest Cells",
+    goal: "Go east to the deepest cells. The old wing below is optional",
     flow: "east",
   });
   cell(6, 2880, 16880);
@@ -1632,7 +1644,7 @@ function buildWorld(): WorldData {
   wingmould(3260, 17280);
   wingmould(3260, 17040);
   foe("eternal", "bat", 3230, 16640);
-  foe("eternal", "bat", 3400, 16700);
+  foe("eternal", "veil", 3400, 16700);
 
   // 32. Forgotten Wing
   addZone({
@@ -1645,7 +1657,7 @@ function buildWorld(): WorldData {
     y: 17360,
     w: 1240,
     h: 560,
-    goal: "Survive Blackbeard’s invasion for the Dark-Dark Crest",
+    goal: "Beat the Tallyman",
     flow: "hub",
     arenaId: "forgotten",
   });
@@ -1663,12 +1675,12 @@ function buildWorld(): WorldData {
     triggerX: 3140,
     waves: [
       ["bat", "bat", "bat"],
-      ["white", "white"],
-      ["axe", "shield", "bat"],
-      ["white", "axe", "shield", "bat"],
+      ["wick", "wick"],
+      ["toll", "veil", "silt"],
+      ["tally"],
     ],
     doors: grille(3080, 17160, 360),
-    clearMsg: "Blackbeard’s vanguard repelled · Dark-Dark Crest unlocked!",
+    clearMsg: "The Tallyman’s count is broken · Dark-Dark Crest unlocked!",
   });
 
   // 33. The Deepest Cells (Dark-Space Horizontal Clawline/Wingmould Chasm + SILK SOAR UNLOCK!)
@@ -1682,7 +1694,7 @@ function buildWorld(): WorldData {
     y: 16320,
     w: 1640,
     h: 800,
-    goal: "Climb up for Jinbe or chain the rings east for Silk Soar",
+    goal: "Swing east for Silk Soar. Jinbe is caged up high (optional)",
     flow: "east",
   });
   fill(3680, 17000, 260, 120, "eternal");
@@ -1711,7 +1723,7 @@ function buildWorld(): WorldData {
     y: 16440,
     w: 2600,
     h: 760,
-    goal: "Take Ace’s Vivre Card and use Silk Soar to escape",
+    goal: "Take the card, then fly up the chimney",
     flow: "up",
   });
   // Safe horizontal Clawline + grounded Silk Soar practice balcony!
@@ -1721,7 +1733,7 @@ function buildWorld(): WorldData {
   item("story", "Flame", 6120, 17200, "Vivre Card");
   cell("6B", 6520, 17200);
   sign(7560, 17132, "↑ Soar up the chimney");
-  foe("ace", "axe", 6960, 17200);
+  foe("ace", "wick", 6960, 17200);
   foe("ace", "white", 7120, 17200);
   foe("ace", "bat", 7060, 17030);
   // Golden Silk-Soar Launch Beacon straight UP into Act II Lockdown Switchback (NO passive wind!)
@@ -1744,11 +1756,11 @@ function buildWorld(): WorldData {
     y: 9280,
     w: 1600,
     h: 7160,
-    goal: "Stay above the venom · Chain vaults to the blue ledges",
+    goal: "Climb. Blue ledges hold the venom back",
     flow: "up",
   });
-  // --- SECTOR 1 (y: 16260 → 15220 · EASTWARD Diagonal Express Rail + Clawline + Saw-Pogo!) ---
-  plat(7240, 16260, 260, "rail", { biome: "alert" });
+  // --- SECTOR 1 (y: 16260 → 15220 · EASTWARD Clawline + Saw-Pogo!) ---
+  plat(7240, 16260, 260, "ledge", { biome: "alert" });
   haz(7680, 16120, "ring", 44);
   wingmould(7940, 15980);
   haz(8180, 15790, "ring", 44);
@@ -1790,8 +1802,8 @@ function buildWorld(): WorldData {
   plat(7220, 12360, 280, "rest", { biome: "alert" }); // Sector 4 Sanctuary!
   spring(7320, 12360, -1860, 160); // Rockets cleanly up to Sector 5 (11840)!
 
-  // --- SECTOR 5 · the rail throws you in, and the last lock pulls you out ---
-  plat(7440, 11840, 260, "rail", { biome: "alert" });
+  // --- SECTOR 5 · a running jump in, and the last lock pulls you out ---
+  plat(7440, 11840, 260, "ledge", { biome: "alert" });
   haz(8090, 11700, "ring", 44);
   wingmould(8280, 11690);
   wingmould(8080, 11600);
@@ -1821,7 +1833,7 @@ function buildWorld(): WorldData {
     y: 12520,
     w: 1040,
     h: 560,
-    goal: "Survive the invasion for a second chance at the Dark-Dark Crest",
+    goal: "Hold your ground (optional)",
     flow: "west",
     arenaId: "clash",
   });
@@ -1835,8 +1847,8 @@ function buildWorld(): WorldData {
     triggerX: 6760,
     waves: [
       ["shield", "wolf"],
-      ["axe", "axe"],
-      ["bat", "bat", "white", "white"],
+      ["axe", "toll"],
+      ["bat", "veil", "white", "white"],
       ["axe", "shield", "wolf"],
     ],
     doors: [{ x: 7144, y: 12880, w: 32, h: 200 }],
@@ -1856,7 +1868,7 @@ function buildWorld(): WorldData {
     y: 8680,
     w: 840,
     h: 560,
-    goal: "Rest at Safe Cell #7, then board the Cargo Lift east",
+    goal: "Rest here, then take the cargo lift to the east",
     flow: "east",
   });
   cell(7, 7640, 9240);
@@ -1876,7 +1888,7 @@ function buildWorld(): WorldData {
     y: 5480,
     w: 840,
     h: 3800,
-    goal: "Flip the lift switch and defend the rising platform!",
+    goal: "Start the lift and hold it until it reaches the top",
     flow: "up",
     arenaId: "lift",
   });
@@ -1893,8 +1905,8 @@ function buildWorld(): WorldData {
     waves: [
       ["bat", "bat", "wolf"],
       ["shield", "white"],
-      ["axe", "bat", "bat"],
-      ["wolf", "wolf", "wolf"],
+      ["axe", "veil", "bat"],
+      ["wolf", "wick", "wolf"],
       ["axe", "shield"],
     ],
     doors: [],
@@ -1912,7 +1924,7 @@ function buildWorld(): WorldData {
     y: 5480,
     w: 320,
     h: 600,
-    goal: "Rest at Safe Cell #7B, then face the Wardens west!",
+    goal: "Rest here. The wardens are waiting to the west",
     flow: "west",
   });
   cell("7B", 7880, 6080);
@@ -1927,7 +1939,7 @@ function buildWorld(): WorldData {
     y: 5480,
     w: 1160,
     h: 600,
-    goal: "Defeat Vice Warden Hannyabal & Minorhinoceros!",
+    goal: "Beat Hannyabal and Minorhinoceros",
     flow: "up",
     arenaId: "duo",
   });
@@ -1964,14 +1976,14 @@ function buildWorld(): WorldData {
     y: 4440,
     w: 1320,
     h: 560,
-    goal: "Rest at Safe Cell #8, then climb into the riot",
+    goal: "Rest here, then climb into the riot",
     flow: "up",
   });
   cell(8, 7480, 5000);
   sign(7880, 4932, "↑ The Great Riot");
   // The riot spills down to the foot of the tiers
   foe("station", "guard", 8300, 5000);
-  foe("station", "axe", 8470, 5000);
+  foe("station", "toll", 8470, 5000);
   foe("station", "wolf", 8780, 5000);
   foe("station", "bat", 8640, 4780);
 
@@ -1985,7 +1997,7 @@ function buildWorld(): WorldData {
     y: 1760,
     w: 1880,
     h: 3240,
-    goal: "Climb the five tiers through the riot",
+    goal: "Climb up through the riot",
     flow: "up",
     arenaId: "riot",
   });
@@ -2020,8 +2032,8 @@ function buildWorld(): WorldData {
     waves: [
       ["guard", "guard", "axe", "guard"],
       ["wolf", "white", "white", "bat"],
-      ["shield", "axe", "bat", "bat"],
-      ["axe", "white", "shield", "white"],
+      ["toll", "axe", "veil", "bat"],
+      ["axe", "white", "shield", "silt"],
     ],
     doors: [
       { x: 7664, y: 3120, w: 32, h: 200 },
@@ -2041,11 +2053,11 @@ function buildWorld(): WorldData {
   plat(7921, 2760, 158, "flip", { style: "truss", flipPeriod: 3.8, flipOffset: 0.64 });
   plat(7760, 2760, 158, "flip", { style: "truss", flipPeriod: 3.8, flipOffset: 0 });
 
-  // Tier 5 (y: 2200 · Express Rail Charge → Abyssal Threshold!)
+  // Tier 5 (y: 2200 · Abyssal Threshold!)
   fill(7640, 2200, 1440, 80, "alert");
   haz(7780, 2110, "ring", 44);
   haz(7540, 2760, "soar", 580, { w: 140, top: 2180 });
-  plat(7680, 2180, 420, "rail", { biome: "alert" });
+  plat(7680, 2180, 420, "ledge", { biome: "alert" });
   foe("riot", "wolf", 8500, 2200);
   foe("riot", "white", 8680, 2200);
   foe("riot", "bat", 8600, 2040);
@@ -2070,7 +2082,7 @@ function buildWorld(): WorldData {
     y: 1680,
     w: 1080,
     h: 560,
-    goal: "Rest at Safe Cell #8B, then drop into the Throat",
+    goal: "Rest here, then drop into the dark",
     flow: "down",
   });
   carve(9000, 1800, 160, 400, "eternal");
@@ -2154,7 +2166,7 @@ function buildWorld(): WorldData {
     y: 680,
     w: 2880,
     h: 1000,
-    goal: "Vault from the wings and follow the updraft to the surface",
+    goal: "Bounce off the wings and ride the hot air to the surface",
     flow: "up",
   });
   // Dramatic 240px Spiked Silk-Soar Daylight Chimney bursting straight out to Surface Doors (y=560)!
@@ -2219,7 +2231,7 @@ function buildWorld(): WorldData {
     y: 0,
     w: 1000,
     h: 560,
-    goal: "Rest at Safe Cell #9, then head east to the gates",
+    goal: "Rest here. The gates are to the east",
     openSky: true,
     flow: "east",
   });
@@ -2240,7 +2252,7 @@ function buildWorld(): WorldData {
     y: 0,
     w: 1400,
     h: 560,
-    goal: "Defeat Venom Demon Magellan before the Gates of Justice close!",
+    goal: "Beat Magellan before the gates close",
     openSky: true,
     flow: "east",
     arenaId: "gates",
@@ -2281,7 +2293,6 @@ function buildWorld(): WorldData {
     p.biome = p.biome ?? z.biome;
     if (!p.style) {
       if (p.kind === "lift") p.style = "lift";
-      else if (p.kind === "rail") p.style = "rail";
       else if (p.kind === "rest") p.style = "shrine";
       else if (p.kind === "crumble") p.style = "crumble";
       else if (p.kind === "ice" || p.biome === "freezing") p.style = "crystal";
@@ -2590,7 +2601,7 @@ function buildWorld(): WorldData {
     if (left <= 150) supports.push({ kind: "bracket", x: p.x, y1: p.y, y2: p.y + 28, reach: -left, biome });
     if (right <= 150) supports.push({ kind: "bracket", x: p.x + p.w, y1: p.y, y2: p.y + 28, reach: right, biome });
     if (left <= 150 || right <= 150) continue;
-    const iron = p.style === "truss" || p.kind === "rail" || p.kind === "flip" || biome === "alert";
+    const iron = p.style === "truss" || p.kind === "flip" || biome === "alert";
     const down = cast(p.x + p.w / 2, p.y + 30, 0, 1, 720);
     if (down <= (iron ? 90 : 720)) {
       const legs = p.w >= 260 ? [0.22, 0.78] : [0.5];
@@ -2770,3 +2781,9 @@ export function zoneAt(x: number, y: number): Zone {
   }
   return best;
 }
+
+/** Who is locked up here and on which floor, from the top down. */
+export const captives = world.items
+  .filter((i) => Object.hasOwn(allies, i.id))
+  .map((i) => [i.id, zoneAt(i.x, i.y).floor] as const)
+  .sort((a, b) => a[1] - b[1]);
