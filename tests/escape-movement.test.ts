@@ -299,3 +299,24 @@ test("every keeper makes its entrance in frame, with the hero", () => {
       assert.ok(all > 40 && seen / all > 0.7, `${id} from ${side}, ${w} wide: seen for ${seen} of ${all} ticks`);
     }
 });
+
+test("a stream of throws dips the camera once, not once per throw", () => {
+  const g = new Run();
+  g.teleport(300, 560);
+  for (let i = 0; i < 30; i++) followCamera(g, 960, 540, false, 1 / 60);
+  const foe = g.enemies[0];
+  foe.x = g.x + 200;
+  foe.hp = 5;
+  let turns = 0, way = 0, last = g.camY;
+  for (let i = 0; i < 600; i++) {
+    g.time += 1 / 60;
+    foe.act = i % 60 < 30 ? "hurl" : "walk";
+    followCamera(g, 960, 540, false, 1 / 60);
+    const go = Math.abs(g.camY - last) < 0.05 ? 0 : Math.sign(g.camY - last);
+    if (go && way && go !== way) turns++;
+    way = go || way;
+    last = g.camY;
+  }
+  assert.ok(g.throwDip > 60, "the view never dipped");
+  assert.equal(turns, 0);
+});

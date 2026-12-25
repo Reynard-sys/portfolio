@@ -22,7 +22,7 @@ export const styles: Record<Crest, Style> = {
   Ice: { string: [0.95, 0.95, 1.2], finish: 1.1, strong: "Ice Partisan", cast: "Pheasant Beak" },
   "Gear 5": { string: [1.15, 1.15, 1.75], finish: 1.15, strong: "Dawn Whip", cast: "Dawn Gigant" },
   Flame: { string: [0.9, 0.9, 1.1], finish: 1.05, strong: "Hibashira", cast: "Hiken" },
-  Dark: { string: [1.75, 1.75, 2.5], finish: 1, strong: "Kurouzu", cast: "Black Hole" },
+  Dark: { string: [1.6, 1.6, 2.2], finish: 1, strong: "Kurouzu", cast: "Black Hole" },
 };
 
 /** Down and up take a body's width, forward takes its height. */

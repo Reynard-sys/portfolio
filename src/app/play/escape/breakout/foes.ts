@@ -70,6 +70,10 @@ export type Foe = Point & {
   /** Blows taken since it last lost its footing. */
   poise: number;
   recent: string[];
+  /** The last technique that struck it, when, and how used to them it has become. */
+  artNo: number;
+  artAt: number;
+  worn: number;
   slow: number;
   burn: number;
   haste: number;
@@ -137,7 +141,7 @@ export const bodies: Record<Kind, { w: number; h: number; heft: number; sees: nu
   rhino: { w: 44, h: 112, heft: 0, sees: 2000, walk: 90, poise: 24 },
   sphinx: { w: 70, h: 150, heft: 0, sees: 2000, walk: 100, poise: 40 },
   hanny: { w: 26, h: 104, heft: 0, sees: 2000, walk: 140, poise: 33 },
-  venom: { w: 36, h: 136, heft: 0, sees: 2000, walk: 62, poise: 30 },
+  venom: { w: 36, h: 136, heft: 0, sees: 2000, walk: 62, poise: 26 },
   demon: { w: 40, h: 150, heft: 0, sees: 2000, walk: 74, poise: 34 },
 };
 
@@ -164,7 +168,7 @@ export function makeFoe(id: string, kind: Kind, x: number, y: number, arenaId?: 
   return {
     id, kind, hp, max: hp, x, y, base: { x, y }, face: -1, boss, phase: 1,
     act: "idle", beat: "wind", clock: (seed % 100) / 60, span: 0, vx: 0, vy: 0,
-    wait: 0.3 + (seed % 7) * 0.05, awake: false, poise: 0, recent: [], slow: 0, burn: 0, haste: 0, flash: 0,
+    wait: 0.3 + (seed % 7) * 0.05, awake: false, poise: 0, recent: [], artNo: 0, artAt: -9, worn: 0, slow: 0, burn: 0, haste: 0, flash: 0,
     hitAt: -9, hitDir: 1, launch: 0, chill: 0, frozen: 0, embers: 0, ...patrol(x, y, kind === "bat"), arenaId,
     mark: 0, count: 0, rose: 0, broken: 0, heads: [], stride: seed % 80, seed, struckHero: false, giant: 0,
   };

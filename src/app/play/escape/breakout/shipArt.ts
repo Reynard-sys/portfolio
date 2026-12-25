@@ -30,13 +30,28 @@ export function moor(g: Run, w: number, t: number): Berth {
   const side = clamp(g.x + 125, g.camX + Math.min(240, w * 0.4), g.camX + w - Math.min(250, w * 0.4));
   const b = {
     x: mix(anchor, side, s < 0 ? 0 : soft(s / 0.8)) + away * away * 230,
-    y: 526 + Math.sin(beat * 1.4) * 3,
+    y: 542 + Math.sin(beat * 1.4) * 3,
     tilt: Math.sin(beat * 1.1) * 0.008 - soft(away / 0.6) * 0.035,
     far: s < 0 ? 1 : 1 - soft(s / 0.7),
     pace: s < 0 ? 0 : soft(away / 0.7),
   };
   berths.set(g, b);
   return b;
+}
+/** The swell it floats on, between the hull and the pier. */
+export function swell(c: Pen, x: number, w: number, floor: number, t: number) {
+  const crest = (p: Path2D, y: number, k: number) => {
+    p.moveTo(x, floor);
+    for (let i = 0; i <= w; i += 12) p.lineTo(x + i, y + Math.sin((x + i) * 0.03 * k + t * 1.6 * k) * 2.2 + Math.sin((x + i) * 0.011 - t) * 1.6);
+    p.lineTo(x + w, floor);
+    p.closePath();
+  };
+  c.fillStyle = "#3f86a6";
+  c.fill(path((p) => crest(p, floor - 13, 1)));
+  c.fillStyle = "#17425f";
+  c.fill(path((p) => crest(p, floor - 10.5, 1)));
+  c.fillStyle = "#0e2c45";
+  c.fill(path((p) => crest(p, floor - 5, 1.3)));
 }
 /** The top of the rail, in the ship's own units. */
 const rail = (x: number) => (x < 56 ? -13 - 8 * ((x + 24) / 80) ** 2 * (x < -24 ? 1 : 0.2) : -13.2 - ((x - 56) / 56) ** 1.4 * 17);
@@ -172,8 +187,8 @@ export function drawShip(c: Pen, b: Berth, t: number, aboard: () => void, atBow:
     c.stroke();
     if (b.pace > 0.02) {
       const k = b.pace;
-      cloud(c, [0, 1, 2, 3, 4].map((i) => [-84 - i * 17 * k, 25 - (i % 2) * 3, (9 - i * 1.3) * k] as const), 0.9);
-      cloud(c, [0, 1, 2].map((i) => [80 + i * 9, 24 - i * 5 - Math.abs(Math.sin(t * 9 + i)) * 3, (7.5 - i * 1.8) * k] as const), 0.9);
+      cloud(c, [0, 1, 2, 3, 4].map((i) => [-84 - i * 17 * k, 6 - (i % 2) * 3, (9 - i * 1.3) * k] as const), 0.9);
+      cloud(c, [0, 1, 2].map((i) => [84 + i * 9, 5 - i * 5 - Math.abs(Math.sin(t * 9 + i)) * 3, (7.5 - i * 1.8) * k] as const), 0.9);
     }
   });
   atBow();

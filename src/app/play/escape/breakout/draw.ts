@@ -1,6 +1,6 @@
 import { loadPrisonArt, pool, sprite } from "../prisonArt";
 import { drawCaptive, drawCrewAboard, drawFreed, type Ally } from "./allyArt";
-import { drawShip, moor, sceneTime } from "./shipArt";
+import { drawShip, moor, sceneTime, swell } from "./shipArt";
 import { paintCel } from "../gearFive";
 import { heroCels } from "../heroCels";
 import { dot, type Pen } from "../cel";
@@ -97,6 +97,7 @@ function sunnyAlongside(c: Pen, g: Run, a: Art, w: number, t: number, reduce: bo
   c.clip();
   c.globalAlpha = clamp(sceneTime(g) / 0.7, 0, 1);
   sunny(c, g, a, w, t, reduce);
+  swell(c, g.camX - 20, w + 40, world.metrics.gatesFloorY, reduce ? 0 : t);
   c.restore();
 }
 
@@ -796,7 +797,10 @@ export function followCamera(
   desiredY += g.frameY;
 
   // Whoever is throwing at a hero on a ledge must be seen doing it
-  if (!launch && g.enemies.some((e) => e.act === "hurl" && e.hp > 0 && Math.abs(e.x - x) < w * 0.6)) desiredY += h * 0.14;
+  if (!launch && g.enemies.some((e) => e.act === "hurl" && e.hp > 0 && Math.abs(e.x - x) < w * 0.6)) g.throwAt = g.time;
+  // One slow dip for the whole exchange, not one for every stone
+  g.throwDip += ((g.time - g.throwAt < 1.7 ? h * 0.15 : 0) - g.throwDip) * (g.cameraCut ? 1 : ease(3));
+  desiredY += g.throwDip;
 
   if (chase && !launch) {
     const threat = g.abyssActive ? g.abyssY : g.venomY;

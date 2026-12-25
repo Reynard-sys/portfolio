@@ -121,7 +121,7 @@ const alpha: Record<string, Move> = {
       g.thud(e.x + e.face * 40, floorAt(e), 26);
       wave(e, g, 1, 430, 1.2);
       wave(e, g, -1, 430, 1.2);
-      for (let i = 0; i < 3; i++) rockfall(g, g.x + (i - 1) * 150 + (roll() - 0.5) * 40, floorAt(e), 0.55 + i * 0.16);
+      for (let i = 0; i < 3; i++) rockfall(g, g.x + (i - 1) * 150 + (roll() - 0.5) * 40, floorAt(e), 0.8 + i * 0.16);
     },
   },
   hurl: {
@@ -306,10 +306,10 @@ const hanny: Record<string, Move> = {
 const magellan: Record<string, Move> = {
   roar,
   hydra: {
-    clip: "cast", wind: 0.36, live: 2.1, rest: 0.85, near: [120, 1200], weight: 3.2, track: 1, call: "Hydra!",
+    clip: "cast", wind: 0.36, live: 2.1, rest: 1.2, near: [120, 1200], weight: 3.2, track: 1, call: "Hydra!",
     onLive: (e, g) => {
       const sets: Head["lane"][][] = [["high", "mid", "low"], ["low", "high", "low"], ["mid", "low", "high"]];
-      rearHeads(e, g, sets[Math.floor(roll() * sets.length)], { step: e.phase > 1 ? 0.24 : 0.32 });
+      rearHeads(e, g, sets[Math.floor(roll() * sets.length)], { step: e.phase > 1 ? 0.32 : 0.42, rear: 0.68 });
     },
   },
   chloro: {
@@ -338,7 +338,7 @@ const magellan: Record<string, Move> = {
   },
   // He rides inside his own dragon and comes out of its mouth
   road: {
-    clip: "slide", wind: 0.6, live: 0.62, rest: 0.72, near: [200, 520], weight: 2.2, track: 0.8, element: true, call: "Venom Road!",
+    clip: "slide", wind: 0.6, live: 0.62, rest: 0.72, near: [200, 450], weight: 2.2, track: 0.8, element: true, call: "Venom Road!",
     boxes: () => [[-34, -56, 70, 0]],
     onLive: (e, g) => {
       const a = world.arenaById[e.arenaId ?? ""];
@@ -486,7 +486,7 @@ export const keeperRules: Partial<Record<Kind, Rule>> = {
       if (e.phase !== before) {
         const m = world.metrics.duoRhino;
         const beast = g.enter("rhino", m.x, m.y, "duo");
-        beast.max = beast.hp = 40;
+        beast.max = beast.hp = 28;
         g.say("Minorhinoceros answers the vice warden!", 2.6);
       }
     },

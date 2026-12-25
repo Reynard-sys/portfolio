@@ -10,7 +10,7 @@ export const crests = {
   Zoan: {
     color: "#ffb163",
     reach: 87,
-    delay: 0.24,
+    delay: 0.27,
     bounce: 750,
     art: "Feral Instinct",
     hint: "Fast claws build Fury, then Rankyaku flies. Hold for Rokuogan. Cast: Kamisori.",
@@ -117,7 +117,7 @@ export const roster = {
   bat: [12, 4, 54, 134],
   white: [1, 8, 78, 92],
   axe: [0, 13, 92, 74],
-  alpha: [0, 132, 136, 95],
+  alpha: [0, 150, 136, 95],
   bull: [4, 176, 152, 108],
   rhino: [2, 100, 144, 102],
   sphinx: [3, 24, 198, 128],
@@ -1664,8 +1664,8 @@ function buildWorld(): WorldData {
     waves: [
       ["bat", "bat", "bat"],
       ["white", "white"],
-      ["axe", "shield"],
-      ["white", "axe", "bat", "bat"],
+      ["axe", "shield", "bat"],
+      ["white", "axe", "shield", "bat"],
     ],
     doors: grille(3080, 17160, 360),
     clearMsg: "Blackbeard’s vanguard repelled · Dark-Dark Crest unlocked!",

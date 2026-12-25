@@ -987,6 +987,11 @@
   .touch [data-key="dash"] {
     right: calc(3vw + 140px);
   }
+  /* Above the pad, clear of the dash button on narrow phones */
+  .touch [data-key="use"] {
+    left: var(--direction-inset);
+    bottom: calc(22px + var(--d) * 2.4);
+  }
   .touch :is([data-key="cast"], [data-key="parry"], [data-key="heal"]) {
     bottom: 88px;
   }

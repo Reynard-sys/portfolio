@@ -126,7 +126,7 @@ function drawing(g: Run, m: Mem, leap: number, reduce: boolean): Pose {
   if (g.swing) return strikePose(g, age, charging, pose);
   // The end of a blow, unless he is already running again
   if (age < 0.32 && !moving && !g.charge && m.stopAt < g.lastStrike) {
-    const j = Math.min(3, Math.floor((age - 0.18) / 0.035));
+    const j = clamp(Math.floor((age - 0.18) / 0.035), 0, 3);
     if (ownBlow(g) && g.onGround && (g.combo || g.crest === "Dark"))
       return g.crest === "Dark" ? pose("power", g.combo ? 4 : 0, [66, 67, 69, 71][j], 0, 0, 0, g.strike) : pose("return", [2, 2, 1, 1][j], [80, 77, 71, 72][j], 0, [5, 3, 1, 0][j], 0, g.strike);
     if (g.onGround && !g.aim) return pose("punch", 8 + j, 65 + 2 * j, 0, 0, 0, g.strike);

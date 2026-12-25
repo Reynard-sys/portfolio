@@ -285,7 +285,7 @@ export function poseOf(e: Foe, t: number): Pose {
         // One last reach for the gate, then the pool takes him. `drawFoes` hides what is under the floor.
         const sink = ease(clamp01((v - 0.1) / 0.62));
         const reach = S(clamp01((v - 0.2) / 0.6) * PI);
-        return { cel: COIL, goal: { y: sink * roster[e.kind][2] * 1.25, sy: 0.97, lean: 0.1 + 0.08 * reach, rot: S(t * 3.4) * 0.03 * (1 - sink), head: 0.3 - 0.5 * reach, arm: 0.2 - 0.7 * reach, off: 0.14, wing: -0.5 * sink, hem: S(t * 5) * 14, chest: S(t * 6) * 0.05, jaw: 4 + 8 * reach }, stiff: 240, loose: 0.8 };
+        return { cel: COIL, goal: { y: sink * roster[e.kind][2] * (e.kind === "venom" ? 1.5 : 1.3), sy: 0.97, lean: 0.1 + 0.08 * reach, rot: S(t * 3.4) * 0.03 * (1 - sink), head: 0.3 - 0.5 * reach, arm: 0.2 - 0.7 * reach, off: 0.14, wing: -0.5 * sink, hem: S(t * 5) * 14, chest: S(t * 6) * 0.05, jaw: 4 + 8 * reach }, stiff: 240, loose: 0.8 };
       }
       return fall(e, v, t);
     }

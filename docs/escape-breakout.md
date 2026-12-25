@@ -52,6 +52,7 @@ The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/fe
 - A blow out of a dash or sprint drives forward and hits harder.
 - The fruit dive is a stomp from a hop and a crater from a long fall. It has a short recovery, so it can't be repeated on the spot.
 - Two common foes may attack at once, three in the last brawls when four or more are left. The late crews gain 15% health for every arm upgrade you carry.
+- A keeper gets used to techniques: the same trick again within five seconds does less each time (`worn` in run.ts). Crowds in an arena give 0.7 Haki a blow.
 - In an arena, guards, shields and axes throw something at a hero standing on a ledge out of their reach.
 - Wolves leap at a hero on a low ledge, and bats on the Cargo Lift ride up with it.
 - Keepers brace against techniques: 60% damage, about a third of the posture, and your fists are busy while you cast. Spend Haki on openings, or keep it to heal.

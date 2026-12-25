@@ -324,6 +324,9 @@ export class Run {
   cameraCut = true;
   camX = 0;
   camY = 40;
+  /** When somebody last threw at him on a ledge, and how far the view has dipped to show it. */
+  throwAt = NEVER;
+  throwDip = 0;
   camFocusX = 240;
   camFocusY = 560;
   camFloorY = 560;
@@ -785,6 +788,8 @@ export class Run {
     this.leadY = 0;
     this.lookHold = this.lookY = 0;
     this.cameraCut = true;
+    this.lastStrike = NEVER;
+    this.throwAt = NEVER;
   }
 
   /** Recover onto the last breather / solid ledge after hitting spikes/lava/pit/rising hazard. */
@@ -958,7 +963,7 @@ export class Run {
       const near = Math.abs(sx - this.x) < 170;
       const spot = near ? (this.x < a.x + a.w / 2 ? this.x + 190 + i * 24 : this.x - 190 - i * 24) : sx;
       // A keeper's entrance has to fit a phone held upright
-      const at = roster[k][0] <= 8 && k !== "white" && k !== "axe" ? clamp(spot, this.x - 400, this.x + 400) : spot;
+      const at = roster[k][0] <= 8 && k !== "white" && k !== "axe" ? clamp(spot, this.x - 360, this.x + 360) : spot;
       const sy = k === "bat" ? baseY - 145 : baseY;
       this.enter(k, at, sy, a.id, i);
     });
@@ -1049,7 +1054,15 @@ export class Run {
   hit(e: Foe, n: number, melee = false, dir = Math.sign(e.x - this.x) || this.face, art = false) {
     if (e.hp <= 0 || e.act === "dying" || (e.act === "intro" && e.boss)) return;
     const weight = art ? 0.35 : 1;
-    if (e.boss && art) n *= 0.6;
+    if (e.boss && art) {
+      // A keeper learns: the same trick again before it has settled does less and less
+      if (e.artNo !== this.castNo) {
+        e.worn = this.time - e.artAt < 5 ? Math.min(3, e.worn + 1) : 0;
+        e.artNo = this.castNo;
+        e.artAt = this.time;
+      }
+      n *= [0.6, 0.4, 0.28, 0.2][e.worn];
+    } else if (art && e.arenaId) n *= 0.75;
     if (e.boss && moveOf(e)?.clip === "roar") n *= 0.3;
     e.hp -= n;
     e.flash = 0.13;
@@ -1058,7 +1071,8 @@ export class Run {
     e.awake = true;
     const { heft, h } = bodies[e.kind];
     if (melee) {
-      this.gain(this.has("Inazuma") ? 1.2 : 1);
+      // A crowd is easy to hit, so it feeds him less than a duel does
+      this.gain((this.has("Inazuma") ? 1.2 : 1) * (e.arenaId && !e.boss ? 0.7 : 1));
       if (this.crest === "Zoan") this.fury = Math.min(5, this.fury + 1);
       touch(this, e);
       if (this.crest === "Dark" && !e.boss) e.x += (this.x - e.x) * 0.24;
@@ -1242,6 +1256,8 @@ export class Run {
     return this.fruit.reach * (this.strong ? 1.55 : this.lunge ? 1.15 : 1);
   }
 
+  /** Which technique is landing, so a keeper can tell a new one from the rest of the last. */
+  castNo = 0;
   cast(aim: number) {
     if (!this.onGround && aim > 0 && this.has("Dive")) {
       if (this.time - this.divedAt < 0.6 || this.dive) return;
@@ -1257,6 +1273,7 @@ export class Run {
       return;
     }
     if (this.haki < 3 || this.time - this.lastCast < 0.55) return;
+    this.castNo++;
     // A king's will is not something to lean on
     if (aim < 0 && this.has("Burst") && this.time - this.burstAt < 3) return;
     castArt(this, aim);

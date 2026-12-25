@@ -323,3 +323,19 @@ test("the ending waits for a hero who wins in mid-air", () => {
   for (let i = 0; i < 120 && !g.ending; i++) step(g);
   assert.ok(g.ending > 0 && g.onGround);
 });
+
+test("a keeper gets used to the same technique, and forgets again after a rest", () => {
+  const { g, e } = duel("alpha", [], 90);
+  e.hp = e.max = 1e6;
+  e.act = "walk";
+  const blow = () => {
+    g.castNo++;
+    const before = e.hp;
+    g.hit(e, 10, false, 1, true);
+    return before - e.hp;
+  };
+  const fresh = blow(), second = blow(), third = blow();
+  assert.ok(second < fresh && third < second, `${fresh} ${second} ${third}`);
+  g.time += 6;
+  assert.equal(blow(), fresh);
+});
