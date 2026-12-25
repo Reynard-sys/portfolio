@@ -204,7 +204,7 @@ const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
     pounce: {
       clip: "pounce", wind: 0.4, live: 0.5, rest: 0.44, near: [90, 330], weight: 3, parry: true, track: 0.85,
       boxes: () => [[-16, -46, 48, -4]],
-      onLive: (e, g) => leap(e, clamp(g.x - e.x + e.face * 40, -330, 330), 0.5),
+      onLive: (e, g) => spring(e, g, clamp(g.x - e.x + e.face * 40, -330, 330), 0.5),
       onRest: (e, g) => g.thud(e.x, e.base.y, 3),
     },
     bite: {
@@ -218,7 +218,7 @@ const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
     pounce: {
       clip: "pounce", wind: 0.36, live: 0.46, rest: 0.32, near: [80, 360], weight: 3, parry: true, track: 0.85,
       boxes: () => [[-16, -48, 50, -4]],
-      onLive: (e, g) => leap(e, clamp(g.x - e.x + e.face * 60, -360, 360), 0.46),
+      onLive: (e, g) => spring(e, g, clamp(g.x - e.x + e.face * 60, -360, 360), 0.46),
       onRest: (e, g) => g.thud(e.x, e.base.y, 3),
       // The second pounce comes back the way the first one went
       then: (e) => (e.count++ % 2 === 0 ? "pounce" : undefined),
@@ -305,6 +305,14 @@ export const moveOf = (e: Foe): Move | undefined => movesOf(e.kind)[e.act];
 export function leap(e: Foe, far: number, time: number) {
   e.vx = far / time;
   e.vy = (-GRAVITY * time) / 2;
+}
+/** A wolf's leap: flat at a target on the floor, tall at one perched on a ledge. */
+function spring(e: Foe, g: Run, far: number, time: number) {
+  const rise = e.y - g.y;
+  if (rise < 70) return leap(e, far, time);
+  // Reach the ledge at the top of the arc
+  const up = Math.sqrt((2 * (Math.min(rise, 220) + 12)) / GRAVITY);
+  leap(e, far * 2, up * 2);
 }
 /** A shock that runs along the floor. Jump it. */
 export function wave(e: Foe, g: Run, dir: number, speed = 420, life = 1.2, h = 44, color = "#ffd08a") {
@@ -438,16 +446,21 @@ export function stepFoe(e: Foe, g: Run) {
     lo = world.metrics.gatesPierX1 + 50;
     hi = world.metrics.gatesPierX2 - 50;
   }
-  if (arena?.id === "lift" && !fly) {
-    if (e.y >= e.base.y - 0.5) e.y = g.liftY;
-    e.base.y = g.liftY;
+  if (arena?.id === "lift") {
+    // Bats ride up with it too, or they would be left behind and the wave could never end
+    const deck = fly ? g.liftY - 145 : g.liftY;
+    if (fly) {
+      e.y += deck - e.base.y;
+      e.mark += deck - e.base.y;
+    } else if (e.y >= e.base.y - 0.5) e.y = deck;
+    e.base.y = deck;
   }
 
   const t = dt * pace(e);
   e.clock += t;
   const far = g.x - e.x;
   const gap = Math.abs(far);
-  const level = Math.abs(g.y - e.y) < (e.boss ? 420 : fly ? 260 : 130);
+  const level = Math.abs(g.y - e.y) < (e.boss ? 420 : fly ? 260 : arena && (e.kind === "wolf" || e.kind === "white") ? 220 : 130);
   const u = e.span ? Math.min(1, e.clock / e.span) : 0;
 
   keeperRules[e.kind]?.tick?.(e, g, t);
@@ -550,7 +563,7 @@ export function stepFoe(e: Foe, g: Run) {
       if (e.clock >= e.span) {
         setAct(e, "idle");
         const rule = keeperRules[e.kind];
-        e.wait = e.boss ? (rule?.pause?.(e) ?? 0.45) : 0.35 + roll() * 0.5;
+        e.wait = e.boss ? (rule?.pause?.(e) ?? 0.45) : arena ? 0.2 + roll() * 0.3 : 0.35 + roll() * 0.5;
       }
     }
   } else if (e.act === "notice") {
@@ -645,10 +658,12 @@ function roam(e: Foe, g: Run, t: number, far: number, gap: number, level: boolea
     return;
   }
   if (!e.boss) {
-    // Two at a time. The rest circle and wait for an opening.
+    // Two at a time, three in the last great brawls. The rest circle and wait for an opening.
+    const crowd = g.enemies.filter((o) => o.arenaId && o.hp > 0).length;
+    const turns = crowd > 3 && ["clash", "lift", "riot"].includes(e.arenaId ?? "") ? 3 : 2;
     let busy = 0;
     for (const o of g.enemies) if (o !== e && !o.boss && o.beat !== "rest" && moveOf(o)) busy++;
-    if (busy >= 2) {
+    if (busy >= turns) {
       e.wait = 0.2 + roll() * 0.3;
       return;
     }

@@ -100,8 +100,10 @@ export function strongArt(g: Run) {
     for (let i = 0; i < 3; i++)
       art(g, "pillar", { x: g.x + f * (74 + i * 72), y: g.y - 70, r: 30, h: 80, life: 0.62, delay: 0.05 + i * 0.09, power: 1.1, pierce: true, fire: true });
   } else if (g.crest === "Ice") {
+    // Three spears to cover the fan, one wound for each foe they find
+    const hit = new Set<Foe>();
     for (let i = -1; i <= 1; i++)
-      art(g, "partisan", { x: g.x + f * 30, y: y + i * 8, dx: f * 760, dy: i * 150, r: 15, life: 0.7, power: 0.95 });
+      art(g, "partisan", { hit, x: g.x + f * 30, y: y + i * 8, dx: f * 760, dy: i * 150, r: 15, life: 0.7, power: 0.95 });
   } else if (g.crest === "Light") {
     // The flash arrives first, and the blast a moment behind it
     art(g, "beam", { x: g.x + f * 170, y, r: 74, h: 60, life: 0.36, delay: 0.13, power: 1.9, pierce: true });

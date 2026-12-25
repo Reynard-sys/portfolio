@@ -61,7 +61,7 @@ test("holding dash turns into a sprint that lasts through a jump and ends on rel
   const walk = leap(false);
   const run = leap(true);
   assert.equal(walk.speed, 360);
-  assert.equal(run.speed, 540);
+  assert.equal(run.speed, 620);
   assert.ok(run.distance > walk.distance * 1.3 && run.distance < walk.distance * 1.62);
   // Dash was released in the air: speed held to the landing, then settled
   for (let i = 0; i < 6; i++) step(run.g, { dir: 1 });
@@ -182,6 +182,8 @@ test("the Crimson Watch thorns, ferry, orbs and spring link to the Armory across
   for (const wait of [0, 36, 72, 108, 144, 180]) {
     const g = new Run();
     g.teleport(2100, 1720);
+    // The stone alone. "Watch 2, with company" runs it with the wings awake.
+    g.enemies = [];
     for (let i = 0; i < wait; i++) step(g);
     const orbs = [2715, 3520, 3745];
     const thorns = world.hazards.find((h) => h.type === "retract" && h.x === 2345)!;

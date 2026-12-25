@@ -5,7 +5,7 @@ import { flipState, hazardPos, retractState, world, zoneAt } from "../src/app/pl
 
 // Every long run, played along its intended line by a hand that is never frame-perfect.
 type Step = ["ring", number, number?] | ["pogo", number, number?] | ["land", number, number, number] | ["chimney", number, number, number] | ["rise", number, number] | ["thermal", number, number] | ["soar", number, number, number];
-type Route = { name: string; from: [number, number]; flags: string[]; steps: Step[]; hurry?: boolean; least?: number; anytime?: boolean };
+type Route = { name: string; from: [number, number]; flags: string[]; steps: Step[]; hurry?: boolean; least?: number; anytime?: boolean; foes?: boolean };
 
 const L2 = ["Key", "Dash", "clear:alpha"];
 const L4 = [...L2, "Climb", "Stretch", "Dive"];
@@ -58,13 +58,25 @@ const routes: Route[] = [
 
 /** Play one attempt. `slop` is the most a press can be late, in ticks, and an aim can be off, in tenths of a body. */
 function play(route: Route, seed: number, slop: number, watch?: (g: Run) => void) {
+  // Foes roll dice too: the same seed must always meet the same foes
+  const dice = Math.random;
+  let roll = seed;
+  if (route.foes) Math.random = () => ((roll = (Math.imul(roll, 1664525) + 1013904223) >>> 0) / 4294967296);
+  try {
+    return attempt(route, seed, slop, watch);
+  } finally {
+    Math.random = dice;
+  }
+}
+
+function attempt(route: Route, seed: number, slop: number, watch?: (g: Run) => void) {
   const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const seed0 = Math.round(seed);
   const g = new Run();
   g.mark(...route.flags);
   if (route.anytime) g.time = (seed % 331) / 16;
   g.teleport(...route.from);
-  g.enemies = [];
+  if (!route.foes) g.enemies = [];
   const hp = g.hp;
   let i = 0;
   let lag = random() * slop;
@@ -169,6 +181,12 @@ const whole = (name: string, match: string, extra: Step[] = []): Route => {
 const throat = whole("The whole Throat, in one climb", "Throat");
 throat.steps.splice(throat.steps.findIndex((s) => s[0] === "land" && s[3] === 3080) + 1, 0, ["land", 9640, 9760, 2860]);
 routes.push(throat);
+
+// The same lines with their wings awake. Harder, never a wall.
+for (const name of ["Watch 2", "Foundry II", "Snow 2", "Prism III", "Deepest Cells"]) {
+  const route = routes.find((r) => r.name.split(" ·")[0] === name)!;
+  routes.push({ ...route, name: `${route.name}, with company`, foes: true, least: 30 });
+}
 
 for (const route of routes) {
   test(`${route.name} holds up to an imperfect hand`, () => {

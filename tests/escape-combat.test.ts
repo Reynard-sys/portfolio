@@ -259,3 +259,34 @@ test("a keeper braces against techniques", () => {
   assert.ok(e.max - e.hp - blow < blow * 0.7);
   assert.ok(e.poise - shaken < shaken * 0.5);
 });
+
+test("the lift carries its bats up, so a slow fight can always be finished", () => {
+  const g = new Run();
+  g.mark("Key", "Dash", "Lift");
+  g.teleport(8450, 9236);
+  g.startArena(world.arenaById.lift);
+  const wave = g.wave;
+  for (let i = 0; i < 60 * 60; i++) {
+    g.hp = g.maxHP;
+    step(g);
+    for (const e of g.enemies) if (e.kind === "bat" && e.arenaId) assert.ok(Math.abs(e.y - g.liftY) < 420, `a bat is ${Math.round(e.y - g.liftY)} px from the deck`);
+  }
+  assert.equal(g.wave, wave);
+  for (const e of g.enemies) if (e.arenaId) g.hit(e, 999);
+  step(g, {}, 60 * 4);
+  assert.equal(g.wave, wave + 1);
+});
+
+test("a wolf can reach a hero hiding on a ledge", () => {
+  const { g, e } = duel("wolf", [], 160);
+  const perch = g.y - 135;
+  g.platforms.push({ x: g.x - 60, y: perch, w: 120, h: 20, kind: "ledge" } as never);
+  g.y = perch;
+  let top = e.y;
+  for (let i = 0; i < 60 * 8; i++) {
+    g.hp = g.maxHP;
+    step(g);
+    top = Math.min(top, e.y);
+  }
+  assert.ok(top < perch + 40, `it only rose to ${Math.round(perch - top)} px of the ledge`);
+});

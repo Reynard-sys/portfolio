@@ -764,6 +764,12 @@ function buildWorld(): WorldData {
   // The gorge gate behind the landing: a sentry and the bat that wakes him
   foe("watch", "guard", 1720, 1720);
   foe("watch", "bat", 1790, 1650);
+  // Wings beside the long lines: the crossing and the fight are one thing
+  foe("forge", "bat", 5400, 9760);
+  foe("lab", "bat", 4540, 10560);
+  foe("vault", "bat", 4485, 16800);
+  foe("snow", "bat", 1700, 13330);
+  foe("watch", "bat", 3330, 1560);
   haz(2715, 1740, "orb", 44);
   plat(2900, 1800, 170, "rest");
   plat(3200, 1820, 160, "ledge", {
@@ -915,7 +921,7 @@ function buildWorld(): WorldData {
   sign(4300, 2738, "↖ Holding Pens", true);
   sign(4220, 2972, "↓ Shattered Aviary");
   // The beastmaster's block: he calls from the stone, the wolf runs beneath it
-  fill(5160, 2960, 160, 80, "beast");
+  fill(5120, 2960, 240, 80, "beast");
   foe("beast", "guard", 5240, 2960);
   foe("beast", "wolf", 5400, 3040);
   foe("beast", "bat", 5330, 2760);
@@ -1176,7 +1182,6 @@ function buildWorld(): WorldData {
       ["guard", "guard"],
       ["wolf", "wolf"],
       ["shield", "bat", "bat"],
-      ["white", "white"],
       ["axe", "shield", "bat"],
     ],
     doors: [{ x: 3704, y: 6760, w: 32, h: 200 }],
@@ -1856,7 +1861,7 @@ function buildWorld(): WorldData {
   });
   cell(7, 7640, 9240);
   // The sentry box: he holds the block and will not step off it
-  fill(7800, 9160, 160, 80, "alert");
+  fill(7760, 9160, 240, 80, "alert");
   foe("landing", "shield", 7880, 9160);
   foe("landing", "bat", 7900, 8960);
   sign(7996, 9172, "Cargo Lift →");
@@ -2013,10 +2018,10 @@ function buildWorld(): WorldData {
     h: 400,
     triggerX: 7958,
     waves: [
-      ["guard", "guard", "guard", "guard"],
-      ["wolf", "wolf", "white"],
+      ["guard", "guard", "axe", "guard"],
+      ["wolf", "white", "white", "bat"],
       ["shield", "axe", "bat", "bat"],
-      ["axe", "axe", "white"],
+      ["axe", "white", "shield", "white"],
     ],
     doors: [
       { x: 7664, y: 3120, w: 32, h: 200 },
@@ -2032,9 +2037,9 @@ function buildWorld(): WorldData {
   fill(8240, 2760, 400, 80, "alert");
   fill(8480, 2840, 160, 360, "alert");
   haz(8520, 2680, "ring", 44);
-  plat(8082, 2760, 158, "flip", { style: "truss", flipPeriod: 3.4, flipOffset: 1.14 });
-  plat(7921, 2760, 158, "flip", { style: "truss", flipPeriod: 3.4, flipOffset: 0.57 });
-  plat(7760, 2760, 158, "flip", { style: "truss", flipPeriod: 3.4, flipOffset: 0 });
+  plat(8082, 2760, 158, "flip", { style: "truss", flipPeriod: 3.8, flipOffset: 1.27 });
+  plat(7921, 2760, 158, "flip", { style: "truss", flipPeriod: 3.8, flipOffset: 0.64 });
+  plat(7760, 2760, 158, "flip", { style: "truss", flipPeriod: 3.8, flipOffset: 0 });
 
   // Tier 5 (y: 2200 · Express Rail Charge → Abyssal Threshold!)
   fill(7640, 2200, 1440, 80, "alert");

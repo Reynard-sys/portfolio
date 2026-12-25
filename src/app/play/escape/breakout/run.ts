@@ -127,7 +127,7 @@ const NEVER = -1e9;
 
 export const PHYSICS = {
   RUN_SPEED: 360,
-  SPRINT_SPEED: 540,
+  SPRINT_SPEED: 620,
   RAIL_SPEED: 660,
   GROUND_ACCEL: 5000,
   GROUND_TURN: 8800,
@@ -703,7 +703,12 @@ export class Run {
       this.met.add(kind);
       setAct(e, "intro", known ? 0.9 : 1.9);
       if (!known) this.card = { name: keeperNames[kind]?.[0] ?? kind, title: keeperNames[kind]?.[1] ?? "", at: this.time };
-    } else if (kind !== "bat") {
+    } else {
+      // Late crews come knowing how strong you have grown
+      const extra = ["clash", "lift", "riot"].includes(arenaId) ? this.count("arm") : 0;
+      if (extra > 0) e.hp = e.max = Math.round(e.max * (1 + extra * 0.15) * 10) / 10;
+    }
+    if (!e.boss && kind !== "bat") {
       e.y -= 260 + i * 46;
       setAct(e, "notice", 0.62 + i * 0.12);
     }
@@ -1913,7 +1918,7 @@ export class Run {
       this.dashDir = dir !== 0 ? Math.sign(dir) : this.face;
       this.sprintArmed = true;
       this.face = this.dashDir;
-      this.dashCD = (this.has("Jinbe") ? 0.72 : 1) * (this.onGround ? 0.58 : 0.48);
+      this.dashCD = (this.has("Jinbe") ? 0.72 : 1) * (this.onGround ? 0.64 : 0.48);
       this.airDash = false;
       this.dive = false;
       this.cut = false;
@@ -2397,8 +2402,8 @@ export class Run {
         if (beat < dt) this.cue("roar");
         const bound = beat > 0.45 && beat < 1.05 ? 235 : 0;
         const lead = this.sphinxX - this.x;
-        const pace = (268 + this.chaseProgress * 40 + bound) * (lead < 150 ? 0.72 : 1);
-        this.sphinxX = Math.min(this.sphinxX - pace * dt, this.x + 420);
+        const pace = (315 + this.chaseProgress * 40 + bound) * (lead < 150 ? 0.72 : 1);
+        this.sphinxX = Math.min(this.sphinxX - pace * dt, this.x + 340);
         // A blue ledge is a promise: the beast paces at its edge until you leave
         if (this.on?.kind === "rest") this.sphinxX = Math.max(this.sphinxX, this.x + 190);
       }

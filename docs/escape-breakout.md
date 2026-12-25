@@ -36,7 +36,7 @@ The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/fe
 - A held jump rises 180.5 px in 24 ticks and lands back at its starting height in 44 ticks. At a run it covers about 271 px. Releasing after one tick gives a 50 px hop.
 - You have seven ticks to jump after walking off an edge. A jump pressed up to eight ticks early can fire on landing. Releasing it before landing gives a short hop.
 - A dash and jump together carry speed forward. Brake or reverse to drop the extra speed. Once Double Jump is unlocked you can interrupt an air dash with it.
-- Hold Dash past the end of a dash to sprint at 540 px/s, up from 360. A jump keeps that speed until you land, even if you let go of Dash in the air. Reversing, stopping or taking a hit ends the sprint.
+- Hold Dash past the end of a dash to sprint at 620 px/s, up from 360. A jump keeps that speed until you land, even if you let go of Dash in the air. Reversing, stopping or taking a hit ends the sprint.
 - Falling within 26 px below a ledge while pressing toward it pulls you up onto it. An air dash that clips a beam by 12 px or less slides under it.
 - Strikes that land push you back a little and push small foes back further. Damage always throws you away from the blow, then leaves you untouchable for 1.3 seconds.
 - The camera holds still through an ordinary jump. It rests against walls, floors and ceilings, and opens downward when a pit or a long fall is ahead.
@@ -51,6 +51,8 @@ The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/fe
 - Only the first part of a dash passes through a blow. As light, all of it does.
 - A blow out of a dash or sprint drives forward and hits harder.
 - The fruit dive is a stomp from a hop and a crater from a long fall. It has a short recovery, so it can't be repeated on the spot.
+- Two common foes may attack at once, three in the last brawls when four or more are left. The late crews gain 15% health for every arm upgrade you carry.
+- Wolves leap at a hero on a low ledge, and bats on the Cargo Lift ride up with it.
 - Keepers brace against techniques: 60% damage, about a third of the posture, and your fists are busy while you cast. Spend Haki on openings, or keep it to heal.
 - Conqueror’s Haki Burst needs three seconds between uses, and never clears poison off the floor.
 - Each Armament Infusion adds 21% of your starting strength. Keepers gain 17% health for each one past what the normal route gives, so exploring helps without ending a fight early.
