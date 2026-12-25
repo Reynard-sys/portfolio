@@ -285,7 +285,7 @@ const hanny: Record<string, Move> = {
   wheel: {
     clip: "spin", wind: 0.7, live: 1.5, rest: 1.1, near: [80, 620], weight: 2, track: 0.95, guard: true, element: true,
     call: "Inferno Hell Wheel!",
-    boxes: () => [[8, -112, 98, -4]],
+    boxes: () => [[8, -112, 98, -4], [-76, -82, -12, -8]],
     during: (e, g, u) => {
       if (e.beat !== "live") return;
       e.vx = e.face * (210 + 90 * u);

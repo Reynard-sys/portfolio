@@ -150,7 +150,7 @@ function blow(clip: Clip, e: Foe, u: number, t: number): Pose {
       return { cel: STRIKE, goal: { ...through, arm: 0.17, lean: 0.24 + smear * 0.12, rot: 0.03, sx: 1.05 + smear * 0.13, sy: 0.92 - smear * 0.08, head: 0.12, x: 7 }, stiff: 1500, loose: 0.62 };
     case "drum": {
       const k = S(u * PI * 6);
-      return { cel: k > 0 ? STRIKE : COIL, goal: { ...through, arm: k * 0.36, off: -k * 0.42, lean: 0.13 + k * 0.08, sy: 0.97 - Math.abs(k) * 0.05, sx: 1.03, ...gait(e.stride, 80, 16, 12) }, stiff: 1100, loose: 0.6 };
+      return { cel: k > -0.55 ? STRIKE : COIL, goal: { ...through, rot: Math.cos(u * PI * 6) * 0.07, arm: k * 0.36, off: -k * 0.42, lean: 0.13 + k * 0.08, sy: 0.97 - Math.abs(k) * 0.05, sx: 1.03, ...gait(e.stride, 80, 16, 12) }, stiff: 1100, loose: 0.6 };
     }
     case "rise":
       return { cel: COIL, goal: { ...through, arm: -0.1, lean: -0.12, sy: 1.16 + smear * 0.12, sx: 0.92 - smear * 0.06, y: -10, head: -0.2, hem: 24, stepA: 8, stepB: -9 }, stiff: 1400, loose: 0.58 };
@@ -803,6 +803,20 @@ export function hellWheel(c: Pen, x: number, y: number, r: number, angle: number
 function blowTrail(c: Pen, e: Foe, a: Actor) {
   const m = moveOf(e);
   if (!m || e.beat !== "live" || !m.boxes) return;
+  if (m.clip === "drum") {
+    // The club never stops turning. It burns bright on the half of the turn that hurts.
+    const turn = clamp01(e.clock / (e.span || 1)) * PI * 6;
+    const hot = S(turn) > -0.2;
+    c.save();
+    c.translate(e.x + e.face * 34, e.y - 62);
+    c.scale(e.face, 1);
+    c.globalAlpha = hot ? 1 : 0.45;
+    trail(c, 0, 0, 74, turn - PI / 2 - 2.6, turn - PI / 2, 0.12, "#ffffff", hot ? "#ffb9a0" : "#a89aa8");
+    c.globalAlpha *= 0.45;
+    trail(c, 0, 0, 50, turn + PI / 2 - 1.8, turn + PI / 2, 0.3, "#ffffff", "#a89aa8");
+    c.restore();
+    return;
+  }
   const u = clamp01(e.clock / Math.min(0.2, e.span || 0.2));
   const boxes = m.boxes(e, Math.max(0.05, clamp01(e.clock / (e.span || 1))));
   if (!boxes.length) return;
@@ -853,7 +867,13 @@ function blowTrail(c: Pen, e: Foe, a: Actor) {
     c.restore();
   } else if (m.clip === "spin") {
     const fire = e.kind === "hanny";
-    if (fire) return hellWheel(c, e.x + e.face * 50, e.y + (y0 + y1) / 2 - 4, 62, e.clock * 24 * e.face, Math.min(1, e.clock * 3));
+    if (fire) {
+      // One blade before him, one behind
+      const heat = Math.min(1, e.clock * 3);
+      hellWheel(c, e.x - e.face * 44, e.y - 48, 40, -e.clock * 27 * e.face, heat);
+      hellWheel(c, e.x + e.face * 50, e.y + (y0 + y1) / 2 - 4, 62, e.clock * 24 * e.face, heat);
+      return;
+    }
     c.save();
     c.translate(e.x, e.y + (y0 + y1) / 2);
     c.scale(1, 0.36);
