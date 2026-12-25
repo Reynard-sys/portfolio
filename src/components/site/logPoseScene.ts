@@ -513,7 +513,7 @@ export function mountLogPose(
 
   const tick = (now: number) => {
     raf = 0;
-    if (!visible || document.hidden || lost || gone) return;
+    if ((!visible && announced) || document.hidden || lost || gone) return;
     const frameInterval = getAmbientFrameIntervalMs();
     if (
       announced &&
@@ -535,7 +535,7 @@ export function mountLogPose(
   };
   function wake() {
     interactiveUntil = performance.now() + 900;
-    if (raf || !visible || document.hidden || lost || gone) return;
+    if (raf || (!visible && announced) || document.hidden || lost || gone) return;
     last = performance.now();
     raf = requestAnimationFrame(tick);
   }

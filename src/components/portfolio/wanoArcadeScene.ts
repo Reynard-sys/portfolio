@@ -831,7 +831,7 @@ export function mountWanoArcade(
 
   const tick = (now: number) => {
     raf = 0;
-    if (!visible || document.hidden || lost) return;
+    if ((!visible && announced) || document.hidden || lost) return;
 
     const targetDark = opts.isDark() ? 1 : 0;
     const interactive =
@@ -855,7 +855,7 @@ export function mountWanoArcade(
     if (!motion.matches || !announced) raf = requestAnimationFrame(tick);
   };
   function wake() {
-    if (raf || !visible || document.hidden || lost) return;
+    if (raf || (!visible && announced) || document.hidden || lost) return;
     lastDraw = performance.now();
     raf = requestAnimationFrame(tick);
   }
@@ -906,6 +906,7 @@ export function mountWanoArcade(
     wake,
     dispose: () => {
       visible = false;
+      announced = true;
       cancelAnimationFrame(raf);
       window.clearTimeout(wheelTimer);
       resize.disconnect();

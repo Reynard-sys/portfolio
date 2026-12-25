@@ -1,5 +1,6 @@
 "use client";
 
+import { calm, stageMargin } from "@/lib/calm";
 import {
   memo,
   useCallback,
@@ -192,7 +193,7 @@ export const CommentStream = memo(function CommentStream({
       const l = loop.current;
       const m = move.current;
       l.raf = 0;
-      if (!l.visible || document.hidden || !view.current) return;
+      if ((!l.visible && (l.painted || !sea.current)) || document.hidden || !view.current) return;
 
       const calm = Boolean(still.current?.matches);
       const moving = m.mode !== "rest" || Boolean(m.launch);
@@ -276,7 +277,7 @@ export const CommentStream = memo(function CommentStream({
 
   const wake = useCallback(() => {
     const l = loop.current;
-    if (l.raf || !l.visible || document.hidden) return;
+    if (l.raf || (!l.visible && (l.painted || !sea.current)) || document.hidden) return;
     l.lastDraw = performance.now();
     l.raf = requestAnimationFrame(tick);
   }, [tick]);
@@ -339,7 +340,7 @@ export const CommentStream = memo(function CommentStream({
     });
     seen.observe(root);
     const approach = new IntersectionObserver((entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)), {
-      rootMargin: "120px 0px",
+      rootMargin: stageMargin(getAmbientFrameIntervalMs() > 0),
     });
     approach.observe(root);
     document.addEventListener("visibilitychange", wake);
@@ -360,8 +361,8 @@ export const CommentStream = memo(function CommentStream({
     const host = hostRef.current;
     if (!near || !host) return;
     let cancelled = false;
-    import("./commentsSeaScene")
-      .then(({ mountCommentsSea }) => {
+    Promise.all([import("./commentsSeaScene"), calm()])
+      .then(([{ mountCommentsSea }]) => {
         if (cancelled || !view.current) return;
         sea.current = mountCommentsSea(host, {
           dark: live.current.isDark,

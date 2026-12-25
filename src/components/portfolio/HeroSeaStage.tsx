@@ -1,5 +1,6 @@
 "use client";
 
+import { calm } from "@/lib/calm";
 import { useEffect, useRef, useState } from "react";
 
 /**
@@ -50,8 +51,8 @@ export function HeroSeaStage({ isDark }: { isDark: boolean }) {
     if (!near || !host) return;
     let cancelled = false;
     let stop: (() => void) | undefined;
-    import("./heroSeaScene")
-      .then(({ mountHeroSea }) => {
+    Promise.all([import("./heroSeaScene"), calm()])
+      .then(([{ mountHeroSea }]) => {
         if (cancelled) return;
         const scene = mountHeroSea(host, {
           isDark: () => isDarkRef.current,

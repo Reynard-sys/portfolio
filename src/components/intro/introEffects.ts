@@ -2,76 +2,6 @@ import { at, glint, gold, ink, path, rad, white, type Pen } from "./cel";
 import { beat, type Scene } from "./rubberRunwayHelper";
 import { lerp } from "./toonHelpers";
 
-export function sky(c: Pen, s: Scene) {
-  const { w, h, ms: t, dark } = s;
-  c.fillStyle = dark ? "#08050e" : "#fcfbf8";
-  c.fillRect(0, 0, w, h);
-  const reveal = beat(t, 244, 530);
-  if (!reveal) return;
-  c.save();
-  if (reveal < 1) {
-    c.beginPath();
-    c.ellipse(w / 2, s.barY, w * 0.86 * reveal, h * 1.21 * reveal, 0, 0, Math.PI * 2);
-    c.clip();
-  }
-  c.fillStyle = dark ? "#292261" : "#6cd9ff";
-  c.fillRect(0, 0, w, h);
-  const ray = dark ? "#373086" : "#92edff";
-  const wind = beat(t, 1646, 2806) ** 2 * 184 + beat(t, 2806, 3240) * w;
-  const radius = Math.hypot(w, h);
-  at(c, w * 0.5, s.floor * 0.84, t * 0.004);
-  for (let i = 0; i < 22; i++) {
-    c.rotate(Math.PI / 11);
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(radius, -radius * (i % 2 ? 0.15 : 0.06));
-    c.lineTo(radius, radius * 0.035);
-    c.fillStyle = ray;
-    c.fill();
-  }
-  c.restore();
-  // Sky islands of halftone, with a staggered screen that falls away toward the character.
-  c.fillStyle = dark ? "#514391" : "#4dc7f6";
-  c.beginPath();
-  for (let y = 0; y < h * 0.32; y += 12) {
-    const fraction = 1 - y / (h * 0.32);
-    for (let x = (y % 24) / 2; x < w; x += 12) {
-      const r = 3.3 * fraction * Math.abs(1 - (2 * x) / w);
-      if (r < 0.6) continue;
-      c.moveTo(x + r, y);
-      c.arc(x, y, r, 0, Math.PI * 2);
-    }
-  }
-  c.fill();
-  for (let layer = 0; layer < 2; layer++) {
-    const step = layer ? 220 : 140;
-    const y0 = h * (layer ? 0.85 : 0.72);
-    const scroll = (t * 0.021 + wind) * (layer ? 1.3 : 0.63);
-    at(c, -scroll % step, y0);
-    for (let i = -1; i < w / step + 3; i++) {
-      const x = i * step;
-      const y = Math.sin(((x - (scroll % step)) / w) * Math.PI) * h * 0.135;
-      at(c, x, y, 0, step / 210, Math.min(h * 0.002, 1.45));
-      path(
-        c,
-        "M-135 300 L-135 0 C-117 -52 -70 -52 -55 -35 C-53 -98 35 -119 59 -58 Q98 -72 103 -39 Q150 -40 153 0 L153 300Z",
-        dark ? (layer ? "#7661ca" : "#5745a6") : layer ? white : "#d4f6ff",
-        0,
-      );
-      if (layer)
-        path(
-          c,
-          "M-52 -40 C-52 -98 28 -95 31 -58 Q11 -84 -16 -66 Q-7 -73 1 -60 Q-30 -71 -52 -40",
-          dark ? "#9588ed" : "#e2eeff",
-          0,
-        );
-      c.restore();
-    }
-    c.restore();
-  }
-  c.restore();
-}
-
 export function speed(c: Pen, s: Scene, x: number, y: number) {
   const { w, h, ms: t, dark } = s;
   const dive = 1 - beat(t, 240, 330);
@@ -163,37 +93,76 @@ export function roadDust(c: Pen, s: Scene, ground: number) {
   }
 }
 
-// Clip the sky, road and character on the same rolling edge, exposing the live page.
-export function wipe(c: Pen, s: Scene, paint: boolean) {
-  const { ms: t, w, h } = s;
-  if (t < 2566) return;
-  const k = beat(t, 2566, 3350);
-  const x = lerp(-210, w + 330, k ** 1.65);
-  const edge = new Path2D();
-  edge.moveTo(x, -70);
-  const step = h / 9;
-  for (let i = -1; i <= 9; i++) {
-    const y = step * i;
-    const reach = 50 + Math.sin(i * 17 + t * 0.021) * 36;
-    edge.bezierCurveTo(x - reach, y, x - reach * 1.45, y + 0.84 * step, x, y + step);
-    edge.lineTo(x - 64 * (i % 2 === 0 ? 2 : 1), y + step + 2);
-    edge.lineTo(x, y + step + 4);
+/** Where the storm he kicks up has got to. Everything behind it is the live page. */
+export function frontier({ ms: t, w }: Scene) {
+  return t < WIPE_FROM ? -999 : lerp(-w * 0.12 - 150, w * 1.14 + 330, beat(t, WIPE_FROM, 3350) ** 1.7);
+}
+const WIPE_FROM = 2566;
+
+function swirl(c: Pen, x: number, y: number, r: number, hand: number) {
+  c.moveTo(x + r * 0.62 * hand, y);
+  for (let i = 1; i <= 26; i++) {
+    const k = i / 26;
+    const a = k * 7.4;
+    const q = r * 0.62 * (1 - k * 0.82);
+    c.lineTo(x + Math.cos(a) * q * hand, y - Math.sin(a) * q);
   }
-  if (paint) {
-    for (const [width, color] of [
-      [64, ink],
-      [57, "#a9a1ed"],
-      [40, white],
-    ] as const) {
-      c.strokeStyle = color;
-      c.lineWidth = width;
-      c.stroke(edge);
+}
+
+/** A wall of thunderclouds in three depths, rolling with the runner. */
+export function stormFront(c: Pen, s: Scene) {
+  const { w, h, ms: t, dark } = s;
+  if (t < WIPE_FROM) return;
+  const edge = frontier(s);
+  const base = Math.max(46, Math.min(w, h) * 0.105);
+  const tones = dark
+    ? (["#4c1d95", "#6d3fc0", "#8d6be0"] as const)
+    : (["#b9a7f7", "#e6defe", "#ffffff"] as const);
+  const lows = dark ? (["#38126f", "#4c1d95", "#6d3fc0"] as const) : (["#9f8bee", "#c9bbfa", "#d8ccf8"] as const);
+  for (let layer = 0; layer < 3; layer++) {
+    const size = base * (1.18 - layer * 0.13);
+    const x = edge + (1 - layer) * base * 0.92 - layer * base * 0.35;
+    const gap = size * 0.92;
+    const n = Math.ceil(h / gap) + 2;
+    const puffs: [number, number, number][] = [];
+    for (let i = -1; i < n; i++) {
+      const roll = t * 0.0052 * (layer % 2 ? 1 : -1) + i * 2.1 + layer;
+      puffs.push([
+        x + Math.sin(i * 7.3 + layer * 3) * size * 0.5 + Math.cos(roll) * size * 0.12,
+        i * gap + ((layer * 0.37) % 1) * gap + Math.sin(roll) * size * 0.12,
+        size * (0.62 + 0.72 * Math.sin(i * 12.9 + layer * 1.7) ** 2),
+      ]);
+      // A solid heart behind the lobes keeps the wall one mass, not a rope of beads.
+      puffs.push([x + size * 0.5, i * gap, size * 0.82]);
+      // Torn scraps trail off the last layer and shrink away.
+      if (layer === 2 && i % 2 === 0) {
+        const away = (t * 0.0016 + i * 0.37) % 1;
+        const y = i * gap + size * (0.4 - away * 0.5);
+        for (const [dx, dy, r] of [[0, 0, 0.44], [0.42, 0.14, 0.32], [-0.4, 0.16, 0.26]] as const)
+          puffs.push([x - size * (0.8 + away * 1.5 - dx * (1 - away)), y + size * dy * (1 - away), size * r * (1 - away) ** 0.7]);
+      }
     }
+    const mass = (grow: number, dx: number, dy: number, color: string) => {
+      c.beginPath();
+      for (const [px, py, r] of puffs) {
+        if (r + grow <= 0) continue;
+        c.moveTo(px + dx + r + grow, py + dy);
+        c.arc(px + dx, py + dy, Math.max(0, r + grow), 0, Math.PI * 2);
+      }
+      c.fillStyle = color;
+      c.fill();
+    };
+    mass(4.5, 0, 0, ink);
+    mass(0, 0, 0, lows[layer]);
+    mass(-size * 0.15, -size * 0.09, -size * 0.17, tones[layer]);
+    c.beginPath();
+    puffs.forEach(([px, py, r], i) => {
+      if (r > size * 0.98 && i % 3) swirl(c, px, py - r * 0.1, r * 0.8, i % 4 < 2 ? 1 : -1);
+    });
+    c.strokeStyle = ink;
+    c.lineWidth = 3;
+    c.stroke();
   }
-  edge.lineTo(w + 400, h + 150);
-  edge.lineTo(w + 400, -70);
-  edge.closePath();
-  c.clip(edge);
 }
 
 // A single impact drawing held across the instant the road snaps. The ink

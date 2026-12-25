@@ -441,7 +441,28 @@ button,
   -webkit-touch-callout: none;
 }
 
+/* Small controls keep their drawn size and still take a full fingertip */
+@layer base {
+  @media (pointer: coarse) {
+    .rubber-pill,
+    .df-switch,
+    .tap {
+      position: relative;
+    }
+  }
+}
 @media (pointer: coarse) {
+  .rubber-pill::after,
+  .df-switch::after,
+  .tap::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
   input,
   textarea,
   select {
@@ -456,6 +477,106 @@ body {
   caret-color: var(--color-accent-secondary);
   transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out);
   overflow-x: clip;
+}
+
+/* ---- Theme cinematics (lib/fx) ---- */
+.theme-fx-stage,
+.theme-fx-host {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.theme-fx-stage {
+  visibility: hidden;
+}
+.theme-fx-host {
+  z-index: 1001;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.theme-fx-moon {
+  position: relative;
+  width: min(78vw, 60svh, 600px);
+  aspect-ratio: 1;
+  transform: scale(0);
+  will-change: transform;
+}
+.theme-fx-nika {
+  position: absolute;
+  inset: 0;
+  transform: scale(0);
+  transform-origin: 52% 86%;
+  will-change: transform;
+}
+.theme-fx-word {
+  position: absolute;
+  visibility: hidden;
+  display: flex;
+  font-family: var(--font-sfx);
+  font-size: clamp(2.6rem, min(11.2vw, 19svh), 9.4rem);
+  line-height: 1;
+  white-space: nowrap;
+}
+.theme-fx-word > span {
+  position: relative;
+  display: block;
+  will-change: transform;
+  -webkit-text-stroke: 0.13em var(--word-ink);
+  paint-order: stroke fill;
+}
+/* One extruded face behind each letter instead of a stack of text-shadows. */
+.theme-fx-word > span::before {
+  content: attr(data-letter);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  color: var(--word-side);
+  -webkit-text-stroke-color: var(--word-side);
+  transform: translate(0.06em, 0.085em);
+}
+.theme-fx-word.is-dusk {
+  --word-ink: #08050e;
+  --word-side: #a855f7;
+  color: #f59e0b;
+  rotate: -5deg;
+}
+.theme-fx-word.is-dawn {
+  --word-ink: #1b1136;
+  --word-side: #dc2626;
+  top: calc(50% + min(39vw, 30svh, 300px) - 0.45em);
+  font-size: clamp(2.2rem, min(9vw, 13svh), 7rem);
+  color: #fbbf24;
+  rotate: -3deg;
+}
+
+html[data-theme-cinema] .theme-fx-stage {
+  view-transition-name: theme-stage;
+}
+html[data-theme-cinema] .theme-fx-host {
+  view-transition-name: theme-ink;
+}
+html[data-theme-cinema]::view-transition {
+  background: var(--cinema-backdrop);
+}
+html[data-theme-cinema]::view-transition-group(*),
+html[data-theme-cinema]::view-transition-old(*),
+html[data-theme-cinema]::view-transition-new(*) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-theme-cinema]::view-transition-old(theme-stage),
+html[data-theme-cinema]::view-transition-old(theme-ink) {
+  display: none;
+}
+html[data-theme-cinema]::view-transition-group(theme-stage) {
+  z-index: 2;
+}
+html[data-theme-cinema]::view-transition-group(theme-ink) {
+  z-index: 5;
 }
 
 /* During full-screen animated theme transitions or opaque intro beats, suppress hidden

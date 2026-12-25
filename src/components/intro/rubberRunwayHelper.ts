@@ -114,12 +114,13 @@ export function runway(c: Pen, s: Scene) {
   const strain = beat(t, 1646, 2520) * (1 - release(t));
   const slip = beat(t, 1646, 2520) ** 1.45 * unit * 220 - release(t) ** 2 * unit * 220;
   // Sample once per column, then map every stripe, block and seam through it.
-  const count = Math.ceil(width / 4);
+  const count = Math.ceil(width / 7);
   const nodes = Array.from({ length: count + 1 }, (_, i) => {
     const x = lerp(left, right, i / count);
     const y = ground(s, x);
     return { x, y, bulge: (s.floor - y) * 0.11 };
   });
+  const reach = depth * 0.6 + unit * 30;
   function project(x: number, v: number): Point {
     const f = clamp((x - left) / width) * count;
     const i = Math.min(count - 1, Math.floor(f));
@@ -132,8 +133,11 @@ export function runway(c: Pen, s: Scene) {
     ];
   }
   function patch(from: number, to: number, back: number, front: number, color: string, offset = 0) {
+    // The track runs far past both edges; only what is in frame gets drawn
+    from = Math.max(from, -reach);
+    to = Math.min(to, w + reach);
     if (from >= to) return;
-    const steps = Math.max(1, Math.ceil((to - from) / 5));
+    const steps = Math.max(1, Math.ceil((to - from) / 9));
     c.beginPath();
     for (let i = 0; i <= steps; i++) c.lineTo(...project(lerp(from, to, i / steps), back));
     for (let i = steps; i >= 0; i--) {
@@ -147,6 +151,7 @@ export function runway(c: Pen, s: Scene) {
   function stripe(v: number, weight: number, color: string, dy = 0) {
     c.beginPath();
     for (const n of nodes) {
+      if (n.x < -reach || n.x > w + reach) continue;
       const [x, y] = project(n.x, v);
       c.lineTo(x, y + dy);
     }

@@ -130,6 +130,8 @@ const GRADE_SHADER = {
   `,
 };
 
+const FULLSCREEN = new THREE.PlaneGeometry(2, 2);
+
 export interface CinematicPipeline {
   readonly tier: RenderTier;
   /** Draws a frame. Returns false while shaders are still compiling. */
@@ -175,6 +177,8 @@ export function createCinematicPipeline({
   let width = 1;
   let height = 1;
 
+  // Reading a shader log back makes the page wait for the driver, on every program
+  renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = exposure;
@@ -399,8 +403,47 @@ function getLiteSkyEnvTexture(dark: number): THREE.CanvasTexture {
     settleUntil = performance.now() + 1500;
   };
 
-  /* First frame: let the driver build every shader in parallel and hold drawing
-     until they are ready, so scrolling toward a stage does not freeze the page. */
+  /* First frame, in small steps across many frames: bake the sky, let the driver
+     build every shader in parallel, then hand over textures a few at a time. Nothing
+     is drawn until all of it is ready, so arriving at a stage never freezes the page. */
+  let textures: THREE.Texture[] | null = null;
+  const collectTextures = () => {
+    const found = new Set<THREE.Texture>();
+    const add = (v: unknown) => {
+      const tex = v as THREE.Texture | null;
+      if (tex?.isTexture && tex.image && !(tex as { isRenderTargetTexture?: boolean }).isRenderTargetTexture) found.add(tex);
+    };
+    scene.traverse((o) => {
+      const own = (o as THREE.Mesh).material;
+      if (!own) return;
+      for (const mat of Array.isArray(own) ? own : [own]) {
+        Object.values(mat).forEach(add);
+        const uniforms = (mat as THREE.ShaderMaterial).uniforms;
+        if (uniforms) Object.values(uniforms).forEach((u) => add(u?.value));
+      }
+    });
+    return [...found];
+  };
+  const compilePost = () => {
+    if (!composer || !gradePass) return;
+    const quads = new THREE.Scene();
+    const add = (mat?: THREE.Material | null) => mat && quads.add(new THREE.Mesh(FULLSCREEN, mat));
+    if (bloomPass) {
+      const p = bloomPass as unknown as {
+        materialHighPassFilter: THREE.Material;
+        separableBlurMaterials: THREE.Material[];
+        compositeMaterial: THREE.Material;
+        blendMaterial?: THREE.Material;
+      };
+      [p.materialHighPassFilter, ...p.separableBlurMaterials, p.compositeMaterial, p.blendMaterial].forEach(add);
+      renderer.setRenderTarget(composer.readBuffer);
+      renderer.compile(quads, camera);
+      quads.clear();
+    }
+    renderer.setRenderTarget(null);
+    add(gradePass.material);
+    renderer.compile(quads, camera);
+  };
   let primedAt = 0;
   let primed = false;
   const prime = () => {
@@ -412,6 +455,7 @@ function getLiteSkyEnvTexture(dark: number): THREE.CanvasTexture {
         const previous = renderer.getRenderTarget();
         renderer.setRenderTarget(composer.readBuffer);
         renderer.compile(scene, camera);
+        compilePost();
         renderer.setRenderTarget(previous);
       } else {
         renderer.compile(scene, camera);
@@ -421,9 +465,14 @@ function getLiteSkyEnvTexture(dark: number): THREE.CanvasTexture {
     const programs = (renderer.info.programs ?? []) as unknown as Array<{
       isReady?: () => boolean;
     }>;
-    primed =
-      now - primedAt > 4000 || programs.every((p) => p.isReady?.() ?? true);
-    if (primed) settleUntil = now + SETTLE_MS;
+    if (now - primedAt < 4000 && !programs.every((p) => p.isReady?.() ?? true)) return false;
+    textures ??= collectTextures();
+    while (textures.length) {
+      renderer.initTexture(textures.pop()!);
+      if (performance.now() - now > 3) return false;
+    }
+    primed = true;
+    settleUntil = now + SETTLE_MS;
     return primed;
   };
 
@@ -448,8 +497,8 @@ function getLiteSkyEnvTexture(dark: number): THREE.CanvasTexture {
       const mood = dawn + dark * 2;
       const now = performance.now();
       if (Number.isNaN(bakedMood)) {
-        // Stagger initial PMREM bake onto a separate frame after shader compile (`prime`)
-        // so mount-time shader compilation and cubemap baking never stall the same frame.
+        // Baked by the first render() call, on a frame of its own and before the scene's
+        // shaders are built: lit materials compile differently once reflections exist.
         if (!primed && tier !== "low") {
           pendingMood = { mood, dark };
           return;
@@ -478,15 +527,14 @@ function getLiteSkyEnvTexture(dark: number): THREE.CanvasTexture {
       const now = performance.now();
       const real = (now - last) / 1000;
       last = now;
-      if (!prime()) return false;
       if (pendingMood) {
         const { mood, dark } = pendingMood;
         pendingMood = null;
         bakedDarkBucket = Math.round(dark);
         bake(mood, dark);
-        // Yield after PMREM bake so first render starts on a clean frame budget
         return false;
       }
+      if (!prime()) return false;
       // A long gap means the stage was paused off-screen, not slow
       if (real > 0.5) {
         samples.length = 0;

@@ -5,7 +5,6 @@
  */
 
 export const THEME_RUBBER_STAGE_ID = "theme-rubber-stage";
-export const NIKA_RUBBER_FILTER_ID = "nika-rubber-warp-filter";
 
 export const GEAR_ACTIVATION_DURATIONS = {
   gear2: 1480,
