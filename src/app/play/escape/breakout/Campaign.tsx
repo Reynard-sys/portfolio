@@ -262,12 +262,12 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
         </div>
       )}
       {g.card && (
-        <div className={s.card} key={g.card.at} role="status">
+        <div className={s.card} data-right={g.card.right} key={g.card.at} role="status">
           <small>{g.card.title}</small>
           <strong>{g.card.name}</strong>
         </div>
       )}
-      <div className={s.depthGauge} data-ascent={ascending} data-quiet={g.floorBannerTimer <= 0 && !urgent} aria-label={`Depth ${depth} meters`}>
+      <div className={s.depthGauge} hidden={bosses.length > 0} data-ascent={ascending} data-quiet={g.floorBannerTimer <= 0 && !urgent} aria-label={`Depth ${depth} meters`}>
         <span className={s.depthCap}>0m</span>
         <div className={s.depthTrack}>
           <i className={s.depthFill} style={{ height: depthPct + "%" }} />

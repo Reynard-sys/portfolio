@@ -272,7 +272,7 @@ export class Run {
   /** A line somebody is shouting, held above their head. */
   shouts: { foe: Foe; text: string; life: number }[] = [];
   /** Title card for a keeper's entrance. */
-  card?: { name: string; title: string; at: number };
+  card?: { name: string; title: string; at: number; right: boolean };
   /** Seconds during which the world runs at half speed. */
   slowmo = 0;
   fx: Fx[] = [];
@@ -702,7 +702,7 @@ export class Run {
       const known = this.met.has(kind);
       this.met.add(kind);
       setAct(e, "intro", known ? 0.9 : 1.9);
-      if (!known) this.card = { name: keeperNames[kind]?.[0] ?? kind, title: keeperNames[kind]?.[1] ?? "", at: this.time };
+      if (!known) this.card = { name: keeperNames[kind]?.[0] ?? kind, title: keeperNames[kind]?.[1] ?? "", at: this.time, right: x < this.x };
     } else {
       // Late crews come knowing how strong you have grown
       const extra = ["clash", "lift", "riot"].includes(arenaId) ? this.count("arm") : 0;
@@ -956,7 +956,9 @@ export class Run {
       const sx = a.x + a.w * (roster[k][0] <= 8 && k !== "white" && k !== "axe" ? (a.id === "gates" ? 0.5 : across) : [0.76, 0.26, 0.54, 0.88][i % 4]);
       // Nobody drops in on top of you
       const near = Math.abs(sx - this.x) < 170;
-      const at = near ? (this.x < a.x + a.w / 2 ? this.x + 190 + i * 24 : this.x - 190 - i * 24) : sx;
+      const spot = near ? (this.x < a.x + a.w / 2 ? this.x + 190 + i * 24 : this.x - 190 - i * 24) : sx;
+      // A keeper's entrance has to fit a phone held upright
+      const at = roster[k][0] <= 8 && k !== "white" && k !== "axe" ? clamp(spot, this.x - 400, this.x + 400) : spot;
       const sy = k === "bat" ? baseY - 145 : baseY;
       this.enter(k, at, sy, a.id, i);
     });
@@ -978,6 +980,11 @@ export class Run {
     }
     if (a.id === "gates") {
       this.bolts = [];
+      // The last scene starts from the pier, so let him come down first
+      if (!this.onGround) {
+        this.invuln = Math.max(this.invuln, 0.2);
+        return;
+      }
       this.activeArena = undefined;
       this.ending = 3.8;
       this.cue("slam");

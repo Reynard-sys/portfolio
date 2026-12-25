@@ -308,3 +308,18 @@ test("hiding on a ledge draws a thrown weapon, and staying put gets you hit", ()
     assert.ok(thrown > 0 && g.hp < hp, `${kind} threw ${thrown} times, hp ${g.hp}`);
   }
 });
+
+test("the ending waits for a hero who wins in mid-air", () => {
+  const g = new Run();
+  g.mark("Key", "Dash", "Soar");
+  const a = world.arenaById.gates;
+  g.teleport(8500, a.y + a.h);
+  if (!g.activeArena) g.startArena(a);
+  for (const e of g.enemies) if (e.arenaId === "gates") e.hp = e.max = 0;
+  g.enemies = g.enemies.filter((e) => e.arenaId !== "gates");
+  step(g, { jump: true, jumpHeld: true });
+  step(g, { jumpHeld: true }, 6);
+  assert.ok(!g.onGround && !g.ending);
+  for (let i = 0; i < 120 && !g.ending; i++) step(g);
+  assert.ok(g.ending > 0 && g.onGround);
+});

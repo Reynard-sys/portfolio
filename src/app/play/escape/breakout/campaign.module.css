@@ -384,6 +384,12 @@
   text-shadow: 0 3px 0 #0a0613, 0 0 26px #05030c;
   animation: card 3s both;
 }
+/* Away from whoever is making the entrance */
+.card[data-right="true"] {
+  left: auto;
+  right: 5vw;
+  text-align: right;
+}
 .card small {
   font: 700 clamp(12px, 1.1vw, 16px)/1.3 var(--display);
   color: #ffcf6b;
@@ -2318,13 +2324,13 @@
 /* On a tall phone the keeper's name belongs to the picture, not the buttons */
 @media (max-aspect-ratio: 1/1) {
   .card {
-    left: 5vw;
     top: calc(50% - 47vw);
     bottom: auto;
   }
 }
 
 /* The last scene plays without the controls over it */
+.depthGauge[hidden],
 .tools[hidden],
 .touch[hidden] {
   display: none;

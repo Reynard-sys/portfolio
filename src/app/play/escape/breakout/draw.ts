@@ -795,6 +795,9 @@ export function followCamera(
   else desiredX += g.frameX;
   desiredY += g.frameY;
 
+  // Whoever is throwing at a hero on a ledge must be seen doing it
+  if (!launch && g.enemies.some((e) => e.act === "hurl" && e.hp > 0 && Math.abs(e.x - x) < w * 0.6)) desiredY += h * 0.14;
+
   if (chase && !launch) {
     const threat = g.abyssActive ? g.abyssY : g.venomY;
     if (threat - y < h * 0.42) {

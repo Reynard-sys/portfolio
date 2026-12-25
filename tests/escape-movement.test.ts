@@ -277,25 +277,25 @@ test("the last beam in the Switchback carries you to the landing and its bench",
 
 test("every keeper makes its entrance in frame, with the hero", () => {
   for (const [id, kind, flags] of [["alpha", "alpha", []], ["pit", "bull", []], ["cauldron", "venom", ["Double"]], ["duo", "hanny", ["Soar"]], ["gates", "demon", ["Soar"]]] as const)
-    for (const side of [0.2, 0.8]) {
+    for (const [side, w, h] of [[0.2, 960, 540], [0.8, 960, 540], [0.2, 540, 540], [0.8, 540, 540]]) {
       const g = new Run();
       g.mark("Key", "Dash", ...flags);
       const a = world.arenaById[id];
       g.teleport(a.x + a.w * side, a.y + a.h);
-      followCamera(g, 960, 540, false, 0);
+      followCamera(g, w, h, false, 0);
       if (!g.activeArena) g.startArena(a);
       let seen = 0;
       let all = 0;
       for (let i = 0; i < 180; i++) {
         g.invuln = 9;
         step(g);
-        followCamera(g, 960, 540, false, 1 / 60);
+        followCamera(g, w, h, false, 1 / 60);
         const e = g.enemies.find((f) => f.kind === kind && f.act === "intro");
-        assert.ok(g.x - g.camX > 40 && g.x - g.camX < 920, `${id}: the hero left the frame`);
+        assert.ok(g.x - g.camX > 20 && g.x - g.camX < w - 20, `${id}: the hero left the frame`);
         if (!e) continue;
         all++;
-        if (e.x - g.camX > 20 && e.x - g.camX < 940) seen++;
+        if (e.x - g.camX > 20 && e.x - g.camX < w - 20) seen++;
       }
-      assert.ok(all > 40 && seen / all > 0.7, `${id} from ${side}: seen for ${seen} of ${all} ticks`);
+      assert.ok(all > 40 && seen / all > 0.7, `${id} from ${side}, ${w} wide: seen for ${seen} of ${all} ticks`);
     }
 });
