@@ -1,6 +1,5 @@
 import {
   allies,
-  COLS,
   CRUMBLE_SECONDS,
   crests,
   depthAtY,
@@ -8,11 +7,11 @@ import {
   floorNumber,
   floors,
   hazardPos,
+  kit,
   retractState,
-  springs,
-  TILE,
-  world,
   roster,
+  springs,
+  world,
   zoneAt,
   WORLD_H,
   WORLD_W,
@@ -27,11 +26,8 @@ import {
   type Zone,
 } from "./world";
 import type { Input, Cue } from "../engine";
-import { bodies, clamp, helpless, makeFoe, moveOf, setAct, stagger, steady, stepFoe, type Foe } from "./foes";
-import { makeBolt, stepShots, strikeShots, type Bolt, type Shot } from "./shots";
-import { castArt, dropArt, finishArt, stepFlurry, stepStrike, stepTouch, stepVortex, touch, strongArt } from "./crest";
 
-export type Controls = Input & { use?: boolean; claw?: boolean; clawHeld?: boolean; dashHeld?: boolean };
+export type Controls = Input & { use?: boolean; claw?: boolean; clawHeld?: boolean };
 export const SAVE = "arcade:escape:breakout:3";
 
 export type Save = {
@@ -64,11 +60,38 @@ export function readSave(raw: string | null): Save | null {
   return null;
 }
 
-export type { Foe } from "./foes";
-export type { Bolt } from "./shots";
+export type Foe = Point & {
+  id: string;
+  kind: Kind;
+  hp: number;
+  max: number;
+  base: Point;
+  face: number;
+  boss: boolean;
+  phase: number;
+  wait: number;
+  wind: number;
+  attack: number;
+  move: number;
+  stun: number;
+  slow: number;
+  burn: number;
+  flash: number;
+  launch: number;
+  arenaId?: string;
+};
 
-/** What a fallen guard leaves for a moment: a body in the air. */
-export type Corpse = { foe: Foe; x: number; y: number; vx: number; vy: number; spin: number; angle: number; life: number; floor: number };
+export type Bolt = Point & {
+  dx: number;
+  dy: number;
+  life: number;
+  r: number;
+  color: string;
+  friendly: boolean;
+  fire: boolean;
+  pool: boolean;
+  hit: Set<Foe>;
+};
 
 export type Fx = Point & { color: string; life: number; radius: number };
 
@@ -85,6 +108,16 @@ export type Particle = {
   kind?: "dust" | "spark" | "silk" | "ember" | "ring";
 };
 
+export type Ghost = {
+  x: number;
+  y: number;
+  dir: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  scaleX: number;
+  scaleY: number;
+};
 
 /**
  * Silksong-faithful Horizontal-Only Clawline harpoon state.
@@ -100,8 +133,6 @@ export type ClawState = {
   tipY: number;
   targetX: number;
   targetY: number;
-  /** Where the hand visibly takes hold. The pull itself stays level. */
-  gripY: number;
   kind: "ring" | "enemy" | "orb" | "wingmould" | "wall" | "air";
   enemy?: Foe;
   hazardKey?: string;
@@ -127,7 +158,6 @@ const NEVER = -1e9;
 
 export const PHYSICS = {
   RUN_SPEED: 360,
-  SPRINT_SPEED: 580,
   RAIL_SPEED: 660,
   GROUND_ACCEL: 5000,
   GROUND_TURN: 8800,
@@ -151,34 +181,21 @@ export const PHYSICS = {
   COYOTE_TICKS: 7,
   BUFFER_TICKS: 8,
   WALL_COYOTE_TICKS: 8,
-  DASH_BUFFER_TICKS: 10,
+  DASH_BUFFER_TICKS: 6,
   CLAW_BUFFER_TICKS: 6,
   STRIKE_BUFFER_TICKS: 5,
   CORNER_NUDGE: 16,
   LEDGE_STEP: 8,
-  LEDGE_CATCH: 26,
-  HEAD_DUCK: 12,
+  LEDGE_CATCH: 14,
   CLAW_RANGE: 390,
   CLAW_BAND_Y: 72,
   CLAW_CAST_SPEED: 4200,
   CLAW_PULL_SPEED: 1860,
   CLAW_AIR_DIST: 225,
-  SOAR_SPEED: 1420,
-  SOAR_RISE: 1020,
-  SOAR_TIME: 1.2,
-  /** Upward speed left when the push ends: about 70px of glide. */
-  SOAR_EXIT: 620,
-  SOAR_CLEARANCE: 40,
 } as const;
 
-/** Haki for one bind, which gives back two hearts. */
-export const HEAL_COST = 5;
-
-export { clamp };
+export const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
 const near = (a: Point, b: Point, w = 72, h = 70) => Math.abs(a.x - b.x) < w && Math.abs(a.y - b.y) < h;
-
-/** A hunter that hurries when you are far ahead and savours it when you are not. */
-const hunt = (lead: number, pace: number) => pace * (lead > 400 ? 2 : lead > 270 ? 1.4 : lead < 130 ? 0.6 : 1);
 
 function approach(cur: number, target: number, maxDelta: number): number {
   if (cur < target) return Math.min(target, cur + maxDelta);
@@ -186,45 +203,24 @@ function approach(cur: number, target: number, maxDelta: number): number {
   return target;
 }
 
-/** Name and epithet for the card. */
-export const keeperNames: Partial<Record<Kind, readonly [string, string]>> = {
-  alpha: ["Blugori Alpha", "Axe of the Crimson Hell"],
-  bull: ["Minotaurus", "Jailer Beast of the Starvation Hell"],
-  rhino: ["Minorhinoceros", "Jailer Beast"],
-  hanny: ["Hannyabal", "Vice Warden of Impel Down"],
-  venom: ["Magellan", "Chief Warden of Impel Down"],
-  demon: ["Magellan", "Hell’s Judgment"],
-};
-
 export const story: Record<string, string> = {
   dock: "Ace’s Vivre Card is fading. Reach Level 6 before the transfer.",
-  hub: "Climb east for the cell block, or drop into the gorge.",
+  hub: "Hold Down to pass a spring. Release to ride it back up.",
   kennels: "Strike down on the wings to bounce and refresh your dash.",
-  bridge: "The Sphinx is awake. Blue ledges buy you time.",
+  bridge: "The Sphinx is awake! Blue ledges buy you time.",
   dust: "Level 3 · Starvation Hell. Flip both tower overrides to blast open the center pit.",
   magma: "Level 4 · Blazing Hell. Find Double Jump east before plunging into the Cauldron.",
-  frozen: "Magellan’s poison is spreading. Push west for shelter.",
+  frozen: "Magellan’s poison is spreading! Push west through Freezing Hell for shelter.",
   sanctuary: "Level 5.5 · Newkama Land — “Still breathing? Get over here, straw boy!”",
   abyss: "Level 6 · Eternal Hell (−950m). Ace’s cell lies at the bottom of the vault.",
   ace: "Broken chains and a smoldering Vivre Card. Take the ember.",
-  shaft: "Venom rising. Vault between rings and kick up the outer walls.",
+  shaft: "Venom rising! Vault between anchors and spring to the next tier.",
   lift: "Defend the rising Cargo Lift as it climbs back toward Level 3!",
-  riot: "The Great Riot · Climb the tiers.",
-  threshold: "Rest here first. Something is breathing below.",
-  throat: "The way out runs through the dark.",
-  bulkhead: "Outrun the rising lava. Daylight is above.",
-  gates: "Sea level. Beat Magellan before the gates close.",
+  riot: "The Great Riot! Climb the prison tiers and smash the barricades!",
+  threshold: "Abyssal Threshold · Rest at Safe Cell #8B — crossing the seal unleashes the Abyss!",
+  bulkhead: "ESCAPE THE ABYSS!! Outrun the rising Void-Magma — Clawline, Pogo & Silk Soar to daylight!",
+  gates: "0m SEA LEVEL · Gates of Justice! Defeat Magellan before the gates close!",
 };
-
-/** How long a struck thing rings, and how long the star on it lasts. */
-export const JOLT = 0.42;
-export const SPARK = 0.16;
-/** Which thing each blow key belongs to. */
-export const HIT_KEY: Partial<Record<string, string>> = {
-  ring: "ring", orb: "orb", wingmould: "wm", saw: "saw", retract: "ret", spikes: "spk", "ice-pit": "spk",
-};
-type Jolt = { dx: number; dy: number; life: number };
-type Spark = { x: number; y: number; angle: number; color: string; life: number; size: number };
 
 export class Run {
   zone: Zone = world.zoneById.dock;
@@ -245,8 +241,6 @@ export class Run {
   hp = 6;
   haki = 6;
   focus = 0;
-  /** Times in this fight a keeper has caught him healing beside it. */
-  caught = 0;
 
   platforms: Platform[] = [];
   onGround = true;
@@ -270,45 +264,19 @@ export class Run {
 
   enemies: Foe[] = [];
   bolts: Bolt[] = [];
-  corpses: Corpse[] = [];
-  /** A line somebody is shouting, held above their head. */
-  shouts: { foe: Foe; text: string; life: number }[] = [];
-  /** Title card for a keeper's entrance. */
-  card?: { name: string; title: string; at: number; right: boolean };
-  /** Seconds during which the world runs at half speed. */
-  slowmo = 0;
   fx: Fx[] = [];
   particles: Particle[] = [];
+  ghosts: Ghost[] = [];
   trail: Point[] = [];
   orbPulses = new Map<string, number>();
   springPulses = new Map<string, number>();
   wingPulses = new Map<string, number>();
-  /** Things just struck: they flinch, flash and settle. */
-  jolts = new Map<string, Jolt>();
-  /** Where a blow landed, drawn as a star for a few frames. */
-  sparks: Spark[] = [];
-  /** Pogos and Clawline catches since last touching stone. */
-  /** Blows taken by walls that have not given way yet. */
-  chips = new Map<string, number>();
-  private chipped = new Map<string, number>();
-  streak = 0;
-  /** Seconds of glow left after the air moves come back. */
-  fresh = 0;
-  /** The camera leans into a blow and springs back. */
-  kickX = 0;
-  kickY = 0;
-  /** Runs through hit-stop, so the shake never freezes off-centre. */
-  clock = 0;
   private platVx = 0;
 
   activeArena?: ArenaDef;
   wave = 0;
   waveDelay = 0;
   liftY = world.metrics.liftBottomY;
-  /** When the current arena sealed. */
-  arenaAt = 0;
-  /** When the ends of the pier fall in the last fight. Zero until it is hurt enough. */
-  pierGoes = 0;
 
   // Chases (Sphinx on bridge, Rising Venom in Lockdown Shaft, Escape the Abyss in Bulkhead!)
   sphinxActive = false;
@@ -326,16 +294,11 @@ export class Run {
   cameraCut = true;
   camX = 0;
   camY = 40;
-  /** When somebody last threw at him on a ledge, and how far the view has dipped to show it. */
-  throwAt = NEVER;
-  throwDip = 0;
   camFocusX = 240;
   camFocusY = 560;
   camFloorY = 560;
   leadX = 0;
   leadY = 0;
-  frameX = 0;
-  frameY = 0;
   lookHold = 0;
   lookY = 0;
   trauma = 0;
@@ -345,10 +308,6 @@ export class Run {
   scaleX = 1;
   scaleY = 1;
   tilt = 0;
-  /** Pixels the drawn body still trails below the feet after a mantle. */
-  climb = 0;
-  /** Blackout that covers the cut back to a safe ledge. 1 is opaque. */
-  veil = 0;
 
   // UI Banners & State
   panel: "play" | "cell" | "chart" | "end" | "dead" = "play";
@@ -368,9 +327,6 @@ export class Run {
   dashCD = 0;
   dashDir = 1;
   dashCarry = 0;
-  /** Hold Dash past the end of a dash to keep running fast, even through a jump. */
-  sprint = false;
-  private sprintArmed = false;
   airDash = true;
   double = true;
   dive = false;
@@ -379,12 +335,7 @@ export class Run {
   airClaw = true;
   clawVault = 0;
   springCD = 0;
-  /** A spring steers an idle player along its arc until they land or steer. */
-  arc = 0;
   soar = 0;
-  /** Feet height where the current soar stops pushing. */
-  soarTop = 0;
-  private soarHeld = false;
   soarCharge = 0;
   inUpdraft = false;
   cut = false;
@@ -405,23 +356,8 @@ export class Run {
   pogoStruck = new Set<string>();
   pending: Partial<Controls> = {};
   ending = 0;
-  private skip = false;
-  /** Seconds left of a Gatling. */
-  flurry = 0;
-  lastCast = NEVER;
-  /** When the last dash ended, so a blow thrown out of it carries its speed. */
-  dashedAt = NEVER;
-  /** This blow came out of a dash. */
-  lunge = false;
-  private divedAt = NEVER;
-  private diveFrom = 0;
-  burstAt = NEVER;
-  /** When a parry last met steel or a shot. */
-  parriedAt = NEVER;
-  /** Keepers already introduced this session, so a retry gets to the fight. */
-  private met = new Set<Kind>();
 
-  cue: (cue: Cue | "alert", step?: number) => void = () => {};
+  cue: (cue: Cue | "alert") => void = () => {};
   persist: (save: Save | null) => void = () => {};
 
   constructor(s?: Save | null) {
@@ -468,10 +404,10 @@ export class Run {
     return 6 + this.count("haki") * 2;
   }
   get healTime() {
-    return this.has("Ivankov") ? 0.44 : 0.52;
+    return this.has("Ivankov") ? 0.58 : 0.97;
   }
   get power() {
-    return (2 + this.count("arm") * 0.42) * (this.poisoned ? 0.55 : 1);
+    return (2 + this.count("arm") * 0.55) * (this.poisoned ? 0.55 : 1);
   }
   get poisoned() {
     return (this.zone.floor === 5 || this.zone.floor === 6) && !this.has("Ivankov");
@@ -486,27 +422,14 @@ export class Run {
     return (
       this.activeArena?.id === "lift" &&
       this.has("Bon Clay") &&
-      (this.wave >= this.activeArena.waves.length || (this.wave === this.activeArena.waves.length - 1 && !this.enemies.some((e) => e.arenaId === "lift")))
+      (this.wave === 3 || (this.wave === 2 && !this.enemies.some((e) => e.arenaId === "lift")))
     );
   }
   get wind() {
     return this.zone.id === "snow" ? Math.sin(this.time * 1.62) * 58 : 0;
   }
-  get lifting() {
-    const cleared = this.has("clear:lift");
-    return this.has("Lift") && this.liftY > world.metrics.liftTopY && (cleared || this.activeArena?.id === "lift");
-  }
-  /** Nobody steps off a moving lift, and open sky is not a way over the wall. */
-  get bounds(): [number, number] {
-    if (this.lifting && this.x > 8040 && this.y < world.metrics.liftBottomY + 40) return [8040 + HALF_W, 8880 - HALF_W];
-    if (this.zone.id === "dock") return [120 + HALF_W, WORLD_W - HALF_W];
-    if (this.zone.id === "last") return [7280 + HALF_W, WORLD_W - HALF_W];
-    if (this.zone.id === "gates") return [HALF_W, 9680 - HALF_W];
-    return [HALF_W, WORLD_W - HALF_W];
-  }
   get phase3() {
-    // The pier groans before it goes
-    return this.pierGoes > 0 && this.time >= this.pierGoes;
+    return this.enemies.some((e) => e.kind === "demon" && e.phase === 3);
   }
 
   get objective(): string {
@@ -543,28 +466,15 @@ export class Run {
     return this.findHorizontalClawTarget(this.face);
   }
 
-  /** The soar beam the player is standing in, if any. */
-  get soarBeacon(): Hazard | undefined {
-    return world.hazards.find(
+  /** Whether the player is standing inside the Stage 4 Golden Silk-Soar Beacon. */
+  get onSoarBeacon(): boolean {
+    return world.hazards.some(
       (h) =>
         h.type === "soar" &&
-        (!h.need || this.has(h.need)) &&
         Math.abs(this.x - h.x) <= (h.w ?? 140) * 0.55 &&
         this.y <= h.y + 28 &&
         this.y >= h.y - 120,
     );
-  }
-
-  get onSoarBeacon(): boolean {
-    return this.soarBeacon !== undefined;
-  }
-
-  /** A beam carries you to its ledge and no further. Anywhere else, hold to climb. */
-  private launchSoar(held: boolean) {
-    const beam = this.soarBeacon;
-    this.soar = PHYSICS.SOAR_TIME;
-    this.soarTop = beam?.top !== undefined ? beam.top - PHYSICS.SOAR_CLEARANCE : this.y - PHYSICS.SOAR_RISE;
-    this.soarHeld = held && !beam;
   }
 
   has = (key: string) => this.flags.has(key);
@@ -593,20 +503,6 @@ export class Run {
   addTrauma(amount: number) {
     this.trauma = clamp(this.trauma + amount, 0, 1);
   }
-  /**
-   * One bundle for every solid contact in the air: a held frame, a lean of the camera,
-   * a flash on the thing struck and a note one step above the last.
-   */
-  private impact(key: string, x: number, y: number, dx: number, dy: number, color: string, stop: number) {
-    this.streak++;
-    this.fresh = 0.3;
-    this.jolts.set(key, { dx, dy, life: JOLT });
-    this.sparks.push({ x, y, angle: Math.atan2(dy, dx), color, life: SPARK, size: 1 + Math.min(this.streak, 6) * 0.07 });
-    this.freeze = Math.max(this.freeze, stop);
-    this.addTrauma(0.36);
-    this.kickX = dx * 11;
-    this.kickY = dy * 9;
-  }
   squash(sx: number, sy: number) {
     this.scaleX = sx;
     this.scaleY = sy;
@@ -616,13 +512,13 @@ export class Run {
     y: number,
     count: number,
     color: string,
-    opts: { speed?: number; up?: number; size?: number; life?: number; gravity?: number; kind?: Particle["kind"]; spread?: number; angle?: number } = {},
+    opts: { speed?: number; up?: number; size?: number; life?: number; gravity?: number; kind?: Particle["kind"]; spread?: number } = {},
   ) {
     const spd = opts.speed ?? 160;
     const up = opts.up ?? 60;
     const spread = opts.spread ?? Math.PI * 2;
     for (let i = 0; i < count; i++) {
-      const a = (opts.angle ?? 0) + (i / Math.max(1, count)) * spread + (Math.random() - 0.5) * 0.5;
+      const a = (i / Math.max(1, count)) * spread + (Math.random() - 0.5) * 0.5;
       const mag = spd * (0.45 + Math.random() * 0.75);
       this.particles.push({
         x: x + (Math.random() - 0.5) * 8,
@@ -637,7 +533,20 @@ export class Run {
         kind: opts.kind ?? "dust",
       });
     }
-    if (this.particles.length > 220) this.particles.splice(0, this.particles.length - 220);
+    if (this.particles.length > 160) this.particles.splice(0, this.particles.length - 160);
+  }
+  spawnGhost(color: string = this.fruit.color) {
+    this.ghosts.push({
+      x: this.x,
+      y: this.y,
+      dir: this.face,
+      life: 0.16,
+      maxLife: 0.16,
+      color,
+      scaleX: this.scaleX,
+      scaleY: this.scaleY,
+    });
+    if (this.ghosts.length > 10) this.ghosts.shift();
   }
   effect(p: Point, color = "#ffe39c", radius = 55, stop = 0) {
     this.fx.push({ x: p.x, y: p.y - 30, color, radius, life: 0.34 });
@@ -667,18 +576,12 @@ export class Run {
 
     this.enemies = world.enemies.map((sp) => this.makeFoe(sp.id, sp.kind, sp.x, sp.y));
     this.bolts = [];
-    this.corpses = [];
-    this.shouts = [];
-    this.card = undefined;
-    this.slowmo = 0;
     this.fx = [];
     this.particles = [];
+    this.ghosts = [];
     this.orbPulses.clear();
     this.springPulses.clear();
     this.wingPulses.clear();
-    this.jolts.clear();
-    this.sparks = [];
-    this.streak = this.fresh = this.kickX = this.kickY = 0;
     this.activeArena = undefined;
     this.wave = 0;
     this.waveDelay = 0;
@@ -692,33 +595,30 @@ export class Run {
   }
 
   makeFoe(id: string, kind: Kind, x: number, y: number, arenaId?: string): Foe {
-    return makeFoe(id, kind, x, y, arenaId);
-  }
-
-  /** Brings a foe into an arena the way it would arrive: a keeper with a roar, the rest with a drop. */
-  enter(kind: Kind, x: number, y: number, arenaId: string, i = 0): Foe {
-    const e = makeFoe(`arena:${arenaId}:${this.wave}:${kind}:${i}`, kind, x, y, arenaId);
-    e.awake = true;
-    e.face = Math.sign(this.x - x) || -1;
-    if (e.boss) {
-      // A keeper braces for the arm it is about to meet. Exploring still pays, but never ends the fight early.
-      const extra = this.count("arm") - (kind === "alpha" ? 0 : 1);
-      if (extra > 0) e.hp = e.max = Math.round(e.max * (1 + extra * 0.17));
-      const known = this.met.has(kind);
-      this.met.add(kind);
-      setAct(e, "intro", known ? 0.9 : 1.9);
-      if (!known) this.card = { name: keeperNames[kind]?.[0] ?? kind, title: keeperNames[kind]?.[1] ?? "", at: this.time, right: x < this.x };
-    } else {
-      // Late crews come knowing how strong you have grown
-      const extra = ["clash", "lift", "riot"].includes(arenaId) ? this.count("arm") : 0;
-      if (extra > 0) e.hp = e.max = Math.round(e.max * (1 + extra * 0.15) * 10) / 10;
-    }
-    if (!e.boss && kind !== "bat") {
-      e.y -= 260 + i * 46;
-      setAct(e, "notice", 0.62 + i * 0.12);
-    }
-    this.enemies.push(e);
-    return e;
+    const [row, hp] = roster[kind];
+    const boss = row <= 8 && !["white", "axe"].includes(kind);
+    return {
+      id,
+      kind,
+      hp,
+      max: hp,
+      x,
+      y,
+      base: { x, y },
+      face: -1,
+      boss,
+      phase: 1,
+      wait: boss ? 0.9 : 0.55,
+      wind: 0,
+      attack: 0,
+      move: 0,
+      stun: 0,
+      slow: 0,
+      burn: 0,
+      flash: 0,
+      launch: 0,
+      arenaId,
+    };
   }
 
   respawn() {
@@ -731,7 +631,6 @@ export class Run {
       c ? c.item.x : world.metrics.dockSpawn.x,
       c ? c.item.y : world.metrics.dockSpawn.y,
     );
-    this.veil = 1;
   }
 
   /** Instantly position player at exact continuous world coordinates (used on respawn & tests). */
@@ -755,19 +654,17 @@ export class Run {
     this.fallStartY = y;
     this.stride = 0;
     this.landedAt = NEVER;
-    this.arc = this.springCD = this.respite = this.trauma = this.lookHold = 0;
+    this.springCD = this.respite = this.trauma = this.lookHold = 0;
     this.floorBannerTimer = this.notice = 0;
     this.dash = this.dashCD = this.dashCarry = this.kick = this.recoil = this.swing = this.cool = 0;
     this.clawCD = this.clawVault = this.soar = this.soarCharge = this.freeze = 0;
     this.platVx = 0;
-    this.focus = this.charge = this.parry = this.parryCD = this.hurt = this.fury = this.flurry = this.slowmo = 0;
+    this.focus = this.charge = this.parry = this.parryCD = this.hurt = this.fury = 0;
     this.held = false;
     this.pending = {};
     this.dive = false;
     this.cut = false;
     this.claw = undefined;
-    this.sprint = this.sprintArmed = false;
-    this.climb = 0;
     this.airDash = this.double = this.airClaw = true;
     this.scaleX = 1;
     this.scaleY = 1;
@@ -790,21 +687,10 @@ export class Run {
     this.leadY = 0;
     this.lookHold = this.lookY = 0;
     this.cameraCut = true;
-    this.lastStrike = NEVER;
-    this.throwAt = NEVER;
-    this.caught = 0;
   }
 
   /** Recover onto the last breather / solid ledge after hitting spikes/lava/pit/rising hazard. */
   recover() {
-    // Safe ground has to still be ground. Failing that, wake at the last snail.
-    const { x: lx, y: ly } = this.ledge;
-    const footing = [...this.platforms, ...world.solids.filter(this.solidActive)]
-      .some((d) => Math.abs(d.y - ly) < 6 && lx > d.x - HALF_W && lx < d.x + d.w + HALF_W);
-    if (!footing) {
-      const c = world.cells.find((entry) => entry.item.id === this.cell);
-      this.ledge = c ? { x: c.item.x, y: c.item.y } : { ...world.metrics.dockSpawn };
-    }
     this.x = this.ledge.x;
     this.y = this.ledge.y;
     this.on = this.platforms.find((p) => p.kind === "rest" && p.y === this.y && this.x >= p.x && this.x <= p.x + p.w);
@@ -827,13 +713,10 @@ export class Run {
     this.dive = false;
     this.cut = false;
     this.claw = undefined;
-    this.sprint = this.sprintArmed = false;
-    this.climb = 0;
     this.airDash = this.double = this.airClaw = true;
     this.scaleX = 1;
     this.scaleY = 1;
     this.invuln = 1.05;
-    this.veil = 1;
     this.respite = 1.45;
     for (const p of this.platforms) if (p.kind === "crumble") p.timer = undefined;
     if (this.sphinxActive) this.sphinxX = Math.max(this.sphinxX, this.x + 390);
@@ -853,8 +736,8 @@ export class Run {
   }
 
   get prompt(): string {
-    if (this.onSoarBeacon && !this.soar) return "Silk Soar · Up + Jump to launch";
-    if (this.bypass && this.x < world.metrics.bypassX) return "Bon Clay’s hatch · Skip the last wave";
+    if (this.onSoarBeacon && !this.soar && this.onGround) return "SILK SOAR · Up + Jump to launch";
+    if (this.bypass && this.x < world.metrics.bypassX) return "Bon Clay’s hatch · Skip Wave 3";
     const it = this.interactable;
     if (it) {
       if (it.type === "cell") return "Rest · Den Den Mushi";
@@ -870,7 +753,7 @@ export class Run {
         Math.abs(this.x - (s.x + s.w / 2)) < s.w / 2 + 64 &&
         Math.abs(this.y - (s.y + s.h / 2)) < s.h / 2 + 54,
     );
-    if (locked?.label && !this.activeArena) return `Locked · ${locked.label}`;
+    if (locked?.label) return `Locked · ${locked.label}`;
     return "";
   }
 
@@ -889,14 +772,14 @@ export class Run {
       this.hp = this.maxHP;
       this.haki = this.maxHaki;
       this.effect(it, "#fff2c9", 125, 5);
-      this.say("Poison cured! Gear 5 & Conqueror’s Haki Burst unlocked · Secret Tunnel open", 4.6);
+      this.say("Poison cured! Gear 5 & Conqueror’s Haki Burst unlocked · Secret Tunnel open!", 4.6);
       this.cue("relicPickup");
       return;
     }
     if (it.id === "Flame") {
       this.mark("Flame");
       this.effect(it, "#ff7d47", 125, 5);
-      this.say("Flame Crest claimed · Red alert. The chimney above is open", 5.0);
+      this.say("RED ALERT!! Flame Crest claimed · Chimney above is OPEN — ESCAPE UPWARD!", 5.0);
       this.cue("alert");
       return;
     }
@@ -919,8 +802,8 @@ export class Run {
       const both = this.has("West") && this.has("East");
       this.say(
         both
-          ? "Both overrides flipped · The center blast door is open"
-          : `${it.label} flipped · Take the overhead duct back to Dustbowl`,
+          ? "Both Overrides active! Dustbowl Center Blast Door blasted OPEN!"
+          : `${it.label} flipped · Take the overhead return duct back to Dustbowl!`,
         4.0,
       );
       this.cue("shutter");
@@ -935,22 +818,9 @@ export class Run {
 
   startArena(arena: ArenaDef) {
     this.activeArena = arena;
-    this.arenaAt = this.time;
-    this.pierGoes = 0;
-    if (arena.id === "gates") this.ledge = { x: 8620, y: 560 };
     this.wave = 0;
     this.waveDelay = 0;
     this.nextWave();
-  }
-
-  /** Out of the room by some other way: the fight is off, and starts over when you return. */
-  private leaveArena() {
-    const a = this.activeArena;
-    if (!a || a.id === "lift" || (this.x > a.x - 260 && this.x < a.x + a.w + 260 && this.y > a.y - 420 && this.y < a.y + a.h + 260)) return;
-    this.enemies = this.enemies.filter((e) => e.arenaId !== a.id);
-    this.activeArena = undefined;
-    this.bolts = [];
-    this.pierGoes = 0;
   }
 
   nextWave() {
@@ -959,16 +829,9 @@ export class Run {
     const pack = a.waves[this.wave++];
     const baseY = a.id === "lift" ? this.liftY : a.y + a.h;
     pack.forEach((k, i) => {
-      // Keepers wait across the room, in plain sight
-      const across = this.x < a.x + a.w / 2 ? 0.74 : 0.26;
-      const sx = a.x + a.w * (roster[k][0] <= 8 && k !== "white" && k !== "axe" ? (a.id === "gates" ? 0.5 : across) : [0.76, 0.26, 0.54, 0.88][i % 4]);
-      // Nobody drops in on top of you
-      const near = Math.abs(sx - this.x) < 170;
-      const spot = near ? (this.x < a.x + a.w / 2 ? this.x + 190 + i * 24 : this.x - 190 - i * 24) : sx;
-      // A keeper's entrance has to fit a phone held upright
-      const at = roster[k][0] <= 8 && k !== "white" && k !== "axe" ? clamp(spot, this.x - 360, this.x + 360) : spot;
+      const sx = a.x + a.w * [0.76, 0.26, 0.54, 0.88][i % 4];
       const sy = k === "bat" ? baseY - 145 : baseY;
-      this.enter(k, at, sy, a.id, i);
+      this.enemies.push(this.makeFoe(`arena:${a.id}:${this.wave}:${i}`, k, sx, sy, a.id));
     });
     this.waveDelay = 0;
     this.cue("shutter");
@@ -979,7 +842,7 @@ export class Run {
     if (!a) return;
     if (this.wave < a.waves.length) {
       if (!this.waveDelay) {
-        this.waveDelay = this.has("Bon Clay") && a.id === "lift" && this.wave === a.waves.length - 1 ? 4.2 : 0.5;
+        this.waveDelay = this.has("Bon Clay") && a.id === "lift" && this.wave === 2 ? 4.2 : 1.1;
         return;
       }
       this.waveDelay -= dt;
@@ -988,11 +851,6 @@ export class Run {
     }
     if (a.id === "gates") {
       this.bolts = [];
-      // The last scene starts from the pier, so let him come down first
-      if (!this.onGround) {
-        this.invuln = Math.max(this.invuln, 0.2);
-        return;
-      }
       this.activeArena = undefined;
       this.ending = 3.8;
       this.cue("slam");
@@ -1004,10 +862,10 @@ export class Run {
     this.bolts = [];
     this.cue("shutter");
     if (a.id === "lift") {
-      // The brake is off: the car runs the rest of the shaft with you aboard
-      this.arenaAt = this.time;
-      this.addTrauma(0.5);
-      this.cue("roar");
+      this.liftY = world.metrics.liftTopY;
+      const lp = this.platforms.find((p) => p.id === "cargo-lift");
+      if (lp) lp.y = this.liftY;
+      if (this.y > world.metrics.liftTopY && this.x > world.metrics.liftExitX) this.y = world.metrics.liftTopY;
     }
     if (a.clearMsg) this.say(a.clearMsg, 4.4);
   }
@@ -1016,33 +874,21 @@ export class Run {
     this.haki = Math.min(this.maxHaki, this.haki + n);
   }
 
-  /** Only the front of a dash slips through a blow. Light is the exception: there is nothing there to hit. */
-  get untouchable() {
-    return this.dash > (this.crest === "Light" ? 0 : 3);
-  }
-
-  damage(n = 1, element = false, fall = false, from = this.x + this.face) {
-    if ((!fall && (this.invuln > 0 || this.untouchable || this.soar > 0)) || this.panel !== "play") return;
+  damage(n = 1, element = false, fall = false) {
+    if ((!fall && (this.invuln > 0 || this.dash > 0 || this.soar > 0)) || this.panel !== "play") return;
     this.hp = Math.max(
       0,
       this.hp -
         n * (element && this.has("Mr. 3") ? 0.5 : 1) * (!fall && this.crest === "Dark" ? 1.25 : 1),
     );
     this.fury = this.focus = this.charge = 0;
-    this.invuln = 1.3;
+    this.invuln = 1.0;
     this.hurt = 0.22;
     this.claw = undefined;
-    this.sprint = this.sprintArmed = false;
-    this.dash = this.dashCarry = 0;
-    // Always thrown away from the blow, but never far enough to miss a ledge
-    this.vx = (this.x < from ? -1 : 1) * 300;
-    this.vy = Math.min(this.vy, -240);
-    this.cut = false;
-    this.recoil = 0.13;
     this.squash(1.25, 0.78);
     this.spawnBurst(this.x, this.y - 32, 10, "#ff6b57", { speed: 220, up: 80, kind: "spark" });
     this.cue("hurt");
-    this.effect(this, "#ff654e", 62, 9);
+    this.effect(this, "#ff654e", 62, 4);
     if (this.hp <= 0) {
       this.panel = "dead";
       this.deaths++;
@@ -1052,159 +898,33 @@ export class Run {
     }
   }
 
-  /** Lands a blow. `dir` is the way it was travelling. */
-  /** `art` marks a technique. Keepers brace against those, so reading them still beats spending Haki on them. */
-  hit(e: Foe, n: number, melee = false, dir = Math.sign(e.x - this.x) || this.face, art = false) {
-    if (e.hp <= 0 || e.act === "dying" || (e.act === "intro" && e.boss)) return;
-    const weight = art ? 0.35 : 1;
-    if (e.boss && art) {
-      // A keeper learns: the same trick again before it has settled does less and less
-      if (e.artNo !== this.castNo) {
-        e.worn = this.time - e.artAt < 5 ? Math.min(3, e.worn + 1) : 0;
-        e.artNo = this.castNo;
-        e.artAt = this.time;
-      }
-      n *= [0.6, 0.4, 0.28, 0.2][e.worn];
-    } else if (art && e.arenaId) n *= 0.75;
-    if (e.boss && moveOf(e)?.clip === "roar") n *= 0.3;
+  hit(e: Foe, n: number, melee = false) {
+    if (e.hp <= 0) return;
     e.hp -= n;
     e.flash = 0.13;
-    e.hitAt = this.time;
-    e.hitDir = dir;
-    e.awake = true;
-    const { heft, h } = bodies[e.kind];
     if (melee) {
-      // A crowd is easy to hit, so it feeds him less than a duel does
-      this.gain((this.has("Inazuma") ? 1.2 : 1) * (e.arenaId && !e.boss ? 0.7 : 1));
+      this.gain(this.has("Inazuma") ? 1.2 : 1);
       if (this.crest === "Zoan") this.fury = Math.min(5, this.fury + 1);
-      touch(this, e);
-      if (this.crest === "Dark" && !e.boss) e.x += (this.x - e.x) * 0.24;
+      if (this.crest === "Ice") e.slow = 2;
+      if (this.crest === "Flame") e.burn = 2;
+      if (this.crest === "Dark") e.x += (this.x - e.x) * 0.24;
+      if (this.strong && !e.boss) e.stun = 0.56;
     }
-    if (heft && !this.aim) e.launch = dir * heft * (this.strong ? 620 : 380);
-    if (e.boss) {
-      if (e.act !== "stagger" && e.act !== "down" && e.act !== "rise") {
-        e.poise += (n / this.power) * weight;
-        // Stand there swinging and it stops waiting for you
-        if (e.act === "idle" || e.act === "walk") e.wait = Math.min(e.wait, 0.08);
-        if (e.hp > 0 && e.poise >= steady(e) && e.y >= e.base.y - 2) stagger(e, this, 2.3);
-      }
-    } else if (this.strong && e.hp > 0) stagger(e, this, 0.62);
-    const fatal = e.hp <= 0;
-    const at = { x: e.x - dir * bodies[e.kind].w * 0.4, y: Math.min(e.y - 12, Math.max(e.y - h * 0.9, this.aim ? e.y - h * 0.5 : this.y - 36)) };
-    this.spawnBurst(at.x, at.y, fatal ? 16 : 8, this.fruit.color, { speed: fatal ? 340 : 230, up: 40, kind: "spark", spread: 1.6, angle: dir > 0 ? -0.8 : Math.PI - 0.8 });
-    this.sparks.push({ x: at.x, y: at.y, angle: this.aim ? (this.aim * Math.PI) / 2 : dir > 0 ? 0 : Math.PI, color: "#fff6df", life: SPARK, size: this.strong || fatal ? 1.5 : 1 });
-    this.freeze = Math.max(this.freeze, fatal ? 6 : this.flurry > 0 ? 1 : this.strong ? 6 : 3);
-    this.addTrauma(fatal ? 0.34 : this.strong ? 0.4 : 0.16);
+    this.spawnBurst(e.x, e.y - 38, e.hp <= 0 ? 14 : 7, this.fruit.color, {
+      speed: e.hp <= 0 ? 270 : 190,
+      up: 70,
+      kind: "spark",
+    });
+    this.effect(e, this.fruit.color, e.hp <= 0 ? 86 : 47, e.hp <= 0 ? 4 : 2);
     this.cue("hit");
   }
 
-  /** Rings, sparks and dust fade on their own, even once the fight is over. */
-  private settleFx() {
-    this.fx = this.fx.filter((f) => (f.life -= dt) > 0);
-    this.sparks = this.sparks.filter((f) => (f.life -= dt) > 0);
-    for (const pt of this.particles) {
-      pt.life -= dt;
-      pt.x += pt.vx * dt;
-      pt.y += pt.vy * dt;
-      pt.vy += (pt.gravity ?? 420) * dt;
-    }
-    this.particles = this.particles.filter((pt) => pt.life > 0);
-  }
-
-  /** Dust, a jolt and a low note where something heavy came down. */
-  thud(x: number, y: number, dust: number, shake = 0.3) {
-    const close = clamp(1.5 - Math.hypot(x - this.x, y - this.y) / 700, 0, 1);
-    this.spawnBurst(x, y - 2, dust, "#d9c7ad", { speed: 120 + dust * 9, up: 70 + dust * 3, size: 4.4, life: 0.5, kind: "dust", gravity: 520 });
-    this.addTrauma(shake * close * (dust > 10 ? 1.5 : 0.7));
-    if (dust > 10 && close) this.cue("slam");
-  }
-  ring(x: number, y: number, color: string, radius: number) {
-    this.fx.push({ x, y, color, radius, life: 0.34 });
-  }
-  shout(foe: Foe, text: string) {
-    this.shouts = this.shouts.filter((l) => l.foe !== foe);
-    this.shouts.push({ foe, text, life: 1.7 });
-  }
-  shoot(s: Shot) {
-    if (this.bolts.length < 90) this.bolts.push(makeBolt(s));
-  }
-
-  /** A parry that meets steel: both sides ring, and only one is ready for it. */
-  clash(e: Foe) {
-    this.parriedAt = this.time;
-    this.parry = 0;
-    this.parryCD = this.cool = 0;
-    this.invuln = Math.max(this.invuln, 0.42);
-    this.gain(2);
-    this.vx = -this.face * 220;
-    this.recoil = 0.1;
-    this.freeze = Math.max(this.freeze, 9);
-    this.addTrauma(0.5);
-    e.flash = 0.13;
-    e.hitAt = this.time;
-    e.hitDir = Math.sign(e.x - this.x) || 1;
-    // Struck out in front, where the steel met the arm, so his face stays readable
-    this.sparks.push({ x: this.x + (Math.sign(e.x - this.x) || this.face) * 62, y: this.y - 40, angle: 0, color: "#bffcff", life: SPARK * 1.6, size: 1.25 });
-    this.spawnBurst((this.x + e.x) / 2, this.y - 40, 18, "#c9fdff", { speed: 380, up: 60, kind: "spark" });
-    this.cue("parryPerfect");
-    if (e.boss) {
-      e.poise += 3;
-      if (e.poise >= steady(e) && e.y >= e.base.y - 2) stagger(e, this, 2.3);
-      else {
-        // The combo ends here
-        e.beat = "rest";
-        e.clock = 0;
-        e.span = Math.max(moveOf(e)?.rest ?? 0.6, 0.75);
-      }
-    } else stagger(e, this, 1.15);
-  }
-  deflect(x: number, y: number) {
-    this.parriedAt = this.time;
-    this.cool = this.parryCD = 0;
-    this.gain(1.5);
-    this.freeze = Math.max(this.freeze, 5);
-    this.addTrauma(0.3);
-    this.sparks.push({ x, y, angle: 0, color: "#bffcff", life: SPARK * 1.4, size: 1.5 });
-    this.cue("parryPerfect");
-  }
-
-  corpse(e: Foe) {
-    const dir = this.time - e.hitAt < 0.3 ? e.hitDir : -e.face;
-    this.corpses.push({ foe: { ...e, heads: [] }, x: e.x, y: e.y, vx: dir * (210 + Math.random() * 120), vy: -330, spin: dir * (5 + Math.random() * 4), angle: 0, life: 0.95, floor: e.kind === "bat" ? e.y + 260 : e.base.y });
-    this.spawnBurst(e.x, e.y - 34, 10, "#fff0cf", { speed: 220, up: 80, kind: "silk", gravity: 160, life: 0.5 });
-  }
-  /** The last breath of a keeper. */
-  felled(e: Foe) {
-    this.gain(this.maxHaki);
-    this.corpses = [];
-    void e;
-  }
-  private stepCorpses() {
-    for (const k of this.corpses) {
-      k.life -= dt;
-      k.vy += 1700 * dt;
-      k.x += k.vx * dt;
-      k.y += k.vy * dt;
-      k.angle += k.spin * dt;
-      if (k.y >= k.floor) {
-        k.y = k.floor;
-        k.vy = k.vy > 200 ? -k.vy * 0.32 : 0;
-        k.vx *= 0.6;
-        k.spin *= 0.4;
-      }
-    }
-    this.corpses = this.corpses.filter((k) => k.life > 0);
-    this.shouts = this.shouts.filter((l) => (l.life -= dt) > 0 && l.foe.hp > -1e5);
-    if (this.card && this.time - this.card.at > 3) this.card = undefined;
-  }
-
-  bounce(mult = 1, key = "foe", x = this.x, y = this.y + 14) {
+  bounce(mult = 1) {
     this.dash = this.dashCarry = this.soar = 0;
     this.claw = undefined;
     this.dive = false;
     this.lastWallTick = NEVER;
     this.vy = -Math.max(820, this.fruit.bounce * 1.12) * mult;
-    this.dashedAt = NEVER;
     this.cut = false;
     this.onGround = false;
     this.on = undefined;
@@ -1218,13 +938,13 @@ export class Run {
       this.kick = 0.12;
       this.vx = 410 * this.face;
     }
-    this.impact(key, x, y, 0, 1, "#fff0b8", 4);
-    this.cue("pogoHit", this.streak);
+    this.cue("pogo");
+    this.effect(this, this.fruit.color, 64, 2);
   }
 
   strikeNow(aim: number, strong = false) {
     this.swing = 0.18;
-    this.cool = this.fruit.delay * (1 - this.fury * 0.04);
+    this.cool = this.fruit.delay * (1 - this.fury * 0.072);
     this.aim = aim;
     this.strong = strong;
     this.strike = this.face;
@@ -1233,39 +953,29 @@ export class Run {
     this.struck.clear();
     this.pogoStruck.clear();
     this.cue("slash");
-    this.lunge = !aim && !strong && (this.dash > 0 || this.sprint || this.tickCount - this.dashedAt < 11);
-    if (this.lunge) {
-      // Speed goes into the blow instead of being thrown away
-      const light = this.crest === "Light";
-      this.dash = 0;
-      this.dashedAt = NEVER;
-      this.vx = this.face * (light ? 1150 : 640);
-      this.recoil = light ? 0.13 : 0.12;
-      this.swing = 0.2;
-      this.cool = Math.max(this.cool, 0.34);
-      if (light) this.invuln = Math.max(this.invuln, 0.13);
-      this.squash(1.28, 0.8);
-    } else if (!aim && !strong && this.crest === "Zoan" && this.onGround && !this.enemies.some((e) => Math.abs(e.y - this.y) < 80 && (e.x - this.x) * this.face > -20 && (e.x - this.x) * this.face < bodies[e.kind].w + 58)) {
-      // Each claw is a step
-      this.vx = this.face * 460;
-      this.recoil = 0.09;
-    }
-    if (strong) strongArt(this);
-    else if (aim > 0) dropArt(this);
-    else if (!aim && this.combo === 2) finishArt(this);
   }
 
   get reach() {
-    return this.fruit.reach * (this.strong ? 1.55 : this.lunge ? 1.15 : 1);
+    return this.fruit.reach * (this.strong ? 1.55 : 1);
   }
 
-  /** Which technique is landing, so a keeper can tell a new one from the rest of the last. */
-  castNo = 0;
+  fire(
+    x: number,
+    y: number,
+    dx: number,
+    dy: number,
+    r: number,
+    color: string,
+    life: number,
+    friendly = false,
+    pool = false,
+  ) {
+    this.bolts.push({ x, y, dx, dy, r, color, life, friendly, fire: color === "#ff7d52", pool, hit: new Set() });
+  }
+
   cast(aim: number) {
     if (!this.onGround && aim > 0 && this.has("Dive")) {
-      if (this.time - this.divedAt < 0.6 || this.dive) return;
       this.dive = true;
-      this.diveFrom = this.y;
       this.dash = 0;
       this.claw = undefined;
       this.soar = 0;
@@ -1275,30 +985,83 @@ export class Run {
       this.cue("dash");
       return;
     }
-    if (this.haki < 3 || this.time - this.lastCast < 0.55) return;
-    this.castNo++;
-    // A king's will is not something to lean on
-    if (aim < 0 && this.has("Burst") && this.time - this.burstAt < 3) return;
-    castArt(this, aim);
+    if (this.haki < 3) return;
+    if (aim < 0 && this.has("Burst")) {
+      this.haki -= 3;
+      this.effect(this, "#ffda78", 210, 4);
+      this.spawnBurst(this.x, this.y - 34, 22, "#ffdf85", { speed: 320, up: 60, kind: "silk", gravity: 60 });
+      this.cue("slam");
+      for (const e of this.enemies) {
+        if (Math.hypot(e.x - this.x, e.y - this.y) < 280) {
+          this.hit(e, this.power * 1.4);
+          e.stun = 1.6;
+        }
+      }
+      return;
+    }
+    this.haki -= 3;
+    this.skillFlash = 0.26;
+    this.cue("cast");
+    if (this.crest === "Ice" && !this.onGround) {
+      this.platforms.push({ x: this.x - 76, y: this.y + 8, w: 152, h: 28, kind: "ice", style: "crystal", timer: 4.5 });
+      this.vy = -120;
+      this.airDash = this.double = this.airClaw = true;
+      this.effect(this, "#83e6ff", 78, 1);
+      return;
+    }
+    if (this.crest === "Flame") {
+      this.fire(this.x + this.face * 32, this.y - 36, this.face * 760, 0, 26, "#ff7d52", 0.9, true);
+      if (!this.onGround) {
+        this.vx = -this.face * 240;
+        this.vy = -260;
+        this.recoil = 0.14;
+      }
+      return;
+    }
+    if (this.crest === "Light") {
+      this.fire(this.x + this.face * 34, this.y - 36, this.face * 1020, 0, 20, "#ffe888", 0.65, true);
+      return;
+    }
+    if (this.crest === "Dark") {
+      this.effect(this, "#cf89ff", 190, 3);
+      for (const e of this.enemies) {
+        if (Math.hypot(e.x - this.x, e.y - this.y) < 230) {
+          e.x += (this.x - e.x) * 0.4;
+          this.hit(e, this.power * 2.1);
+        }
+      }
+      return;
+    }
+    if (this.crest === "Zoan") {
+      this.vx = this.face * 740;
+      this.vy = -220;
+      this.kick = 0.2;
+      this.strikeNow(0, true);
+      return;
+    }
+    this.fire(
+      this.x + this.face * 38,
+      this.y - 36,
+      this.face * 680,
+      0,
+      this.crest === "Gear 5" ? 34 : 24,
+      this.fruit.color,
+      0.55,
+      true,
+    );
   }
 
   slam(hitSolid?: Solid) {
     this.dive = false;
-    this.divedAt = this.time;
-    // A drop from height is a landing. A hop is a stomp, and leaves him flat-footed.
-    const deep = this.y - this.diveFrom > 240;
-    this.vx = 0;
-    this.recoil = Math.max(this.recoil, 0.26);
-    this.cool = Math.max(this.cool, 0.26);
     this.addTrauma(0.58);
     this.squash(1.36, 0.68);
     this.spawnBurst(this.x, this.y, 18, "#ffd278", { speed: 290, up: 120, kind: "dust" });
     this.cue("slam");
-    this.effect(this, "#ffd278", deep ? 170 : 96, 3);
+    this.effect(this, "#ffd278", 130, 3);
     for (const e of this.enemies) {
-      if (Math.abs(e.x - this.x) < (deep ? 175 : 78) + bodies[e.kind].w * 0.5 && Math.abs(e.y - this.y) < 95) {
-        this.hit(e, this.power * (deep ? 1.9 : 0.8));
-        if (this.crest === "Gear 5" && !e.boss && e.hp > 0) stagger(e, this, 0.9);
+      if (Math.abs(e.x - this.x) < 175 && Math.abs(e.y - this.y) < 95) {
+        this.hit(e, this.power * 1.9);
+        if (this.crest === "Gear 5" && !e.boss) e.stun = 0.9;
       }
     }
     if (hitSolid && hitSolid.breakBy === "smash" && hitSolid.id && !this.has(hitSolid.id)) {
@@ -1306,54 +1069,47 @@ export class Run {
       this.onGround = false;
       this.vy = 260;
       this.addTrauma(0.75);
-      this.say("The floor gives way into Blazing Hell", 4.2);
+      this.say("The cracked floor SHATTERS — plunging into Level 4 Blazing Hell!", 4.2);
       this.cue("slam");
     }
     for (const s of world.solids) {
       if (
-        s.breakBy === "wall" &&
+        (s.breakBy === "barrier" || s.breakBy === "wall") &&
         s.id &&
         this.solidActive(s) &&
         Math.abs(this.x - (s.x + s.w / 2)) < s.w / 2 + 125 &&
         Math.abs(this.y - (s.y + s.h)) < 110
       ) {
-        this.breakWall(s);
+        this.mark(s.id);
+        this.effect({ x: s.x + s.w / 2, y: s.y + s.h / 2 }, "#ff9d5c", 110, 3);
+        this.say(s.breakBy === "barrier" ? "Barricade smashed!" : "Secret wall broken!", 2.2);
       }
     }
   }
 
-  /** The first blow finds the flaw and the wall answers. The second goes through. */
-  private chipWall(s: Solid) {
-    const id = s.id!;
-    if (this.tickCount - (this.chipped.get(id) ?? NEVER) < 12) return;
-    this.chipped.set(id, this.tickCount);
-    const hits = (this.chips.get(id) ?? 0) + 1;
-    if (hits >= 2) return this.breakWall(s);
-    this.chips.set(id, hits);
-    const face = this.x < s.x + s.w / 2 ? s.x : s.x + s.w;
-    this.spawnBurst(face, this.y - 40, 14, "#b9a69a", { speed: 210, up: 60, kind: "dust", gravity: 620 });
-    this.freeze = Math.max(this.freeze, 3);
-    this.kickX = Math.sign(face - this.x) * 5;
-    this.addTrauma(0.3);
-    this.cue("clink");
-  }
-
-  private breakWall(s: Solid) {
-    this.mark(s.id!);
-    this.chips.delete(s.id!);
-    for (let i = 0; i < 5; i++)
-      this.spawnBurst(s.x + (s.w * (i + 0.5)) / 5, s.y + 30 + ((i * 53) % 110), 12, i % 2 ? "#cdb9a8" : "#7d6b70", {
-        speed: 330, up: 130, size: 6, life: 0.7, kind: "dust", gravity: 760,
-      });
-    this.effect({ x: s.x + s.w / 2, y: s.y + s.h / 2 }, "#ffe2b0", 120, 5);
-    this.addTrauma(0.6);
-    this.say(s.hides ? "A hidden cell" : "The wall gives way", 2.2);
-    this.cue("slam");
-  }
-
   attack() {
-    stepStrike(this);
     const down = this.aim > 0;
+    const up = this.aim < 0;
+    for (const e of this.enemies) {
+      if (this.struck.has(e) || e.hp <= 0) continue;
+      const dx = (e.x - this.x) * this.strike;
+      const dy = e.y - this.y;
+      const hit = down
+        ? Math.abs(e.x - this.x) < 66 && dy > -20 && dy < this.reach + 14
+        : up
+          ? Math.abs(e.x - this.x) < 70 && dy < 18 && dy > -this.reach - 42
+          : dx > -24 && dx < this.reach && Math.abs(dy) < 76;
+      if (!hit) continue;
+      this.struck.add(e);
+      if (e.kind === "shield" && !this.strong && !down && !e.stun && e.face === -this.strike) {
+        this.cue("parryAttempt");
+        this.vx = -this.strike * 260;
+        this.recoil = 0.1;
+        continue;
+      }
+      this.hit(e, this.power * (this.strong ? 1.85 : 1), true);
+      if (down && !this.onGround) this.bounce();
+    }
 
     // Silksong Down-Strike Pogo off Void Orbs, Wingmoulds, Patrolling Sawblades & Spikes!
     if (down && !this.onGround) {
@@ -1365,7 +1121,7 @@ export class Run {
           if (Math.abs(h.x - this.x) < 72 && dy > -34 && dy < this.reach + 22) {
             this.pogoStruck.add(key);
             this.orbPulses.set(key, 0.42);
-            this.bounce(1.06, key, h.x, h.y);
+            this.bounce(1.06);
             this.gain(0.6);
             this.spawnBurst(h.x, h.y, 12, "#d88aff", { speed: 230, up: 60, kind: "silk", gravity: 100 });
             this.cue("crystal");
@@ -1379,7 +1135,7 @@ export class Run {
           if (Math.abs(pos.x - this.x) < 76 && dy > -38 && dy < this.reach + 24) {
             this.pogoStruck.add(key);
             this.wingPulses.set(key, 0.36);
-            this.bounce(1.08, key, pos.x, pos.y - 10);
+            this.bounce(1.08);
             this.gain(0.5);
             this.spawnBurst(pos.x, pos.y, 11, "#fff2c6", { speed: 220, up: 70, kind: "spark", gravity: 140 });
             this.cue("clink");
@@ -1393,7 +1149,7 @@ export class Run {
           const dy = pos.y - (this.y - 14);
           if (Math.abs(pos.x - this.x) < rad + 26 && dy > -26 && dy < this.reach + rad * 0.65) {
             this.pogoStruck.add(key);
-            this.bounce(1.04, key, pos.x, pos.y - (h.r ?? 28));
+            this.bounce(1.04);
             this.spawnBurst(pos.x, pos.y - (h.r ?? 28), 12, "#ffe69c", { speed: 250, up: 110, kind: "spark" });
             this.cue("clink");
             break;
@@ -1405,7 +1161,7 @@ export class Run {
           const hw = h.w ?? 80;
           if (this.x + 30 > h.x && this.x - 30 < h.x + hw && h.y >= this.y - 18 && h.y - this.y < this.reach + 8) {
             this.pogoStruck.add(key);
-            this.bounce(0.98, key, this.x, h.y);
+            this.bounce(0.98);
             this.spawnBurst(this.x, h.y, 9, "#ffe29c", { speed: 210, up: 90, kind: "spark" });
             this.cue("clink");
             break;
@@ -1416,7 +1172,7 @@ export class Run {
           const hw = h.w ?? 60;
           if (this.x + 30 > h.x && this.x - 30 < h.x + hw && h.y >= this.y - 18 && h.y - this.y < this.reach + 6) {
             this.pogoStruck.add(key);
-            this.bounce(0.96, key, this.x, h.y);
+            this.bounce(0.96);
             this.spawnBurst(this.x, h.y, 8, "#ffe29c", { speed: 210, up: 90, kind: "spark" });
             this.cue("clink");
             break;
@@ -1428,9 +1184,8 @@ export class Run {
     // Gear 5 pogo reflection on enemy bolts
     if (this.crest === "Gear 5" && down && !this.onGround) {
       for (const b of this.bolts) {
-        if (!b.friendly && !b.pool && near(this, b, 68, 78)) {
+        if (!b.friendly && near(this, b, 68, 78)) {
           b.friendly = true;
-          b.hit.clear();
           b.dx = -b.dx * 1.4 || this.face * 480;
           b.dy = -Math.abs(b.dy) - 80;
           this.bounce();
@@ -1454,7 +1209,10 @@ export class Run {
         Math.abs(this.x - (s.x + s.w / 2)) < s.w / 2 + this.reach * 0.72 &&
         Math.abs(this.y - (s.y + s.h)) < 110
       ) {
-        this.chipWall(s);
+        this.mark(s.id);
+        this.effect({ x: s.x + s.w / 2, y: s.y + s.h / 2 }, "#ffd588", 92, 3);
+        this.say("Cracked wall shattered!", 2.5);
+        this.cue("slam");
       }
     }
   }
@@ -1605,7 +1363,6 @@ export class Run {
       tipY: originY,
       targetX,
       targetY,
-      gripY: target ? (target.enemy ? targetY : target.y) : targetY,
       kind,
       enemy,
       hazardKey,
@@ -1631,8 +1388,7 @@ export class Run {
       kind: "silk",
       gravity: 40,
     });
-    this.kickX = -dir * 3;
-    this.cue("clawCast");
+    this.cue("slash");
   }
 
   /** Advance active Horizontal-Only Clawline harpoon cast & zip pull. */
@@ -1658,10 +1414,10 @@ export class Run {
         cl.phase = "pull";
         cl.pluck = 1;
         if (cl.kind === "ring" || cl.kind === "orb" || cl.kind === "wingmould") {
+          this.cue(cl.kind === "orb" ? "crystal" : "clink");
           const col = cl.kind === "ring" ? "#ffdf78" : cl.kind === "wingmould" ? "#fff2c6" : "#d88aff";
-          this.impact(cl.hazardKey ?? "", cl.tipX, cl.gripY, cl.dir, 0, col, 4);
-          this.cue("clawLatch", this.streak);
-          this.spawnBurst(cl.tipX, cl.gripY, 10, col, {
+          this.effect({ x: cl.tipX, y: cl.tipY + 30 }, col, 68, 2);
+          this.spawnBurst(cl.tipX, cl.tipY, 10, col, {
             speed: 230,
             up: 40,
             kind: "spark",
@@ -1671,11 +1427,9 @@ export class Run {
           if (cl.kind === "wingmould" && cl.hazardKey) this.wingPulses.set(cl.hazardKey, 0.42);
         } else if (cl.kind === "enemy" && cl.enemy && cl.enemy.hp > 0) {
           this.hit(cl.enemy, this.power * 0.65, false);
-          this.impact("foe", cl.tipX, cl.tipY, cl.dir, 0, "#ffd0a0", 4);
-          this.cue("clawLatch", this.streak);
+          this.cue("clink");
         } else if (cl.kind === "wall") {
           this.cue("clink");
-          this.kickX = cl.dir * 6;
           this.spawnBurst(cl.tipX, cl.tipY, 8, "#ffd488", { speed: 180, up: 40, kind: "spark" });
         } else {
           this.cue("dash");
@@ -1710,21 +1464,13 @@ export class Run {
     this.on = undefined;
     this.vy = 0; // Zero vertical drop during horizontal zip!
     this.squash(1.34, 0.74);
+    if (this.tickCount % 2 === 0) this.spawnGhost("#ffdf8c");
 
     const arrived = blocked || Math.abs(this.x - goalX) <= stopDist || cl.timer > 0.34;
     if (!arrived) return true;
 
     // Resolve crisp Silksong release vault / wall-latch / lunge exit!
     this.claw = undefined;
-    if (cl.kind !== "wall" && cl.kind !== "air") {
-      // Letting go: the thing that held you swings back as you are flung on
-      if (cl.hazardKey) this.jolts.set(cl.hazardKey, { dx: -cl.dir, dy: 0.3, life: JOLT });
-      this.kickX = cl.dir * 8;
-      this.kickY = -7;
-      this.fresh = 0.3;
-      this.spawnBurst(this.x, this.y - 20, 8, "#fff3cf", { speed: 260, up: 90, kind: "silk", gravity: 90 });
-      this.cue("clawFling", this.streak);
-    }
     if (cl.kind === "ring") {
       this.vy = -660;
       this.vx = cl.dir * 340;
@@ -1735,6 +1481,7 @@ export class Run {
       this.clawCD = 0.1;
       this.squash(0.78, 1.26);
       this.spawnBurst(this.x, this.y - 24, 10, "#ffe494", { speed: 200, up: 60, kind: "silk", gravity: 120 });
+      this.cue("leap");
     } else if (cl.kind === "orb" || cl.kind === "wingmould") {
       this.vy = cl.kind === "wingmould" ? -780 : -760;
       this.vx = cl.dir * 300;
@@ -1745,6 +1492,7 @@ export class Run {
       this.dashCD = 0;
       this.clawCD = 0.1;
       this.squash(0.76, 1.28);
+      this.cue("pogo");
     } else if (cl.kind === "enemy") {
       if (cl.enemy && cl.enemy.hp > 0) {
         this.hit(cl.enemy, this.power * 0.9, true);
@@ -1760,6 +1508,7 @@ export class Run {
       this.dashCD = 0;
       this.clawCD = 0.1;
       this.squash(0.76, 1.3);
+      this.cue("pogo");
     } else if (cl.kind === "wall" || blocked) {
       this.vx = 0;
       this.vy = -120;
@@ -1808,12 +1557,7 @@ export class Run {
       const useRight = left < deck.x + HALF_W || (x > spring.x && right <= deck.x + deck.w - HALF_W);
       x = clamp(useRight ? right : left, deck.x + HALF_W, deck.x + deck.w - HALF_W);
     }
-    // Never save a spot inside spikes or lava: each recovery would hurt again.
-    const deadly = world.hazards.some((h) =>
-      (h.type === "spikes" || h.type === "lava" || h.type === "ice-pit" || h.type === "abyss" || h.type === "retract")
-      && x + 48 > h.x && x - 48 < h.x + (h.w ?? 0) && Math.abs(h.y + h.h - deck.y) < 60,
-    );
-    if (!deadly) this.ledge = { x, y: deck.y };
+    this.ledge = { x, y: deck.y };
   }
 
   private restAt(deck: Platform) {
@@ -1867,7 +1611,7 @@ export class Run {
       }
       if (this.soarCharge >= 0.22) {
         this.soarCharge = 0;
-        this.launchSoar(true);
+        this.soar = 0.72;
         this.onGround = false;
         this.on = undefined;
         this.airDash = this.double = this.airClaw = true;
@@ -1883,24 +1627,17 @@ export class Run {
 
     if (this.soar > 0) {
       this.soar = Math.max(0, this.soar - dt);
-      this.vy = -PHYSICS.SOAR_SPEED;
-      const risen = PHYSICS.SOAR_TIME - this.soar;
-      const letGo = this.soarHeld && risen > 0.2 && aim >= 0 && !a.clawHeld;
-      if (this.y <= this.soarTop || letGo) {
-        // Ease over the lip instead of sailing past it
-        this.soar = 0;
-        this.vy = -PHYSICS.SOAR_EXIT;
-        this.cut = false;
-      }
+      this.vy = -1420;
       this.vx = approach(this.vx, dir * 240, 2600 * dt);
       this.onGround = false;
       this.on = undefined;
       this.squash(0.74, 1.34);
       if (this.tickCount % 2 === 0) {
+        this.spawnGhost("#ffe68a");
         this.spawnBurst(this.x, this.y, 3, "#ffdf78", { speed: 90, up: -180, kind: "silk", gravity: 40 });
       }
       // Silksong-faithful early mid-air cancel (Jump, Dash, Clawline, or Down) to avoid ceiling spikes!
-      if ((a.jump && risen > 0.1) || a.dash || a.claw || aim > 0) {
+      if ((a.jump && this.soar < 0.62) || a.dash || a.claw || aim > 0) {
         this.soar = 0;
         this.vy = -340;
         this.lastJumpPressTick = NEVER;
@@ -1916,7 +1653,7 @@ export class Run {
       aim < 0 &&
       (this.tickCount - this.lastJumpPressTick <= PHYSICS.BUFFER_TICKS || a.cast || a.claw)
     ) {
-      this.launchSoar(false);
+      this.soar = 0.65;
       this.lastJumpPressTick = NEVER;
       this.lastClawPressTick = NEVER;
       this.onGround = false;
@@ -1956,9 +1693,8 @@ export class Run {
       this.lastDashPressTick = NEVER;
       this.dash = 9;
       this.dashDir = dir !== 0 ? Math.sign(dir) : this.face;
-      this.sprintArmed = true;
       this.face = this.dashDir;
-      this.dashCD = (this.has("Jinbe") ? 0.72 : 1) * (this.onGround ? (this.sprint ? 1.05 : 0.7) : 0.48);
+      this.dashCD = this.has("Jinbe") ? 0.34 : 0.48;
       this.airDash = false;
       this.dive = false;
       this.cut = false;
@@ -2012,7 +1748,6 @@ export class Run {
             // Silksong swift-step dash-jump momentum carry!
             this.dash = 0;
             this.dashCarry = 0.14;
-            this.sprint = Boolean(a.dashHeld);
             this.vx = this.dashDir * 520;
           } else if (this.on?.kind === "rail" && Math.abs(this.vx) > 260) {
             // Express Rail high-velocity horizontal momentum launch across wide chasms!
@@ -2053,38 +1788,24 @@ export class Run {
       this.cut = false;
     }
 
-    // Sprint: the dash runs on for as long as the button stays down. A jump
-    // keeps the speed until landing, so a runway always buys a longer leap.
-    if (!a.dashHeld) this.sprintArmed = false;
-    if (!this.dash) {
-      if (this.sprintArmed && this.onGround && dir === this.dashDir) this.sprint = true;
-      if (this.sprint && (!dir || dir !== this.dashDir || (this.onGround && !a.dashHeld))) {
-        if (this.onGround && dir === -this.dashDir) {
-          this.squash(1.16, 0.88);
-          this.spawnBurst(this.x + this.dashDir * 14, this.y, 7, "#dfd4be", { speed: 150, up: 50, kind: "dust", gravity: 340 });
-        }
-        this.sprint = this.sprintArmed = false;
-      }
-    }
-
     // 7. Horizontal Velocity with Snappy Silksong Ground/Air Acceleration Curves
     if (this.dash > 0) {
       this.vx = (this.crest === "Light" ? 1850 : this.crest === "Rubber" ? 1300 : 1240) * this.dashDir;
       this.vy = 0;
       if (this.crest === "Light") this.invuln = Math.max(this.invuln, 0.22);
+      if (this.tickCount % 2 === 0) this.spawnGhost(this.fruit.color);
       if (this.dash === 1) {
         // Smooth Silksong dash exit momentum carry instead of jarring instant stop!
-        this.vx = this.dashDir * (a.dashHeld ? PHYSICS.SPRINT_SPEED : 430);
+        this.vx = this.dashDir * 430;
       }
     } else if (!this.soar) {
       // Forward preserves launch speed. Braking or reversing takes effect immediately.
       if (dir !== Math.sign(this.vx)) this.dashCarry = 0;
       if (this.kick <= 0 && this.recoil <= 0 && this.dashCarry <= 0) {
         const atApex = !this.onGround && jumpHeld && Math.abs(this.vy) < PHYSICS.APEX_THRESHOLD;
-        const baseMax = this.on?.kind === "rail" ? PHYSICS.RAIL_SPEED : this.sprint ? PHYSICS.SPRINT_SPEED : PHYSICS.RUN_SPEED;
+        const baseMax = this.on?.kind === "rail" ? PHYSICS.RAIL_SPEED : PHYSICS.RUN_SPEED;
         const maxSpeed = atApex ? baseMax * PHYSICS.APEX_AIR_BOOST : baseMax;
-        if (dir || this.onGround) this.arc = 0;
-        const target = (this.arc || dir * maxSpeed) + (this.onGround ? 0 : this.wind);
+        const target = dir * maxSpeed + (this.onGround ? 0 : this.wind);
         if (this.zone.id === "frost" && this.onGround) {
           this.vx = this.vx * 0.88 + target * 0.12;
         } else if (this.onGround) {
@@ -2144,8 +1865,7 @@ export class Run {
 
     // Sweep the whole body, including the side of a narrow platform.
     this.wallDir = 0;
-    const [minX, maxX] = this.bounds;
-    let nextX = clamp(this.x + this.vx * dt, minX, maxX);
+    let nextX = clamp(this.x + this.vx * dt, HALF_W, WORLD_W - HALF_W);
     for (const s of colliders) {
       if (this.y > s.y + 2 && this.y - BODY_H < s.y + s.h - 2) {
         const hitRight = this.vx > 0 && this.x + HALF_W <= s.x + 10 && nextX + HALF_W > s.x;
@@ -2153,18 +1873,10 @@ export class Run {
         if (hitRight || hitLeft) {
           // A directed near-miss can catch a lip by less than half a tile.
           // Never lift the player through a ceiling or interrupt a dive.
-          const catchLip = !this.onGround && !this.dive && this.vy >= 0 && (this.dash > 0 || dir === Math.sign(this.vx));
+          const catchLip = !this.onGround && !this.dive && this.vy >= 0 && dir === Math.sign(this.vx);
           const lipDelta = this.y - s.y;
           if (lipDelta > 0 && lipDelta <= (catchLip ? PHYSICS.LEDGE_CATCH : PHYSICS.LEDGE_STEP) && this.vy >= -80 && this.isBoxFree(nextX, s.y, colliders)) {
-            // Collision steps up at once. The drawn body climbs after it.
-            if (catchLip) this.climb = lipDelta;
             this.y = s.y;
-            continue;
-          }
-          // A dash that clips a low beam slides under it instead of stopping
-          const head = s.y + s.h - (this.y - BODY_H);
-          if (this.dash > 0 && !this.onGround && head > 0 && head <= PHYSICS.HEAD_DUCK && this.isBoxFree(nextX, this.y + head, colliders)) {
-            this.y += head;
             continue;
           }
           this.dash = this.dashCarry = 0;
@@ -2307,8 +2019,7 @@ export class Run {
         const oldStep = Math.floor(this.stride / 90);
         this.stride = (this.stride + Math.abs(this.vx) * dt) % 180;
         if (Math.floor(this.stride / 90) !== oldStep && Math.abs(this.vx) > 190) {
-          this.cue("step");
-          this.spawnBurst(this.x - this.face * 10, this.y, this.sprint ? 3 : 1, "#cfc3ae", {
+          this.spawnBurst(this.x - this.face * 10, this.y, 1, "#cfc3ae", {
             speed: 45,
             up: 25,
             size: 2.5,
@@ -2319,8 +2030,157 @@ export class Run {
       }
     }
 
-    if (this.dash === 1) this.dashedAt = this.tickCount;
     this.dash = Math.max(0, this.dash - 1);
+  }
+
+  stepEnemy(e: Foe) {
+    if (Math.hypot(e.x - this.x, e.y - this.y) > 1050 && !e.boss) return;
+    e.flash = Math.max(0, e.flash - dt);
+    if (e.burn > 0) {
+      e.burn -= dt;
+      e.hp -= 0.75 * dt;
+    }
+    if (e.slow > 0) e.slow -= dt;
+    const t = dt * (e.slow > 0 ? 0.55 : 1);
+    const k = e.kind;
+    const fly = k === "bat";
+    const wolf = k === "wolf" || k === "white";
+    const poison = k === "venom" || k === "demon";
+    const heavy = k === "alpha" || k === "bull" || k === "rhino";
+
+    if (e.arenaId === "lift" && !fly) {
+      e.y = this.liftY;
+      e.base.y = this.liftY;
+    }
+
+    if (k === "demon" && e.hp < e.max * 0.65 && e.phase === 1) {
+      e.phase = 2;
+      this.say("Venom Hydra!", 2.4);
+    } else if (k === "demon" && e.hp < e.max * 0.28 && e.phase === 2) {
+      e.phase = 3;
+      this.say("Hell’s Judgment · The dock edges are collapsing!", 3.2);
+    } else if (k === "hanny" && e.phase === 1 && e.hp <= e.max * 0.5) {
+      e.phase = 2;
+      this.enemies.push(
+        this.makeFoe("arena:duo:rhino", "rhino", world.metrics.duoRhino.x, world.metrics.duoRhino.y, "duo"),
+      );
+      this.say("Minorhinoceros enters the fray!", 2.6);
+    }
+
+    if (e.stun > 0) {
+      e.stun = Math.max(0, e.stun - dt);
+      e.wind = e.attack = 0;
+      e.wait = 0.36;
+      return;
+    }
+
+    const dx = this.x - e.x;
+    const range = heavy ? 116 : e.boss ? 102 : fly ? 44 : wolf ? 58 : 86;
+    const charge =
+      k === "rhino" ||
+      (k === "bull" && e.move % 2 === 0) ||
+      (k === "alpha" && e.move % 2 === 0);
+    const lunge = charge || wolf || fly || k === "hanny" || k === "shield" || (k === "demon" && e.phase === 3);
+
+    const arena = e.arenaId ? world.arenaById[e.arenaId] : undefined;
+    const lo = arena ? arena.x + 42 : e.base.x - 160;
+    const hi = arena ? arena.x + arena.w - 42 : e.base.x + 160;
+
+    if (e.wind > 0) {
+      e.wind = Math.max(0, e.wind - t);
+      if (!e.wind) {
+        e.attack = charge ? 0.72 : lunge ? 0.36 : 0.22;
+        this.cue("bossAttack");
+        if (k === "bull" && !charge) {
+          for (const s of [-1, 1]) this.fire(e.x, e.y - 16, s * 315, 0, 14, "#ffcd83", 1.9);
+        }
+        if (poison) {
+          const red = k === "demon" && e.phase === 3;
+          const color = red ? "#ff354e" : "#d071ff";
+          this.fire(e.x + e.face * 92, e.y - 6, 0, 0, 52, color, 3.8, false, true);
+          for (let i = 0; i < (e.phase >= 2 ? 3 : 2); i++)
+            this.fire(e.x, e.y - 45 - i * 86, e.face * (295 + i * 52), 0, 18, color, 2.8);
+        }
+      }
+    } else if (e.attack > 0) {
+      e.attack = Math.max(0, e.attack - t);
+      if (lunge) e.x += e.face * (charge ? 610 : fly ? 220 : 440) * t;
+      if (k === "hanny" && e.move % 2) e.y = e.base.y - 118 * Math.sin((e.attack / 0.36) * Math.PI);
+      if (fly) e.y += clamp(this.y - 48 - e.y, -190 * t, 190 * t);
+      if (near(this, e, range, fly ? 62 : 74) && (dx * e.face > -32 || lunge)) {
+        if (this.parry > 0) {
+          this.cue("parryPerfect");
+          this.gain(2);
+          e.stun = 1.05;
+          e.attack = 0;
+          this.hit(e, 3);
+          this.invuln = 0.48;
+          this.effect(e, "#99ffff", 118, 5);
+        } else {
+          this.damage(heavy ? 1.5 : 1, poison);
+        }
+      }
+      if (!e.attack) e.wait = k === "hanny" ? 0.4 : 0.84;
+    } else {
+      e.wait -= t;
+      e.face = Math.sign(dx) || 1;
+      if (fly) e.y += (e.base.y + Math.sin(this.time * 3) * 18 - e.y) * 0.09;
+      if (Math.abs(dx) > (poison ? 210 : range * 0.78) && Math.abs(dx) < (e.boss ? 860 : 380))
+        e.x += e.face * t * (wolf ? 155 : k === "hanny" ? 180 : fly ? 38 : 92);
+      if (
+        e.wait <= 0 &&
+        Math.abs(dx) < (poison || e.boss ? 840 : fly ? 180 : wolf ? 215 : 155) &&
+        Math.abs(this.y - e.y) < (e.boss ? 340 : 145)
+      ) {
+        e.move++;
+        e.wind = fly ? 0.36 : wolf ? 0.28 : heavy ? 0.66 : 0.52;
+        this.cue("telegraph");
+      }
+    }
+    e.x = clamp(e.x, lo, hi);
+  }
+
+  stepShots() {
+    for (const b of this.bolts) {
+      b.life -= dt;
+      b.x += b.dx * dt;
+      b.y += b.dy * dt;
+      if (b.friendly) {
+        for (const e of this.enemies) {
+          if (!b.hit.has(e) && e.hp > 0 && near(b, { x: e.x, y: e.y - 38 }, b.r + 36, b.r + 48)) {
+            b.hit.add(e);
+            this.hit(e, this.power * 1.45);
+            if (!b.fire) b.life = 0;
+          }
+        }
+        for (const s of world.solids) {
+          if (
+            s.breakBy === "barrier" &&
+            s.id &&
+            this.solidActive(s) &&
+            b.x + b.r > s.x &&
+            b.x - b.r < s.x + s.w &&
+            b.y + b.r > s.y &&
+            b.y - b.r < s.y + s.h
+          ) {
+            this.mark(s.id);
+            this.effect({ x: s.x + s.w / 2, y: s.y + s.h / 2 }, "#ff8a4d", 105, 2);
+            this.say("Barricade blasted open!", 2.0);
+            b.life = 0;
+          }
+        }
+      } else if (near(this, b, b.r + 18, b.pool ? 28 : b.r + 36)) {
+        if (this.parry > 0 && !b.pool) {
+          b.friendly = true;
+          b.dx = -b.dx * 1.3;
+          this.cue("parryPerfect");
+          this.gain(2);
+        } else {
+          this.damage(1, true);
+        }
+      }
+    }
+    this.bolts = this.bolts.filter((b) => b.life > 0);
   }
 
   stepHazardsAndChases(holdDown = false) {
@@ -2330,7 +2190,7 @@ export class Run {
       if (h.type === "ring" || h.type === "orb" || h.type === "updraft" || h.type === "soar" || h.type === "wingmould")
         continue;
       if (h.type === "spring") {
-        if (holdDown || (h.need && !this.has(h.need))) continue;
+        if (holdDown) continue;
         const hw = (h.w ?? 68) * 0.68;
         if (this.springCD <= 0 && Math.abs(this.x - h.x) <= hw && Math.abs(this.y - h.y) <= 32 && this.vy >= -140 && !this.soar) {
           // A spring can catch the feet just before the deck does. Honor
@@ -2346,7 +2206,7 @@ export class Run {
           this.lastGroundTick = this.lastWallTick = NEVER;
           this.vy = h.vy ?? -1460;
           if (h.vx) {
-            this.vx = this.arc = h.vx;
+            this.vx = h.vx;
             this.kick = 0.09;
             this.face = Math.sign(h.vx) || this.face;
           }
@@ -2375,7 +2235,7 @@ export class Run {
         const pos = hazardPos(h, this.time);
         const rad = (h.r ?? 28) - 4;
         if (Math.hypot(this.x - pos.x, this.y - 32 - pos.y) < rad + 14) {
-          this.damage(1, false, false, pos.x);
+          this.damage(1, false, false);
           return;
         }
         continue;
@@ -2437,15 +2297,7 @@ export class Run {
       }
       this.chaseProgress = clamp((m.sphinxTriggerX - this.x) / (m.sphinxTriggerX - m.sphinxEndX), 0, 1);
       if (!this.respite) {
-        // She lopes, gathers herself with a snarl, then bounds
-        const beat = this.time % 3.1;
-        if (beat < dt) this.cue("roar");
-        const bound = beat > 0.45 && beat < 1.05 ? 235 : 0;
-        const lead = this.sphinxX - this.x;
-        const pace = (315 + this.chaseProgress * 40 + bound) * (lead < 150 ? 0.72 : 1);
-        this.sphinxX = Math.min(this.sphinxX - pace * dt, this.x + 340);
-        // A blue ledge is a promise: the beast paces at its edge until you leave
-        if (this.on?.kind === "rest") this.sphinxX = Math.max(this.sphinxX, this.x + 190);
+        this.sphinxX = Math.min(this.sphinxX - (158 + this.chaseProgress * 72) * dt, this.x + 350);
       }
       if (this.sphinxX < this.x + 52) {
         this.damage(1, false, true);
@@ -2464,39 +2316,31 @@ export class Run {
       }
       this.chaseProgress = clamp((m.venomStartY - this.y) / (m.venomStartY - m.venomTopY), 0, 1);
       if (!this.respite) {
-        this.venomY = Math.min(this.venomY - hunt(this.venomY - this.y, 84 + this.chaseProgress * 40) * dt, this.ledge.y + 430);
+        this.venomY = Math.min(this.venomY - (62 + this.chaseProgress * 32) * dt, this.y + 430);
       }
       if (this.y > this.venomY) {
         this.damage(1, true, true);
         return;
       }
-    } else if (this.zone.id !== "clash") {
-      // The side vault pauses the climb. It never empties the shaft.
+    } else if (this.zone.id !== "shaft") {
       this.venomActive = false;
     }
 
     // 3. CLIMAX · SILKSONG "ESCAPE THE ABYSS" RISING VOID-MAGMA & TENDRIL ERUPTION!
-    const inAbyssZones = this.zone.id === "threshold" || this.zone.id === "throat" || this.zone.id === "bulkhead";
-    // It wakes under your feet at the bottom, or the moment you leave the last bench
-    const wakes =
-      this.zone.id === "bulkhead" ||
-      (this.zone.id === "throat" && this.x >= m.abyssTriggerX && this.y > 4900) ||
-      (this.zone.id === "threshold" && this.x > 9780 && this.y < 2150);
-    if (!this.has("escaped:abyss") && inAbyssZones && (this.abyssActive || wakes)) {
+    const inAbyssZones = this.zone.id === "threshold" || this.zone.id === "bulkhead";
+    if (!this.has("escaped:abyss") && inAbyssZones && (this.abyssActive || this.zone.id === "bulkhead" || this.x >= m.abyssTriggerX)) {
       if (!this.abyssActive) {
         this.abyssActive = true;
-        this.abyssY = this.y + 380;
+        this.abyssY = Math.max(this.y + 380, m.abyssStartY);
         this.addTrauma(0.65);
         this.cue("roar");
         this.cue("alert");
-        this.say("The Abyss erupts · Climb for daylight", 4.5);
+        this.say("THE ABYSS ERUPTS!! CLAWLINE, POGO & SOAR TO 0m DAYLIGHT!", 4.5);
       }
       this.chaseProgress = clamp((m.abyssStartY - this.y) / (m.abyssStartY - m.abyssTopY), 0, 1);
       if (!this.respite) {
-        // The straight climb can be hurried. Crossings at one height leave no way to outrun it.
-        const plain = 58 + this.chaseProgress * 36;
-        const riseRate = this.zone.id === "throat" ? hunt(this.abyssY - this.y, plain + 26) : plain;
-        this.abyssY = Math.min(this.abyssY - riseRate * dt, Math.max(this.ledge.y, this.y) + 380);
+        const riseRate = 58 + this.chaseProgress * 36;
+        this.abyssY = Math.min(this.abyssY - riseRate * dt, this.y + 440);
       }
       // Ambient Abyssal embers rising from below!
       if (this.tickCount % 3 === 0) {
@@ -2529,33 +2373,20 @@ export class Run {
         this.spawnBurst(7680, 560, 26, "#ffe488", { speed: 340, up: 180, kind: "silk", gravity: 220 });
         this.cue("slam");
         this.cue("victory");
-        this.say("Bulkhead sealed · The Gates of Justice are ahead", 4.8);
+        this.say("ABYSS ESCAPED!! Bulkhead sealed — Gates of Justice straight ahead!", 4.8);
       } else if (this.zone.id !== "last") {
         this.abyssActive = false;
       }
     }
 
     // 4. Real physical Cargo Lift ascent while fighting waves!
-    if (this.pierGoes && this.time < this.pierGoes && this.tickCount % 4 === 0) {
-      for (const p of this.platforms)
-        if (p.kind === "edge")
-          this.spawnBurst(p.x + Math.random() * p.w, p.y + 6, 3, "#e8c9a0", { speed: 130, up: 90, kind: "dust", gravity: 520 });
-    }
-    if (this.lifting) {
-      const rush = this.has("clear:lift");
-      const rise = (rush ? Math.min(1050, 200 + (this.time - this.arenaAt) * 700) : 62) * dt;
+    if (this.activeArena?.id === "lift" && this.has("Lift") && this.liftY > m.liftTopY) {
+      const rise = 62 * dt;
       this.liftY = Math.max(m.liftTopY, this.liftY - rise);
       const lp = this.platforms.find((p) => p.id === "cargo-lift");
       if (lp) {
         lp.y = this.liftY;
-        if (this.on === lp || (rush && this.x > 8040 && this.y > this.liftY - 4)) {
-          this.y = this.liftY;
-          if (rush) {
-            this.vy = 0;
-            this.onGround = true;
-            this.on = lp;
-          }
-        }
+        if (this.on === lp) this.y = this.liftY;
       }
     }
   }
@@ -2566,18 +2397,12 @@ export class Run {
     this.previousY = this.y;
     if (this.ending > 0) {
       this.ending -= dt;
-      this.time += dt;
-      this.clock += dt;
-      this.trauma = Math.max(0, this.trauma - 2.8 * dt);
-      this.settleFx();
       if (this.ending <= 0) {
         this.panel = "end";
         this.persist(null);
       }
       return;
     }
-    this.veil = Math.max(0, this.veil - 2.6 * dt);
-    this.clock += dt;
     // Hit-stop: buffer all action presses cleanly through freeze frames (game-feel skill Gotchas!)
     if (this.freeze > 0) {
       this.freeze--;
@@ -2586,14 +2411,6 @@ export class Run {
       for (const key of ["jump", "cast", "parry", "dash", "use", "hit", "claw"] as const)
         if (a[key]) this.pending[key] = true;
       return;
-    }
-    if (this.slowmo > 0) {
-      this.slowmo -= dt;
-      this.skip = !this.skip;
-      if (this.skip) {
-        for (const key of ["jump", "cast", "parry", "dash", "use", "hit", "claw"] as const) if (a[key]) this.pending[key] = true;
-        return;
-      }
     }
     a = { ...a, ...this.pending };
     this.pending = {};
@@ -2621,22 +2438,25 @@ export class Run {
     ] as const)
       this[key] = Math.max(0, this[key] - dt);
     this.trauma = Math.max(0, this.trauma - 2.8 * dt);
-    for (const [k, j] of this.jolts) if ((j.life -= dt) <= 0) this.jolts.delete(k);
-    this.fresh = Math.max(0, this.fresh - dt);
-    this.kickX = Math.abs(this.kickX) < 0.05 ? 0 : this.kickX * 0.8;
-    this.kickY = Math.abs(this.kickY) < 0.05 ? 0 : this.kickY * 0.8;
-    if (this.onGround || this.wallDir) this.streak = 0;
+    this.fx = this.fx.filter((f) => (f.life -= dt) > 0);
 
     // Smooth visual-only squash/stretch & sprint tilt return (game-feel skill Pattern 3!)
     const spring = 1 - Math.exp(-16 * dt);
     this.scaleX += (1 - this.scaleX) * spring;
     this.scaleY += (1 - this.scaleY) * spring;
-    this.climb = this.climb < 0.5 ? 0 : this.climb * 0.72;
-    const targetTilt = this.claw ? this.claw.dir * 0.18 : this.dash > 0 ? this.dashDir * 0.16 : clamp(this.vx / 2600, -0.1, 0.1) * (this.sprint ? 1.7 : 1);
+    const targetTilt = this.claw ? this.claw.dir * 0.18 : this.dash > 0 ? this.dashDir * 0.16 : clamp(this.vx / 2600, -0.1, 0.1);
     this.tilt += (targetTilt - this.tilt) * (1 - Math.exp(-14 * dt));
 
-    // Update particles & orb resonance pulses
-    this.settleFx();
+    // Update particles, ghosts & orb resonance pulses
+    for (const pt of this.particles) {
+      pt.life -= dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += (pt.gravity ?? 420) * dt;
+    }
+    this.particles = this.particles.filter((pt) => pt.life > 0);
+    for (const gh of this.ghosts) gh.life -= dt;
+    this.ghosts = this.ghosts.filter((gh) => gh.life > 0);
     for (const [k, v] of this.orbPulses) {
       if (v - dt <= 0) this.orbPulses.delete(k);
       else this.orbPulses.set(k, v - dt);
@@ -2691,7 +2511,7 @@ export class Run {
     if (a.use && this.onGround) {
       if (this.bypass && this.x < world.metrics.bypassX) {
         this.enemies = this.enemies.filter((e) => e.arenaId !== "lift");
-        this.wave = this.activeArena!.waves.length;
+        this.wave = 3;
         this.clearArenaWave();
         this.mark("armBypass");
         this.say("Bon Clay’s lift bypass! + Attack · Cargo Lift rockets to Level 3!", 3.8);
@@ -2704,10 +2524,8 @@ export class Run {
     }
 
     if (a.parry && !this.parryCD) {
-      this.parry = 0.18;
-      this.parryCD = 0.52;
-      // Guess wrong and the fist is late
-      this.cool = Math.max(this.cool, 0.4);
+      this.parry = 0.21;
+      this.parryCD = 0.48;
       this.cue("parryAttempt");
     }
     if (a.cast) this.cast(a.aim ?? 0);
@@ -2723,21 +2541,18 @@ export class Run {
       if (this.tickCount - this.lastStrikePressTick <= PHYSICS.STRIKE_BUFFER_TICKS) {
         this.strikeNow(this.strikeAim);
         this.lastStrikePressTick = NEVER;
+      } else if (a.hit && this.crest !== "Rubber") {
+        this.strikeNow(a.aim ?? 0);
       }
     }
-    this.charge = a.hit ? this.charge + dt : 0;
+    this.charge = this.crest === "Rubber" && a.hit ? this.charge + dt : 0;
     this.held = a.hit;
 
-    if (a.heal && !a.hit && this.hp < this.maxHP && this.haki >= HEAL_COST && !this.hurt && !this.claw && !this.soar && !this.dash) {
-      // A bind: brief, costly, and lost to any blow. In the air he sinks slowly while it lasts, so it is no hiding place.
+    if (a.heal && !a.hit && !a.dir && this.onGround && this.hp < this.maxHP && this.haki >= 3 && !this.hurt) {
       this.focus += dt;
-      this.vx *= 0.72;
-      if (!this.onGround) this.vy = Math.min(this.vy, 210);
-      if (this.tickCount % 3 === 0)
-        this.spawnBurst(this.x, this.y - 32, 2, "#8dffe9", { speed: 150, up: 20, kind: "silk", gravity: -90, life: 0.32 });
       if (this.focus >= this.healTime) {
-        this.haki -= HEAL_COST;
-        this.hp = Math.min(this.maxHP, this.hp + 2);
+        this.haki -= 3;
+        this.hp = Math.min(this.maxHP, this.hp + 1);
         this.focus = 0;
         this.cue("heal");
         this.effect(this, "#77ffe7", 99);
@@ -2755,7 +2570,7 @@ export class Run {
       this.zone = nextZone;
       const firstVisit = !this.seen.has(nextZone.id);
       this.seen.add(nextZone.id);
-      if (nextZone.id === "armory" && this.y <= 1540 && !this.has("gate:armory")) {
+      if (nextZone.id === "armory" && !this.has("gate:armory")) {
         this.mark("gate:armory");
         this.say("Express Rail unlocked above Crimson Watch!", 3.5);
         this.cue("shutter");
@@ -2792,7 +2607,7 @@ export class Run {
           this.x <= ar.x + ar.w &&
           this.y >= ar.y &&
           this.y <= ar.y + ar.h + 24 &&
-          Math.abs(this.x - ar.triggerX) < 200
+          Math.abs(this.x - ar.triggerX) < 160
         ) {
           this.startArena(ar);
           break;
@@ -2813,25 +2628,13 @@ export class Run {
     }
 
     if (this.swing) this.attack();
-    stepFlurry(this);
-    stepVortex(this);
-    stepTouch(this);
-    for (const e of [...this.enemies]) stepFoe(e, this);
-    this.enemies = this.enemies.filter((e) => e.hp > 0 || (e.boss && e.hp > -1e5));
-    stepShots(this);
-    this.stepCorpses();
+    for (const e of this.enemies) this.stepEnemy(e);
+    this.enemies = this.enemies.filter((e) => e.hp > 0);
+    this.stepShots();
     this.stepHazardsAndChases((a.aim ?? 0) > 0);
 
-    this.leaveArena();
-    const arena = this.activeArena;
-    if (arena) {
-      const left = this.enemies.filter((e) => e.arenaId === arena.id);
-      // The next pack arrives while the last straggler is still standing
-      if (left.length === 1 && !left[0].boss && this.wave < arena.waves.length && !(arena.id === "lift" && this.wave === arena.waves.length - 1) && arena.waves[this.wave - 1].length > 1) {
-        this.waveDelay ||= 0.9;
-        this.waveDelay -= dt;
-        if (this.waveDelay <= 0) this.nextWave();
-      } else if (!left.length) this.clearArenaWave();
+    if (this.activeArena && !this.enemies.some((e) => e.arenaId === this.activeArena!.id)) {
+      this.clearArenaWave();
     }
   }
 }

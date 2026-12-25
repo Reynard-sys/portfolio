@@ -285,14 +285,6 @@
   text-align: right;
   max-width: 47%;
 }
-.zone,
-.depthGauge {
-  transition: opacity 0.7s;
-}
-.zone[data-quiet="true"],
-.depthGauge[data-quiet="true"] {
-  opacity: 0;
-}
 .zone h3 {
   font: 400 clamp(16px, 1.8vw, 28px)/1.3 var(--display);
   letter-spacing: -0.04em;
@@ -355,81 +347,8 @@
 .boss > div {
   flex: 1;
 }
-.boss .meter {
-  position: relative;
-}
 .boss i {
-  position: relative;
   background: linear-gradient(#ffac7b, #dc3543);
-}
-/* What the last blows took stays lit for a moment, then drains */
-.boss em {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: #ffe9b8;
-  transition: width 0.45s ease-out 0.35s;
-}
-.boss [data-open="true"] .meter {
-  outline: 2px solid #ffe08a;
-  box-shadow: 0 0 18px #ffcf6bb0;
-}
-.card {
-  position: absolute;
-  left: 5vw;
-  top: max(23%, 112px);
-  pointer-events: none;
-  display: grid;
-  gap: 2px;
-  color: #fff3dc;
-  text-shadow: 0 3px 0 #0a0613, 0 0 26px #05030c;
-  animation: card 3s both;
-}
-/* Away from whoever is making the entrance */
-.card[data-right="true"] {
-  left: auto;
-  right: 5vw;
-  text-align: right;
-}
-.card small {
-  font: 700 clamp(12px, 1.1vw, 16px)/1.3 var(--display);
-  color: #ffcf6b;
-}
-.card strong {
-  font: 400 clamp(28px, 4.2vw, 64px)/0.95 var(--display);
-  letter-spacing: -0.03em;
-}
-@keyframes card {
-  0% {
-    opacity: 0;
-    transform: translateX(-46px);
-  }
-  12%,
-  80% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(20px);
-  }
-}
-.toast[data-card="true"] {
-  opacity: 0;
-}
-.hearts[data-low="true"] {
-  animation: lastHeart 0.8s ease-in-out infinite;
-}
-@keyframes lastHeart {
-  50% {
-    filter: drop-shadow(0 0 7px #ff5645);
-    transform: scale(1.09);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .card,
-  .hearts[data-low="true"] {
-    animation: none;
-  }
 }
 .warning {
   bottom: 0;
@@ -604,46 +523,22 @@
   .touch small {
     display: none;
   }
-  /* One pad under one thumb: slide to turn, lean on a corner to do both */
-  .steer {
-    --pad: calc(var(--d) * 2.4);
-    position: absolute;
+  .touch [data-key="left"] {
     left: var(--direction-inset);
-    bottom: 12px;
-    width: var(--pad);
-    height: var(--pad);
-    border-radius: 50%;
-    border: 1px solid #d8c69a80;
-    background: radial-gradient(circle, #071528d9 0 21%, #07152899 22%);
-    pointer-events: auto;
-    touch-action: none;
-    user-select: none;
-    color: #f3e5c4;
   }
-  .steer span {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    padding: 9%;
-    place-items: center start;
-    opacity: 0.75;
-    pointer-events: none;
+  .touch [data-key="right"] {
+    left: calc(var(--direction-inset) + var(--d) * 1.14);
   }
-  .steer [data-way="right"] {
-    place-items: center end;
+  .touch [data-key="up"] {
+    left: var(--direction-inset);
+    bottom: calc(16px + var(--d) * 1.15);
   }
-  .steer [data-way="up"] {
-    place-items: start center;
-  }
-  .steer [data-way="down"] {
-    place-items: end center;
-  }
-  .steer [data-on="true"] {
-    opacity: 1;
-    color: #ffb45a;
+  .touch [data-key="down"] {
+    left: calc(var(--direction-inset) + var(--d) * 1.14);
+    bottom: calc(16px + var(--d) * 1.15);
   }
   .touch [data-key="use"] {
-    left: calc(var(--direction-inset) + var(--d) * 2.6);
+    left: calc(var(--direction-inset) + var(--d) * 2.27);
   }
   .touch [data-key="jump"] {
     right: 3vw;
@@ -953,21 +848,8 @@
   .root canvas {
     height: 89%;
   }
-  .touch :is([data-key="jump"], [data-key="hit"]) {
-    width: 60px;
-    height: 60px;
-  }
-  .touch [data-key="hit"] {
-    right: calc(3vw + 66px);
-  }
-  .touch [data-key="dash"] {
-    right: calc(3vw + 132px);
-  }
-  .touch :is([data-key="cast"], [data-key="parry"], [data-key="heal"]) {
-    bottom: 82px;
-  }
   .touch [data-key="claw"] {
-    right: calc(3vw + 138px + var(--d));
+    right: calc(3vw + var(--d) * 3.42);
     bottom: 16px;
   }
 }
@@ -975,28 +857,6 @@
   .touch {
     --direction-inset: max(5vw, env(safe-area-inset-left));
     bottom: max(43px, env(safe-area-inset-bottom));
-  }
-  /* The two buttons used most get a full thumb */
-  .touch :is([data-key="jump"], [data-key="hit"]) {
-    width: 64px;
-    height: 64px;
-  }
-  .touch [data-key="hit"] {
-    right: calc(3vw + 70px);
-  }
-  .touch [data-key="dash"] {
-    right: calc(3vw + 140px);
-  }
-  /* Above the pad, clear of the dash button on narrow phones */
-  .touch [data-key="use"] {
-    left: var(--direction-inset);
-    bottom: calc(22px + var(--d) * 2.4);
-  }
-  .touch :is([data-key="cast"], [data-key="parry"], [data-key="heal"]) {
-    bottom: 88px;
-  }
-  .touch [data-key="claw"] {
-    bottom: calc(94px + var(--d));
   }
 }
 .chase {
@@ -1944,7 +1804,7 @@
   color: #c8ecf7;
 }
 
-@media (max-width: 1560px) {
+@media (max-width: 1280px) {
   .mapLegend {
     display: none;
   }
@@ -2295,7 +2155,7 @@
    above the directional controls and clear of the Clawline button. */
 @media (orientation: portrait) and (max-height: 740px) {
   .root {
-    --cue-bottom: calc(max(43px, env(safe-area-inset-bottom)) + 42px + clamp(39px, 12vw, 67px) * 2.15);
+    --cue-bottom: calc(max(43px, env(safe-area-inset-bottom)) + 24px + clamp(39px, 12vw, 67px) * 2.15);
   }
   .prompt,
   .boss,
@@ -2324,19 +2184,4 @@
   .mapShell {
     grid-template-rows: 48px minmax(0, 1fr) minmax(100px, 28%);
   }
-}
-
-/* On a tall phone the keeper's name belongs to the picture, not the buttons */
-@media (max-aspect-ratio: 1/1) {
-  .card {
-    top: calc(50% - 47vw);
-    bottom: auto;
-  }
-}
-
-/* The last scene plays without the controls over it */
-.depthGauge[hidden],
-.tools[hidden],
-.touch[hidden] {
-  display: none;
 }

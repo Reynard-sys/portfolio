@@ -9,7 +9,7 @@ const roots: Record<BossId, number> = {
 };
 const jit = (spread = 0.04) => 1 + (Math.random() * 2 - 1) * spread;
 
-export function soundBank(ctx: AudioContext): (cue: Cue, fruit?: Fruit, bossId?: BossId, step?: number) => void {
+export function soundBank(ctx: AudioContext): (cue: Cue, fruit?: Fruit, bossId?: BossId) => void {
   const master = ctx.createDynamicsCompressor();
   master.threshold.value = -14;
   master.knee.value = 6;
@@ -143,9 +143,6 @@ export function soundBank(ctx: AudioContext): (cue: Cue, fruit?: Fruit, bossId?:
     tone("sine", from, to, len, vol, wait, 0.002, 0, dest);
   }
 
-  /** Pentatonic climb for a chain, held at the top rather than running shrill. */
-  const scale = (step = 1) => 2 ** ([0, 2, 4, 7, 9, 12, 14, 16][Math.min(7, Math.max(0, step - 1))] / 12);
-
   function partials(freqs: number[], lens: number[], vols: number[], type: OscillatorType = "sine",
     drift = 0.985, wait = 0, reverb = 0, pitch = 1) {
     freqs.forEach((f, i) => tone(type, f * pitch, f * pitch * drift, lens[i], vols[i], wait, 0.002, reverb));
@@ -196,7 +193,7 @@ export function soundBank(ctx: AudioContext): (cue: Cue, fruit?: Fruit, bossId?:
     }
   }
 
-  return (cue, fruit, bossId, step) => {
+  return (cue, fruit, bossId) => {
     if (ctx.state !== "running") return;
     now = ctx.currentTime;
     if (now - (lastPlayed.get(cue) ?? -Infinity) < (cue === "relicHum" ? 1.8 : 0.025)) return;
@@ -365,34 +362,6 @@ export function soundBank(ctx: AudioContext): (cue: Cue, fruit?: Fruit, bossId?:
         for (const delay of [0, 0.048, 0.105]) fmTone("triangle", "sine", 760 * jit(), 520, 1920, 620, 120, 0.11, 0.16, delay, { reverb: 0.3 });
         tone("triangle", 146.8, 138.6, 0.28, 0.18, 0.03, 0.004, 0.3);
         break;
-      // Each link in an unbroken chain rings one step higher
-      case "pogoHit": {
-        const note = scale(step);
-        subPunch(210, 58, 0.13, 0.5);
-        noise("bandpass", 3400, 900, 1.3, 0.05, 0.5, 0, 0.001);
-        partials([392 * note, 784 * note, 1178 * note], [0.34, 0.24, 0.12], [0.24, 0.13, 0.07], "triangle", 0.998, 0.004, 0.3);
-        tone("sine", 240, 760, 0.12, 0.13, 0.03);
-        break;
-      }
-      case "clawCast":
-        noise("bandpass", 1500, 5200, 2.6, 0.085, 0.34, 0, 0.004);
-        tone("sawtooth", 260, 920, 0.07, 0.07);
-        break;
-      case "clawLatch": {
-        const note = scale(step);
-        subPunch(165, 62, 0.1, 0.42);
-        noise("highpass", 3600, 1800, 1.2, 0.04, 0.34, 0, 0.001);
-        partials([523 * note, 1307 * note, 2093 * note], [0.3, 0.2, 0.12], [0.2, 0.13, 0.07], "triangle", 0.996, 0, 0.34);
-        noise("bandpass", 700, 2600, 1.5, 0.17, 0.26, 0.02, 0.03);
-        break;
-      }
-      case "clawFling": {
-        const note = scale(step);
-        noise("bandpass", 2400, 520, 1.2, 0.2, 0.34, 0, 0.006);
-        tone("sine", 196 * note, 588 * note, 0.16, 0.2, 0, 0.004, 0.2);
-        tone("triangle", 784 * note, 790 * note, 0.2, 0.08, 0.05, 0.004, 0.3);
-        break;
-      }
       case "pogo":
         partials([1400, 2100, 3200], [0.16, 0.13, 0.1], [0.14, 0.1, 0.07], "sine", 0.99);
         tone("triangle", 320, 880, 0.12, 0.2, 0.01);

@@ -379,8 +379,8 @@ export class GamepadTracker {
     };
   }
 
-  consumeGameplayInput(): Input & { claw?: boolean; clawHeld?: boolean; dashHeld?: boolean } {
-    const input: Input & { claw?: boolean; clawHeld?: boolean; dashHeld?: boolean } = {
+  consumeGameplayInput(): Input & { claw?: boolean; clawHeld?: boolean } {
+    const input: Input & { claw?: boolean; clawHeld?: boolean } = {
       dir: this.current.dir,
       aim: this.current.aim !== 0 ? this.current.aim : this.latched.aim,
       jump: this.latched.jump,
@@ -392,7 +392,6 @@ export class GamepadTracker {
       cast: this.latched.skill,
       claw: this.latched.claw,
       clawHeld: this.current.claw,
-      dashHeld: this.current.dash,
     };
     this.clearTaps();
     return input;
@@ -425,14 +424,4 @@ export function mergeInputs(keyboard: Input, gamepad: Input): Input {
     dash: Boolean(keyboard.dash || gamepad.dash),
     cast: keyboard.cast || gamepad.cast,
   };
-}
-
-/** A short thump in the hands. Pads without a motor simply ignore it. */
-export function rumble(ms: number, strong: number, weak: number) {
-  for (const pad of readGamepads()) {
-    const motor = (pad as unknown as Gamepad | null)?.vibrationActuator;
-    void motor
-      ?.playEffect?.("dual-rumble", { duration: ms, strongMagnitude: strong, weakMagnitude: weak })
-      .catch(() => {});
-  }
 }

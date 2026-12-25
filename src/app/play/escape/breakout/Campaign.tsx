@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   Anchor,
   ArrowLeft,
@@ -23,15 +23,12 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { leaning } from "./steer";
 import { BOSS_NAMES, MiniMap, PrisonMap } from "./PrisonMap";
 import { draw, loadArt } from "./draw";
 import { Run, readSave, SAVE, type Save } from "./run";
 import { crests, floorNumber, world, type Crest } from "./world";
-import { GamepadTracker, readGamepads, rumble } from "../gamepad";
+import { GamepadTracker, readGamepads } from "../gamepad";
 import { soundBank } from "../sound";
-import { ambience } from "./score";
-import { combatAudio, voices } from "./voices";
 import s from "./campaign.module.css";
 
 const binding: Record<string, string> = {
@@ -68,9 +65,9 @@ const keys = [
   ["Strike · hold to charge Rubber", "J", "X"],
   ["Pogo (Foes / Saws / Wingmoulds)", "↓ + J", "↓ + X"],
   ["Parry", "E", "LB"],
-  ["Heal · hold", "F", "B"],
+  ["Heal · hold still", "F", "B"],
   ["Crest skill", "K", "RB"],
-  ["Dash · hold to sprint", "Shift", "RT"],
+  ["Dash", "Shift", "RT"],
   ["Clawline (Horizontal)", "Q / V", "LT"],
   ["Silk Soar (Ground / Beacon)", "Hold W + Q", "Hold ↑ + LT"],
   ["Dive in air", "↓ + K", "↓ + RB"],
@@ -78,13 +75,11 @@ const keys = [
   ["Toggle Mini-Map", "Tab", "—"],
   ["Map / Pause", "M / Esc", "Start"],
 ];
-const ways = [
-  ["up", ArrowUp],
+const touch = [
   ["left", ArrowLeft],
   ["right", ArrowRight],
+  ["up", ArrowUp],
   ["down", ArrowDown],
-] as const;
-const touch = [
   ["use", Hand],
   ["heal", Heart],
   ["parry", Shield],
@@ -94,15 +89,6 @@ const touch = [
   ["hit", Swords],
   ["jump", ArrowUp],
 ] as const;
-/** What each blow feels like in the hands: milliseconds, heavy motor, light motor. */
-const THUMP: Partial<Record<string, [number, number, number]>> = {
-  pogoHit: [70, 0.45, 0.7],
-  clawLatch: [60, 0.55, 0.35],
-  clawFling: [80, 0.15, 0.5],
-  hit: [50, 0.3, 0.4],
-  hurt: [180, 0.9, 0.7],
-  slam: [220, 1, 0.6],
-};
 const clock = (v: number) => Math.floor(v / 60) + ":" + String(Math.floor(v % 60)).padStart(2, "0");
 type Screen = "title" | "help" | "restart" | Run["panel"];
 function KeyList() {
@@ -140,20 +126,12 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
   const depth = g.depthMeters;
   const depthPct = Math.max(0, Math.min(100, (-depth / 950) * 100));
   const ascending = g.zone.floor >= 8;
-  // Say where to go once, then give the whole view back to the room
-  const heading = g.room.id + g.objective;
-  const since = useRef({ heading: "", at: 0 });
-  if (since.current.heading !== heading || since.current.at > g.time) since.current = { heading, at: g.time };
-  const urgent = Boolean(g.activeArena) || g.abyssActive || g.venomActive || g.sphinxActive;
-  const quiet = !urgent && g.time - since.current.at > 6.5;
-  // Nothing over the last scene but the shout that starts it
-  if (g.ending > 0) return g.notice > 0 ? <div className={s.toast} role="status">{g.message}</div> : null;
   return (
     <>
       <div className={s.health}>
         <CrestIcon name={g.crest} />
         <div>
-          <div className={s.hearts} data-low={g.hp > 0 && g.hp <= 1} aria-label={g.hp + " of " + g.maxHP + " health"}>
+          <div className={s.hearts} aria-label={g.hp + " of " + g.maxHP + " health"}>
             {Array.from({ length: g.maxHP }, (_, i) => (
               <span key={i}>
                 <Heart fill="#302238" />
@@ -221,7 +199,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
           )}
         </div>
       </div>
-      <div className={s.zone} data-quiet={quiet}>
+      <div className={s.zone}>
         <b>
           {g.room.floor >= 8 ? "Red Alert" : "Level " + floorNumber[g.room.floor]} · {g.crew.length}/6
           crew
@@ -230,7 +208,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
         <small>{g.objective}</small>
         {(g.room.id === "shaft" ||
           g.room.id === "bridge" ||
-          (g.abyssActive && (g.room.id === "threshold" || g.room.id === "throat" || g.room.id === "bulkhead"))) && (
+          (g.abyssActive && (g.room.id === "threshold" || g.room.id === "bulkhead"))) && (
           <div
             className={s.chase}
             data-abyss={g.abyssActive ? "true" : undefined}
@@ -251,23 +229,16 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
       {bosses.length > 0 && (
         <div className={s.boss}>
           {bosses.map((e) => (
-            <div key={e.id} data-open={e.act === "stagger"}>
-              {BOSS_NAMES[e.kind] ?? e.kind}
-              <div className={s.meter} role="meter" aria-label={`${BOSS_NAMES[e.kind] ?? e.kind} health`} aria-valuenow={Math.max(0, Math.round((100 * e.hp) / e.max))}>
-                <em style={{ width: Math.max(0, (100 * e.hp) / e.max) + "%" }} />
-                <i style={{ width: Math.max(0, (100 * e.hp) / e.max) + "%" }} />
+            <div key={e.id}>
+              {BOSS_NAMES[e.kind] ?? e.kind} {e.phase > 1 ? " / " + e.phase : ""}
+              <div className={s.meter}>
+                <i style={{ width: (100 * e.hp) / e.max + "%" }} />
               </div>
             </div>
           ))}
         </div>
       )}
-      {g.card && (
-        <div className={s.card} data-right={g.card.right} key={g.card.at} role="status">
-          <small>{g.card.title}</small>
-          <strong>{g.card.name}</strong>
-        </div>
-      )}
-      <div className={s.depthGauge} hidden={bosses.length > 0} data-ascent={ascending} data-quiet={g.floorBannerTimer <= 0 && !urgent} aria-label={`Depth ${depth} meters`}>
+      <div className={s.depthGauge} data-ascent={ascending} aria-label={`Depth ${depth} meters`}>
         <span className={s.depthCap}>0m</span>
         <div className={s.depthTrack}>
           <i className={s.depthFill} style={{ height: depthPct + "%" }} />
@@ -285,7 +256,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
         </div>
       )}
       {g.notice > 0 && !prompt && (
-        <div className={s.toast} data-boss={bosses.length > 0} data-card={Boolean(g.card)} role="status">
+        <div className={s.toast} data-boss={bosses.length > 0} role="status">
           {g.message}
         </div>
       )}
@@ -294,7 +265,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
           {!prompt.startsWith("Requires") &&
             !prompt.startsWith("Jump") &&
             !prompt.startsWith("Locked") &&
-            !prompt.startsWith("Silk Soar") && (
+            !prompt.startsWith("SILK SOAR") && (
               <kbd>{gamepad ? "↑" : compact ? <Hand size={14} aria-label="Interact" /> : "R"}</kbd>
             )}{" "}
           {prompt}
@@ -310,11 +281,6 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
     </>
   );
 }
-
-const LAB = process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_ESCAPE_LAB === "1";
-const lab: { run?: Run; hold?: boolean } = {};
-if (LAB && typeof window !== "undefined")
-  (window as unknown as { __escape: typeof lab }).__escape = lab;
 
 export default function Campaign() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -333,46 +299,22 @@ export default function Campaign() {
   const down = useRef(new Set<string>()),
     taps = useRef(new Set<string>());
   const bank = useRef<ReturnType<typeof soundBank> | null>(null);
-  const score = useRef<ReturnType<typeof ambience> | null>(null);
-  const combat = useRef<ReturnType<typeof combatAudio> | null>(null);
-  const redraw = useRef<(() => void) | null>(null);
   const audio = useRef<AudioContext | null>(null),
     alert = useRef<HTMLAudioElement | null>(null);
   function show(next: Screen) {
     current.current = next;
     setScreen(next);
-    // Movement keys still held when a menu opens should still count when it closes
-    if (next !== "play" && next !== "chart" && next !== "cell") down.current.clear();
+    down.current.clear();
     taps.current.clear();
     if (next !== "play") alert.current?.pause();
     if (game.current && next !== "help" && next !== "title" && next !== "restart")
       game.current.panel = next;
-    music();
-  }
-  /** The score follows the room, swells for a fight and rests with the menus. */
-  function music() {
-    const g = game.current;
-    if (!g) return score.current?.({ biome: "dock", danger: 0, playing: false });
-    const chase = g.abyssActive || g.venomActive || g.sphinxActive;
-    const keeper = g.enemies.find((e) => e.boss && e.arenaId);
-    score.current?.({
-      biome: g.zone.biome,
-      boss: keeper?.kind,
-      phase: keeper?.phase,
-      stagger: keeper?.act === "stagger",
-      hush: keeper?.act === "dying",
-      low: g.hp > 0 && g.hp <= 1,
-      danger: chase || g.enemies.some((e) => e.boss && e.arenaId) ? 2 : g.activeArena ? 1 : 0,
-      playing: current.current === "play" && !silent.current,
-    });
   }
   function playSound() {
     try {
       if (!audio.current) {
         audio.current = new AudioContext();
         bank.current = soundBank(audio.current);
-        score.current = ambience(audio.current);
-        combat.current = combatAudio(voices(audio.current));
       }
       void audio.current.resume();
     } catch {}
@@ -380,11 +322,8 @@ export default function Campaign() {
   function start(save?: Save | null) {
     playSound();
     const g = new Run(save);
-    g.cue = (cue, step) => {
-      const thump = THUMP[cue];
-      if (thump && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) rumble(...thump);
+    g.cue = (cue) => {
       if (silent.current) return;
-      if (combat.current?.cue(cue, g)) return;
       if (cue === "alert") {
         const siren = (alert.current ??= new Audio("/arcade/escape/alert.mp3"));
         siren.currentTime = 0;
@@ -398,8 +337,6 @@ export default function Campaign() {
             : g.crest === "Light"
               ? "Lightning"
               : "Rubber",
-          undefined,
-          step,
         );
     };
     g.persist = (data) => {
@@ -421,22 +358,8 @@ export default function Campaign() {
       }
     };
     game.current = g;
-    // Lets the playtest rig hold the clock and look at single ticks. Never in a normal build.
-    if (LAB) lab.run = g;
     g.persist(g.save());
     show("play");
-  }
-  function steer(e: PointerEvent<HTMLDivElement>, up = false) {
-    const pad = e.currentTarget;
-    const box = pad.getBoundingClientRect();
-    const lean = up ? [] : leaning((e.clientX - box.left) / box.width * 2 - 1, (e.clientY - box.top) / box.height * 2 - 1);
-    for (const [way] of ways) {
-      const on = lean.includes(way);
-      if (on && !down.current.has(way)) taps.current.add(way);
-      if (on) down.current.add(way);
-      else down.current.delete(way);
-      pad.querySelector(`[data-way="${way}"]`)?.setAttribute("data-on", String(on));
-    }
   }
   useEffect(() => {
     try {
@@ -548,7 +471,7 @@ export default function Campaign() {
         return;
       }
       if (poll.menuDy === -1 && !poll.justPressed.jump && !poll.justPressed.skill && !poll.justPressed.claw) pressed.add("use");
-      acc += LAB && lab.hold ? 0 : elapsed;
+      acc += elapsed;
       while (acc >= 1 / 60) {
         acc -= 1 / 60;
         const pad = tracker.consumeGameplayInput();
@@ -563,12 +486,10 @@ export default function Campaign() {
           jumpHeld: keys.has("jump") || pad.jumpHeld,
           cast: pressed.has("cast") || pad.cast,
           dash: pressed.has("dash") || pad.dash,
-          dashHeld: keys.has("dash") || Boolean(pad.dashHeld),
           claw: pressed.has("claw") || Boolean(pad.claw),
           clawHeld: keys.has("claw") || Boolean(pad.clawHeld),
           use: pressed.has("use"),
         });
-        if (!silent.current) combat.current?.watch(g);
         pressed.clear();
         if (g.panel !== "play") {
           show(g.panel);
@@ -576,14 +497,6 @@ export default function Campaign() {
         }
         frame++;
       }
-      paint(g, elapsed);
-      if (frame >= stamp + 4) {
-        stamp = frame;
-        music();
-        refresh(frame);
-      }
-    }
-    function paint(g: Run, elapsed: number) {
       const ratio = Math.min(window.devicePixelRatio || 1, 1.75);
       const width = surface.clientWidth,
         height = surface.clientHeight;
@@ -596,25 +509,20 @@ export default function Campaign() {
       }
       c.setTransform(surface.width / w, 0, 0, surface.height / h, 0, 0);
       draw(c, g, art, w, h, reduce.matches, elapsed, acc * 60);
+      if (frame >= stamp + 4) {
+        stamp = frame;
+        refresh(frame);
+      }
     }
-    // A paused room still has to fit the window it is shown in
-    redraw.current = () => {
-      if (current.current !== "play" && game.current) paint(game.current, 0);
-    };
-    const watcher = new ResizeObserver(() => redraw.current?.());
-    watcher.observe(surface);
     request = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(request);
-      watcher.disconnect();
       window.removeEventListener("keydown", key);
       window.removeEventListener("keyup", key);
       window.removeEventListener("blur", blur);
       small.removeEventListener("change", updateLayout);
       void audio.current?.close();
       audio.current = null;
-      score.current = null;
-      combat.current = null;
       alert.current?.pause();
     };
   }, []);
@@ -626,7 +534,6 @@ export default function Campaign() {
     setMuted(silent.current);
     if (silent.current) alert.current?.pause();
     else playSound();
-    music();
   };
   const audioButton = (
     <button onClick={toggle} aria-label={muted ? "Enable sound" : "Mute sound"} className={s.icon}>
@@ -683,8 +590,8 @@ export default function Campaign() {
       {screen === "play" && g && (
         <>
           <Hud g={g} gamepad={gamepad} compact={compact} />
-          {showMiniMap && !compact && !g.ending && <MiniMap g={g} onOpenMap={() => show("chart")} />}
-          <div className={s.tools} hidden={g.ending > 0}>
+          {showMiniMap && !compact && <MiniMap g={g} onOpenMap={() => show("chart")} />}
+          <div className={s.tools}>
             <button
               className={s.icon}
               data-active={showMiniMap}
@@ -700,28 +607,7 @@ export default function Campaign() {
             </button>
             {audioButton}
           </div>
-          <div className={s.touch} hidden={g.ending > 0}>
-            <div
-              className={s.steer}
-              role="group"
-              aria-label="Move and aim"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.currentTarget.setPointerCapture(e.pointerId);
-                steer(e);
-                setGamepad(false);
-              }}
-              onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && steer(e)}
-              onPointerUp={(e) => steer(e, true)}
-              onPointerCancel={(e) => steer(e, true)}
-              onLostPointerCapture={(e) => steer(e, true)}
-            >
-              {ways.map(([id, Icon]) => (
-                <span key={id} data-way={id}>
-                  <Icon />
-                </span>
-              ))}
-            </div>
+          <div className={s.touch}>
             {touch.map(([id, Icon]) => {
               if ((id === "dash" && !g.has("Dash")) || (id === "claw" && !g.hasClawline)) return null;
               return (
@@ -769,8 +655,8 @@ export default function Campaign() {
                 <KeyList />
                 <p>
                   Pass a Den Den Mushi on foot to save your return point. Rest there to refill health and
-                  Haki or change crests. A heal mends two hearts for five Haki, on foot or in the air, and a
-                  blow breaks it. Step away from a keeper before you try. A cast costs three.
+                  Haki or change crests. Walk, jump or drop to take a route. Each heal or cast costs
+                  three Haki.
                 </p>
                 <button className={s.primary} onClick={() => show(g ? "chart" : "title")}>
                   Back
@@ -872,11 +758,7 @@ export default function Campaign() {
               <>
                 <b>{g.room.name}</b>
                 <h2>Down for the count</h2>
-                <p>
-                  {g.caught
-                    ? "Keepers strike when you heal beside them. Step back first, or wait until they stagger."
-                    : "Your allies and upgrades are safe."}
-                </p>
+                <p>Your allies and upgrades are safe.</p>
                 <button
                   className={s.primary}
                   autoFocus
@@ -898,8 +780,8 @@ export default function Campaign() {
                 <h2>{g.trueEnding ? "All hands aboard" : "Through the gates"}</h2>
                 <p>
                   {g.trueEnding
-                    ? "Jinbe’s whale sharks clear the way, Bon Clay dances on the rail, and nobody is left behind. The Gates of Justice swing wide. Next stop, Marineford!"
-                    : "Magellan sinks back into his own venom. You leap aboard alone and slip out as the gates close behind you. Some friends are still down there."}
+                    ? "Jinbe calls the whale sharks. Mr. 3 and Ivankov hold the dock as the last prisoners climb aboard. From the control room, Bon Clay salutes. The Gates of Justice swing wide. Next stop, Marineford!"
+                    : "Magellan falls back through the prison doors. You launch yourself onto a drifting warship. As the gates close behind you, Bon Clay’s farewell crackles over the snail."}
                 </p>
                 <p>
                   {g.crew.length}/6 allies rescued · {g.deaths} defeats
