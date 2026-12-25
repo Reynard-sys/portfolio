@@ -2,7 +2,7 @@ import { COLS, ROWS, TILE, world, type Biome, type Solid, type Zone } from "./wo
 import type { Run } from "./run";
 
 /*
- * Orsa Vell's chart. Rooms are traced off the carved rock itself, eased into hand-drawn lines and
+ * The prison chart. Rooms are traced off the carved rock itself, eased into hand-drawn lines and
  * kept as paths, so the pen never shakes twice in the same place.
  */
 

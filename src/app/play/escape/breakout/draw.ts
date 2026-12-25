@@ -17,7 +17,8 @@ import {
 import { COLS, depthAtY, hazardPos, roster, ROWS, SEA_Y, springs, TILE, world, WORLD_H, WORLD_W } from "./world";
 import { drawBackdrop, drawGlint, drawHeroLight, drawVignette } from "./atmosphere";
 import { drawArenaGate, drawBarrier } from "./barriers";
-import { drawInkMark, drawInkOrsa, drawPainting } from "./taleArt";
+import { drawInkMark } from "./taleArt";
+import { drawPainting, drawConversation, preparePlate } from "./cinema";
 import { inkMarks } from "./tale";
 import { drawForeground, drawLife, drawLifeBehind } from "./life";
 import { drawFoes, drawJudgment, drawSphinx, stageFoes } from "./foeArt";
@@ -27,6 +28,7 @@ import { drawRock, drawSupport, syncWalls } from "./rock";
 import { Run, clamp, HIT_KEY, JOLT, SPARK, DYING } from "./run";
 
 export function loadArt() {
+  preparePlate("prison");
   const depths = new Image();
   depths.src = "/arcade/escape/depths.webp";
   return { ...loadPrisonArt(true), depths };
@@ -85,20 +87,20 @@ function drawSiren(c: Pen, x: number, y: number, t: number, reduce: boolean) {
 }
 
 /** The ship and whoever is aboard, in world units. */
-function sunny(c: Pen, g: Run, a: Art, w: number, t: number, reduce: boolean) {
+function navyShip(c: Pen, g: Run, a: Art, w: number, t: number, reduce: boolean) {
   drawShip(c, moor(g, w, t), t + Math.max(0, sceneTime(g)), () => {
-    if (g.ending && g.trueEnding) drawCrewAboard(c, g, reduce);
+    if (g.ending) drawCrewAboard(c, g, reduce);
   }, () => drawHeroAboard(c, g, a, reduce));
 }
 /** Coming alongside it passes in front of the raised landings, but never of the pier itself. */
-function sunnyAlongside(c: Pen, g: Run, a: Art, w: number, t: number, reduce: boolean) {
+function shipAlongside(c: Pen, g: Run, a: Art, w: number, t: number, reduce: boolean) {
   if (!g.ending || g.zone.id !== "gates") return;
   c.save();
   c.beginPath();
   c.rect(g.camX - 200, g.camY - 200, w + 400, world.metrics.gatesFloorY - g.camY + 200);
   c.clip();
   c.globalAlpha = clamp(sceneTime(g) / 0.7, 0, 1);
-  sunny(c, g, a, w, t, reduce);
+  navyShip(c, g, a, w, t, reduce);
   swell(c, g.camX - 20, w + 40, world.metrics.gatesFloorY, reduce ? 0 : t);
   c.restore();
 }
@@ -114,7 +116,7 @@ function landscape(c: Pen, g: Run, a: Art, w: number, h: number, t: number, elap
     box(c, 0, 0, w, h, "rgba(153,10,30," + (0.07 + 0.05 * Math.sin(t * 3)) + ")");
     if (g.zone.id === "gates") {
       const progress =
-        g.ending && g.trueEnding ? clamp((g.ending - 2) * 0.42, 0, 0.83) : clamp(0.12 + (g.activeArena ? (g.time - g.arenaAt) / 110 : 0), 0, 0.7);
+        g.ending ? clamp((g.ending - 2) * 0.42, 0, 0.83) : clamp(0.12 + (g.activeArena ? (g.time - g.arenaAt) / 110 : 0), 0, 0.7);
       for (const side of [1, -1]) {
         c.save();
         c.translate(w / 2 + ((side * w) / 2) * (1 - progress), 0);
@@ -127,7 +129,7 @@ function landscape(c: Pen, g: Run, a: Art, w: number, h: number, t: number, elap
       // The Sunny lies just past the pier, and takes everyone away at the end
       c.save();
       c.translate(-g.camX, -g.camY);
-      if (sceneTime(g) < 0.7) sunny(c, g, a, w, t, reduce);
+      if (sceneTime(g) < 0.7) navyShip(c, g, a, w, t, reduce);
       c.restore();
     }
   }
@@ -837,8 +839,8 @@ export function draw(
 }
 
 function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number, alpha: number) {
-  if (g.tale?.scene.kind === "paint") return drawPainting(c, g.tale, w, h, reduce);
-  // Scenery keeps moving while somebody talks
+  if (g.tale?.scene.kind === "paint") return drawPainting(c, g, a, g.tale, w, h, reduce);
+  if (g.tale?.scene.kind === "talk") return drawConversation(c, g, a, g.tale, w, h, reduce);
   const t = reduce ? 0 : g.time + g.taleTime;
   const x = g.previousX + (g.x - g.previousX) * alpha;
   const y = g.previousY + (g.y - g.previousY) * alpha;
@@ -1152,10 +1154,10 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     const u = g.fresh / 0.3;
     pool(c, g.x, g.y - 34, 62, 66, "#fff0c0" + Math.round(u * 120).toString(16).padStart(2, "0"));
   }
-  sunnyAlongside(c, g, a, w, t, reduce);
+  shipAlongside(c, g, a, w, t, reduce);
   drawHero(c, g, a, t, reduce);
   c.restore();
-  if (g.tale?.scene.kind === "talk") drawInkOrsa(c, g, reduce);
+
 
   // Rising Purple Venom Mist inside Lockdown Shaft!
   if (g.venomActive) {

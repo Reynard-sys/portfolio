@@ -24,6 +24,7 @@ type Mood = {
   /** Progress through the signature gesture, 0 when at rest. */
   act: number;
   joy: number;
+  speech: number;
   /** Feet off the ground. */
   air: number;
   /** Reduced motion: nothing quick. */
@@ -268,7 +269,7 @@ const buggy: Draw = (c, m) => {
       eye(c, -6, -2, 3.4, 3.8, m);
       eye(c, 6, -2, 3.4, 3.8, m);
       scratch(c, "M-10,-7 L-3,-5 M10,-7 L3,-5", 1.7, "#23508c");
-      mouth(c, 0, 8, 7.4, Math.max(m.joy, loose ? 0.62 : 0), "#c9303a");
+      mouth(c, 0, 8, 7.4, Math.max(m.speech, m.joy, loose ? 0.62 : 0), "#c9303a");
       live(c, (p) => puff(p, 0, 2.6, 4.6), RED);
       c.fillStyle = "#ffb0a4";
       c.beginPath();
@@ -332,7 +333,7 @@ const mr3: Draw = (c, m) => {
       scratchAt(c, m.look * 2, 0, "M-7.4,0.6 L-4.6,-3.4 M2.6,0.6 L5.4,-3.4", 1.3, "#ffffffd0");
       scratch(c, "M-10,-6.6 L-2,-5 M10,-7.6 L2,-6", 1.4);
       scratch(c, "M0,1 L1.6,5 L-0.6,5", 1.1);
-      mouth(c, 0, 9, 4.6, Math.max(m.joy, up * 0.3));
+      mouth(c, 0, 9, 4.6, Math.max(m.speech, m.joy, up * 0.3));
       live(c, (p) => lick(p, 0, 14, Math.PI / 2, 8, 2, 1, 0.3), "#4a3350", 1);
       c.restore();
     });
@@ -416,7 +417,7 @@ const bonClay: Draw = (c, m) => {
     // Lashes at the outer corners
     scratch(c, "M-9,-2 L-12.4,-4.4 M-9.2,0 L-12.8,-0.6 M-8.6,2 L-11.6,3.4 M9,-2 L12.4,-4.4 M9.2,0 L12.8,-0.6 M8.6,2 L11.6,3.4", 1.2);
     scratch(c, "M-8,-9 Q-5,-11 -2,-8 M8,-9 Q5,-11 2,-8", 1.4);
-    mouth(c, 0, 8, 6, Math.max(m.joy, up * 0.7), "#d1305c");
+    mouth(c, 0, 8, 6, Math.max(m.speech, m.joy, up * 0.7), "#d1305c");
     c.restore();
     shape(c, "M-13,-3 C-18,-20 -7,-24 0,-22 C8,-24 18,-20 13,-3 C12,-9 9,-13 4,-13 L0,-10 L-4,-13 C-9,-13 -12,-9 -13,-3 Z", "#221824");
     scratch(c, "M-9,-16 C-6,-20 -2,-19 0,-18", 1.4, "#6b5570");
@@ -478,7 +479,7 @@ const inazuma: Draw = (c, m) => {
       shape(c, "M-10,-3 L-1,-2 C-1.6,4 -8.6,5 -10,-3 Z M10,-3 L1,-2 C1.6,4 8.6,5 10,-3 Z", "#2a2036", 1.1);
       scratchAt(c, m.look * 2, 0, "M-7.6,1 L-5.8,-1.8 M3,1.4 L5,-1.6", 1.2, "#c9d6ff");
       scratchAt(c, 0, -m.blink * 1.6 - up, "M-9,-6.4 L-2.4,-5.4 M9,-6.4 L2.4,-5.4", 1.4);
-      mouth(c, 0, 8.4, 4, Math.max(m.joy * 0.8, 0));
+      mouth(c, 0, 8.4, 4, Math.max(m.speech, m.joy * 0.8));
       c.restore();
       shape(c, "M-15,-1 C-17,-20 -8,-25 0,-24 C-1,-17 -4,-12 -15,-1 Z", FLAME);
       shape(c, "M15,-1 C17,-20 8,-25 0,-24 C1,-17 4,-12 15,-1 Z", MILK);
@@ -518,6 +519,7 @@ const ivankov: Draw = (c, m) => {
   legs(c, m, { hip: 27, wide: 9, w: 7, fill: "#f0b98e", shoe: "M-4,-9 C0,-10 3,-8 5,-4 C10,-2 11,1 8,1 L2,1 L1,-1 L-2,1 L-5,1 Z", shoeFill: "#c2264c" });
   for (const s of [-1, 1]) scratchAt(c, s * 9 + m.sway, -16, "M-4,-7 L4,1 M4,-7 L-4,1 M-4,-1 L4,7 M4,-1 L-4,7", 0.8, "#5a1a30");
   trunk(c, m, () => {
+    shape(c, "M-6,-61 H6 L8,-48 H-8Z", "#db986d");
     shape(c, "M-13,-50 C-10,-40 -13,-33 -12,-26 L0,-20 L12,-26 C13,-33 10,-40 13,-50 Z", "#c2264c");
     scratch(c, "M-4,-46 L4,-40 M4,-46 L-4,-40 M-4,-38 L4,-32 M4,-38 L-4,-32", 1.2, "#ffd35a");
     const cheer = Math.max(m.joy, blow * 0.6);
@@ -547,8 +549,8 @@ const ivankov: Draw = (c, m) => {
       lashes(c, -9, -3, -1, 0);
       winker(c, m, wind, blow);
       scratch(c, "M-1,3 C-3,7 -2,8.4 0,8.4 C2,8.4 3,7 1,3", 1.3);
-      mouth(c, 0, 14, 10, Math.max(m.joy, wind * 0.25, blow * 0.9), "#d4274f");
-      if (Math.max(m.joy, wind, blow) < 0.12) shape(c, "M-10,13 C-6,8 -2,10 0,11 C2,10 6,8 10,13 C6,20 -6,20 -10,13 Z", "#d4274f", 1);
+      mouth(c, 0, 14, 10, Math.max(m.speech, m.joy, wind * 0.25, blow * 0.9), "#d4274f");
+      if (Math.max(m.speech, m.joy, wind, blow) < 0.12) shape(c, "M-10,13 C-6,8 -2,10 0,11 C2,10 6,8 10,13 C6,20 -6,20 -10,13 Z", "#d4274f", 1);
       c.restore();
     }, 1);
     c.restore();
@@ -646,7 +648,7 @@ const jinbe: Draw = (c, m) => {
   }
   live(c, (p) => { lick(p, -2, -5, Math.PI + 0.22, 11, 2.2, 0, 0.3); lick(p, 2, -5, -0.22, 11, 2.2, 0, 0.3); }, "#1c1824", 0);
   scratch(c, "M-2.4,4.6 C-1,6 1,6 2.4,4.6", 1.4);
-  mouth(c, 0, 11, 8, Math.max(m.joy, stance * 0.55));
+  mouth(c, 0, 11, 8, Math.max(m.speech, m.joy, stance * 0.55));
   shape(c, "M-8,11 L-6,3.6 L-4,11 Z M8,11 L6,3.6 L4,11 Z", "#fffbe8", 1);
   c.restore();
   // One pale lock through the black
@@ -686,6 +688,7 @@ export type Scene = {
   look: number;
   near: number;
   joy?: number;
+  speech?: number;
   air?: number;
   /** Forces the gesture to this point. */
   act?: number;
@@ -705,6 +708,7 @@ function moodOf(who: Ally, t: number, s: Scene): Mood {
     blink,
     act: s.act ?? (s.joy ? 0 : s.still ? HINT[who] * Math.sin(unit((now % (SLOW + REST)) / SLOW) * Math.PI) ** 2 : since < GESTURE ? Math.max(0.001, since / GESTURE) : 0),
     calm: !!s.still,
+    speech: s.speech ?? 0,
     joy: s.joy ?? 0,
     air: s.air ?? 0,
   };
@@ -818,10 +822,13 @@ export function drawCamps(c: Pen, g: Run, snails: readonly { id: string; x: numb
 }
 
 const BIG = 74;
+// Bon Clay has slipped away to the control room by the time the ship comes alongside.
+export const boards = (g: Run, name: Ally) => name !== "Bon Clay" && g.has(name);
 /** The pier at the end: everyone cheers, then one after another they jump for the ship. */
 export function drawBoarding(c: Pen, g: Run, spots: V[], reduce: boolean) {
   const t = sceneTime(g);
   spots.forEach(([x, y], i) => {
+    if (!boards(g, crew[i])) return;
     const go = crewGo(i), leap = unit((t - go) / FLIGHT);
     // From here on the ship carries them
     if (leap >= 1) return;
@@ -838,6 +845,7 @@ export function drawBoarding(c: Pen, g: Run, spots: V[], reduce: boolean) {
 export function drawCrewAboard(c: Pen, g: Run, reduce: boolean) {
   const t = sceneTime(g);
   for (let i = 0; i < 6; i++) {
+    if (!boards(g, crew[i])) continue;
     const age = t - crewGo(i) - FLIGHT;
     if (age < 0) continue;
     const [x, y] = seat(g, i), squash = Math.exp(-age * 14) * Math.cos(age * 30) * 0.2, hop = reduce || age < 0.16 ? 0 : Math.abs(Math.sin(t * 6.4 + i * 1.3)) * (i === 5 ? 5 : 9);

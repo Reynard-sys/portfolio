@@ -1142,7 +1142,7 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boole
   lendHero(a.hero);
   const m = recall(g);
   const leap = g.ending ? clamp((sceneTime(g) - heroGo) / FLIGHT, 0, 1) : 0;
-  if (g.ending && g.trueEnding) {
+  if (g.ending) {
     const w = world.metrics;
     const from = clamp(g.x, w.gatesPierX1 + 250, w.gatesPierX2 - 250);
     drawBoarding(c, g, [-238, -160, -82, 78, 160, 246].map((d) => {

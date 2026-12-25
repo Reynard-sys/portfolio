@@ -1446,7 +1446,7 @@ function buildWorld(): WorldData {
     y: 10840,
     w: 1240,
     h: 640,
-    goal: "Beat Magellan",
+    goal: "Break through Magellan’s defense",
     flow: "down",
     arenaId: "cauldron",
   });
@@ -1715,7 +1715,7 @@ function buildWorld(): WorldData {
   // 34. Ace's Empty Cell (Safe Silk-Soar Practice Spire + Vivre Card + Act II Chimney Breach!)
   addZone({
     id: "ace",
-    name: "Ace’s Empty Cell",
+    name: "Ace’s Cell",
     floor: 7,
     scene: 7,
     biome: "eternal",
@@ -1723,7 +1723,7 @@ function buildWorld(): WorldData {
     y: 16440,
     w: 2600,
     h: 760,
-    goal: "Take the card, then fly up the chimney",
+    goal: "Check the Vivre Card, then fly up the chimney",
     flow: "up",
   });
   // Safe horizontal Clawline + grounded Silk Soar practice balcony!
@@ -2252,7 +2252,7 @@ function buildWorld(): WorldData {
     y: 0,
     w: 1400,
     h: 560,
-    goal: "Beat Magellan before the gates close",
+    goal: "Hold Magellan off until the ship arrives",
     openSky: true,
     flow: "east",
     arenaId: "gates",
@@ -2275,7 +2275,7 @@ function buildWorld(): WorldData {
     triggerX: 8560,
     waves: [["demon"]],
     doors: [{ x: 8280, y: 120, w: 32, h: 440 }],
-    clearMsg: "Magellan falls! The Gates of Justice swing wide!",
+    clearMsg: "Magellan is down on one knee. Board the Navy ship!",
   });
 
   // ============================================================================

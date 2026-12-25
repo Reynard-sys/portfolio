@@ -2,29 +2,20 @@
 import { useEffect, useRef } from "react";
 import type { Run } from "./run";
 import { HOLD, inkMarks, lettersShown, speakers } from "./tale";
-import { drawPortrait } from "./taleArt";
 import s from "./TaleView.module.css";
 
-function Portrait({ g }: { g: Run }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const el = ref.current!, c = el.getContext("2d")!;
-    const size = (el.width = el.height = Math.round(132 * Math.min(2, window.devicePixelRatio || 1)));
-    let request = 0;
-    const loop = () => {
-      request = requestAnimationFrame(loop);
-      const tale = g.tale, beat = tale?.scene.beats[tale.beat];
-      if (!tale || !beat?.who) return;
-      drawPortrait(c, beat.who, size, g.taleCalm ? 1 : tale.total, !g.taleCalm && lettersShown(tale, false) < beat.text.length);
-    };
-    loop();
-    return () => cancelAnimationFrame(request);
-  }, [g]);
-  return <canvas ref={ref} className={s.portrait} aria-hidden="true" />;
-}
-
 /** Whatever the story is saying now, over the live canvas. A press anywhere turns the page. */
-export function Tale({ g, gamepad, compact, onPress }: { g: Run; gamepad: boolean; compact: boolean; onPress: (down: boolean) => void }) {
+export function Tale({
+  g,
+  gamepad,
+  compact,
+  onPress,
+}: {
+  g: Run;
+  gamepad: boolean;
+  compact: boolean;
+  onPress: (down: boolean) => void;
+}) {
   const tale = g.tale;
   // Let go of the button if the scene closes under a finger
   const press = useRef(onPress);
@@ -56,25 +47,38 @@ export function Tale({ g, gamepad, compact, onPress }: { g: Run; gamepad: boolea
       onLostPointerCapture={() => onPress(false)}
     >
       <i className={s.bar} />
+      {scene.kind !== "mark" && (
+        <header className={s.reel} aria-hidden="true">
+          <span>
+            {scene.title ??
+              (tale.id.startsWith("fight:") ? "Showdown" : tale.id.startsWith("rescue:") ? "New ally" : "Impel Down")}
+          </span>
+          <div>
+            {scene.beats.map((_, i) => (
+              <i key={i} data-past={i < at} data-active={i === at} />
+            ))}
+          </div>
+        </header>
+      )}
       <i className={s.bar} data-low="true" />
       <span className={s.heard} role="status" aria-live="polite">
         {scene.kind === "mark" ? `${scene.title}. ${scene.by}. ` : who ? who.name + ": " : at === 0 ? scene.title + ". " : ""}
         {beat.text}
       </span>
-      {scene.kind === "paint" && at === 0 && <strong className={s.title} aria-hidden="true">{scene.title}</strong>}
       {scene.kind === "mark" ? (
         <div className={s.note} aria-hidden="true">
           <small>{scene.title}</small>
           {words}
           <em>{scene.by}</em>
-          <small>Note {read} of {inkMarks.length}</small>
+          <small>
+            Note {read} of {inkMarks.length}
+          </small>
         </div>
       ) : (
         <div className={s.box}>
-          {who && <Portrait g={g} />}
           <div>
             {who && (
-              <div className={s.name} aria-hidden="true">
+              <div key={beat.who} data-hero={beat.who === "luffy"} className={s.name} aria-hidden="true">
                 <strong>{who.name}</strong> <small>{who.title}</small>
               </div>
             )}
@@ -84,7 +88,8 @@ export function Tale({ g, gamepad, compact, onPress }: { g: Run; gamepad: boolea
       )}
       <div className={s.keys}>
         <span data-done={shown >= beat.text.length}>
-          <kbd>{compact ? "Tap" : gamepad ? "A" : "Space"}</kbd> {at === scene.beats.length - 1 ? "Close" : "Next"}
+          <kbd>{compact ? "Tap" : gamepad ? "A" : "Space"}</kbd>{" "}
+          {shown < beat.text.length ? "Reveal" : at === scene.beats.length - 1 ? "Close" : "Next"}
         </span>
         {scene.beats.length > 1 && (
           <span>

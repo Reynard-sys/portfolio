@@ -1,6 +1,6 @@
 # The Great Escape · Impel Down
 
-Open `/play/escape` and choose **Begin descent**. The first goal is to reach Ace before the transfer. The Vivre Card points into the prison. Once you reach the empty cell, take the ember and escape through the Lockdown Switchback and the rising-lava Abyss.
+Open `/play/escape` and choose **Begin descent**. The first goal is to reach Ace before the transfer. The Vivre Card points into the prison. At Ace’s cell, check which way the card pulls. Chase the convoy back to the surface through the Lockdown Switchback and the rising-lava Abyss.
 
 ## Controls
 
@@ -31,8 +31,8 @@ A beaten keeper drops what it was guarding. Walk up and press **R** (**↑** on 
 
 ### Map, story and defeat
 
-- **M** opens the hand-inked map ([Atlas.tsx](../src/app/play/escape/breakout/Atlas.tsx)). Its Notebook replays any scene or wall note already seen.
-- Story scenes are in [tale.ts](../src/app/play/escape/breakout/tale.ts). Press a button to turn the page, or hold Escape to skip.
+- **M** opens the hand-inked map ([Atlas.tsx](../src/app/play/escape/breakout/Atlas.tsx)). Choose **Notebook** for a recap, to replay unlocked scenes and conversations before the finale, or to reread any of the ten wall notes you’ve found.
+- Cutscenes play automatically. Press **Space** or **A**, or tap the screen, to reveal the rest of a line. Press again to advance, or hold to skip the scene. With reduced motion enabled, advance each shot at your own pace.
 - After a defeat he wakes at the last Den Den Mushi, with no menu in between.
 
 Strike enemies to build Haki. A cast costs three Haki. A heal costs five and returns two hearts, and you can start one in the air, where you sink slowly while it lasts. Walk past a Den Den Mushi on its platform to set your return point. Rest there to refill health and Haki or change crests. Your active Den Den Mushi pulses in mint on both the mini-map and full chart. Before the first one, a defeat sends you back to the dock.
@@ -126,7 +126,7 @@ Map shortcuts: **WASD** pans, scroll/pinch or **+/−** zooms, **C** locates you
 | 4 · Blazing Hell | Claim Double Jump in Warden’s Armory, a foundry run in three movements over lava (Clawline, wings, then both with a saw). The ore walk above carries you home to Magma Hub. Then plunge into The Boiling Cauldron to survive Magellan. | Descend west to Searing Block (lava Clawline, moving lava ferry, saw) for Inazuma & `Short45` thermal chimney. From the end of the armory, drop through the Prism Shaft into Light-Light Labyrinth, which runs back west under the foundry for Light and lets out above the Cauldron. |
 | 5 · Freezing Hell | Push west through Glacier Outpost and Blizzard Pass (hinged ice floors to a rhythm: two beats, a crossing, three beats) while poisoned. Drop through the western trapdoor to reach Newkama Land. | Climb the crystal shelf & Wingmould at Blizzard Pass to reach Frostbyte Cavern for Ice and the Level 4 Thermal Shortcut Lever (`Short45`). |
 | 5.5 · Newkama Land | Meet Ivankov to cure the poison, awaken Gear 5, and unlock Conqueror’s Haki Burst & the Secret Tunnel to Level 6. | Equip the new crest at the next Den Den Mushi. |
-| 6 · Eternal Hell | Rescue Jinbe and claim **Silk Soar (`Soar`)** across The Deepest Cells (dark-space Clawline ring, Wingmould & saw chasm). Practice grounded Silk Soar in Ace’s Empty Cell, take Ace’s Vivre Card (**Flame**), rest at Safe Cell #6B, and launch up the Red Alert chimney via Silk Soar. | Drop below Eternal Hub into Forgotten Wing for Dark, then climb back by the hanging wall & Wingmoulds (with a second chance at Blackbeard’s Clash mid-switchback). |
+| 6 · Eternal Hell | Rescue Jinbe and claim **Silk Soar (`Soar`)** across The Deepest Cells (dark-space Clawline ring, Wingmould & saw chasm). Practice grounded Silk Soar in Ace’s Cell, check Ace’s Vivre Card (**Flame**), rest at Safe Cell #6B, and launch up the Red Alert chimney via Silk Soar. | Drop below Eternal Hub into Forgotten Wing for Dark, then climb back by the hanging wall & Wingmoulds (with a second chance at Blackbeard’s Clash mid-switchback). |
 
 ### Act II · Red Alert & Escape the Abyss
 
@@ -138,13 +138,14 @@ Map shortcuts: **WASD** pans, scroll/pinch or **+/−** zooms, **C** locates you
    - *Chapter 2 · The Void Lake Relay* (`bulkhead` lower): 2,400px continuous east-to-west horizontal dash across Clawline rings, Wingmoulds, patrolling sawblade, crumbling ledge, Skullwing flyers, Chapter 2 Sanctuary, moving lava ferry, Void Orb, and western thermal updraft.
    - *Chapter 3 · Cogwork Ascent* (`bulkhead` upper): out along a ring and three wings to the Chapter 3 Sanctuary, then home above the same line through ring, wing, wing, ring.
    - *Chapter 4 · The Spiked Silk-Soar Chimney*: Land on the Golden Summit Altar flanked by chimney thorns (with a fallback recovery ledge & Void Orb). Charge **Silk Soar** (**W + Q** or **Up + Space** in the golden beacon) straight through the `0m` aperture into Surface Doors! Breaching sea level (`escaped:abyss`) slams the Abyssal Bulkhead shut behind you.
-5. **Gates of Justice (`0m`)**: Rest at Safe Cell #9 and defeat Venom Demon Magellan before the gates close. All six rescues unlock the **Breakout Squad** true ending.
+5. At the **Gates of Justice (`0m`)**, rest at Safe Cell #9 and defeat Venom Demon Magellan. Board a stolen Navy ship bound for Marineford. Recruiting all six allies unlocks **Six allies, one farewell**.
 
 ## Implementation and verification
 
 The active campaign lives in [breakout](../src/app/play/escape/breakout/).
 - [world.ts](../src/app/play/escape/breakout/world.ts) builds the continuous 10,400×18,400 Impel Down geometry, greedy-meshed bedrock, platforms (`flip`, `motion`, `motionX`, `lift`, `rest`, `crumble`), traversal hazards (`saw`, `retract`, `wingmould`, `spring`, `ring`, `orb`, `updraft`, `soar`, `boulder`), landmarks, arenas, and items.
 - [run.ts](../src/app/play/escape/breakout/run.ts) advances at 60 fixed steps per second with horizontal-only Clawline physics, grounded **Silk Soar** charging (`soarCharge`, `clawHeld`), whole-tick coyote/buffer timers, moving ferry jump momentum, and rising Venom/Abyss chases.
+- [tale.ts](../src/app/play/escape/breakout/tale.ts) defines dialogue, scene timing and notebook entries. [cinema.ts](../src/app/play/escape/breakout/cinema.ts) animates the cutscenes and [taleArt.ts](../src/app/play/escape/breakout/taleArt.ts) stages conversations.
 - [draw.ts](../src/app/play/escape/breakout/draw.ts) renders the sculpted cavern scenery, dynamic lighting, particles, contraptions, Clawline harpoon, Silk Soar charge effects, and character animations.
 - [foes.ts](../src/app/play/escape/breakout/foes.ts) runs every foe’s attacks, posture, turns and movement. [keepers.ts](../src/app/play/escape/breakout/keepers.ts) holds the bosses’ attacks and rules, and [shots.ts](../src/app/play/escape/breakout/shots.ts) moves projectiles and pools.
 - [crest.ts](../src/app/play/escape/breakout/crest.ts) holds what each Devil Fruit crest changes about strikes and casts.

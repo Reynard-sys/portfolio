@@ -30,7 +30,7 @@ import {
 } from "./world";
 import type { Input, Cue } from "../engine";
 import { bodies, clamp, helpless, makeFoe, moveOf, setAct, stagger, steady, stepFoe, type Foe } from "./foes";
-import { begin, catchUp, dueTale, inkMarks, scenes, stepTelling, type InkMark, type Telling } from "./tale";
+import { begin, catchUp, dueTale, inkMarks, scenes, stepTelling, type InkMark, type Shot as SceneShot, type Telling } from "./tale";
 import { boonOf } from "./boons";
 import { makeBolt, stepShots, strikeShots, type Bolt, type Shot } from "./shots";
 import { castArt, dropArt, finishArt, stepFlurry, stepStrike, stepTouch, stepVortex, touch, strongArt } from "./crest";
@@ -207,14 +207,37 @@ export const keeperNames: Partial<Record<Kind, readonly [string, string]>> = {
   hanny: ["Hannyabal", "Vice Warden of Impel Down"],
   venom: ["Magellan", "Chief Warden of Impel Down"],
   demon: ["Magellan", "Hell’s Judgment"],
-  tally: ["The Tallyman", "Clerk of the Undertow"],
+  tally: ["The Tallyman", "Clerk of Eternal Hell"],
+};
+
+const shotCues: Partial<Record<SceneShot, [number, Cue][]>> = {
+  orders: [[0.42, "cut"]],
+  card: [[0.24, "relicHum"]],
+  descent: [[0.14, "shade"]],
+  venom: [[0.46, "hurt"]],
+  shelter: [[0.28, "shutter"]],
+  treatment: [[0.42, "crystal"]],
+  recovery: [[0.56, "heal"]],
+  cell: [[0.35, "clink"]],
+  climbing: [[0.26, "break"]],
+  wake: [[0.45, "slam"]],
+  switch: [[0.43, "shutter"]],
+  gates: [[0.08, "shutter"], [0.94, "gateSealed"]],
 };
 
 export const story: Record<string, string> = {
+  block: "A red nose pokes through the bars. Someone’s trying to pick the lock.",
+  watch: "The trees are blades. Even the grass cuts.",
+  pens: "A wax key is melting between the bars.",
+  sear: "Fresh scissor marks run straight through the stone.",
+  snow: "The footprints turn west. Somewhere underfoot, a crowd is singing.",
+  vault: "A voice above the cells is asking for news of Whitebeard.",
+  landing: "Navy orders · Pull every ship away from the prison.",
+  station: "The prisoners are passing wax keys from hand to hand.",
   kennels: "Strike down on the wings to bounce and refresh your dash.",
   bridge: "The Sphinx is awake. Blue ledges buy you time.",
   shaft: "Venom rising. Swing between the rings and kick off the outer walls.",
-  threshold: "Rest here first. Something is breathing below.",
+  threshold: "Rest here before the furnace shaft.",
   bulkhead: "Outrun the rising lava. Daylight is above.",
 };
 
@@ -619,8 +642,8 @@ export class Run {
   }
   /** Opens a scene, once. Notes in ink may be read again. */
   tell(id: string): boolean {
-    if (!this.tales || (!id.startsWith("ink:") && this.has("tale:" + id))) return false;
-    this.tale = begin(id);
+    if (!this.tales || !scenes[id] || (!id.startsWith("ink:") && this.has("tale:" + id))) return false;
+    this.tale = begin(id, this);
     this.notice = 0;
     if (this.tale.scene.beats[0].toll) this.cue("slam");
     return true;
@@ -629,6 +652,13 @@ export class Run {
   private stepTale(a: Controls) {
     const t = this.tale!;
     const beat = t.beat;
+    const { shot, secs } = t.scene.beats[beat];
+    // Keep effects on the simulation clock. Skipping cannot leave a delayed impact behind.
+    if (shot && secs && !this.taleCalm) {
+      for (const [at, sound] of shotCues[shot] ?? []) {
+        if (t.age < at * secs && t.age + dt >= at * secs) this.cue(sound);
+      }
+    }
     this.taleTime += dt;
     this.clock += dt;
     this.trauma = Math.max(0, this.trauma - 2.8 * dt);
@@ -804,7 +834,7 @@ export class Run {
 
   /** The same scene again, from the notebook. */
   retell(id: string) {
-    if (scenes[id]) this.tale = begin(id);
+    if (scenes[id]) this.tale = begin(id, this);
   }
   /** Draws with everything that moves part of the way between two ticks. */
   between(alpha: number, paint: () => void) {
@@ -968,7 +998,7 @@ export class Run {
       if (it.type === "ally") return `Rescue ${it.label}`;
       if (it.type === "switch") return `Flip ${it.label}`;
       if (it.type === "boon") return `Claim ${it.label}`;
-      if (it.type === "story") return it.id === "Ivankov" ? "Speak to Ivankov" : "Take Vivre Card";
+      if (it.type === "story") return it.id === "Ivankov" ? "Speak to Ivankov" : "Check Vivre Card";
       return `Take ${it.label}`;
     }
     if (this.inkMark) return "Read the note";
@@ -1020,7 +1050,7 @@ export class Run {
     }
     if (it.id === "Ivankov") {
       this.mark("Ivankov", "Gear 5", "Burst");
-      this.taleHold = 3;
+      this.tell("cured");
       this.hp = this.maxHP;
       this.haki = this.maxHaki;
       this.effect(it, "#fff2c9", 125, 5);
@@ -1030,16 +1060,19 @@ export class Run {
     }
     if (it.id === "Flame") {
       this.mark("Flame");
-      this.taleHold = 1.6;
+      this.tell("bell");
       this.effect(it, "#ff7d47", 125, 5);
       this.say("Flame Crest claimed · Red alert. The chimney above is open", 5.0);
-      this.cue("alert");
+      if (!this.tales) this.cue("alert");
       return;
     }
     this.mark(it.id);
     // The alpha wore the key to its own door
     if (it.id === "Dash") this.mark("Key");
-    if (it.type === "ally") this.taleHold = 2.6;
+    if (it.type === "ally") {
+      this.taleHold = 2.6;
+      if (this.tales) this.invuln = Math.max(this.invuln, this.taleHold + 0.5);
+    }
     if (it.id.startsWith("meat")) this.hp = this.maxHP;
     if (it.id.startsWith("haki")) this.haki = this.maxHaki;
     this.effect(it, "#ffe39c", 86, 3);
@@ -1053,7 +1086,11 @@ export class Run {
       this.say("Cargo Lift rising! Defend the deck!", 3.2);
       this.cue("shutter");
       const liftArena = world.arenaById.lift;
-      if (liftArena && !this.has("clear:lift")) this.startArena(liftArena);
+      if (liftArena && !this.has("clear:lift")) {
+        // The lever starts this fight directly, outside the proximity triggers.
+        if (this.tell("fight:lift")) this.taleArena = liftArena;
+        else this.startArena(liftArena);
+      }
     } else if (it.id === "West" || it.id === "East") {
       const both = this.has("West") && this.has("East");
       this.say(
@@ -1135,7 +1172,7 @@ export class Run {
       this.activeArena = undefined;
       this.ending = 3.8;
       this.cue("slam");
-      this.say(this.trueEnding ? "“Everybody aboard!”" : "“Keep going, Straw Hat!”", 3.8);
+      this.say("Get aboard the Navy ship!", 3.8);
       return;
     }
     this.mark("clear:" + a.id);
@@ -2966,7 +3003,7 @@ export class Run {
         const ascent = nextZone.floor >= 8;
         const d = depthAtY(this.y);
         this.floorBanner = ascent
-          ? `RED ALERT · ${floors[nextZone.floor]}`
+          ? floors[nextZone.floor]
           : `LEVEL ${floorNumber[nextZone.floor]} · ${floors[nextZone.floor]}`;
         this.floorBannerSub = ascent
           ? `ACT II ASCENT · ${d === 0 ? "0m SURFACE" : d + "m"} ▲`
@@ -2983,7 +3020,7 @@ export class Run {
       if (this.trail.length > 500) this.trail.shift();
     }
 
-    if (this.tales) {
+    if (this.tales && !this.claiming) {
       this.taleHold = Math.max(0, this.taleHold - dt);
       const calm = this.onGround && !this.dying && !this.hurt && !this.taleHold && !this.activeArena && !this.sphinxActive && !this.venomActive && !this.abyssActive;
       const due = calm ? dueTale(this) : undefined;

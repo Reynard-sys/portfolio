@@ -434,7 +434,7 @@ export function Atlas({ g, actions }: { g: Run; actions: ReactNode }) {
         data-pinning={pinning}
         data-grabbing={grabbing}
         role="img"
-        aria-label={`Orsa Vell’s chart. You are in ${g.zone.name}. The ember points to ${chart.objective.label}.`}
+        aria-label={`Impel Down · Prison chart. You are in ${g.zone.name}. The ember points to ${chart.objective.label}.`}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
@@ -442,7 +442,7 @@ export function Atlas({ g, actions }: { g: Run; actions: ReactNode }) {
       />
       <header className={s.title}>
         <div>
-          <small>Orsa Vell’s chart</small>
+          <small>Impel Down · Prison chart</small>
           <h2>{g.zone.name}</h2>
           <p>
             {percent}% charted<i />
@@ -876,7 +876,7 @@ function soundings(c: CanvasRenderingContext2D, w: number, h: number, sy: (y: nu
   }
 }
 
-/** Orsa's own mark: a rope ring with a bell hung in it, always pointing up and out. */
+/** The chart's compass: a rope ring with a bell hung in it, always pointing up and out. */
 function knot(c: CanvasRenderingContext2D, x: number, y: number) {
   c.save();
   c.translate(x, y);
