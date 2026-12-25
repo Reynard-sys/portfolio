@@ -127,7 +127,7 @@ const NEVER = -1e9;
 
 export const PHYSICS = {
   RUN_SPEED: 360,
-  SPRINT_SPEED: 620,
+  SPRINT_SPEED: 580,
   RAIL_SPEED: 660,
   GROUND_ACCEL: 5000,
   GROUND_TURN: 8800,
@@ -1918,7 +1918,7 @@ export class Run {
       this.dashDir = dir !== 0 ? Math.sign(dir) : this.face;
       this.sprintArmed = true;
       this.face = this.dashDir;
-      this.dashCD = (this.has("Jinbe") ? 0.72 : 1) * (this.onGround ? 0.64 : 0.48);
+      this.dashCD = (this.has("Jinbe") ? 0.72 : 1) * (this.onGround ? 0.7 : 0.48);
       this.airDash = false;
       this.dive = false;
       this.cut = false;

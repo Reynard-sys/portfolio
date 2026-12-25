@@ -61,7 +61,7 @@ test("holding dash turns into a sprint that lasts through a jump and ends on rel
   const walk = leap(false);
   const run = leap(true);
   assert.equal(walk.speed, 360);
-  assert.equal(run.speed, 620);
+  assert.equal(run.speed, 580);
   assert.ok(run.distance > walk.distance * 1.3 && run.distance < walk.distance * 1.62);
   // Dash was released in the air: speed held to the landing, then settled
   for (let i = 0; i < 6; i++) step(run.g, { dir: 1 });

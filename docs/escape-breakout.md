@@ -36,7 +36,7 @@ The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/fe
 - A held jump rises 180.5 px in 24 ticks and lands back at its starting height in 44 ticks. At a run it covers about 271 px. Releasing after one tick gives a 50 px hop.
 - You have seven ticks to jump after walking off an edge. A jump pressed up to eight ticks early can fire on landing. Releasing it before landing gives a short hop.
 - A dash and jump together carry speed forward. Brake or reverse to drop the extra speed. Once Double Jump is unlocked you can interrupt an air dash with it.
-- Hold Dash past the end of a dash to sprint at 620 px/s, up from 360. A jump keeps that speed until you land, even if you let go of Dash in the air. Reversing, stopping or taking a hit ends the sprint.
+- Hold Dash past the end of a dash to sprint at 580 px/s, up from 360. A jump keeps that speed until you land, even if you let go of Dash in the air. Reversing, stopping or taking a hit ends the sprint.
 - Falling within 26 px below a ledge while pressing toward it pulls you up onto it. An air dash that clips a beam by 12 px or less slides under it.
 - Strikes that land push you back a little and push small foes back further. Damage always throws you away from the blow, then leaves you untouchable for 1.3 seconds.
 - The camera holds still through an ordinary jump. It rests against walls, floors and ceilings, and opens downward when a pit or a long fall is ahead.
