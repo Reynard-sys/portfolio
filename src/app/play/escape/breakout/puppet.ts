@@ -1,0 +1,498 @@
+import type { Pen } from "../cel";
+
+/**
+ * Drawings that bend. Each cel is a 16×16 sheet of rubber pinned to a few joints,
+ * so a guard breathes, swings from the shoulder and wobbles when struck.
+ * One WebGL canvas bends every visible character, and the 2D scene copies them in.
+ */
+
+/** Joints in cel pixels. A limb is a path from its root to its tip. */
+export type Joint = readonly [number, number];
+export type Rig = {
+  feet: number;
+  hip: Joint;
+  chest: Joint;
+  /** Neck, then crown. */
+  head?: readonly [Joint, Joint];
+  /** Shoulder, hand, then weapon tip. */
+  arm?: readonly Joint[];
+  off?: readonly Joint[];
+  tail?: readonly Joint[];
+  wingA?: readonly Joint[];
+  wingB?: readonly Joint[];
+  /** Hem of a coat, or the ends of dripping venom. */
+  hem?: Joint;
+  /** Lower jaw. */
+  jaw?: Joint;
+  footA?: Joint;
+  footB?: Joint;
+};
+
+/** How a pose is bent. Angles in radians, distances in cel pixels, all zero at rest. */
+export type Bend = {
+  /** Whole body, about the feet. */
+  x: number; y: number; rot: number; sx: number; sy: number;
+  /** The spine curves forward (+) or back (−). */
+  lean: number;
+  head: number; jaw: number; arm: number; off: number; tail: number; wing: number; hem: number;
+  /** Chest swells with breath. */
+  chest: number;
+  /** Feet lift and swing for a walk. */
+  stepA: number; stepB: number; liftA: number; liftB: number;
+};
+export const REST: Bend = {
+  x: 0, y: 0, rot: 0, sx: 1, sy: 1, lean: 0, head: 0, jaw: 0, arm: 0, off: 0, tail: 0, wing: 0, hem: 0,
+  chest: 0, stepA: 0, stepB: 0, liftA: 0, liftB: 0,
+};
+export const bendKeys = Object.keys(REST) as (keyof Bend)[];
+
+/** Colour that washes over a character: a hit, frost, fire, the light of the room. */
+export type Wash = {
+  flash: number;
+  tint: readonly [number, number, number];
+  amount: number;
+  rim: readonly [number, number, number];
+  /** 0 is whole, 1 is gone. */
+  burn: number;
+  shade: number;
+};
+
+const N = 15;
+const VERTS = (N + 1) * (N + 1);
+/** Room around the cel for a raised axe or a thrown-back head. */
+const PAD = 0.42;
+
+const smooth = (a: number, b: number, v: number) => {
+  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Which mesh corners have ink under them, so a fallen body can be laid on what is really drawn. */
+const inked = new Map<string, Uint8Array>();
+const pixels = new WeakMap<HTMLImageElement, CanvasRenderingContext2D>();
+function ink(p: Puppet) {
+  const key = `${p.sheet.src}:${p.sx}:${p.sy}`;
+  let found = inked.get(key);
+  if (found) return found;
+  let c = pixels.get(p.sheet);
+  if (!c) {
+    const sheet = document.createElement("canvas");
+    sheet.width = p.sheet.naturalWidth;
+    sheet.height = p.sheet.naturalHeight;
+    c = sheet.getContext("2d", { willReadFrequently: true })!;
+    c.drawImage(p.sheet, 0, 0);
+    pixels.set(p.sheet, c);
+  }
+  const { data } = c.getImageData(p.sx, p.sy, p.size, p.size);
+  inked.set(key, (found = new Uint8Array(VERTS)));
+  for (let r = 0, i = 0; r <= N; r++)
+    for (let q = 0; q <= N; q++, i++) {
+      let hits = 0;
+      for (let dy = -6; dy <= 6; dy += 3)
+        for (let dx = -6; dx <= 6; dx += 3) {
+          const x = Math.round((q / N) * p.size) + dx;
+          const y = Math.round((r / N) * p.size) + dy;
+          if (x >= 0 && y >= 0 && x < p.size && y < p.size && data[(y * p.size + x) * 4 + 3] > 120) hits++;
+        }
+      if (hits > 6) found[i] = 1;
+    }
+  return found;
+}
+
+/** Weight of a point on a limb: 1 along it, fading to 0 off it and at its root. */
+function grip(px: number, py: number, path: readonly Joint[], reach: number, steel = 0) {
+  let best = 1e9;
+  let along = 0;
+  let run = 0;
+  let total = 0;
+  for (let i = 1; i < path.length; i++) total += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+  for (let i = 1; i < path.length; i++) {
+    const [ax, ay] = path[i - 1];
+    const dx = path[i][0] - ax;
+    const dy = path[i][1] - ay;
+    const len = Math.hypot(dx, dy) || 1;
+    const u = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (len * len)));
+    const d = Math.hypot(px - ax - dx * u, py - ay - dy * u);
+    if (d < best) {
+      best = d;
+      along = (run + u * len) / (total || 1);
+    }
+    run += len;
+  }
+  // An axe head is wider than the arm that swings it, and it is steel: it turns as one piece
+  const wide = reach + steel * smooth(0.55, 0.85, along);
+  return (1 - smooth(wide * (steel && along > 0.6 ? 0.8 : 0.45), wide, best)) * smooth(0, 0.34, along);
+}
+
+type Weights = {
+  arm: Float32Array; off: Float32Array; tail: Float32Array; wingA: Float32Array; wingB: Float32Array;
+  head: Float32Array; jaw: Float32Array; hem: Float32Array; chest: Float32Array;
+  footA: Float32Array; footB: Float32Array; spine: Float32Array;
+};
+const weighed = new WeakMap<Rig, Weights>();
+
+/** Skinning weights never change, so each pose is weighed once. */
+function weigh(rig: Rig, size: number): Weights {
+  const known = weighed.get(rig);
+  if (known) return known;
+  const make = () => new Float32Array(VERTS);
+  const w: Weights = {
+    arm: make(), off: make(), tail: make(), wingA: make(), wingB: make(), head: make(), jaw: make(),
+    hem: make(), chest: make(), footA: make(), footB: make(), spine: make(),
+  };
+  const unit = size / 288;
+  for (let r = 0, i = 0; r <= N; r++)
+    for (let q = 0; q <= N; q++, i++) {
+      const px = (q / N) * size;
+      const py = (r / N) * size;
+      if (rig.arm) w.arm[i] = grip(px, py, rig.arm, 46 * unit, rig.arm.length > 2 ? 34 * unit : 0);
+      if (rig.off) w.off[i] = grip(px, py, rig.off, 40 * unit) * (1 - w.arm[i]);
+      if (rig.tail) w.tail[i] = grip(px, py, rig.tail, 44 * unit);
+      if (rig.wingA) w.wingA[i] = grip(px, py, rig.wingA, 62 * unit);
+      if (rig.wingB) w.wingB[i] = grip(px, py, rig.wingB, 62 * unit);
+      const limb = Math.max(w.arm[i], w.off[i], w.tail[i], w.wingA[i], w.wingB[i]);
+      if (rig.head) {
+        const [[nx, ny], [cx, cy]] = rig.head;
+        const reach = Math.max(34 * unit, Math.hypot(cx - nx, cy - ny) * 0.92);
+        const d = Math.hypot(px - (nx + cx) / 2, py - (ny + cy) / 2);
+        w.head[i] = (1 - smooth(reach * 0.55, reach * 1.15, d)) * (1 - limb);
+      }
+      if (rig.jaw) w.jaw[i] = 1 - smooth(8 * unit, 34 * unit, Math.hypot(px - rig.jaw[0], py - rig.jaw[1]));
+      if (rig.hem)
+        w.hem[i] = smooth(rig.chest[1], rig.hem[1], py) * (1 - smooth(20 * unit, 84 * unit, Math.abs(px - rig.hem[0]))) * (1 - w.arm[i]);
+      const cd = Math.hypot(px - rig.chest[0], py - rig.chest[1]);
+      w.chest[i] = (1 - smooth(24 * unit, 82 * unit, cd)) * (1 - limb * 0.7);
+      // Legs start at the hip and are strongest at the sole
+      const low = smooth(rig.hip[1] + 4 * unit, rig.feet, py);
+      if (rig.footA && rig.footB) {
+        const a = Math.hypot(px - rig.footA[0], (py - rig.footA[1]) * 0.55);
+        const b = Math.hypot(px - rig.footB[0], (py - rig.footB[1]) * 0.55);
+        const share = b / (a + b || 1);
+        w.footA[i] = low * smooth(0.36, 0.64, share) * (1 - w.arm[i]);
+        w.footB[i] = low * smooth(0.36, 0.64, 1 - share) * (1 - w.arm[i]);
+      }
+      w.spine[i] = Math.max(0, (rig.hip[1] - py) / Math.max(1, rig.hip[1]));
+    }
+  weighed.set(rig, w);
+  return w;
+}
+
+const VS = `attribute vec2 p;attribute vec2 t;varying vec2 v;void main(){v=t;gl_Position=vec4(p,0.,1.);}`;
+const FS = `precision mediump float;varying vec2 v;uniform sampler2D s;uniform vec4 cell;uniform vec2 px;
+uniform float flash,amount,burn,shade;uniform vec3 tint,rim;
+float h(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*43758.5);}
+float n(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);
+return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+vec4 at(vec2 q){return any(lessThan(q,cell.xy))||any(greaterThan(q,cell.zw))?vec4(0.):texture2D(s,q);}
+void main(){vec4 c=at(v);
+float up=at(v+vec2(0.,-3.2)*px).a,bk=at(v+vec2(-3.,-1.)*px).a;
+float edge=c.a*(1.-min(up,bk));
+vec3 q=c.rgb*shade;
+q+=rim*edge*.85*c.a;
+float l=dot(q,vec3(.3,.59,.11));
+q=mix(q,tint*(l*1.5+.16*c.a),amount);
+q=mix(q,vec3(1.,.98,.93)*c.a,flash);
+float k=1.;
+if(burn>0.){float d=n(v/px*.075)*.7+n(v/px*.21)*.3;k=smoothstep(burn*1.12-.1,burn*1.12,d);
+q+=rim*(1.-smoothstep(0.,.13,abs(d-burn*1.12)))*c.a*1.6;}
+gl_FragColor=vec4(q*k,c.a*k);}`;
+
+type Slot = { x: number; y: number; w: number; h: number };
+export type Puppet = {
+  sheet: HTMLImageElement;
+  /** Cel rectangle in the sheet. */
+  sx: number; sy: number; size: number;
+  rig: Rig;
+  bend: Bend;
+  wash: Wash;
+  /** Height the full cel is drawn at. */
+  height: number;
+  slot?: Slot;
+  /** Where the weapon (or the snout) really is after bending, from the feet, facing right. */
+  tip: [number, number];
+  /** A body on its way down or lying there. Whatever part hangs lowest rests on the floor. */
+  lies?: boolean;
+};
+
+class Stage {
+  canvas: HTMLCanvasElement;
+  private gl: WebGLRenderingContext | null = null;
+  private lost = false;
+  private at: Record<string, WebGLUniformLocation | null> = {};
+  private textures = new Map<HTMLImageElement, WebGLTexture>();
+  private verts = new Float32Array(VERTS * 4);
+
+  constructor() {
+    this.canvas = document.createElement("canvas");
+    this.canvas.width = this.canvas.height = 1024;
+    this.canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      this.lost = true;
+    });
+    this.canvas.addEventListener("webglcontextrestored", () => {
+      this.lost = false;
+      this.textures.clear();
+      this.boot();
+    });
+    this.boot();
+  }
+
+  get ready() {
+    return !!this.gl && !this.lost;
+  }
+
+  private boot() {
+    const gl = (this.gl =
+      this.gl ?? this.canvas.getContext("webgl2", { premultipliedAlpha: true, alpha: true, antialias: false }) as WebGLRenderingContext | null);
+    if (!gl) return;
+    const make = (type: number, src: string) => {
+      const sh = gl.createShader(type)!;
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      return sh;
+    };
+    const prog = gl.createProgram()!;
+    gl.attachShader(prog, make(gl.VERTEX_SHADER, VS));
+    gl.attachShader(prog, make(gl.FRAGMENT_SHADER, FS));
+    gl.bindAttribLocation(prog, 0, "p");
+    gl.bindAttribLocation(prog, 1, "t");
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      this.gl = null;
+      return;
+    }
+    gl.useProgram(prog);
+    for (const u of ["s", "cell", "px", "flash", "amount", "burn", "shade", "tint", "rim"])
+      this.at[u] = gl.getUniformLocation(prog, u);
+    const index = new Uint16Array(N * N * 6);
+    for (let r = 0, i = 0; r < N; r++)
+      for (let q = 0; q < N; q++) {
+        const a = r * (N + 1) + q;
+        index.set([a, a + 1, a + N + 1, a + 1, a + N + 2, a + N + 1], i);
+        i += 6;
+      }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.enableVertexAttribArray(0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 16, 8);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.SCISSOR_TEST);
+  }
+
+  private texture(img: HTMLImageElement) {
+    const gl = this.gl!;
+    let tex = this.textures.get(img);
+    if (tex) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      return;
+    }
+    tex = gl.createTexture()!;
+    this.textures.set(img, tex);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  /** Packs the cast onto shelves, growing the canvas if a crowd needs it. */
+  private pack(cast: Puppet[], density: number) {
+    const lay = (limit: number) => {
+      let x = 0;
+      let y = 0;
+      let row = 0;
+      for (const p of cast) {
+        const side = Math.min(1000, Math.ceil(p.height * (1 + PAD * 2) * density));
+        if (x + side > this.canvas.width) {
+          x = 0;
+          y += row + 2;
+          row = 0;
+        }
+        if (y + side > limit) return false;
+        p.slot = { x, y, w: side, h: side };
+        x += side + 2;
+        row = Math.max(row, side);
+      }
+      return true;
+    };
+    if (lay(this.canvas.height)) return;
+    this.canvas.width = this.canvas.height = 2048;
+    if (!lay(2048)) for (const p of cast) if (p.slot && p.slot.y + p.slot.h > 2048) p.slot = undefined;
+  }
+
+  render(cast: Puppet[], density: number) {
+    const gl = this.gl!;
+    for (const p of cast) p.slot = undefined;
+    this.pack(cast, density);
+    for (const p of cast) {
+      if (!p.slot) continue;
+      const { slot, size } = p;
+      gl.viewport(slot.x, this.canvas.height - slot.y - slot.h, slot.w, slot.h);
+      gl.scissor(slot.x, this.canvas.height - slot.y - slot.h, slot.w, slot.h);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      this.texture(p.sheet);
+      this.bendMesh(p);
+      gl.bufferData(gl.ARRAY_BUFFER, this.verts, gl.DYNAMIC_DRAW);
+      const tw = p.sheet.naturalWidth;
+      const th = p.sheet.naturalHeight;
+      gl.uniform4f(this.at.cell, (p.sx + 1) / tw, (p.sy + 1) / th, (p.sx + size - 1) / tw, (p.sy + size - 1) / th);
+      gl.uniform2f(this.at.px, 1 / tw, 1 / th);
+      gl.uniform1f(this.at.flash, p.wash.flash);
+      gl.uniform1f(this.at.amount, p.wash.amount);
+      gl.uniform1f(this.at.burn, p.wash.burn);
+      gl.uniform1f(this.at.shade, p.wash.shade);
+      gl.uniform3f(this.at.tint, ...(p.wash.tint as [number, number, number]));
+      gl.uniform3f(this.at.rim, ...(p.wash.rim as [number, number, number]));
+      gl.drawElements(gl.TRIANGLES, N * N * 6, gl.UNSIGNED_SHORT, 0);
+    }
+    gl.flush();
+  }
+
+  private bendMesh(p: Puppet) {
+    const { rig, size, bend: b } = p;
+    const w = weigh(rig, size);
+    const unit = size / 288;
+    const tw = p.sheet.naturalWidth;
+    const th = p.sheet.naturalHeight;
+    const span = size * (1 + PAD * 2);
+    const cosR = Math.cos(b.rot);
+    const sinR = Math.sin(b.rot);
+    // Rotation about a joint by a share of an angle, added to whatever else pulls there
+    let dx = 0;
+    let dy = 0;
+    const turn = (x: number, y: number, jx: number, jy: number, angle: number) => {
+      const c = Math.cos(angle) - 1;
+      const s = Math.sin(angle);
+      dx += (x - jx) * c - (y - jy) * s;
+      dy += (x - jx) * s + (y - jy) * c;
+    };
+    const solid = p.lies ? ink(p) : undefined;
+    let lowest = -1e9;
+    for (let r = 0, i = 0, o = 0; r <= N; r++)
+      for (let q = 0; q <= N; q++, i++) {
+        const px = (q / N) * size;
+        const py = (r / N) * size;
+        dx = dy = 0;
+        if (b.arm && w.arm[i]) turn(px, py, rig.arm![0][0], rig.arm![0][1], b.arm * w.arm[i]);
+        if (b.off && w.off[i]) turn(px, py, rig.off![0][0], rig.off![0][1], b.off * w.off[i]);
+        if (b.tail && w.tail[i]) turn(px, py, rig.tail![0][0], rig.tail![0][1], b.tail * w.tail[i] * w.tail[i]);
+        if (b.wing && w.wingA[i]) turn(px, py, rig.wingA![0][0], rig.wingA![0][1], b.wing * w.wingA[i]);
+        if (b.wing && w.wingB[i]) turn(px, py, rig.wingB![0][0], rig.wingB![0][1], -b.wing * w.wingB[i]);
+        if (b.head && w.head[i]) turn(px, py, rig.head![0][0], rig.head![0][1], b.head * w.head[i]);
+        dy += b.jaw * w.jaw[i] * unit;
+        dx += b.hem * w.hem[i] * unit;
+        if (b.chest) {
+          dx += (px - rig.chest[0]) * b.chest * w.chest[i];
+          dy += (py - rig.chest[1]) * b.chest * w.chest[i] * 1.25;
+        }
+        dx += (b.stepA * w.footA[i] + b.stepB * w.footB[i]) * unit;
+        dy -= (b.liftA * w.footA[i] + b.liftB * w.footB[i]) * unit;
+        const sp = w.spine[i];
+        if (b.lean && sp) {
+          const curve = sp ** 1.45;
+          dx += b.lean * curve * size * 0.42;
+          dy += Math.abs(b.lean) * curve * size * 0.07;
+        }
+        // Whole body: stretch and turn about the point between the feet
+        const lx = (px + dx - size / 2) * b.sx;
+        const ly = (py + dy - rig.feet) * b.sy;
+        const fx = lx * cosR - ly * sinR + size / 2 + b.x * unit;
+        const fy = lx * sinR + ly * cosR + rig.feet + b.y * unit;
+        if (solid?.[i]) lowest = Math.max(lowest, fy);
+        this.verts[o++] = ((fx + size * PAD) / span) * 2 - 1;
+        this.verts[o++] = 1 - ((fy + size * PAD * 1.5) / span) * 2;
+        this.verts[o++] = (p.sx + px) / tw;
+        this.verts[o++] = (p.sy + py) / th;
+      }
+    if (lowest > -1e9) {
+      const drop = ((rig.feet - lowest + Math.min(0, b.y) * unit) / span) * 2;
+      for (let o = 1; o < this.verts.length; o += 4) this.verts[o] -= drop;
+    }
+    // Follow the vertex beside the weapon's tip to find where the bend has carried it
+    const [ax, ay] = rig.arm?.at(-1) ?? rig.head?.[1] ?? rig.chest;
+    const q = Math.round((ax / size) * N);
+    const r = Math.round((ay / size) * N);
+    const v = (r * (N + 1) + q) * 4;
+    const k = p.height / size;
+    p.tip = [
+      (((this.verts[v] + 1) / 2) * span - size * PAD + ax - (q / N) * size - size / 2) * k,
+      (((1 - this.verts[v + 1]) / 2) * span - size * PAD * 1.5 + ay - (r / N) * size - rig.feet) * k,
+    ];
+  }
+}
+
+let stage: Stage | null | undefined;
+
+const decoded = new WeakSet<HTMLImageElement>();
+const waiting = new WeakSet<HTMLImageElement>();
+/** A sheet knows its size long before its pixels arrive, and an early upload is a solid black cel. */
+function whole(img: HTMLImageElement) {
+  if (decoded.has(img)) return true;
+  if (!waiting.has(img) && img.complete && img.naturalWidth) {
+    waiting.add(img);
+    img.decode().then(() => decoded.add(img), () => waiting.delete(img));
+  }
+  return false;
+}
+
+/** Bends the whole cast in one pass. Call once a frame, then `putPuppet` each in order. */
+export function bendCast(cast: Puppet[], density: number) {
+  if (stage === undefined) stage = typeof document === "undefined" ? null : new Stage();
+  const ready = cast.filter((p) => whole(p.sheet));
+  if (stage?.ready && ready.length) stage.render(ready, density);
+}
+
+/** Copies a bent character in with its feet at the origin, facing right. */
+export function putPuppet(c: Pen, p: Puppet) {
+  if (!p.sheet.naturalWidth) return;
+  const k = p.height / p.size;
+  if (stage?.ready && p.slot && decoded.has(p.sheet)) {
+    const side = p.height * (1 + PAD * 2);
+    const { x, y, w, h } = p.slot;
+    c.drawImage(stage.canvas, x, y, w, h, -side / 2, -p.rig.feet * k - p.height * PAD * 1.5, side, side);
+    return;
+  }
+  // Without WebGL the drawing still stretches, leans and turns as a whole
+  c.save();
+  c.translate(p.bend.x * k, p.bend.y * k);
+  c.rotate(p.bend.rot);
+  c.transform(p.bend.sx, 0, -p.bend.lean * 0.42, p.bend.sy, 0, 0);
+  c.globalAlpha *= 1 - p.wash.burn;
+  c.drawImage(p.sheet, p.sx, p.sy, p.size, p.size, -p.height / 2, -p.rig.feet * k, p.height, p.height);
+  c.restore();
+}
+
+/** Every bend is chased by a spring, so poses overshoot, settle and carry follow-through. */
+export class Springs {
+  now: Bend = { ...REST };
+  private speed: Bend = Object.fromEntries(bendKeys.map((k) => [k, 0])) as Bend;
+
+  /** `stiff` is how hard it chases, `loose` how long it rings (1 never rings). */
+  chase(goal: Partial<Bend>, dt: number, stiff = 420, loose = 0.52) {
+    const step = Math.min(dt, 1 / 30) / 2;
+    for (const key of bendKeys) {
+      const soft = key === "tail" || key === "hem" || key === "wing" ? 0.45 : 1;
+      const k = stiff * soft;
+      const damp = 2 * loose * Math.sqrt(k);
+      const target = goal[key] ?? REST[key];
+      for (let i = 0; i < 2; i++) {
+        this.speed[key] += ((target - this.now[key]) * k - this.speed[key] * damp) * step;
+        this.now[key] += this.speed[key] * step;
+      }
+    }
+  }
+  kick(push: Partial<Bend>) {
+    for (const key of bendKeys) this.speed[key] += push[key] ?? 0;
+  }
+  snap(to: Partial<Bend>) {
+    for (const key of bendKeys) if (to[key] !== undefined) this.now[key] = to[key]!;
+  }
+}
