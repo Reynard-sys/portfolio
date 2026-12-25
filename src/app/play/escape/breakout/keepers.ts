@@ -147,21 +147,21 @@ const bull: Record<string, Move> = {
     then: (e, g) => (Math.abs(g.y - e.y) > 90 ? "uppercut" : roll() < 0.6 ? "homer" : "pound"),
   },
   homer: {
-    clip: "sweep", wind: 0.44, live: 0.16, rest: 0.72, near: [0, 190], weight: 2.6, parry: true, track: 0.55, damage: 1,
+    clip: "sweep", wind: 0.44, live: 0.16, rest: 0.95, near: [0, 190], weight: 2.6, parry: true, track: 0.55, damage: 1,
     boxes: () => [[-40, -88, 150, -12]],
     onLive: (e) => void (e.vx = e.face * 260),
     during: (e) => void (e.beat === "live" && (e.vx *= 0.9)),
     then: (e) => (e.phase > 1 && e.recent.at(-2) !== "homer" ? "back" : undefined),
   },
   back: {
-    clip: "sweep", wind: 0.32, live: 0.16, rest: 0.78, weight: 0, parry: true, track: 1,
+    clip: "sweep", wind: 0.32, live: 0.16, rest: 1, weight: 0, parry: true, track: 1,
     boxes: () => [[-40, -88, 150, -12]],
     onLive: (e) => void (e.vx = e.face * 300),
     during: (e) => void (e.beat === "live" && (e.vx *= 0.9)),
     then: () => (roll() < 0.6 ? "pound" : undefined),
   },
   pound: {
-    clip: "overhead", wind: 0.62, live: 0.14, rest: 0.95, near: [0, 230], weight: 2.4, parry: true, track: 0.6,
+    clip: "overhead", wind: 0.62, live: 0.14, rest: 1.2, near: [0, 230], weight: 2.4, parry: true, track: 0.6,
     boxes: () => [[-10, -176, 138, 0]],
     onLive: (e, g) => {
       e.vx = 0;
@@ -172,7 +172,7 @@ const bull: Record<string, Move> = {
     },
   },
   uppercut: {
-    clip: "rise", wind: 0.36, live: 0.2, rest: 0.8, near: [0, 150], parry: true, track: 0.7,
+    clip: "rise", wind: 0.36, live: 0.2, rest: 0.95, near: [0, 150], parry: true, track: 0.7,
     weight: (e, g) => (g.y < e.y - 90 ? 3.4 : 0.15),
     boxes: () => [[-50, -232, 104, -60]],
   },
@@ -313,7 +313,7 @@ const magellan: Record<string, Move> = {
     },
   },
   chloro: {
-    clip: "exhale", wind: 0.56, live: 0.12, rest: 0.6, near: [160, 1200], weight: 2.2, track: 0.9, call: "Chloro Ball!",
+    clip: "exhale", wind: 0.56, live: 0.12, rest: 0.9, near: [160, 1200], weight: 2.2, track: 0.9, call: "Chloro Ball!",
     onLive: (e, g) => {
       const n = e.phase > 1 ? 2 : 1;
       for (let i = 0; i < n; i++) {
@@ -324,7 +324,7 @@ const magellan: Record<string, Move> = {
   },
   // Swollen like a pufferfish: blows bounce off, then the spit comes in a fan with gaps
   fugu: {
-    clip: "swell", wind: 0.74, live: 0.7, rest: 1.05, near: [0, 620], weight: 2, track: 1, guard: true, call: "Venom Fugu!",
+    clip: "swell", wind: 0.74, live: 0.7, rest: 1.3, near: [0, 620], weight: 2, track: 1, guard: true, call: "Venom Fugu!",
     onWind: (e) => void (e.count = -1),
     during: (e, g, u) => {
       if (e.beat !== "live") return;
@@ -338,7 +338,7 @@ const magellan: Record<string, Move> = {
   },
   // He rides inside his own dragon and comes out of its mouth
   road: {
-    clip: "slide", wind: 0.6, live: 0.62, rest: 0.72, near: [200, 450], weight: 2.2, track: 0.8, element: true, call: "Venom Road!",
+    clip: "slide", wind: 0.6, live: 0.62, rest: 0.95, near: [200, 450], weight: 2.2, track: 0.8, element: true, call: "Venom Road!",
     boxes: () => [[-34, -56, 70, 0]],
     onLive: (e, g) => {
       const a = world.arenaById[e.arenaId ?? ""];

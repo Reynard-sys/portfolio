@@ -770,7 +770,7 @@ export default function Campaign() {
                 <p>
                   Pass a Den Den Mushi on foot to save your return point. Rest there to refill health and
                   Haki or change crests. A heal mends two hearts for five Haki, on foot or in the air, and a
-                  blow breaks it. A cast costs three.
+                  blow breaks it. Step away from a keeper before you try. A cast costs three.
                 </p>
                 <button className={s.primary} onClick={() => show(g ? "chart" : "title")}>
                   Back

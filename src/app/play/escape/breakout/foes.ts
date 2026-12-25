@@ -377,7 +377,7 @@ export function useMove(e: Foe, g: Run, id: string) {
 const PUNISH = 0.34;
 function punish(e: Foe, g: Run) {
   const gap = Math.abs(g.x - e.x);
-  if (!e.boss || g.focus < 0.1 || e.clock < 0.1 || gap > 210 || Math.abs(g.y - e.y) > 90) return false;
+  if (!e.boss || g.focus < 0.1 || e.clock < 0.1 || gap > 210 || Math.abs(g.y - e.y) > 200) return false;
   if (g.enemies.some((o) => o !== e && o.boss && moveOf(o) && o.beat !== "rest")) return false;
   const moves = movesOf(e.kind);
   let best = "";

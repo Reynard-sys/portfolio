@@ -140,10 +140,14 @@ test("a heal costs five Haki, gives two hearts, works in the air and breaks when
   assert.equal(g.hp, 4);
   assert.equal(g.haki, 0);
   g.haki = HEAL_COST;
-  g.y -= 110;
+  g.y -= 200;
   g.onGround = false;
+  g.vy = 0;
+  const from = g.y;
   step(g, { heal: true }, 20);
-  assert.ok(g.focus > 0 && !g.onGround && g.vy <= 80);
+  // He sinks, but far slower than he would fall
+  assert.ok(g.focus > 0 && !g.onGround && g.vy <= 300);
+  assert.ok(g.y - from > 20 && g.y - from < 90, `sank ${g.y - from}`);
   g.invuln = 0;
   g.damage(1);
   assert.equal(g.focus, 0);

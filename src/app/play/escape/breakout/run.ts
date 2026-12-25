@@ -2729,10 +2729,10 @@ export class Run {
     this.held = a.hit;
 
     if (a.heal && !a.hit && this.hp < this.maxHP && this.haki >= HEAL_COST && !this.hurt && !this.claw && !this.soar && !this.dash) {
-      // A bind: brief, costly, and lost to any blow. In the air he hangs while it lasts.
+      // A bind: brief, costly, and lost to any blow. In the air he sinks slowly while it lasts, so it is no hiding place.
       this.focus += dt;
       this.vx *= 0.72;
-      if (!this.onGround) this.vy = Math.min(this.vy, 0);
+      if (!this.onGround) this.vy = Math.min(this.vy, 210);
       if (this.tickCount % 3 === 0)
         this.spawnBurst(this.x, this.y - 32, 2, "#8dffe9", { speed: 150, up: 20, kind: "silk", gravity: -90, life: 0.32 });
       if (this.focus >= this.healTime) {

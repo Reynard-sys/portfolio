@@ -25,7 +25,7 @@ Open `/play/escape` and choose **Begin descent**. The first goal is to reach Ace
 
 Hold Jump for height. After finding **Wall Climb**, press toward a wall to cling and jump away. Unlock the **Horizontal Clawline** in **Level 3 · East Cogwork Gauntlet**, then press **Q** / **V** / **LT** to fire a fast horizontal harpoon that zips into golden rings, Wingmoulds, Void Pogo Orbs, enemies (executing an aerial vault), and walls. Unlock **Silk Soar** in **Level 6 · The Deepest Cells**, then **hold W + Q** (**↑ + LT**) anywhere on solid ground to charge and rocket skyward (press Jump, Dash, Clawline, or Down to cancel mid-air; **Up + Space** also launches inside Golden Soar Beacons). Pogo (**Down + J**) resets your air dash, double jump, and Clawline when rebounding off enemies, Void Orbs, patrolling sawblades, or Wingmoulds. On touchscreens the hand button interacts with nearby objects and the dedicated **Claw** button supports both Clawline taps and holding **↑ + Claw** for Silk Soar, lighting up gold when locked onto a horizontal target or charging.
 
-Strike enemies to build Haki. A cast costs three Haki. A heal costs five and returns two hearts, and you can start one in the air. Walk past a Den Den Mushi on its platform to set your return point. Rest there to refill health and Haki or change crests. Your active Den Den Mushi pulses in mint on both the mini-map and full chart. Before the first one, a defeat sends you back to the dock.
+Strike enemies to build Haki. A cast costs three Haki. A heal costs five and returns two hearts, and you can start one in the air, where you sink slowly while it lasts. Walk past a Den Den Mushi on its platform to set your return point. Rest there to refill health and Haki or change crests. Your active Den Den Mushi pulses in mint on both the mini-map and full chart. Before the first one, a defeat sends you back to the dock.
 
 Blue sanctuary ledges give you a rest during a chase and a place to retry a missed jump. A defeat still sends you to your last Den Den Mushi. Watch the lit rim on a crumbling or flipping platform. It shrinks toward the center as the floor gives way.
 
@@ -52,7 +52,7 @@ The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/fe
 - A blow out of a dash or sprint drives forward and hits harder.
 - The fruit dive is a stomp from a hop and a crater from a long fall. It has a short recovery, so it can't be repeated on the spot.
 - Two common foes may attack at once, three in the last brawls when four or more are left. The late crews gain 15% health for every arm upgrade you carry.
-- Heal within 210 px of a resting keeper and it cuts the rest short: its quickest close blow lands 0.34 s later (`punish` in foes.ts). Healing at a distance or while it staggers is safe.
+- Heal within 210 px of a resting keeper, even in the air above it, and it cuts the rest short: its quickest close blow lands 0.34 s later (`punish` in foes.ts). Healing at a distance or while it staggers is safe.
 - A keeper gets used to techniques: the same trick again within five seconds does less each time (`worn` in run.ts). Crowds in an arena give 0.7 Haki a blow.
 - In an arena, guards, shields and axes throw something at a hero standing on a ledge out of their reach.
 - Wolves leap at a hero on a low ledge, and bats on the Cargo Lift ride up with it.

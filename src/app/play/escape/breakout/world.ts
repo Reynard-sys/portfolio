@@ -118,11 +118,11 @@ export const roster = {
   white: [1, 8, 78, 92],
   axe: [0, 13, 92, 74],
   alpha: [0, 150, 136, 95],
-  bull: [4, 176, 152, 108],
+  bull: [4, 160, 152, 108],
   rhino: [2, 100, 144, 102],
   sphinx: [3, 24, 198, 128],
   hanny: [5, 178, 132, 126],
-  venom: [6, 160, 166, 96],
+  venom: [6, 150, 166, 96],
   demon: [6, 225, 192, 118],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type Kind = keyof typeof roster;
