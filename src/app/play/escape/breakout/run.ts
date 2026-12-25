@@ -841,7 +841,7 @@ export class Run {
 
   get prompt(): string {
     if (this.onSoarBeacon && !this.soar) return "Silk Soar · Up + Jump to launch";
-    if (this.bypass && this.x < world.metrics.bypassX) return "Bon Clay’s hatch · Skip Wave 3";
+    if (this.bypass && this.x < world.metrics.bypassX) return "Bon Clay’s hatch · Skip the last wave";
     const it = this.interactable;
     if (it) {
       if (it.type === "cell") return "Rest · Den Den Mushi";
@@ -949,8 +949,11 @@ export class Run {
       // Keepers wait across the room, in plain sight
       const across = this.x < a.x + a.w / 2 ? 0.74 : 0.26;
       const sx = a.x + a.w * (roster[k][0] <= 8 && k !== "white" && k !== "axe" ? (a.id === "gates" ? 0.5 : across) : [0.76, 0.26, 0.54, 0.88][i % 4]);
+      // Nobody drops in on top of you
+      const near = Math.abs(sx - this.x) < 170;
+      const at = near ? (this.x < a.x + a.w / 2 ? this.x + 190 + i * 24 : this.x - 190 - i * 24) : sx;
       const sy = k === "bat" ? baseY - 145 : baseY;
-      this.enter(k, sx, sy, a.id, i);
+      this.enter(k, at, sy, a.id, i);
     });
     this.waveDelay = 0;
     this.cue("shutter");

@@ -1474,7 +1474,7 @@ function buildWorld(): WorldData {
   // They are guarding something: the far wall is only packed ice
   doorway(3760, 12360, 12920, "freezing", { breakBy: "wall", id: "wallhaki6", hides: { x: 3880, y: 12360, w: 160, h: 560 } });
   carve(3880, 12360, 160, 560, "freezing");
-  item("stat", "haki6", 3960, 12920, "Haki Fragment", ["wallhaki6"]);
+  item("stat", "haki6", 3912, 12920, "Haki Fragment", ["wallhaki6"]);
   sign(2860, 12852, "← Glacier Outpost");
 
   // 26. Glacier Outpost

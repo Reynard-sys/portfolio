@@ -147,7 +147,7 @@ function patrol(x: number, y: number, flying: boolean) {
   const footing = (px: number) => {
     const c = Math.floor(px / TILE);
     const r = Math.floor(y / TILE);
-    return flying || (solid[r * COLS + c] === 1 && solid[(r - 1) * COLS + c] === 0);
+    return flying ? solid[(r - 1) * COLS + c] === 0 : (solid[r * COLS + c] === 1 && solid[(r - 1) * COLS + c] === 0);
   };
   let lo = x;
   let hi = x;

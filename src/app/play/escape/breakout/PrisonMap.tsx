@@ -45,6 +45,7 @@ import {
   type Crest,
   type Item,
   type Zone,
+  zoneAt,
 } from "./world";
 import type { Run } from "./run";
 import s from "./campaign.module.css";
@@ -1280,11 +1281,13 @@ export function PrisonMap({ g }: { g: Run }) {
     }
     for (const it of world.items) {
       if (it.type === "crate") continue;
+      // Some rooms reach a little past their own rectangle
       if (
-        it.x < selectedZone.x ||
-        it.x > selectedZone.x + selectedZone.w ||
-        it.y < selectedZone.y ||
-        it.y > selectedZone.y + selectedZone.h + 40
+        (it.x < selectedZone.x ||
+          it.x > selectedZone.x + selectedZone.w ||
+          it.y < selectedZone.y ||
+          it.y > selectedZone.y + selectedZone.h + 40) &&
+        zoneAt(it.x, it.y - 20).id !== selectedZone.id
       )
         continue;
       const hiddenSecret =
