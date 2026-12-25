@@ -1,5 +1,6 @@
 "use client";
 
+import { calm, stageMargin } from "@/lib/calm";
 import {
   memo,
   useCallback,
@@ -444,7 +445,7 @@ export function TreasureVault({
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    const mountMargin = isLowEndDevice() ? "220px 0px" : "360px 0px";
+    const mountMargin = stageMargin(isLowEndDevice());
     const mountIo = new IntersectionObserver(
       (entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)),
       { rootMargin: mountMargin }
@@ -492,14 +493,17 @@ export function TreasureVault({
       r.lid = r.lidTo;
       paintBoard();
     };
-    import("./treasureChestScene")
-      .then(({ createChestScene }) => {
+    Promise.all([import("./treasureChestScene"), calm()])
+      .then(async ([{ createChestScene }]) => {
         if (cancelled) return;
         const scene = createChestScene({ dark: live.current.isDark, onLost: drop });
         if (!scene) return;
         r.scene = scene;
         scene.attach((live.current.deep && deepHostRef.current) || host);
         measure();
+        // The flat chest stays up until the shaders are built
+        await scene.warm();
+        if (cancelled || r.scene !== scene) return;
         // The first arrival finds the chest shut, and sees it open
         const unseen = stage.getBoundingClientRect().top > innerHeight * 0.7;
         if (!opened.current && unseen && r.lidTo && !reducedRef.current) {

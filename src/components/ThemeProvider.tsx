@@ -12,7 +12,6 @@ import {
   useRef,
   useState,
 } from "react";
-import dynamic from "next/dynamic";
 import {
   applyTheme,
   applyThemeDom,
@@ -24,11 +23,32 @@ import {
 } from "@/lib/theme";
 import { THEME_RUBBER_STAGE_ID } from "@/lib/perfConstants";
 import { initPerfProfile } from "@/lib/perfProfile";
+import { calm, whenIdle } from "@/lib/calm";
 
-const ThemeTransitionOverlay = dynamic(
-  () => import("./ThemeTransitionOverlay").then((m) => m.ThemeTransitionOverlay),
-  { ssr: false }
-);
+// Kept by hand rather than with `dynamic`: React holds a lazy component back about
+// 300ms the first time it appears, which the first click on the switch would feel.
+type Overlay = typeof import("./ThemeTransitionOverlay").ThemeTransitionOverlay;
+let ThemeTransitionOverlay: Overlay | null = null;
+const loadOverlay = async () => {
+  ThemeTransitionOverlay = (await import("./ThemeTransitionOverlay")).ThemeTransitionOverlay;
+};
+
+/** Fetches the cinematic ahead of the click. Safe to call often. */
+export function warmThemeTransition() {
+  loadOverlay().catch(() => {});
+  void import("@/lib/fx/ink").then((m) => m.loadHands());
+}
+
+/** Also compiles both cinematics' shaders, one per quiet moment, so even the first run is smooth. */
+async function rehearseThemeTransitions() {
+  warmThemeTransition();
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const { rehearse } = await import("@/lib/fx/themeCinema");
+  for (const mode of ["blackbeard", "gear5"] as const) {
+    await calm();
+    rehearse(mode);
+  }
+}
 
 interface ThemeContextValue {
   theme: ThemeMode;
@@ -45,7 +65,8 @@ const ThemeContext = createContext<ThemeContextValue>({
 interface TransitionHostHandle {
   start: (next: ThemeMode) => void;
   cancel: () => void;
-  hasActive: () => boolean;
+  /** The theme being changed to, if a change is under way. */
+  target: () => ThemeMode | null;
 }
 
 /**
@@ -74,7 +95,19 @@ const ThemeTransitionHost = forwardRef<
     () => ({
       start(next: ThemeMode) {
         activeTargetRef.current = next;
-        setTransition((prev) => ({ target: next, key: prev.key + 1 }));
+        const show = () => setTransition((prev) => ({ target: next, key: prev.key + 1 }));
+        if (ThemeTransitionOverlay) return show();
+        loadOverlay().then(
+          () => activeTargetRef.current === next && show(),
+          () => {
+            // Offline or a stale deploy: the theme still changes, just without the show.
+            if (activeTargetRef.current !== next) return;
+            activeTargetRef.current = null;
+            onApplyThemeDom(next);
+            onCommitThemeState(next);
+            onFinishTheme(next);
+          }
+        );
       },
       cancel() {
         activeTargetRef.current = null;
@@ -82,11 +115,11 @@ const ThemeTransitionHost = forwardRef<
           prev.target === null ? prev : { target: null, key: prev.key }
         );
       },
-      hasActive() {
-        return activeTargetRef.current !== null;
+      target() {
+        return activeTargetRef.current;
       },
     }),
-    []
+    [onApplyThemeDom, onCommitThemeState, onFinishTheme]
   );
 
   const handleComplete = useCallback(
@@ -98,12 +131,12 @@ const ThemeTransitionHost = forwardRef<
     [onFinishTheme]
   );
 
-  if (transition.target === null) return null;
+  if (transition.target === null || !ThemeTransitionOverlay) return null;
 
   return (
     <ThemeTransitionOverlay
+      key={transition.key}
       targetTheme={transition.target}
-      transitionKey={transition.key}
       onApplyThemeDom={onApplyThemeDom}
       onCommitThemeState={onCommitThemeState}
       onComplete={handleComplete}
@@ -141,7 +174,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       }
     }, 120);
 
-    return () => window.clearInterval(timer);
+    // Have the cinematic on hand before anyone reaches for the switch
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    const unwarm = saveData ? undefined : whenIdle(() => void rehearseThemeTransitions(), 5000);
+
+    return () => {
+      window.clearInterval(timer);
+      unwarm?.();
+    };
   }, []);
 
   const commitInstant = useCallback((mode: ThemeMode) => {
@@ -172,8 +212,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setTheme = useCallback(
     (next: ThemeMode, options?: { instant?: boolean }) => {
-      const hasActive = transitionHostRef.current?.hasActive() ?? false;
-      if (next === themeRef.current && !hasActive) return;
+      // Already there, or already on the way: a double tap must not start it over
+      const heading = transitionHostRef.current?.target() ?? null;
+      if (next === (heading ?? themeRef.current)) return;
 
       const prefersReduced =
         typeof window !== "undefined" &&

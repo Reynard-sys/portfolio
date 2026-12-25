@@ -1,7 +1,8 @@
+import { bake } from "./atmosphere";
 import { dot, type Pen } from "../cel";
 import { pool } from "../prisonArt";
 import {
-  CRUMBLE_SECONDS, flipState, flipWarningLeft, hazardPos, retractState,
+  CRUMBLE_SECONDS, flipState, flipWarningLeft, hazardPos, retractState, springs,
   type Biome, type Hazard, type Landmark, type Platform, type Solid,
 } from "./world";
 
@@ -480,6 +481,8 @@ export function drawLandmark(c: Pen, lm: Landmark, t: number, reduce: boolean) {
   }
 
   if (lm.kind === "crystalSpire") {
+    // Scenery stays dim. Bright ice is always a hazard.
+    c.globalAlpha *= 0.32;
     // Cohesive translucent glacial crystal cluster rooted into snow/rock!
     const cx = lm.x + lm.w / 2;
     const baseY = lm.y + lm.h;
@@ -681,39 +684,8 @@ export function drawBedrockSolid(
   s: Solid,
   camX: number,
   camY: number,
-  showCrackedHint: boolean,
 ) {
   const th = BIOME_THEME[s.biome];
-
-  // --- 1. Interactive Gates, Blast Doors, Cracked Floors, Cracked Walls & Barricades ---
-  if (s.openWhen) {
-    box(c, s.x, s.y, s.w, s.h, INK);
-    if (s.w > s.h) {
-      // Heavy riveted iron blast hatch sealed flush into a shaft floor/ceiling!
-      box(c, s.x + 2, s.y + 4, s.w - 4, s.h - 8, "#291b26");
-      box(c, s.x + 4, s.y + 8, s.w - 8, s.h - 16, "#3d2834");
-      for (let gx = s.x + 24; gx < s.x + s.w - 16; gx += 32) {
-        line(c, gx, s.y + 6, gx, s.y + s.h - 6, "#160d14", 4);
-        dot(c, gx - 12, s.y + 13, 2.3, "#ffbe76");
-        dot(c, gx - 12, s.y + s.h - 13, 2.3, "#ffbe76");
-      }
-      box(c, s.x, s.y, s.w, 4, "#ff9d6e");
-      box(c, s.x, s.y + s.h - 4, s.w, 4, "#ff9d6e");
-    } else {
-      // Vertical forged-iron prison portcullis gate!
-      box(c, s.x + 3, s.y, s.w - 6, s.h, "#140e1a");
-      for (let bx = s.x + 10; bx < s.x + s.w - 6; bx += 14) {
-        box(c, bx, s.y, 5, s.h, "#3e3b52");
-        box(c, bx + 1, s.y, 1.5, s.h, "#9896b8");
-      }
-      for (let by = s.y + 48; by < s.y + s.h - 24; by += 72) {
-        box(c, s.x, by, s.w, 10, "#241d2e");
-        line(c, s.x, by + 2, s.x + s.w, by + 2, "#d8a060", 2);
-      }
-      box(c, s.x - 2, s.y, 4, s.h, "#ff9d6e");
-    }
-    return;
-  }
 
   if (s.closedWhen) {
     // Heavy riveted gilded-iron sea bulkhead deck (slams shut over the 0m Abyssal Aperture!)
@@ -758,44 +730,6 @@ export function drawBedrockSolid(
     box(c, x, y, w, 4, "#ffe69c");
     box(c, x, y + h - 4, w, 4, "#7a5b32");
     line(c, x, y + 4, x + w, y + 4, "#8a602e", 1.5);
-    return;
-  }
-
-  if (s.breakBy === "smash") {
-    box(c, s.x, s.y, s.w, s.h, th.deep);
-    box(c, s.x + 4, s.y + 4, s.w - 8, s.h - 8, th.stone);
-    pool(c, s.x + s.w / 2, s.y + s.h / 2, s.w * 0.55, 42, "#ffaa4444");
-    box(c, s.x, s.y, s.w, 4, "#ffcf76");
-    for (let cx = s.x + 32; cx < s.x + s.w - 24; cx += 46) {
-      line(c, cx, s.y + 2, cx + 14, s.y + 28, "#ffe694", 3);
-      line(c, cx + 14, s.y + 28, cx - 8, s.y + s.h - 4, "#ff8138", 2.5);
-    }
-    return;
-  }
-
-  if (s.breakBy === "wall") {
-    box(c, s.x, s.y, s.w, s.h, INK);
-    box(c, s.x + 4, s.y + 4, s.w - 8, s.h - 8, th.stone);
-    pool(c, s.x + s.w / 2, s.y + s.h / 2, 42, s.h * 0.5, "#ffd47a32");
-    line(c, s.x + s.w * 0.64, s.y + 6, s.x + s.w * 0.26, s.y + s.h * 0.42, "#ffe596", 3);
-    line(c, s.x + s.w * 0.26, s.y + s.h * 0.42, s.x + s.w * 0.7, s.y + s.h * 0.66, "#ffe596", 2.8);
-    line(c, s.x + s.w * 0.7, s.y + s.h * 0.66, s.x + s.w * 0.32, s.y + s.h - 6, "#ff9f4d", 2.5);
-    if (showCrackedHint) {
-      dot(c, s.x + s.w / 2, s.y + s.h * 0.42, 4, "#fff2b8");
-    }
-    return;
-  }
-
-  if (s.breakBy === "barrier") {
-    box(c, s.x, s.y, s.w, s.h, INK);
-    box(c, s.x + 4, s.y + 4, s.w - 8, s.h - 8, "#4f2518");
-    for (let by = s.y + 18; by < s.y + s.h - 14; by += 34) {
-      box(c, s.x + 4, by, s.w - 8, 12, "#783a22");
-      dot(c, s.x + 12, by + 6, 2.5, "#ffd078");
-      dot(c, s.x + s.w - 12, by + 6, 2.5, "#ffd078");
-    }
-    line(c, s.x + 6, s.y + 8, s.x + s.w - 6, s.y + s.h - 8, "#d98c4a", 5);
-    line(c, s.x + s.w - 6, s.y + 8, s.x + 6, s.y + s.h - 8, "#d98c4a", 5);
     return;
   }
 
@@ -1097,27 +1031,6 @@ export function drawSculptedPlatform(c: Pen, p: Platform, fallbackBiome: Biome, 
   }
 
   const drawPlatformBody = () => {
-    // 1. High-Speed Express Rail
-    if (style === "rail") {
-      for (let bx = x + 32; bx < x + w - 24; bx += 84) {
-        c.fillStyle = th.deep;
-        c.beginPath();
-        c.moveTo(bx - 12, y + 18);
-        c.lineTo(bx + 12, y + 18);
-        c.lineTo(bx, y + 36);
-        c.closePath();
-        c.fill();
-      }
-      box(c, x, y, w, 19, INK);
-      box(c, x, y, w, 4, GOLD);
-      box(c, x, y + 12, w, 3, "#9c6434");
-      for (let i = 0; i < w; i += 56) {
-        line(c, x + i + 20, y + 5, x + i + 30, y + 9, GOLD, 2);
-        line(c, x + i + 30, y + 9, x + i + 20, y + 13, GOLD, 2);
-      }
-      return;
-    }
-
     // 2. Heavy Chain-Hoisted Cargo Lift (Silksong Deep Docks forge elevator!)
     if (style === "lift") {
       for (const dx of [44, w - 44]) {
@@ -1144,10 +1057,6 @@ export function drawSculptedPlatform(c: Pen, p: Platform, fallbackBiome: Biome, 
 
     // 3. Suspended Industrial Forged-Iron Truss Catwalk (Silksong Deep Docks / Citadel!)
     if (style === "truss") {
-      if (!p.motion && !p.motionX && p.kind !== "flip" && w >= 120) {
-        drawIronChain(c, x + 18, y - 180, 180, 0.45);
-        drawIronChain(c, x + w - 18, y - 180, 180, 0.45);
-      }
       // Forged triangular corner gussets underneath
       c.fillStyle = INK;
       c.beginPath();
@@ -1277,7 +1186,15 @@ export function drawSculptedPlatform(c: Pen, p: Platform, fallbackBiome: Biome, 
 
     // 7. Serene Hollow Knight Sanctuary Breather Altar (`shrine`)!
     if (style === "shrine") {
+      // The altar yields to a spring on the same deck, so neither is hidden
+      const lift = springs.find((h) => h.y === p.y && h.x > x && h.x < x + w);
       const cx = x + w / 2;
+      c.save();
+      if (lift) {
+        c.translate(lift.x > cx ? x + 42 : x + w - 42, y);
+        c.scale(0.7, 0.7);
+        c.translate(-cx, -y);
+      }
       pool(c, cx, y - 22, 130, 68, "#67ffd438");
       c.fillStyle = th.stone;
       c.strokeStyle = INK;
@@ -1316,11 +1233,12 @@ export function drawSculptedPlatform(c: Pen, p: Platform, fallbackBiome: Biome, 
         const my = y - 24 - ((t * 14 + m * 22) % 68);
         dot(c, mx, my, 1.8, "#c2fff0");
       }
-      for (const dx of [-68, 68]) {
+      if (!lift) for (const dx of [-68, 68]) {
         box(c, cx + dx - 3, y - 16, 6, 16, "#dcd2be");
         dot(c, cx + dx, y - 20 + Math.sin(t * 7 + dx) * 1.5, 4, "#ffe28a");
         pool(c, cx + dx, y - 20, 26, 26, "#ffda7844");
       }
+      c.restore();
       c.fillStyle = INK;
       c.beginPath();
       c.moveTo(x + 4, y + 24);
@@ -1447,6 +1365,31 @@ export function drawSculptedPlatform(c: Pen, p: Platform, fallbackBiome: Biome, 
 }
 
 /** Draw hand-inked creative world hazards (thorny brambles, molten magma, glacial spears, Clawline rings, Void Pogo orbs, updrafts, Silk-Soar beacon, falling boulders, patrolling sawblades, retracting floor spikes, hovering Wingmoulds & pneumatic spring bumpers). */
+/** A shaft of light with no hard sides: thin slices, brightest in the middle. */
+export function column(c: Pen, x: number, w: number, top: number, bottom: number, colors: readonly string[], strength = 1) {
+  // Bell-shaped across and faded at the head, so a beam never shows an edge
+  const image = bake("beam" + colors.join(), 48, 96, (b) => {
+    const tall = b.createLinearGradient(0, 96, 0, 0);
+    colors.forEach((color, i) => tall.addColorStop(i / Math.max(1, colors.length - 1), color));
+    b.fillStyle = tall;
+    b.fillRect(0, 0, 48, 96);
+    b.globalCompositeOperation = "destination-in";
+    const wide = b.createLinearGradient(0, 0, 48, 0);
+    for (let i = 0; i <= 12; i++) wide.addColorStop(i / 12, `rgba(0,0,0,${(Math.sin((i / 12) * Math.PI) ** 1.7).toFixed(3)})`);
+    b.fillStyle = wide;
+    b.fillRect(0, 0, 48, 96);
+    const head = b.createLinearGradient(0, 0, 0, 34);
+    head.addColorStop(0, "rgba(0,0,0,0)");
+    head.addColorStop(1, "#000");
+    b.fillStyle = head;
+    b.fillRect(0, 0, 48, 96);
+  });
+  const base = c.globalAlpha;
+  c.globalAlpha = base * strength;
+  c.drawImage(image, x - w / 2, top, w, bottom - top);
+  c.globalAlpha = base;
+}
+
 export function drawHazard(c: Pen, hz: Hazard, time: number, reduce: boolean, phase: number, pulse = 0) {
   // Reduced motion suppresses ornament, never moving hitboxes or warnings.
   const t = reduce ? 0 : time;
@@ -1919,6 +1862,26 @@ export function drawHazard(c: Pen, hz: Hazard, time: number, reduce: boolean, ph
   if (hz.type === "lava") {
     const hw = hz.w ?? 100;
     pool(c, hz.x + hw / 2, hz.y + 4, hw * 0.65, 96, "#ff681a50");
+    // Heat climbs well above the surface, so a ledge overhead warns before the jump
+    const heat = bake("heat", 64, 32, (b) => {
+      const rise = b.createLinearGradient(0, 0, 0, 32);
+      rise.addColorStop(0, "#ff6a1a00");
+      rise.addColorStop(1, "#ff7a2490");
+      b.fillStyle = rise;
+      b.fillRect(0, 0, 64, 32);
+      b.globalCompositeOperation = "destination-in";
+      const sides = b.createLinearGradient(0, 0, 64, 0);
+      for (const [at, a] of [[0, 0], [0.16, 1], [0.84, 1], [1, 0]]) sides.addColorStop(at, `rgba(0,0,0,${a})`);
+      b.fillStyle = sides;
+      b.fillRect(0, 0, 64, 32);
+    });
+    c.drawImage(heat, hz.x - 40, hz.y - 210, hw + 80, 210);
+    for (let i = 0; i < hw / 46; i++) {
+      const u = (t * 0.3 + i * 0.381) % 1;
+      c.globalAlpha = Math.sin(u * Math.PI) * 0.9;
+      dot(c, hz.x + ((i * 97) % hw), hz.y - u * 200, 1.6 + (i % 3) * 0.7, "#ffb95c");
+    }
+    c.globalAlpha = 1;
     const mg = c.createLinearGradient(0, hz.y, 0, hz.y + hz.h + 40);
     mg.addColorStop(0, "#ffe46b");
     mg.addColorStop(0.28, "#ff601a");
@@ -1928,7 +1891,11 @@ export function drawHazard(c: Pen, hz: Hazard, time: number, reduce: boolean, ph
     for (let i = 0; i < hw; i += 44) {
       const wave = reduce ? 0 : Math.sin(i * 0.08 + t * 2.8) * 4;
       pool(c, hz.x + i + 22, hz.y + 8 + wave, 46, 36, "#ffd24d77");
-      box(c, hz.x + i + 6, hz.y + 2 + wave * 0.5, 24, 6, "#36100a");
+      const crust = 10 + Math.abs(Math.sin(hz.x + i * 1.7)) * 11;
+      c.fillStyle = "#4a160bcc";
+      c.beginPath();
+      c.ellipse(hz.x + i + 20, hz.y + 4 + wave * 0.5, crust, 2.6, 0, 0, Math.PI * 2);
+      c.fill();
     }
     return;
   }
@@ -1960,8 +1927,20 @@ export function drawHazard(c: Pen, hz: Hazard, time: number, reduce: boolean, ph
   }
 
   if (hz.type === "abyss") {
-    box(c, hz.x, hz.y, hz.w!, hz.h + 60, "#04030a");
-    pool(c, hz.x + (hz.w ?? 100) / 2, hz.y + 12, (hz.w ?? 100) * 0.6, 44, "#9e66ff40");
+    // No surface at all: light dies on the way down and motes drift up out of it
+    const w = hz.w ?? 100;
+    const deep = c.createLinearGradient(0, hz.y - 70, 0, hz.y + hz.h);
+    deep.addColorStop(0, "#04020a00");
+    deep.addColorStop(0.7, "#04020af0");
+    deep.addColorStop(1, "#04020a");
+    c.fillStyle = deep;
+    c.fillRect(hz.x, hz.y - 70, w, hz.h + 130);
+    for (let i = 0; i < w / 34; i++) {
+      const u = (t * 0.16 + i * 0.37) % 1;
+      c.globalAlpha = Math.sin(u * Math.PI) * 0.75;
+      dot(c, hz.x + ((i * 61) % w), hz.y + 26 - u * 96, 1.4 + (i % 3) * 0.6, "#c59bff");
+    }
+    c.globalAlpha = 1;
     return;
   }
 
@@ -1972,7 +1951,6 @@ export function drawHazard(c: Pen, hz: Hazard, time: number, reduce: boolean, ph
     c.save();
     c.translate(hz.x, hz.y - 84);
     c.rotate(sway);
-    drawIronChain(c, 0, 0, 68, 0.9);
     c.translate(0, 84);
 
     // Warm crimson-gold outer halo
@@ -2126,13 +2104,7 @@ export function drawHazard(c: Pen, hz: Hazard, time: number, reduce: boolean, ph
     c.save();
 
     // Soft glowing wind column wash
-    const ug = c.createLinearGradient(0, hz.y, 0, topY);
-    ug.addColorStop(0, "rgba(255, 224, 152, 0.24)");
-    ug.addColorStop(0.28, "rgba(210, 246, 255, 0.16)");
-    ug.addColorStop(0.78, "rgba(205, 240, 255, 0.08)");
-    ug.addColorStop(1, "rgba(205, 240, 255, 0)");
-    c.fillStyle = ug;
-    c.fillRect(hz.x - hw / 2, topY, hw, hz.h);
+    column(c, hz.x, hw * 1.25, topY - 60, hz.y, ["#ffe09866", "#d2f6ff44", "#cdf0ff1c"]);
 
     // Subtle brass thermal vent grate anchored at base `hz.y`
     box(c, hz.x - hw * 0.46, hz.y - 6, hw * 0.92, 10, INK);
@@ -2191,21 +2163,9 @@ export function drawHazard(c: Pen, hz: Hazard, time: number, reduce: boolean, ph
     const pulseG = reduce ? 0.9 : 0.8 + 0.2 * Math.sin(t * 3.1);
     c.save();
 
-    // Wide outer golden atmospheric bloom shaft
-    const outer = c.createLinearGradient(0, hz.y, 0, topY);
-    outer.addColorStop(0, `rgba(255, 224, 128, ${(0.34 * pulseG).toFixed(2)})`);
-    outer.addColorStop(0.45, `rgba(255, 238, 178, ${(0.22 * pulseG).toFixed(2)})`);
-    outer.addColorStop(1, "rgba(255, 250, 220, 0.38)");
-    c.fillStyle = outer;
-    c.fillRect(hz.x - hw * 0.72, topY, hw * 1.44, hz.h + 12);
-
-    // Focused radiant core light pillar
-    const core = c.createLinearGradient(hz.x - hw * 0.36, 0, hz.x + hw * 0.36, 0);
-    core.addColorStop(0, "rgba(255, 232, 148, 0)");
-    core.addColorStop(0.5, `rgba(255, 252, 228, ${(0.42 * pulseG).toFixed(2)})`);
-    core.addColorStop(1, "rgba(255, 232, 148, 0)");
-    c.fillStyle = core;
-    c.fillRect(hz.x - hw * 0.36, topY, hw * 0.72, hz.h);
+    // A broad gold bloom around a bright core
+    column(c, hz.x, hw * 1.7, topY - 60, hz.y, ["#ffe08070", "#ffeeb24a", "#fffadc50"], pulseG);
+    column(c, hz.x, hw * 0.8, topY - 60, hz.y, ["#fff8dc88", "#fffce466", "#fffce444"], pulseG);
 
     // Double-helix weaving ascending silk threads
     for (let strand = 0; strand < 3; strand++) {

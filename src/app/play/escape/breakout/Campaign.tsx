@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import {
   Anchor,
   ArrowLeft,
@@ -8,6 +8,7 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronsRight,
+  ChevronsUp,
   Compass,
   Flame,
   Hand,
@@ -23,12 +24,19 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { BOSS_NAMES, MiniMap, PrisonMap } from "./PrisonMap";
+import { leaning } from "./steer";
+import { Tale } from "./TaleView";
+import { chapters, inkMarks } from "./tale";
+import { Atlas } from "./Atlas";
+import { BOSS_NAMES, MiniMap } from "./PrisonMap";
 import { draw, loadArt } from "./draw";
 import { Run, readSave, SAVE, type Save } from "./run";
-import { crests, floorNumber, world, type Crest } from "./world";
-import { GamepadTracker, readGamepads } from "../gamepad";
+import { boonOf } from "./boons";
+import { captives, crests, floorNumber, floors, SOAR_CHARGE, world, type Crest } from "./world";
+import { GamepadTracker, readGamepads, rumble } from "../gamepad";
 import { soundBank } from "../sound";
+import { ambience } from "./score";
+import { combatAudio, voices } from "./voices";
 import s from "./campaign.module.css";
 
 const binding: Record<string, string> = {
@@ -65,21 +73,23 @@ const keys = [
   ["Strike · hold to charge Rubber", "J", "X"],
   ["Pogo (Foes / Saws / Wingmoulds)", "↓ + J", "↓ + X"],
   ["Parry", "E", "LB"],
-  ["Heal · hold still", "F", "B"],
+  ["Heal · hold", "F", "B"],
   ["Crest skill", "K", "RB"],
-  ["Dash", "Shift", "RT"],
+  ["Dash · hold to sprint", "Shift", "RT"],
   ["Clawline (Horizontal)", "Q / V", "LT"],
-  ["Silk Soar (Ground / Beacon)", "Hold W + Q", "Hold ↑ + LT"],
+  ["Silk Soar · hold until it launches", "Hold W + Q", "Hold ↑ + LT"],
   ["Dive in air", "↓ + K", "↓ + RB"],
   ["Haki Burst", "↑ + K", "↑ + RB"],
   ["Toggle Mini-Map", "Tab", "—"],
   ["Map / Pause", "M / Esc", "Start"],
 ];
-const touch = [
+const ways = [
+  ["up", ArrowUp],
   ["left", ArrowLeft],
   ["right", ArrowRight],
-  ["up", ArrowUp],
   ["down", ArrowDown],
+] as const;
+const touch = [
   ["use", Hand],
   ["heal", Heart],
   ["parry", Shield],
@@ -89,8 +99,17 @@ const touch = [
   ["hit", Swords],
   ["jump", ArrowUp],
 ] as const;
+/** What each blow feels like in the hands: milliseconds, heavy motor, light motor. */
+const THUMP: Partial<Record<string, [number, number, number]>> = {
+  pogoHit: [70, 0.45, 0.7],
+  clawLatch: [60, 0.55, 0.35],
+  clawFling: [80, 0.15, 0.5],
+  hit: [50, 0.3, 0.4],
+  hurt: [180, 0.9, 0.7],
+  slam: [220, 1, 0.6],
+};
 const clock = (v: number) => Math.floor(v / 60) + ":" + String(Math.floor(v % 60)).padStart(2, "0");
-type Screen = "title" | "help" | "restart" | Run["panel"];
+type Screen = "title" | "help" | "restart" | "notes" | Run["panel"];
 function KeyList() {
   return (
     <div className={s.keys}>
@@ -104,6 +123,39 @@ function KeyList() {
     </div>
   );
 }
+/** What he has just gained, and the keys for it. It cannot be dismissed by the press that picked it up. */
+function BoonCard({ id, pad, close }: { id: string; pad: 0 | 1 | 2; close: () => void }) {
+  const [ready, setReady] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const wait = setTimeout(() => setReady(true), 650);
+    return () => clearTimeout(wait);
+  }, []);
+  useEffect(() => {
+    if (ready) button.current?.focus();
+  }, [ready]);
+  const boon = boonOf(id);
+  if (!boon) return null;
+  const Icon = boonIcon[id] ?? Sparkles;
+  const Button = boonButton[id];
+  return (
+    <div className={s.boon}>
+      <b>{id in crests ? "New crest" : "New ability"}</b>
+      <span className={s.boonSeal}>{id in crests ? <CrestIcon name={id as Crest} /> : <Icon size={46} />}</span>
+      <h2>{boon.name}</h2>
+      <p>{boon.line}</p>
+      <kbd>
+        {pad === 2 && Button && <Button size={17} aria-hidden />} {boon.how[pad]}
+      </kbd>
+      <button ref={button} className={s.primary} disabled={!ready} onClick={close}>
+        Continue
+      </button>
+    </div>
+  );
+}
+const boonIcon: Record<string, typeof Zap> = { Dash: ChevronsRight, Dive: ArrowDown, Climb: Hand, Stretch: Anchor, Double: ChevronsUp, Soar: ArrowUp, Ivankov: Zap };
+/** The picture on the touch button that does it. */
+const boonButton: Record<string, typeof Zap> = { Dash: ChevronsRight, Dive: Zap, Climb: ArrowUp, Stretch: Anchor, Double: ArrowUp, Soar: Anchor, Ivankov: Zap };
 function CrestIcon({ name }: { name: Crest }) {
   const Icon = name === "Flame" ? Flame : name === "Light" ? Zap : name === "Dark" ? Skull : Sparkles;
   return (
@@ -126,12 +178,20 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
   const depth = g.depthMeters;
   const depthPct = Math.max(0, Math.min(100, (-depth / 950) * 100));
   const ascending = g.zone.floor >= 8;
+  // Say where to go once, then give the whole view back to the room
+  const heading = g.room.id + g.objective;
+  const since = useRef({ heading: "", at: 0 });
+  if (since.current.heading !== heading || since.current.at > g.time) since.current = { heading, at: g.time };
+  const urgent = Boolean(g.activeArena) || g.abyssActive || g.venomActive || g.sphinxActive;
+  const quiet = !urgent && g.time - since.current.at > 6.5;
+  // Nothing over the last scene but the shout that starts it
+  if (g.ending > 0) return g.notice > 0 ? <div className={s.toast} role="status">{g.message}</div> : null;
   return (
     <>
       <div className={s.health}>
         <CrestIcon name={g.crest} />
         <div>
-          <div className={s.hearts} aria-label={g.hp + " of " + g.maxHP + " health"}>
+          <div className={s.hearts} data-poisoned={g.poisoned} data-low={g.hp > 0 && g.hp <= 1} aria-label={g.hp + " of " + g.maxHP + " health"}>
             {Array.from({ length: g.maxHP }, (_, i) => (
               <span key={i}>
                 <Heart fill="#302238" />
@@ -151,6 +211,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
           <small>
             {g.crest}　 {Math.floor(g.haki)} / {g.maxHaki} Haki {g.fury ? " · Fury " + g.fury : ""}
           </small>
+          {g.poisoned && <strong className={s.poison}>Poisoned · Weaker blows</strong>}
           {g.focus > 0 && (
             <div className={s.meter}>
               <i style={{ width: (g.focus / g.healTime) * 100 + "%" }} />
@@ -181,7 +242,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
                     className={s.soarFill}
                     style={{
                       width:
-                        (g.soar > 0 ? 100 : Math.min(100, (g.soarCharge / 0.22) * 100)) + "%",
+                        (g.soar > 0 ? 100 : Math.min(100, (g.soarCharge / SOAR_CHARGE) * 100)) + "%",
                     }}
                   />
                   <ArrowUp size={12} />
@@ -199,7 +260,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
           )}
         </div>
       </div>
-      <div className={s.zone}>
+      <div className={s.zone} data-quiet={quiet}>
         <b>
           {g.room.floor >= 8 ? "Red Alert" : "Level " + floorNumber[g.room.floor]} · {g.crew.length}/6
           crew
@@ -208,7 +269,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
         <small>{g.objective}</small>
         {(g.room.id === "shaft" ||
           g.room.id === "bridge" ||
-          (g.abyssActive && (g.room.id === "threshold" || g.room.id === "bulkhead"))) && (
+          (g.abyssActive && (g.room.id === "threshold" || g.room.id === "throat" || g.room.id === "bulkhead"))) && (
           <div
             className={s.chase}
             data-abyss={g.abyssActive ? "true" : undefined}
@@ -229,16 +290,23 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
       {bosses.length > 0 && (
         <div className={s.boss}>
           {bosses.map((e) => (
-            <div key={e.id}>
-              {BOSS_NAMES[e.kind] ?? e.kind} {e.phase > 1 ? " / " + e.phase : ""}
-              <div className={s.meter}>
-                <i style={{ width: (100 * e.hp) / e.max + "%" }} />
+            <div key={e.id} data-open={e.act === "stagger"}>
+              {BOSS_NAMES[e.kind] ?? e.kind}
+              <div className={s.meter} role="meter" aria-label={`${BOSS_NAMES[e.kind] ?? e.kind} health`} aria-valuenow={Math.max(0, Math.round((100 * e.hp) / e.max))}>
+                <em style={{ width: Math.max(0, (100 * e.hp) / e.max) + "%" }} />
+                <i style={{ width: Math.max(0, (100 * e.hp) / e.max) + "%" }} />
               </div>
             </div>
           ))}
         </div>
       )}
-      <div className={s.depthGauge} data-ascent={ascending} aria-label={`Depth ${depth} meters`}>
+      {g.card && (
+        <div className={s.card} data-right={g.card.right} key={g.card.at} role="status">
+          <small>{g.card.title}</small>
+          <strong>{g.card.name}</strong>
+        </div>
+      )}
+      <div className={s.depthGauge} hidden={bosses.length > 0} data-ascent={ascending} data-quiet={g.floorBannerTimer <= 0 && !urgent} aria-label={`Depth ${depth} meters`}>
         <span className={s.depthCap}>0m</span>
         <div className={s.depthTrack}>
           <i className={s.depthFill} style={{ height: depthPct + "%" }} />
@@ -256,7 +324,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
         </div>
       )}
       {g.notice > 0 && !prompt && (
-        <div className={s.toast} data-boss={bosses.length > 0} role="status">
+        <div className={s.toast} data-boss={bosses.length > 0} data-card={Boolean(g.card)} role="status">
           {g.message}
         </div>
       )}
@@ -265,13 +333,19 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
           {!prompt.startsWith("Requires") &&
             !prompt.startsWith("Jump") &&
             !prompt.startsWith("Locked") &&
-            !prompt.startsWith("SILK SOAR") && (
+            !prompt.startsWith("Silk Soar") && (
               <kbd>{gamepad ? "↑" : compact ? <Hand size={14} aria-label="Interact" /> : "R"}</kbd>
             )}{" "}
           {prompt}
         </div>
       )}
-      {g.room.id === "dock" && !g.notice && !prompt && (
+      {g.learning && !prompt && !g.notice && boonOf(g.learning) && (
+        <div className={s.prompt}>
+          <kbd>{boonOf(g.learning)!.how[gamepad ? 1 : compact ? 2 : 0]}</kbd> {boonOf(g.learning)!.name}
+        </div>
+      )}
+      {!g.learning && !prompt && !g.notice && g.time < g.crestTill && <div className={s.prompt}>Equip your new crest at a snail</div>}
+      {g.room.id === "dock" && !g.notice && !prompt && !g.learning && (
         <div className={s.tips}>
           {gamepad
             ? "Stick   Move      A   Hold to jump higher      X   Strike      LB   Parry"
@@ -281,6 +355,11 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
     </>
   );
 }
+
+const LAB = process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_ESCAPE_LAB === "1";
+const lab: { run?: Run; hold?: boolean } = {};
+if (LAB && typeof window !== "undefined")
+  (window as unknown as { __escape: typeof lab }).__escape = lab;
 
 export default function Campaign() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -299,22 +378,49 @@ export default function Campaign() {
   const down = useRef(new Set<string>()),
     taps = useRef(new Set<string>());
   const bank = useRef<ReturnType<typeof soundBank> | null>(null);
+  const score = useRef<ReturnType<typeof ambience> | null>(null);
+  const combat = useRef<ReturnType<typeof combatAudio> | null>(null);
+  const redraw = useRef<(() => void) | null>(null);
   const audio = useRef<AudioContext | null>(null),
     alert = useRef<HTMLAudioElement | null>(null);
   function show(next: Screen) {
+    const from = current.current;
     current.current = next;
     setScreen(next);
-    down.current.clear();
+    // Movement keys still held when a menu opens should still count when it closes
+    if (next !== "play" && next !== "chart" && next !== "cell" && next !== "boon") down.current.clear();
     taps.current.clear();
     if (next !== "play") alert.current?.pause();
-    if (game.current && next !== "help" && next !== "title" && next !== "restart")
+    if (game.current && next !== "help" && next !== "notes" && next !== "title" && next !== "restart")
       game.current.panel = next;
+    // Only reading the card puts it away. A map opened while he is still holding it up does not
+    if (next === "play" && from === "boon") game.current?.closeBoon();
+    music();
+  }
+  /** The score follows the room, swells for a fight and rests with the menus. */
+  function music() {
+    const g = game.current;
+    if (!g) return score.current?.({ biome: "dock", danger: 0, playing: false });
+    const chase = g.abyssActive || g.venomActive || g.sphinxActive;
+    const keeper = g.enemies.find((e) => e.boss && e.arenaId);
+    score.current?.({
+      biome: g.zone.biome,
+      boss: keeper?.kind,
+      phase: keeper?.phase,
+      stagger: keeper?.act === "stagger",
+      hush: keeper?.act === "dying",
+      low: g.hp > 0 && g.hp <= 1,
+      danger: chase || g.enemies.some((e) => e.boss && e.arenaId) ? 2 : g.activeArena ? 1 : 0,
+      playing: current.current === "play" && !silent.current,
+    });
   }
   function playSound() {
     try {
       if (!audio.current) {
         audio.current = new AudioContext();
         bank.current = soundBank(audio.current);
+        score.current = ambience(audio.current);
+        combat.current = combatAudio(voices(audio.current));
       }
       void audio.current.resume();
     } catch {}
@@ -322,8 +428,11 @@ export default function Campaign() {
   function start(save?: Save | null) {
     playSound();
     const g = new Run(save);
-    g.cue = (cue) => {
+    g.cue = (cue, step) => {
+      const thump = THUMP[cue];
+      if (thump && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) rumble(...thump);
       if (silent.current) return;
+      if (combat.current?.cue(cue, g)) return;
       if (cue === "alert") {
         const siren = (alert.current ??= new Audio("/arcade/escape/alert.mp3"));
         siren.currentTime = 0;
@@ -337,6 +446,8 @@ export default function Campaign() {
             : g.crest === "Light"
               ? "Lightning"
               : "Rubber",
+          undefined,
+          step,
         );
     };
     g.persist = (data) => {
@@ -357,9 +468,25 @@ export default function Campaign() {
         setUnavailable(true);
       }
     };
+    g.tellStories();
+    g.taleCalm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     game.current = g;
+    // Lets the playtest rig hold the clock and look at single ticks. Never in a normal build.
+    if (LAB) lab.run = g;
     g.persist(g.save());
     show("play");
+  }
+  function steer(e: PointerEvent<HTMLDivElement>, up = false) {
+    const pad = e.currentTarget;
+    const box = pad.getBoundingClientRect();
+    const lean = up ? [] : leaning((e.clientX - box.left) / box.width * 2 - 1, (e.clientY - box.top) / box.height * 2 - 1);
+    for (const [way] of ways) {
+      const on = lean.includes(way);
+      if (on && !down.current.has(way)) taps.current.add(way);
+      if (on) down.current.add(way);
+      else down.current.delete(way);
+      pad.querySelector(`[data-way="${way}"]`)?.setAttribute("data-on", String(on));
+    }
   }
   useEffect(() => {
     try {
@@ -380,8 +507,11 @@ export default function Campaign() {
       pressed = taps.current;
     function back() {
       const sc = current.current;
-      if (sc === "play") show("chart");
-      else if (sc === "cell" || sc === "chart") show("play");
+      // A scene is only left on purpose, by holding
+      if (sc === "play" && (game.current?.tale || game.current?.dying)) return;
+      else if (sc === "play") show("chart");
+      else if (sc === "cell" || sc === "chart" || sc === "boon") show("play");
+      else if (sc === "notes") show("chart");
       else if (sc === "help") show(game.current ? "chart" : "title");
       else if (sc === "restart") show("title");
     }
@@ -402,9 +532,15 @@ export default function Campaign() {
       const code = ev.code;
       if (ev.type === "keyup") {
         keys.delete(binding[code]);
+        if (code === "Escape") keys.delete("jump");
         return;
       }
       if (ev.metaKey || ev.altKey || ev.ctrlKey) return;
+      if (code === "Escape" && current.current === "play" && game.current?.tale) {
+        if (!ev.repeat) keys.add("jump");
+        ev.preventDefault();
+        return;
+      }
       if (code === "Escape" || code === "KeyM") {
         if (!ev.repeat) back();
         ev.preventDefault();
@@ -442,7 +578,7 @@ export default function Campaign() {
       }
     }
     function blur() {
-      if (current.current === "play") back();
+      if (current.current === "play" && !game.current?.tale) back();
       keys.clear();
       pressed.clear();
     }
@@ -471,7 +607,7 @@ export default function Campaign() {
         return;
       }
       if (poll.menuDy === -1 && !poll.justPressed.jump && !poll.justPressed.skill && !poll.justPressed.claw) pressed.add("use");
-      acc += elapsed;
+      acc += LAB && lab.hold ? 0 : elapsed;
       while (acc >= 1 / 60) {
         acc -= 1 / 60;
         const pad = tracker.consumeGameplayInput();
@@ -486,17 +622,33 @@ export default function Campaign() {
           jumpHeld: keys.has("jump") || pad.jumpHeld,
           cast: pressed.has("cast") || pad.cast,
           dash: pressed.has("dash") || pad.dash,
+          dashHeld: keys.has("dash") || Boolean(pad.dashHeld),
           claw: pressed.has("claw") || Boolean(pad.claw),
           clawHeld: keys.has("claw") || Boolean(pad.clawHeld),
           use: pressed.has("use"),
         });
+        if (!silent.current) combat.current?.watch(g);
         pressed.clear();
+        if (g.panel === "dead") {
+          // No menu between a defeat and the next try
+          const hint = g.caught > 0;
+          g.respawn();
+          if (hint) g.say("Keepers strike when you heal beside them. Step back first", 4);
+        }
         if (g.panel !== "play") {
           show(g.panel);
           break;
         }
         frame++;
       }
+      paint(g, elapsed);
+      if (frame >= stamp + 4) {
+        stamp = frame;
+        music();
+        refresh(frame);
+      }
+    }
+    function paint(g: Run, elapsed: number) {
       const ratio = Math.min(window.devicePixelRatio || 1, 1.75);
       const width = surface.clientWidth,
         height = surface.clientHeight;
@@ -509,20 +661,25 @@ export default function Campaign() {
       }
       c.setTransform(surface.width / w, 0, 0, surface.height / h, 0, 0);
       draw(c, g, art, w, h, reduce.matches, elapsed, acc * 60);
-      if (frame >= stamp + 4) {
-        stamp = frame;
-        refresh(frame);
-      }
     }
+    // A paused room still has to fit the window it is shown in
+    redraw.current = () => {
+      if (current.current !== "play" && game.current) paint(game.current, 0);
+    };
+    const watcher = new ResizeObserver(() => redraw.current?.());
+    watcher.observe(surface);
     request = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(request);
+      watcher.disconnect();
       window.removeEventListener("keydown", key);
       window.removeEventListener("keyup", key);
       window.removeEventListener("blur", blur);
       small.removeEventListener("change", updateLayout);
       void audio.current?.close();
       audio.current = null;
+      score.current = null;
+      combat.current = null;
       alert.current?.pause();
     };
   }, []);
@@ -534,6 +691,7 @@ export default function Campaign() {
     setMuted(silent.current);
     if (silent.current) alert.current?.pause();
     else playSound();
+    music();
   };
   const audioButton = (
     <button onClick={toggle} aria-label={muted ? "Enable sound" : "Mute sound"} className={s.icon}>
@@ -544,7 +702,7 @@ export default function Campaign() {
     <main id="main-content" ref={root} className={s.root} data-title={title}>
       <canvas ref={canvas} aria-label="The Great Escape, action platformer" />
       {title && (
-        <div className={s.title}>
+        <div className={s.title} inert={screen !== "title"}>
           <header>
             <Link href="/play" prefetch={false}>
               <ArrowLeft size={18} /> Arcade
@@ -560,7 +718,7 @@ export default function Campaign() {
             </p>
             <div data-actions className={s.actions}>
               {saved && (
-                <button className={s.primary} onClick={() => start(saved)}>
+                <button className={s.primary} autoFocus onClick={() => start(saved)}>
                   Continue <ArrowRight />
                 </button>
               )}
@@ -587,11 +745,24 @@ export default function Campaign() {
           </footer>
         </div>
       )}
-      {screen === "play" && g && (
+      {screen === "play" && g?.tale && (
+        <Tale
+          g={g}
+          gamepad={gamepad}
+          compact={compact}
+          onPress={(on) => {
+            if (on) {
+              down.current.add("jump");
+              taps.current.add("jump");
+            } else down.current.delete("jump");
+          }}
+        />
+      )}
+      {screen === "play" && g && !g.tale && (
         <>
           <Hud g={g} gamepad={gamepad} compact={compact} />
-          {showMiniMap && !compact && <MiniMap g={g} onOpenMap={() => show("chart")} />}
-          <div className={s.tools}>
+          {showMiniMap && !compact && !g.ending && <MiniMap g={g} onOpenMap={() => show("chart")} />}
+          <div className={s.tools} hidden={g.ending > 0}>
             <button
               className={s.icon}
               data-active={showMiniMap}
@@ -607,7 +778,28 @@ export default function Campaign() {
             </button>
             {audioButton}
           </div>
-          <div className={s.touch}>
+          <div className={s.touch} hidden={g.ending > 0}>
+            <div
+              className={s.steer}
+              role="group"
+              aria-label="Move and aim"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                steer(e);
+                setGamepad(false);
+              }}
+              onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && steer(e)}
+              onPointerUp={(e) => steer(e, true)}
+              onPointerCancel={(e) => steer(e, true)}
+              onLostPointerCapture={(e) => steer(e, true)}
+            >
+              {ways.map(([id, Icon]) => (
+                <span key={id} data-way={id}>
+                  <Icon />
+                </span>
+              ))}
+            </div>
             {touch.map(([id, Icon]) => {
               if ((id === "dash" && !g.has("Dash")) || (id === "claw" && !g.hasClawline)) return null;
               return (
@@ -642,7 +834,7 @@ export default function Campaign() {
           <section
             role="dialog"
             aria-modal="true"
-            aria-label={screen === "chart" ? "Impel Down Prison Map" : screen}
+            aria-label={screen === "chart" ? "Prison chart" : screen === "boon" ? "New ability" : screen}
             data-actions
             className={s.panel}
             data-wide={screen === "cell"}
@@ -655,10 +847,10 @@ export default function Campaign() {
                 <KeyList />
                 <p>
                   Pass a Den Den Mushi on foot to save your return point. Rest there to refill health and
-                  Haki or change crests. Walk, jump or drop to take a route. Each heal or cast costs
-                  three Haki.
+                  Haki or change crests. A heal mends two hearts for five Haki, on foot or in the air, and a
+                  blow breaks it. Step away from a keeper before you try. A cast costs three.
                 </p>
-                <button className={s.primary} onClick={() => show(g ? "chart" : "title")}>
+                <button className={s.primary} autoFocus onClick={() => show(g ? "chart" : "title")}>
                   Back
                 </button>
               </>
@@ -668,7 +860,7 @@ export default function Campaign() {
                 <h2>Start over?</h2>
                 <p>This replaces your current campaign save.</p>
                 <div className={s.actions}>
-                  <button className={s.secondary} onClick={() => show("title")}>
+                  <button className={s.secondary} autoFocus onClick={() => show("title")}>
                     Cancel
                   </button>
                   <button className={s.primary} onClick={() => start()}>
@@ -678,32 +870,17 @@ export default function Campaign() {
               </>
             )}
             {g && screen === "chart" && (
-              <>
-                <header className={s.mapHeader}>
-                  <div className={s.mapTitleGroup}>
-                    <b>Impel Down · Architectural Chart</b>
-                    <div className={s.mapRunMeta}>
-                      <span>{g.zone.name}</span>
-                      <i>·</i>
-                      <span>{g.depthMeters === 0 ? "0m Surface" : `${g.depthMeters}m`}</span>
-                      <i>·</i>
-                      <span>
-                        Retry: {world.cells.find((c) => c.item.id === g.cell)?.zone.name ?? "Infiltration Dock"}
-                      </span>
-                      <i>·</i>
-                      <span>{clock(g.seconds)}</span>
-                    </div>
-                  </div>
-                  <div className={s.mapHeaderActions}>
-                    <button className={s.primary} onClick={resume} autoFocus>
+              <Atlas
+                g={g}
+                actions={
+                  <>
+                    <button data-main onClick={resume} autoFocus>
                       Resume
                     </button>
-                    <button className={s.secondary} onClick={() => show("help")}>
-                      Controls
-                    </button>
+                    <button onClick={() => show("notes")}>Notebook</button>
+                    <button onClick={() => show("help")}>Controls</button>
                     {audioButton}
                     <button
-                      className={s.secondary}
                       onClick={() => {
                         g.persist(g.save());
                         game.current = null;
@@ -712,11 +889,11 @@ export default function Campaign() {
                     >
                       Save & quit
                     </button>
-                  </div>
-                </header>
-                <PrisonMap g={g} />
-              </>
+                  </>
+                }
+              />
             )}
+            {g && screen === "boon" && g.claiming && <BoonCard id={g.claiming.id} pad={gamepad ? 1 : compact ? 2 : 0} close={resume} />}
             {g && screen === "cell" && (
               <>
                 <b>Den Den Mushi · {g.room.name}</b>
@@ -736,6 +913,7 @@ export default function Campaign() {
                         key={name}
                         data-chosen={g.crest === name}
                         disabled={!open}
+                        autoFocus={g.crest === name}
                         onClick={() => {
                           g.equip(name);
                           resume();
@@ -754,40 +932,49 @@ export default function Campaign() {
                 </button>
               </>
             )}
-            {g && screen === "dead" && (
+            {g && screen === "notes" && (
               <>
-                <b>{g.room.name}</b>
-                <h2>Down for the count</h2>
-                <p>Your allies and upgrades are safe.</p>
-                <button
-                  className={s.primary}
-                  autoFocus
-                  onClick={() => {
-                    g.respawn();
-                    resume();
-                  }}
-                >
-                  Return to {world.cells.find((c) => c.item.id === g.cell)?.zone.name ?? "the dock"}
+                <b>Orsa’s ink</b>
+                <h2>Notebook</h2>
+                <p>Everything she has told you, and the notes you’ve found on the walls.</p>
+                <div className={s.notebook}>
+                  {[
+                    ...chapters.filter(([id]) => g.has("tale:" + id)),
+                    ...inkMarks.filter((m) => g.has("ink:" + m.id)).map((m) => ["ink:" + m.id, `${m.title} · ${m.by}`] as const),
+                  ].map(([id, name]) => (
+                    <button key={id} onClick={() => { g.retell(id); resume(); }}>
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                <p>{inkMarks.filter((m) => g.has("ink:" + m.id)).length} of {inkMarks.length} wall notes found</p>
+                <button className={s.primary} autoFocus onClick={() => show("chart")}>
+                  Back
                 </button>
               </>
             )}
             {g && screen === "end" && (
               <>
                 <b>
-                  {g.trueEnding ? "True ending  /  Breakout Squad" : "The escape"}　 ·　{" "}
+                  {g.trueEnding ? "True ending" : "The escape"}　 ·　{" "}
                   {clock(g.seconds)}
                 </b>
-                <h2>{g.trueEnding ? "All hands aboard" : "Through the gates"}</h2>
+                <h2>{g.trueEnding ? "Nobody left behind" : "Through the gates"}</h2>
+                <ul className={s.roll}>
+                  {captives.map(([name, floor]) => (
+                    <li key={name} data-free={g.has(name)}>
+                      {g.has(name) ? <Heart size={15} fill="currentColor" /> : <LockKeyhole size={15} />}
+                      <strong>{name}</strong>
+                      <small>{g.has(name) ? "Free" : `Still in ${floors[floor]}`}</small>
+                    </li>
+                  ))}
+                </ul>
                 <p>
-                  {g.trueEnding
-                    ? "Jinbe calls the whale sharks. Mr. 3 and Ivankov hold the dock as the last prisoners climb aboard. From the control room, Bon Clay salutes. The Gates of Justice swing wide. Next stop, Marineford!"
-                    : "Magellan falls back through the prison doors. You launch yourself onto a drifting warship. As the gates close behind you, Bon Clay’s farewell crackles over the snail."}
-                </p>
-                <p>
-                  {g.crew.length}/6 allies rescued · {g.deaths} defeats
+                  {g.crew.length} of 6 freed · {g.deaths} {g.deaths === 1 ? "defeat" : "defeats"}
                 </p>
                 <button
                   className={s.primary}
+                  autoFocus
                   onClick={() => {
                     game.current = null;
                     show("title");

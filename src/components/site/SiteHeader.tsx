@@ -39,7 +39,7 @@ export const SiteHeader = React.memo(function SiteHeader({
             event.preventDefault();
             scrollToSection("gl-top", gearMode);
           }}
-          className="flex min-h-11 shrink-0 items-center gap-2.5"
+          className="tap flex min-h-11 shrink-0 items-center gap-2.5"
         >
           <span className="grid size-10 -rotate-3 place-items-center rounded-xl border-[2.5px] border-border-ink bg-surface shadow-[3px_3px_0_var(--color-shadow-cel)]">
             <StrawHatJollyRoger className="size-8" isDark={isDark} />

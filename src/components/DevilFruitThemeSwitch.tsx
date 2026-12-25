@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { useTheme } from "@/components/ThemeProvider";
+import { useTheme, warmThemeTransition } from "@/components/ThemeProvider";
 
 /**
  * Custom Gomu Gomu no Mi SVG — modeled after the attached reference:
@@ -301,6 +301,9 @@ export const DevilFruitThemeSwitch = React.memo(function DevilFruitThemeSwitch({
             : "Gomu Gomu Light Mode active — switch to Yami Yami Dark Mode"
         }
         onClick={handleToggle}
+        onPointerEnter={warmThemeTransition}
+        onPointerDown={warmThemeTransition}
+        onFocus={warmThemeTransition}
         className={`df-switch group relative inline-flex h-[42px] w-[88px] shrink-0 cursor-pointer items-center rounded-full border-[2.5px] border-border-ink p-1 select-none shadow-[3px_3px_0_var(--color-shadow-cel)] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-punch ${
           isDark
             ? "bg-gradient-to-r from-[#090412] via-[#1D0B38] to-[#3B0F6E]"

@@ -579,7 +579,7 @@ const ProjectPosterItem = memo(function ProjectPosterItem({
             );
             onSelectProject(project);
           }}
-          className={`inline-flex cursor-pointer items-center gap-1.5 font-mono text-xs font-extrabold hover:underline ${
+          className={`tap inline-flex cursor-pointer items-center gap-1.5 font-mono text-xs font-extrabold hover:underline ${
             armamentOn
               ? "text-[#FDE047]"
               : "text-accent"
@@ -595,7 +595,7 @@ const ProjectPosterItem = memo(function ProjectPosterItem({
               target="_blank"
               rel="noreferrer"
               aria-label={`${project.title} GitHub repository`}
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-xs font-bold transition-colors ${
+              className={`tap inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-xs font-bold transition-colors ${
                 armamentOn
                   ? "border-white/25 bg-black/60 text-white hover:border-[#FDE047] hover:text-[#FDE047]"
                   : "border-border-subtle text-ink hover:border-accent hover:text-accent"
@@ -610,7 +610,7 @@ const ProjectPosterItem = memo(function ProjectPosterItem({
               target="_blank"
               rel="noreferrer"
               aria-label={`${project.title} live demo`}
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-xs font-bold transition-colors ${
+              className={`tap inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-xs font-bold transition-colors ${
                 armamentOn
                   ? "border-[#FBBF24]/60 bg-[#F59E0B]/20 text-[#FDE047] hover:bg-[#F59E0B]/35"
                   : "border-border-subtle text-ink hover:border-accent hover:text-accent"
