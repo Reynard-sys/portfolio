@@ -117,13 +117,13 @@ export const roster = {
   bat: [12, 4, 54, 134],
   white: [1, 8, 78, 92],
   axe: [0, 13, 92, 74],
-  alpha: [0, 104, 136, 95],
-  bull: [4, 150, 152, 108],
+  alpha: [0, 132, 136, 95],
+  bull: [4, 176, 152, 108],
   rhino: [2, 100, 144, 102],
   sphinx: [3, 24, 198, 128],
-  hanny: [5, 172, 132, 126],
-  venom: [6, 150, 166, 96],
-  demon: [6, 185, 192, 118],
+  hanny: [5, 178, 132, 126],
+  venom: [6, 160, 166, 96],
+  demon: [6, 225, 192, 118],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type Kind = keyof typeof roster;
 

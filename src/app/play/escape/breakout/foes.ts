@@ -136,7 +136,7 @@ export const bodies: Record<Kind, { w: number; h: number; heft: number; sees: nu
   bull: { w: 42, h: 120, heft: 0, sees: 2000, walk: 120, poise: 26 },
   rhino: { w: 44, h: 112, heft: 0, sees: 2000, walk: 90, poise: 24 },
   sphinx: { w: 70, h: 150, heft: 0, sees: 2000, walk: 100, poise: 40 },
-  hanny: { w: 26, h: 104, heft: 0, sees: 2000, walk: 140, poise: 24 },
+  hanny: { w: 26, h: 104, heft: 0, sees: 2000, walk: 140, poise: 33 },
   venom: { w: 36, h: 136, heft: 0, sees: 2000, walk: 62, poise: 30 },
   demon: { w: 40, h: 150, heft: 0, sees: 2000, walk: 74, poise: 34 },
 };
@@ -346,8 +346,8 @@ function choose(e: Foe, g: Run) {
     const [a, b] = m.near ?? [0, 9999];
     if (gap < a || gap > b) continue;
     let w = typeof m.weight === "function" ? m.weight(e, g) : (m.weight ?? 1);
-    // Nothing three times running, and seldom twice
-    if (id === last) w *= twice ? 0 : e.boss ? 0.18 : 0.6;
+    // Keepers never three times running and seldom twice. A common foe may only know one trick.
+    if (id === last) w *= e.boss ? (twice ? 0 : 0.18) : twice ? 0.35 : 0.6;
     else if (!e.recent.includes(id)) w *= 1.5;
     if (w <= 0) continue;
     total += w;

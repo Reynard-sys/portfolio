@@ -51,6 +51,7 @@ The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/fe
 - Only the first part of a dash passes through a blow. As light, all of it does.
 - A blow out of a dash or sprint drives forward and hits harder.
 - The fruit dive is a stomp from a hop and a crater from a long fall. It has a short recovery, so it can't be repeated on the spot.
+- Keepers brace against techniques: 60% damage, about a third of the posture, and your fists are busy while you cast. Spend Haki on openings, or keep it to heal.
 - Conqueror’s Haki Burst needs three seconds between uses, and never clears poison off the floor.
 - Each Armament Infusion adds 21% of your starting strength. Keepers gain 17% health for each one past what the normal route gives, so exploring helps without ending a fight early.
 - Minotaurus gets up once after you beat him. Hannyabal gets up twice.

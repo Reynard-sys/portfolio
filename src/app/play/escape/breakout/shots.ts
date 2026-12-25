@@ -112,7 +112,7 @@ export function stepShots(g: Run) {
         const w = b.kind === "pillar" || b.kind === "bird" ? b.r : b.r * 0.9;
         if (Math.abs(e.x - b.x) > w + body.w || b.y - b.h > e.y || b.y + b.h < e.y - body.h) continue;
         b.hit.add(e);
-        g.hit(e, g.power * b.power, false, Math.sign(b.dx) || Math.sign(e.x - b.x) || 1);
+        g.hit(e, g.power * b.power, false, Math.sign(b.dx) || Math.sign(e.x - b.x) || 1, true);
         if (b.kind === "bird" || b.kind === "partisan") e.slow = Math.max(e.slow, 2.6);
         if (b.fire) e.burn = Math.max(e.burn, 2.4);
         if (!b.pierce) b.life = 0;

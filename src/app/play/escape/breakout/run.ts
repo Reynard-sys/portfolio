@@ -463,7 +463,7 @@ export class Run {
     return 6 + this.count("haki") * 2;
   }
   get healTime() {
-    return this.has("Ivankov") ? 0.42 : 0.64;
+    return this.has("Ivankov") ? 0.44 : 0.52;
   }
   get power() {
     return (2 + this.count("arm") * 0.42) * (this.poisoned ? 0.55 : 1);
@@ -857,7 +857,7 @@ export class Run {
         Math.abs(this.x - (s.x + s.w / 2)) < s.w / 2 + 64 &&
         Math.abs(this.y - (s.y + s.h / 2)) < s.h / 2 + 54,
     );
-    if (locked?.label) return `Locked · ${locked.label}`;
+    if (locked?.label && !this.activeArena) return `Locked · ${locked.label}`;
     return "";
   }
 
@@ -1033,8 +1033,12 @@ export class Run {
   }
 
   /** Lands a blow. `dir` is the way it was travelling. */
-  hit(e: Foe, n: number, melee = false, dir = Math.sign(e.x - this.x) || this.face) {
+  /** `art` marks a technique. Keepers brace against those, so reading them still beats spending Haki on them. */
+  hit(e: Foe, n: number, melee = false, dir = Math.sign(e.x - this.x) || this.face, art = false) {
     if (e.hp <= 0 || e.act === "dying" || (e.act === "intro" && e.boss)) return;
+    const weight = art ? 0.35 : 1;
+    if (e.boss && art) n *= 0.6;
+    if (e.boss && moveOf(e)?.clip === "roar") n *= 0.3;
     e.hp -= n;
     e.flash = 0.13;
     e.hitAt = this.time;
@@ -1050,9 +1054,9 @@ export class Run {
     if (heft && !this.aim) e.launch = dir * heft * (this.strong ? 620 : 380);
     if (e.boss) {
       if (e.act !== "stagger" && e.act !== "down" && e.act !== "rise") {
-        e.poise += n / this.power;
+        e.poise += (n / this.power) * weight;
         // Stand there swinging and it stops waiting for you
-        if (melee && (e.act === "idle" || e.act === "walk")) e.wait = Math.min(e.wait, 0.08);
+        if (e.act === "idle" || e.act === "walk") e.wait = Math.min(e.wait, 0.08);
         if (e.hp > 0 && e.poise >= steady(e) && e.y >= e.base.y - 2) stagger(e, this, 2.3);
       }
     } else if (this.strong && e.hp > 0) stagger(e, this, 0.62);
@@ -1060,7 +1064,7 @@ export class Run {
     const at = { x: e.x - dir * bodies[e.kind].w * 0.4, y: Math.min(e.y - 12, Math.max(e.y - h * 0.9, this.aim ? e.y - h * 0.5 : this.y - 36)) };
     this.spawnBurst(at.x, at.y, fatal ? 16 : 8, this.fruit.color, { speed: fatal ? 340 : 230, up: 40, kind: "spark", spread: 1.6, angle: dir > 0 ? -0.8 : Math.PI - 0.8 });
     this.sparks.push({ x: at.x, y: at.y, angle: this.aim ? (this.aim * Math.PI) / 2 : dir > 0 ? 0 : Math.PI, color: "#fff6df", life: SPARK, size: this.strong || fatal ? 1.5 : 1 });
-    this.freeze = Math.max(this.freeze, fatal ? 6 : this.strong ? 6 : 3);
+    this.freeze = Math.max(this.freeze, fatal ? 6 : this.flurry > 0 ? 1 : this.strong ? 6 : 3);
     this.addTrauma(fatal ? 0.34 : this.strong ? 0.4 : 0.16);
     this.cue("hit");
   }

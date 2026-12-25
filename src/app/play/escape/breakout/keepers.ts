@@ -225,9 +225,11 @@ const rhino: Record<string, Move> = {
       if (g.tickCount % 6 === 0) g.thud(e.x - e.face * 24, floorAt(e), 3, 0.05);
       // Step aside at the right moment and the beast runs down its own warden
       const boss = g.enemies.find((o) => o.kind === "hanny" && o.hp > 0 && o.act !== "stagger" && o.act !== "down" && o.act !== "rise" && Math.abs(o.x - e.x) < 60 && o.y >= o.base.y - 2);
-      if (boss) {
+      // Once in a while, and only for a player who was in its way a moment ago
+      if (boss && g.time - e.rose > 14 && Math.abs(g.x - e.x) < 260) {
+        e.rose = g.time;
         g.shout(boss, "Not ME, you oaf!");
-        stagger(boss, g, 1.8);
+        stagger(boss, g, 1.6);
         stagger(e, g, 1.4);
       }
     },
@@ -336,7 +338,7 @@ const magellan: Record<string, Move> = {
   },
   // He rides inside his own dragon and comes out of its mouth
   road: {
-    clip: "slide", wind: 0.6, live: 0.62, rest: 0.72, near: [220, 1300], weight: 2.2, track: 0.8, element: true, call: "Venom Road!",
+    clip: "slide", wind: 0.6, live: 0.62, rest: 0.72, near: [200, 520], weight: 2.2, track: 0.8, element: true, call: "Venom Road!",
     boxes: () => [[-34, -56, 70, 0]],
     onLive: (e, g) => {
       const a = world.arenaById[e.arenaId ?? ""];
@@ -396,7 +398,7 @@ const judge: Record<string, Move> = {
   },
   // Hell's Judgment: the devil behind him copies the man, a heartbeat late
   judgment: {
-    clip: "command", wind: 0.86, live: 0.24, rest: 0.42, near: [0, 1400], weight: 5, from: 3, track: 1, element: true,
+    clip: "command", wind: 0.94, live: 0.24, rest: 0.42, near: [0, 1400], weight: 5, from: 3, track: 1, element: true,
     call: "Hell’s Judgment!",
     onWind: (e, g) => {
       if (!e.giant) g.cue("roar");
@@ -429,7 +431,7 @@ const crashed = (e: Foe, g: Run, act: string, time: number) => {
   if (e.act !== act || e.beat !== "live") return;
   g.thud(e.x + e.face * 40, floorAt(e), 24);
   g.cue("slam");
-  for (let i = 0; i < 2; i++) rockfall(g, e.x - e.face * (40 + i * 120), floorAt(e), 0.35 + i * 0.2);
+  for (let i = 0; i < 2; i++) rockfall(g, e.x - e.face * (40 + i * 120), floorAt(e), 0.6 + i * 0.2);
   stagger(e, g, time);
 };
 
@@ -477,7 +479,7 @@ export const keeperRules: Partial<Record<Kind, Rule>> = {
   },
   hanny: {
     keep: () => 150,
-    pause: (e) => (e.phase > 1 ? 0.3 : 0.44) + roll() * 0.14,
+    pause: (e) => (e.phase > 1 ? 0.2 : 0.3) + roll() * 0.12,
     tick: (e, g) => {
       const before = e.phase;
       phase(e, g, 2, 0.5, "None shall pass this gate!");

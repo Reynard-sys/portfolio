@@ -66,7 +66,7 @@ export function stepStrike(g: Run) {
       }
     }
     const frozen = e.frozen > 0 && (g.strong || g.combo === 2 || g.lunge);
-    const blow = (g.lunge ? (g.crest === "Light" ? 2.2 : 1.45) : 1) * (frozen ? 2 : 1) * (g.strong ? (g.crest === "Zoan" ? 3 : g.crest === "Dark" ? 2.8 : 2.2) : g.aim ? 1 : string[g.combo]);
+    const blow = (g.lunge ? (g.crest === "Light" ? 2.2 : 1.45) : 1) * (frozen ? 2 : 1) * (g.strong ? (g.crest === "Zoan" ? (g.time - g.lastCast < 0.3 ? 2.2 : 3) : g.crest === "Dark" ? 2.8 : 2.2) : g.aim ? 1 : string[g.combo]);
     if (frozen) shatter(g, e);
     g.hit(e, g.power * blow, true, g.aim ? Math.sign(e.x - g.x) || g.face : g.strike);
     if (down && !g.onGround) {
@@ -197,8 +197,9 @@ export function castArt(g: Run, aim: number) {
       g.vx = f * 880;
       g.vy = g.onGround ? -120 : -160;
       g.kick = 0.24;
-      g.invuln = Math.max(g.invuln, 0.24);
+      g.invuln = Math.max(g.invuln, 0.16);
       g.strikeNow(0, true);
+      g.cool = Math.max(g.cool, 0.46);
       break;
     case "Gear 5":
       // It swells for a moment before it goes anywhere
@@ -208,6 +209,7 @@ export function castArt(g: Run, aim: number) {
       break;
     default:
       g.flurry = 0.56;
+      g.cool = Math.max(g.cool, 0.6);
       g.struck.clear();
   }
 }
@@ -224,7 +226,7 @@ export function stepFlurry(g: Run) {
   for (const e of g.enemies) {
     const { w, h } = bodies[e.kind];
     const near = (e.x - g.x) * g.face - w;
-    if (near < 138 && near > -30 && e.y - h < g.y - 6 && e.y > g.y - 82) g.hit(e, g.power * 0.4, false, g.face);
+    if (near < 138 && near > -30 && e.y - h < g.y - 6 && e.y > g.y - 82) g.hit(e, g.power * 0.4, false, g.face, true);
   }
 }
 

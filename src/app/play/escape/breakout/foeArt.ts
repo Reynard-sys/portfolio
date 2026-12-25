@@ -728,18 +728,31 @@ function devil(c: Pen, g: Run, e: Foe, t: number, reduce: boolean) {
   pool(c, -22, -9, 11, 11, "#ffdf70");
   pool(c, 26, -10, 11, 11, "#ffdf70");
   c.restore();
+}
 
-  if (slam && e.beat === "wind") {
-    // Where it will land. Solid once it has made up its mind.
+/** Where Hell's Judgment will land, over the venom it left last time. Solid once it has made up its mind. */
+export function drawJudgment(c: Pen) {
+  for (const e of onStage) {
+    if (e.act !== "judgment" || e.beat !== "wind") continue;
+    const u = clamp01(e.clock / e.span);
     const set = u > 0.46;
+    const floor = e.base.y;
     c.save();
-    c.globalAlpha = set ? 0.95 : 0.35 + u * 0.4;
-    pool(c, e.mark, floor - 2, 104, 13, "#ff2540");
-    c.strokeStyle = set ? "#ffd0c8" : "#ff6070";
-    c.lineWidth = set ? 3 : 1.6;
+    c.globalAlpha = set ? 1 : 0.45 + u * 0.4;
     c.beginPath();
-    c.ellipse(e.mark, floor - 3, 92, 9, 0, 0, PI * 2);
+    c.ellipse(e.mark, floor - 4, 82, 10, 0, 0, PI * 2);
+    c.strokeStyle = "#1a0206";
+    c.lineWidth = set ? 8 : 5;
     c.stroke();
+    c.strokeStyle = set ? "#fff0e4" : "#ff8088";
+    c.lineWidth = set ? 4 : 2;
+    c.stroke();
+    // A shaft of light, so it reads even with spikes standing in it
+    const beam = c.createLinearGradient(0, floor - 150, 0, floor);
+    beam.addColorStop(0, "#ff304000");
+    beam.addColorStop(1, set ? "#ff304088" : "#ff304044");
+    c.fillStyle = beam;
+    c.fillRect(e.mark - 82, floor - 150, 164, 146);
     c.restore();
   }
 }

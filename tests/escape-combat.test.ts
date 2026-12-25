@@ -232,3 +232,30 @@ test("finding every upgrade helps against the last keeper but does not end the f
   }).filter(Boolean).length;
   assert.ok(wins <= 2, `mashing won ${wins} of 6`);
 });
+
+test("a common foe with one trick in range never forgets how to use it", () => {
+  for (const kind of ["guard", "wolf", "white", "axe"] as Kind[]) {
+    const { g, e } = duel(kind, [], 60);
+    let blows = 0;
+    let was = "";
+    for (let i = 0; i < 60 * 14; i++) {
+      g.hp = g.maxHP;
+      step(g);
+      const now = moveOf(e) ? `${e.act}${e.beat}` : "";
+      if (now.endsWith("live") && now !== was) blows++;
+      was = now;
+    }
+    assert.ok(blows >= 5, `${kind} struck ${blows} times in 14 s`);
+  }
+});
+
+test("a keeper braces against techniques", () => {
+  const { g, e } = duel("bull");
+  e.act = "walk";
+  g.hit(e, 10, true);
+  const blow = e.max - e.hp;
+  const shaken = e.poise;
+  g.hit(e, 10, false, 1, true);
+  assert.ok(e.max - e.hp - blow < blow * 0.7);
+  assert.ok(e.poise - shaken < shaken * 0.5);
+});
