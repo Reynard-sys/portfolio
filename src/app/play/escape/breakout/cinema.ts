@@ -1,10 +1,11 @@
 import type { Pen } from "../cel";
 import type { PrisonArt } from "../prisonArt";
-import { drawAlly, boards, crew } from "./allyArt";
+import { boards, crew } from "./allyArt";
 import type { Run } from "./run";
 import { deckSpot, drawShip, type ShipArt } from "./shipArt";
 import type { Shot, Telling } from "./tale";
-import { drawExchange, actor, jailer, chain, disc, ease, fill, glow, line, mix, rnd, S, seg, TAU, unit } from "./taleArt";
+import { drawExchange, chain, disc, ease, fill, glow, line, mix, rnd, S, seg, TAU, unit } from "./taleArt";
+import { action, closeup, onDeck, portrait } from "./filmArt";
 import { floors } from "./world";
 
 type Plate = "prison" | "cell" | "ice" | "shaft";
@@ -71,7 +72,15 @@ function sparks({ c, t, w, h }: Frame, snow = false, x = w / 2, y = 0) {
     const dx = snow ? rnd(i) * (w + h) - v * h : x + (rnd(i) - 0.5) * (y ? 25 + 220 * v : w) + S(t * 3 + i) * 16;
     const dy = snow ? h * v : y ? y - 170 * v : h * (1 - v);
     c.globalAlpha = S(Math.PI * v) * 0.86;
-    seg(c, dx, dy, dx + (snow ? speed * 9 : 1), dy - speed * 10, snow ? "#dbf7ff" : i % 3 ? "#ff8827" : "#fff4b6", speed * 3.4);
+    seg(
+      c,
+      dx,
+      dy,
+      dx + (snow ? speed * 9 : 1),
+      dy - speed * 10,
+      snow ? "#dbf7ff" : i % 3 ? "#ff8827" : "#fff4b6",
+      speed * 3.4,
+    );
   }
   c.restore();
 }
@@ -177,7 +186,11 @@ function notice({ c, cx, k, t, u }: Frame) {
   sheet.addColorStop(0, "#a47040");
   sheet.addColorStop(0.4, "#fff1c7");
   sheet.addColorStop(1, "#ca9355");
-  fill(c, "M-165,-115 H163 L166,-27 L161,-22 L166,-12 V122 L66,119 L61,114 L58,121 H-166 V34 L-157,31 L-166,28Z", sheet);
+  fill(
+    c,
+    "M-165,-115 H163 L166,-27 L161,-22 L166,-12 V122 L66,119 L61,114 L58,121 H-166 V34 L-157,31 L-166,28Z",
+    sheet,
+  );
   c.strokeStyle = c.fillStyle = "#38232a";
   c.lineWidth = 2;
   c.strokeRect(-153, -103, 306, 210);
@@ -219,18 +232,18 @@ function ship(f: Frame, x: number, y: number, k: number, aboard: boolean) {
     () => {
       if (aboard)
         crew.forEach((name, i) => {
-          if (boards(g, name)) drawAlly(c, name, ...deckSpot(i), 54, t, { look: S(t + i), near: 1, still: f.calm });
+          if (boards(g, name)) onDeck(c, name, ...deckSpot(i), 64, f.calm ? 1 : t + i * 0.27);
         });
     },
     () => {
-      if (aboard) actor(c, a, "ready", Math.floor(t * 4) % 12, ...deckSpot(6), 68);
+      if (aboard) action(c, "rise", 15, ...deckSpot(6), 85);
     },
   );
   c.restore();
 }
 
 function blizzard(f: Frame, close: boolean) {
-  const { c, cx, a, u, t, k, w, h } = f;
+  const { c, cx, u, t, k, w, h } = f;
   backdrop(f, "ice", close ? 1.1 + u * 0.94 : 1.25, close ? 0 : -0.32 + u * 0.38, close ? 0.17 : 0.08);
   if (close) {
     // The entrance opens onto a sliver of Newkama Land.
@@ -247,36 +260,39 @@ function blizzard(f: Frame, close: boolean) {
     }
     glow(c, cx, 348, 240 * k, "#ffc059", 0.22 + open * 0.65);
   } else {
-    const run = ease(u / 0.61);
-    const x = cx + k * mix(-276, -42, run);
-    const jump = Math.max(0, S(Math.min(1, u / 0.61) * Math.PI * 6));
-    for (let i = 0; i < 5; i++) {
-      const p = unit(run - i * 0.13);
-      disc(c, cx + k * mix(-276, -42, p), 360 + (i % 2) * 4, 9 * k, 2, "#172e55");
-    }
-    drawAlly(c, "Bon Clay", x, 361 - jump * 15, k * 172, t, {
-      look: 1,
-      near: 1,
-      act: 0.12 * (1 - run),
-      air: jump,
-      still: f.calm,
-    });
-    const recover = ease((u - 0.68) / 0.32);
-    actor(c, a, "guard", recover > 0.6 ? 9 : 8, cx + k * 41, 365, (98 + recover * 18 + S(t * 5) * 2) * k, -1);
-    for (let i = 0; i < 2; i++) {
-      const prowl = u * 3 + i * 1.4;
-      jailer(
+    const run = unit(u / 0.56);
+    const x = cx + k * mix(-Math.min(490, w * 0.64), -56, run);
+    const stride = t * 12;
+    const step = Math.floor(stride) % 8;
+    const jump = run < 1 ? Math.sin(((stride % 4) * Math.PI) / 4) : 0;
+    // The far wolf passes behind the rescue. The near one crosses the lens.
+    const chase = (t * 14) % 8;
+    action(
+      c,
+      "pack",
+      Math.floor(chase),
+      mix(w + 92, -112, ease(u / 0.68)),
+      321 - 14 * S((chase * Math.PI) / 4),
+      149 * k,
+      -1,
+    );
+    disc(c, x, 369, 65 * k, 8, "#15234980");
+    disc(c, cx + 73 * k, 371, 84 * k, 10, "#15234980");
+    action(c, "rescue", run < 1 ? step : 8 + Math.floor(3.99 * unit((u - 0.56) / 0.14)), x, 369 - jump * 14, 214 * k);
+    action(c, "rise", u < 0.88 ? 7 : 8, cx + k * 83, 372, 166 * k, -1);
+    if (u < 0.68)
+      action(
         c,
-        a,
-        1,
-        Math.floor(prowl * 3) % 2,
-        cx + (i ? -1 : 1) * k * (290 - 132 * S(u * Math.PI)),
-        368,
-        104 * k,
-        t,
-        0,
-        i ? 1 : -1,
+        "pack",
+        Math.floor(chase),
+        mix(-180, w + 180, unit(u / 0.68)),
+        472 - 18 * S((chase * Math.PI) / 4),
+        278 * k,
       );
+    if (u > 0.78) {
+      backdrop(f, "ice", 1.56, 0.18);
+      shade(c, w, h, "#1420447d");
+      portrait(c, "bon", delivery(t), cx - 0.1 * w, 528, 489 + (u - 0.78) * 246);
     }
   }
   shade(c, w, h, "#56ccff12");
@@ -285,7 +301,7 @@ function blizzard(f: Frame, close: boolean) {
 
 /** Track a series of wall kicks. The landing that arrests the flood is held for a beat. */
 function climb(f: Frame, kind: "venom" | "fire", drop = false) {
-  const { c, w, h, a, u, t, cx, k } = f;
+  const { c, w, h, u, t, cx, k } = f;
   const fall = drop ? ease(u / 0.46) : 1;
   const climb = drop ? ease((u - 0.49) / 0.51) * 2 : ease(u) * 3.96;
   backdrop(f, kind === "fire" ? "shaft" : 7, 1.4, 0, mix(-0.38, 0.42, fall) - climb * 0.18);
@@ -319,9 +335,9 @@ function climb(f: Frame, kind: "venom" | "fire", drop = false) {
     c.restore();
   }
   const x = cx + side * 92 * k * (leap * 2 - 1);
-  const y = floor - (1 - fall) * 280 - S(leap * Math.PI) * 132 + (phase - leap) * 128;
-  const jumping = fall < 1 || leap < 1;
-  actor(c, a, jumping ? "jump" : "ready", fall < 1 ? 8 : jumping ? Math.round(1 + leap * 9) : 4, x, y, 78 * k, side);
+  const y = floor - (1 - fall) * 280 - 510 * leap * (1 - leap) + (phase - leap) * 128;
+  const pose = fall < 1 ? Math.floor(10 + fall * 3) : leap < 1 ? Math.floor(4 + 9 * leap) : phase < 0.9 ? 14 : 3;
+  action(c, "vault", pose, x, y, 110 * k, side);
   const level = drop ? mix(535, 304, ease((u - 0.45) / 0.48)) : 375 - 50 * phase + 18 * S(t);
   glow(c, cx, level + 90, 370, kind === "fire" ? "#ff5823" : "#b345ea", 0.72);
   surge(f, level, kind);
@@ -329,7 +345,7 @@ function climb(f: Frame, kind: "venom" | "fire", drop = false) {
 }
 
 function gate(f: Frame) {
-  const { c, w, h, cx, k, t, u, a } = f;
+  const { c, w, h, cx, k, t, u } = f;
   backdrop(f, "prison", 1.12);
   const open = ease(u / 0.55) - ease((u - 0.77) / 0.23);
   const gap = open * Math.min(w * 0.44, 310);
@@ -369,18 +385,35 @@ function gate(f: Frame) {
     c.clip();
     backdrop(f, 7, 1.2);
     glow(c, cx * 0.46, 238, 180, "#ff9387", 0.7);
-    drawAlly(c, "Bon Clay", cx * 0.48, 409, Math.min(318, w * 0.61), t, {
-      look: 1,
-      near: 1,
-      act: 0.09,
-      speech: Math.abs(S(t * 12)) * 0.72,
-    });
+    const goodbye =
+      u < 0.69
+        ? Math.floor(3.99 * ease((u - 0.54) / 0.15))
+        : u < 0.8
+          ? 4 + Math.floor(2.99 * ease((u - 0.69) / 0.08))
+          : 7;
+    closeup(c, "cry", goodbye, cx * 0.39 - Math.max(0, 109 - w * 0.2), 526, 470 + 17 * reply);
     seg(c, cx * 1.06, 0, cx * 0.73, h, "#ffe5a2", 7);
     c.restore();
     // His answer arrives on the other end of the line.
     c.save();
     c.globalAlpha = reply;
-    actor(c, a, "guard", 11, cx * (1.52 + (1 - reply) * 0.38), 425, Math.min(300, w * 0.48), -1);
+    c.save();
+    c.beginPath();
+    c.moveTo(cx * 1.06 + 2, 0);
+    c.lineTo(w, 0);
+    c.lineTo(w, h);
+    c.lineTo(cx * 0.73 + 2, h);
+    c.clip();
+    portrait(
+      c,
+      "tears",
+      u < 0.78 ? 0 : delivery(t),
+      cx * (1.52 + (1 - reply) * 0.38) + Math.max(0, 148 - w * 0.23),
+      535,
+      464 + 42 * reply,
+      -1,
+    );
+    c.restore();
     c.translate(cx, 336);
     c.scale(k, k);
     const wave = S(t * 12);
@@ -412,6 +445,28 @@ function gate(f: Frame) {
   }
 }
 
+/** Light spilling across the stage and a contact shadow beneath the cast. */
+function stage({ c, cx, w, h, t, k }: Frame, y: number, color: string) {
+  const floor = c.createLinearGradient(0, y - 21, 0, h);
+  floor.addColorStop(0, "#241528");
+  floor.addColorStop(0.22, "#59344a");
+  floor.addColorStop(1, "#070818");
+  c.fillStyle = floor;
+  c.fillRect(0, y - 21, w, h - y + 21);
+  seg(c, 0, y - 21, w, y - 21, color + "85", 2);
+  for (let i = -12; i <= 12; i++) seg(c, cx + i * 47, y - 20, cx + i * 130, h, "#180d2273", 2);
+  for (const dy of [0, 32, 94]) seg(c, 0, y + dy, w, y + dy, "#210d2080", 2);
+  c.save();
+  c.translate(cx + 12 * S(t), y);
+  c.scale(k, 0.18);
+  glow(c, 0, 0, 337, color, 0.73);
+  c.restore();
+  disc(c, cx, y + 1, 221 * k, 11, "#100e2399");
+}
+
+// Mouth shapes for acted lines that run independently of the captions.
+const delivery = (t: number) => [0, 2, 3, 2, 0, 2, 3, 3, 2, 0, 0][Math.floor(t * 12) % 11];
+
 const paintings: Record<Shot, (f: Frame) => void> = {
   prison(f) {
     const { c, w, h, u, t, cx, k } = f;
@@ -436,23 +491,42 @@ const paintings: Record<Shot, (f: Frame) => void> = {
   orders(f) {
     backdrop(f, 4, 1.22, 0.24 * S(f.t * 0.4));
     shade(f.c, f.w, f.h, "#160a15a3");
-    notice(f);
+    if (f.u > 0.7)
+      portrait(f.c, "guard", delivery(f.t), f.cx + Math.min(264, f.w * 0.37), 523, 467 + 135 * (f.u - 0.7), -1);
+    if (f.u <= 0.7 || f.w > 790) notice(f);
     sparks(f);
   },
   card(f) {
-    const { c, a, cx, k, t, u, w, h, ending } = f;
+    const { c, cx, k, t, u, w, h, ending } = f;
     backdrop(f, ending ? "prison" : 7, 1.24 + u * 0.2, u * 0.6 - 0.3);
     shade(c, w, h, "#0a0c20ad");
     const pull = ease((u - 0.22) / 0.69);
-    const x = cx + (ending ? 100 * pull : 53 - 32 * pull) * k;
+    const narrow = 1 - ease((w - 290) / 190);
+    const x =
+      cx +
+      mix(
+        (ending ? 60 + 78 * pull : 132 - 49 * pull) * k,
+        w * (ending ? 0.28 + 0.06 * pull : 0.34 - 0.04 * pull),
+        narrow,
+      );
     const y = ending ? 208 - pull * 36 : 148 + pull * 131;
-    actor(c, a, "ready", Math.floor(t * 4) % 12, cx - 117 * k, 396, 287 * k);
+    // Follow the scrap with his eyes. On the open sea he lifts his
+    // head again as the current carries the paper toward the horizon.
+    const look = ending ? 4 + Math.floor(3.99 * pull) : Math.floor(4.99 * pull);
+    closeup(
+      c,
+      "focus",
+      look,
+      cx - Math.min(225, w * 0.49) - narrow * 43,
+      539 - narrow * 36,
+      483 + pull * 56 - narrow * 90,
+    );
     glow(c, x, y, 213, "#ff7a28", 0.46);
-    vivre(c, t, x, y, 1.02 * k, ending ? -0.35 : 0.32);
+    vivre(c, t, x, y, (1.02 - 0.28 * narrow) * k, ending ? -0.35 : 0.32);
     sparks(f, false, x, y - 37 * k);
   },
   descent(f) {
-    const { c, w, h, u, cx, a, k } = f;
+    const { c, w, h, u, cx, k } = f;
     const scroll = ease(u) * 5;
     for (let i = 0; i < 6; i++) {
       const y = (i - scroll) * h;
@@ -479,48 +553,62 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     c.fillText(level + "   /   " + floors[level === 6 ? 7 : level].toUpperCase(), cx, 133, w * 0.84);
     c.restore();
     const air = S(Math.PI * u);
-    actor(c, a, "jump", Math.round(1 + u * 9), cx + 34 * k * S(u * TAU), 316 + air * 31, 132 * k);
+    action(c, "vault", Math.floor(5 + ease(u) * 7.99), cx + 34 * k * S(u * TAU), 327 + air * 31, (166 + 39 * air) * k);
     vivre(c, f.t, cx + 45 * k, 338 + air * 14, 0.23 * k, 0.25);
   },
   venom(f) {
-    const { c, a, w, h, cx, k, t, u } = f;
+    const { c, w, h, cx, k, t, u } = f;
     backdrop(f, 4, 1.05 + u * 0.24);
     shade(c, w, h, "#1b003669");
     const rise = ease(u / 0.3),
       hit = ease((u - 0.43) / 0.15);
     const high = 209 + rise * 65;
-    jailer(c, a, 6, rise < 0.55 ? 2 : u < 0.43 ? 0 : 3, cx + 76 * k, 350, high * k, t);
-    actor(c, a, hit ? "guard" : "ready", hit ? (u < 0.63 ? 4 : 8) : 5, cx - (62 + hit * 42) * k, 363, (136 - hit * 30) * k);
+    if (u < 0.27) {
+      closeup(c, "rage", Math.floor(7.99 * ease((u - 0.065) / 0.162)), cx + w * 0.15, 539, 504 + 255 * u, -1);
+      sparks(f);
+      return;
+    }
+    stage(f, 364, "#b873fa");
+    const strike = unit((u - 0.35) / 0.16);
+    action(c, "duel", Math.floor(7.99 * strike), cx + (136 - strike * 52) * k, 362, high * k, -1);
+    action(c, "rise", Math.floor(7.99 * unit((u - 0.5) / 0.17)), cx - (83 + hit * 48) * k, 368, 185 * k);
+    if (!f.calm && hit > 0.49 && hit < 0.78) shade(c, w, h, "#ffe1ff50");
     const front = mix(cx + 78 * k, cx - 177 * k, hit);
-    if (hit)
+    if (hit) {
+      c.save();
+      c.globalAlpha *= 1 - ease((u - 0.58) / 0.16);
       for (let i = 0; i < 3; i++) {
         const y = 233 + i * 30;
         c.beginPath();
-        c.moveTo(cx + 88 * k, 220);
+        c.moveTo(cx - 14 * k, 202);
         c.quadraticCurveTo(cx, 75 + i * 44, front, y + S(8 * t + i) * 16);
         c.strokeStyle = i === 1 ? "#ee94ff" : "#ac39dc";
         c.lineWidth = (20 - i * 3) * k;
         c.stroke();
       }
+      c.restore();
+    }
     glow(c, front, 224, 165, "#ed63ff", hit * 0.8);
     surge(f, 447 - 224 * ease((u - 0.51) / 0.49), "venom");
   },
   ice: (f) => blizzard(f, false),
   shelter: (f) => blizzard(f, true),
   treatment(f) {
-    const { c, a, t, u, cx, k, w, h } = f;
+    const { c, u, cx, k, w, h } = f;
     backdrop(f, 6, 1.22 + u * 0.22, 0.1);
     shade(c, w, h, "#14081c96");
+    stage(f, 369, "#f88be3");
     const pulse = ease((u - 0.24) / 0.25);
     const x = cx - 69 * k;
     glow(c, x, 280, 214, "#e664fc", 0.26 + 0.36 * pulse);
-    drawAlly(c, "Ivankov", cx + 81 * k, 369, k * 198, t, { look: -1, near: 1, act: ease(u) });
-    actor(c, a, "guard", u < 0.46 ? 8 : u < 0.58 ? 5 : 6, x, 366, k * (130 + 24 * pulse + S(t * 7) * 3));
+    action(c, "duel", 8 + Math.floor(7.99 * ease((u - 0.23) / 0.32)), cx + 90 * k, 369, k * 278, -1);
+    action(c, "rise", u < 0.46 ? 7 : u < 0.58 ? 8 : 7, x, 366, k * 191);
     for (let i = 0; i < 38; i++) {
       const p = unit((u - 0.36 - rnd(i) * 0.32) * 3.2);
       const angle = i * 2.4 + p * 2;
       const r = p * k * 155;
-      if (p > 0 && p < 1) disc(c, x + Math.cos(angle) * r, 287 + S(angle) * r, 4 * S(p * Math.PI), 4 * S(p * Math.PI), "#fff6ad");
+      if (p > 0 && p < 1)
+        disc(c, x + Math.cos(angle) * r, 287 + S(angle) * r, 4 * S(p * Math.PI), 4 * S(p * Math.PI), "#fff6ad");
     }
   },
   clock(f) {
@@ -528,7 +616,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     backdrop(f, 6, 1.26, 0.4 - u * 0.64);
     shade(c, w, h, "#120627bf");
     c.save();
-    c.translate(cx, 218);
+    c.translate(cx + ease((u - 0.43) / 0.14) * Math.min(w * 0.24, 135), 188);
     c.scale(k, k);
     disc(c, 0, 0, 115, 115, "#fff0be");
     disc(c, 0, 0, 107, 107, "#241735");
@@ -546,36 +634,39 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     }
     disc(c, 0, 0, 7, 7, "#ec6845");
     c.restore();
-    drawAlly(c, "Bon Clay", cx, 402, 174 * k, t, { look: 0, near: 1, act: 0.09, joy: 0.7, speech: Math.abs(S(8 * t)) });
+    if (u <= 0.54) {
+      stage(f, 400, "#ffb556");
+      action(c, "rescue", 12 + Math.floor(3.99 * ease(u / 0.42)), cx, 400, 205 * k);
+    }
     for (let i = 0; i < 18; i++) {
       const d = 1 - 2 * (i % 2),
         x = cx + d * k * (94 + Math.floor(i / 2) * 49);
       const top = mix(514, 336 + 12 * S(7 * t + i), ease((u - i * 0.033) * 4));
       disc(c, x, top, 19 * k, 23 * k, "#110e21");
-      disc(c, x, top + 59, 36 * k, 44 * k, "#110e21");
+      c.fillStyle = "#110e21";
+      c.fillRect(x - 29 * k, top + 47 * k, 58 * k, h - top);
+      disc(c, x, top + 51 * k, 30 * k, 37 * k, "#110e21");
       seg(c, x, top + 42, x + d * 36 * k, top - 25 + S(7 * t) * 17, "#110e21", 16 * k);
     }
+    if (u > 0.54) portrait(c, "bon", delivery(t), cx - Math.min(w * 0.34, 221), 526, 465 + 138 * (u - 0.54));
   },
   recovery(f) {
-    const { c, a, cx, w, h, u, t, k } = f;
+    const { c, cx, w, h, u, t, k } = f;
     backdrop(f, 6, 1.4 - u * 0.37, -0.2);
     shade(c, w, h, "#10092854");
+    stage(f, 361, "#ffd994");
     const progress = unit((u - 0.26) / 0.47);
     const airborne = progress > 0 && progress < 1;
     const leap = S(Math.PI * progress);
     glow(c, cx, 252, 210, "#ffdf82", 0.32 + leap * 0.53);
-    drawAlly(c, "Ivankov", cx + 116 * k, 360, 181 * k, t, { look: -1, near: 1, act: 0.21, speech: Math.abs(S(t * 12)) });
-    drawAlly(c, "Bon Clay", cx - 122 * k, 360, 173 * k, t, { look: 1, near: 1, act: ease((u - 0.18) / 0.8) });
-    const rising = u < 0.26;
-    actor(
-      c,
-      a,
-      rising ? "guard" : airborne ? "jump" : "ready",
-      rising ? 9 : airborne ? Math.floor(11 * progress) : 6,
-      cx,
-      366 - 111 * leap,
-      k * (rising ? 128 : 159),
-    );
+    if (u > 0.78) {
+      portrait(c, "iva", delivery(t), cx + w * 0.12, 519, 477 + 220 * (u - 0.78), -1);
+    } else {
+      action(c, "duel", 8 + Math.floor((1 - progress) * 6), cx + 147 * k, 360, 231 * k, -1);
+      action(c, "rescue", 12 + Math.round(3 * progress), cx - 150 * k, 360, 203 * k);
+      if (u < 0.26) action(c, "rise", 7 + Math.floor(4.99 * unit(u / 0.24)), cx, 366, 176 * k);
+      else action(c, "vault", airborne ? Math.floor(3 + 12 * progress) : 15, cx, 366 - 111 * leap, 177 * k);
+    }
     sparks(f);
   },
   cell(f) {
@@ -600,7 +691,8 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     backdrop(f, "prison", 1.06, -0.2 + 0.5 * f.u);
     ship(f, f.cx + (f.u - 0.42) * f.w, 355, f.k * (1.03 - f.u * 0.61), false);
     surge(f, 357, "sea");
-    for (let i = -3; i <= 3; i++) seg(f.c, f.cx + i * 195 - f.u * 240, 0, f.cx + i * 195 - f.u * 240, 540, "#080d21", 16);
+    for (let i = -3; i <= 3; i++)
+      seg(f.c, f.cx + i * 195 - f.u * 240, 0, f.cx + i * 195 - f.u * 240, 540, "#080d21", 16);
   },
   climbing(f) {
     backdrop(f, 7, 1.26, 0, 0.44 - f.u * 0.82);
@@ -619,14 +711,33 @@ const paintings: Record<Shot, (f: Frame) => void> = {
       line(f.c, "M-9,-8 L8,-7 L12,3", "#e2b568", 1.4);
       f.c.restore();
     }
+    const jump = unit((f.u - 0.34) / 0.48);
+    action(
+      f.c,
+      "vault",
+      Math.floor(2 + 6.99 * jump),
+      f.cx + (jump - 0.5) * 125 * f.k,
+      478 - jump * 569,
+      (237 - 85 * jump) * f.k,
+    );
     surge(f, 433 - ease(f.u) * 305, "venom");
   },
   upward: (f) => climb(f, "venom"),
   shaft(f) {
     backdrop(f, "shaft", 1.38, 0, f.u - 0.5);
-    for (const s of [-1, 1]) chain(f.c, f.cx + s * 152 * f.k, -50, 600 - ((f.t * 120) % 46), 1.21, S(f.t * 2) * 12, "#1b1021");
+    for (const s of [-1, 1])
+      chain(f.c, f.cx + s * 152 * f.k, -50, 600 - ((f.t * 120) % 46), 1.21, S(f.t * 2) * 12, "#1b1021");
     sparks(f);
     surge(f, 555 - 166 * ease(f.u), "fire");
+    if (f.u > 0.72)
+      closeup(
+        f.c,
+        "focus",
+        Math.floor(4 * ease((f.u - 0.73) / 0.18)),
+        f.cx - 0.18 * f.w,
+        532,
+        474 + (f.u - 0.72) * 215,
+      );
   },
   wake: (f) => climb(f, "fire", true),
   ledges: (f) => climb(f, "fire"),
@@ -637,15 +748,24 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     const travel = Math.min(f.w * 0.35, f.w - 470 * size);
     ship(f, f.cx + (f.u - 0.5) * travel, 367, size, true);
     surge(f, 368, "sea");
+    if (f.u > 0.69 && boards(f.g, "Buggy")) {
+      const x = f.cx + Math.min(f.w * 0.27, 255);
+      portrait(f.c, "buggy", delivery(f.t), x, 520, 454 + 190 * (f.u - 0.69), -1);
+    }
   },
   switch(f) {
-    const { c, a, t, u, cx, k, w, h } = f;
+    const { c, u, cx, k, w, h } = f;
     backdrop(f, 3, 1.24);
     shade(c, w, h, "#120b20a1");
+    stage(f, 369, "#ed8356");
     const reveal = ease((u - 0.53) / 0.34);
     const flick = ease((u - 0.76) / 0.2);
-    if (flick < 0.5) jailer(c, a, 6, u < 0.34 ? 0 : 1, cx - 67 * k, 367, 256 * k, t, Math.abs(S(t * 13)), 1);
-    else drawAlly(c, "Bon Clay", cx - 67 * k, 367, 216 * k, t, { look: 1, near: 1, act: 0.74 + 0.26 * flick });
+    if (u < 0.23) {
+      portrait(c, "magellan", delivery(f.t), cx - 0.14 * w, 528, 461 + 280 * u);
+      return;
+    }
+    if (flick < 0.5) action(c, "duel", Math.floor(7.99 * ease((u - 0.25) / 0.21)), cx - 106 * k, 367, 284 * k);
+    else action(c, "rescue", 12 + Math.round(3 * flick), cx - 106 * k, 367, 243 * k);
     if (flick > 0 && flick < 1) {
       for (let i = 0; i < 28; i++) {
         const angle = i * 2.4;
@@ -655,7 +775,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
       }
       glow(c, cx - 67 * k, 225, 160 * k, "#ffecfa", S(flick * Math.PI));
     }
-    jailer(c, a, 6, 0, cx + mix(490, 88, reveal) * k, 372, 290 * k, t);
+    action(c, "duel", 0, cx + mix(0.5 * w + 168, 127 * k, reveal), 372, 312 * k, -1);
     const x = cx - 34 * k,
       end = ease((u - 0.31) / 0.15);
     shadePanel(c, cx, 359, k);
@@ -697,6 +817,11 @@ export function drawPainting(c: Pen, g: Run, a: Art, tale: Telling, w: number, h
     calm,
     ending: tale.id.startsWith("end:"),
   });
+  const veil = c.createLinearGradient(0, 362, 0, 479);
+  veil.addColorStop(0, "#04050c00");
+  veil.addColorStop(1, "#04050c");
+  c.fillStyle = veil;
+  c.fillRect(0, 362, w, h - 362);
   const v = c.createRadialGradient(w / 2, h * 0.41, h * 0.24, w / 2, h * 0.42, Math.hypot(w, h) * 0.59);
   v.addColorStop(0, "#03040c00");
   v.addColorStop(1, "#03040cca");
@@ -744,6 +869,6 @@ export function drawConversation(c: Pen, g: Run, a: Art, tale: Telling, w: numbe
   shade(c, w, h, "#07132a");
   backdrop(frame, room, 1.1 + 0.035 * S(t * 0.7), 0.16 * S(t * 0.21));
   if (room === 4 || room === 1) sparks(frame);
-  drawExchange(c, a, tale, w, h, calm);
+  drawExchange(c, tale, w, h, calm);
   c.restore();
 }

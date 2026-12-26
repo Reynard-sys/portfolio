@@ -20,6 +20,7 @@ import { COLS, depthAtY, hazardPos, roster, ROWS, SEA_Y, springs, TILE, world, W
 import { drawBackdrop, drawGlint, drawAir, drawHeroLight, drawVignette } from "./atmosphere";
 import { drawArenaGate, drawBarrier } from "./barriers";
 import { drawInkMark } from "./taleArt";
+import { loadCast } from "./filmArt";
 import { drawPainting, drawConversation, preparePlate } from "./cinema";
 import { inkMarks } from "./tale";
 import { drawForeground, drawLife, drawLifeBehind } from "./life";
@@ -36,7 +37,9 @@ export function loadArt() {
   loadFrames();
   const depths = new Image();
   depths.src = "/arcade/escape/depths.webp";
-  return { ...loadPrisonArt(true), navy: loadShipArt(), depths };
+  const art = { ...loadPrisonArt(true), navy: loadShipArt(), depths };
+  loadCast();
+  return art;
 }
 type Art = ReturnType<typeof loadArt>;
 
@@ -95,7 +98,7 @@ function drawSiren(c: Pen, x: number, y: number, t: number, reduce: boolean) {
 function navyShip(c: Pen, g: Run, a: Art, w: number, t: number, reduce: boolean) {
   drawShip(c, a.navy, moor(g, w, t), t + Math.max(0, sceneTime(g)), () => {
     if (g.ending) drawCrewAboard(c, g, reduce);
-  }, () => drawHeroAboard(c, g, a, reduce));
+  }, () => drawHeroAboard(c, g, reduce));
 }
 /** Coming alongside it passes in front of the raised landings, but never of the pier itself. */
 function shipAlongside(c: Pen, g: Run, a: Art, w: number, t: number, reduce: boolean) {

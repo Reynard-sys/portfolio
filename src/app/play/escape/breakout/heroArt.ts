@@ -1,3 +1,4 @@
+import { action } from "./filmArt";
 import { asOne } from "./ink";
 import { pool, sprite, type PrisonArt } from "../prisonArt";
 import { drawBoarding } from "./allyArt";
@@ -105,7 +106,7 @@ const edged = (crest: Crest) => crest === "Light" || crest === "Ice" || crest ==
 const snap = [1, 1.06, 1.12, 1.1, 1.04, 1, 1, 0.98, 0.8, 0.56, 0.38, 0.5];
 const reachNow = (g: Run, age: number) => g.reach * step(age, 1, snap);
 
-function drawing(g: Run, m: Mem, leap: number, reduce: boolean): Pose {
+function drawing(g: Run, m: Mem, reduce: boolean): Pose {
   const now = g.time, age = now - g.lastStrike, cast = now - g.lastCast;
   const pose = (sheet: Sheet, index: number, height: number, lift = 0, shift = 0, angle = 0, dir = g.face): Pose =>
     ({ sheet, index, height, lift, shift, angle: reduce ? 0 : angle, dir });
@@ -132,13 +133,6 @@ function drawing(g: Run, m: Mem, leap: number, reduce: boolean): Pose {
     return u < 0.05 ? pose("guard", 4, 72, 0, 0, -0.12, back) : u < 0.17 ? pose("guard", 5, 69, 3, 0, -0.22, back) : pose("guard", 6, 62, 0, 0, 0, back);
   }
   if (now - m.wonAt < 0.2) return pose("guard", now - m.wonAt < 0.1 ? 2 : 3, 70);
-  if (leap > 0) return jump(leap < 0.3 ? 2 : leap < 0.8 ? 6 : 8);
-  // The gates are open: he laughs about it until it is his turn to jump
-  if (g.ending && sceneTime(g) > 0.4 && g.onGround && !g.swing) {
-    if (sceneTime(g) > heroGo - 0.1) return jump(0);
-    const i = 5 + (Math.floor(sceneTime(g) * 9) % 4);
-    return pose("ready", i, idleHeights[i]);
-  }
   if (g.claiming) {
     // Lifted off his heels by what he is holding up
     const u = clamp(1 - g.claiming.left / 0.95, 0, 1), up = Math.sin(Math.min(1, u * 1.6) * Math.PI * 0.5);
@@ -1166,7 +1160,15 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boole
   }
   if (g.onGround && !leap) pool(c, 0, -2, 50, 10, "#000013dd");
 
-  const pose = drawing(g, m, leap, reduce), age = g.time - g.lastStrike;
+  if (g.ending) {
+    const load = clamp((sceneTime(g) - heroGo + 0.24) / 0.24, 0, 1);
+    const frame = leap ? 4 + Math.floor(10 * leap) : Math.floor(3 * load);
+    action(c, "vault", frame, 0, 0, 83);
+    c.restore();
+    return;
+  }
+
+  const pose = drawing(g, m, reduce), age = g.time - g.lastStrike;
   if (m.path.at(-1)?.x !== g.x || m.path.at(-1)?.y !== g.y) {
     m.path.push({ x: g.x, y: g.y, pose });
     if (m.path.length > 10) m.path.shift();
@@ -1202,22 +1204,17 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boole
   c.restore();
 }
 /** Last aboard, he lands on the bow and throws a fist at the open sea. */
-export function drawHeroAboard(c: Pen, g: Run, a: PrisonArt, reduce: boolean) {
+export function drawHeroAboard(c: Pen, g: Run, reduce: boolean) {
   const age = sceneTime(g) - heroGo - FLIGHT;
   if (!g.ending || age < 0) return;
-  const pose = (sheet: Sheet, index: number, height: number): Pose => ({ sheet, index, height, lift: 0, shift: 0, angle: 0, dir: 1 });
-  const i = 5 + (Math.floor(age * 9) % 4), up = age > 0.3;
-  const p = age < 0.05 ? pose("jump", 9, 66) : age < 0.13 ? pose("jump", 10, 56) : up ? pose("vertical", 1, 74) : pose("ready", i, idleHeights[i]);
-  const image = sheetOf(a, p.sheet), [x, y] = seat(g, 6);
-  if (!image?.naturalWidth) return;
-  c.save();
-  c.imageSmoothingQuality = "high";
-  c.translate(x, y);
+  const [x, y] = seat(g, 6);
   const k = deckScale(g);
-  c.scale(k, k);
-  // The arm shoots out past its length, snaps back and keeps pumping
-  paintCel(c, steady(image), 1, p, up ? 50 + 34 * Math.exp(-(age - 0.3) * 9) + (reduce ? 0 : Math.sin(age * 11) * 7) : 0);
-  c.restore();
+  if (age < 0.17) action(c, "vault", age < 0.1 ? 14 : 15, x, y, 83 * k);
+  else {
+    // The hand is inked into the victory cels, including the overshoot.
+    const frame = reduce ? 15 : 12 + Math.min(3, Math.floor((age - 0.17) * 11));
+    action(c, "rise", frame, x, y, (frame === 15 ? 93 : 84) * k);
+  }
 }
 function drawBody(c: Pen, g: Run, a: PrisonArt, m: Mem, pose: Pose, age: number, reduce: boolean) {
   c.scale(pose.dir, 1);

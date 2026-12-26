@@ -1,3 +1,4 @@
+import { onDeck } from "./filmArt";
 import type { Pen } from "../cel";
 import { pool } from "../prisonArt";
 import { looped, reelOf, stamp, stepped } from "./frameArt";
@@ -308,11 +309,11 @@ export function drawBoarding(c: Pen, g: Run, spots: V[], reduce: boolean) {
     // From here on the ship carries them
     if (leap >= 1) return;
     const [dx, dy] = seat(g, i), k = mix(1, deckScale(g), leap);
-    const beat = leap ? flying(leap) : reduce ? 0.9 : jumping(t + i * 0.17), dip = t > go - 0.12 && !leap ? 1 : 0;
+    const dip = t > go - 0.12 && !leap ? 1 : 0;
     c.save();
     c.translate(mix(x, dx, leap), mix(y, dy, leap) - Math.sin(leap * Math.PI) * (118 + (i % 3) * 16));
     c.scale(k * (1 + dip * 0.12), k * (1 - dip * 0.16 + Math.sin(leap * Math.PI) * 0.08));
-    drawAlly(c, crew[i], 0, 0, BIG, 40 + t, { look: 0.9, near: 1, joy: soft((t - 0.1 * i) / 0.2), air: leap ? 1 : 0, beat, still: reduce });
+    onDeck(c, crew[i], 0, 0, BIG, reduce ? 1 : t + i * 0.17, leap > 0);
     c.restore();
   });
 }
@@ -323,12 +324,12 @@ export function drawCrewAboard(c: Pen, g: Run, reduce: boolean) {
     if (!boards(g, crew[i])) continue;
     const age = t - crewGo(i) - FLIGHT;
     if (age < 0) continue;
-    const [x, y] = seat(g, i), squash = Math.exp(-age * 14) * Math.cos(age * 30) * 0.2, beat = reduce || age < 0.16 ? 0.9 : jumping(t + i * 0.23);
+    const [x, y] = seat(g, i), squash = Math.exp(-age * 14) * Math.cos(age * 30) * 0.2;
     c.save();
     c.translate(x, y);
     const k = deckScale(g);
     c.scale(k * (1 + squash), k * (1 - squash));
-    drawAlly(c, crew[i], 0, 0, BIG, 40 + t, { look: i < 3 ? 0.9 : 0.5, near: 1, joy: 1, air: 0, beat, still: reduce });
+    onDeck(c, crew[i], 0, 0, BIG, reduce ? 1 : age + i * 0.23);
     c.restore();
   }
 }
