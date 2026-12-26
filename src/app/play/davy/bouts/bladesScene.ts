@@ -21,11 +21,12 @@ export class BladesScene extends Scene<Blades> {
 
   focus() {
     const [a, b] = this.bout.men,
-      gap = Math.abs(a.x - b.x);
-    const w = Math.min(960, Math.max(560, gap + 330));
+      gap = Math.abs(a.x - b.x),
+      portrait = this.stage.h > this.stage.w;
+    const w = portrait ? Math.min(720, Math.max(410, gap + 210)) : Math.min(960, Math.max(560, gap + 330));
     // Keep the frame on the deck when someone is cornered.
     const middle = Math.max(w / 2 - 20, Math.min(980 - w / 2, (a.x + b.x) / 2));
-    return { x: middle - w / 2, y: floor - 285, w, h: 350 };
+    return { x: middle - w / 2, y: floor - (portrait ? 268 : 285), w, h: portrait ? 320 : 350 };
   }
   spot(side: Side) {
     return { x: this.bout.men[side].x, y: floor - 110 };
@@ -47,7 +48,7 @@ export class BladesScene extends Scene<Blades> {
         fx.puff(x, floor, 5, 13, 130);
         break;
       case "winded":
-        fx.word("winded", x, floor - tall - 14, 24, "#a9d8ff");
+        fx.word("WINDED!", x, floor - tall - 10, 30, "#a9d8ff");
         sound.play("gasp");
         break;
       case "dash":
@@ -183,6 +184,51 @@ export class BladesScene extends Scene<Blades> {
     this.cast.draw(c, this.players[s], this.cel(f, s), x, y, tall, {
       face: f.face, sx: 1 / h, sy: h, turn, tone: this.flash[s] > 0 ? paper : undefined,
     });
+    // Warm-gold charge glint on the raised blade so both fighters can read heavy timing.
+    if (f.act === "charge") {
+      const k = sat((f.t - blade.heavy.hold) / (blade.heavy.full - blade.heavy.hold)),
+        ready = f.t >= blade.heavy.wind,
+        gx = x - f.face * 32,
+        gy = y - tall * 0.86,
+        r = 14 + 18 * k + (ready ? Math.sin(this.now * 42) * 3 : 0);
+      c.save();
+      c.translate(gx, gy);
+      c.rotate(this.now * (ready ? 6 : 2.5));
+      shape(c, ready ? "#ff6a2b" : gold, 3.5, () => {
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2, d = i % 2 ? r * 0.36 : r;
+          if (i) c.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+          else c.moveTo(d, 0);
+        }
+        c.closePath();
+      });
+      shape(c, paper, 0, () => c.arc(0, 0, r * 0.32, 0, 7));
+      c.restore();
+    }
+    // Bold cel-shaded slash crescent during active cut, chain, and heavy strikes.
+    const slash = this.swingArc(f);
+    if (slash) {
+      const { k, big, fill, shade } = slash,
+        r = big ? 132 : 106,
+        thick = (big ? 34 : 24) * (1 - k * 0.68),
+        cx = x + f.face * 18,
+        cy = y - tall * 0.52;
+      c.save();
+      c.translate(cx, cy);
+      c.scale(f.face, 1);
+      const a0 = -1.15 + k * 0.35, a1 = 0.72 + k * 0.15;
+      shape(c, shade, 4, () => {
+        c.arc(0, 0, r, a0, a1);
+        c.arc(0, 0, Math.max(20, r - thick), a1, a0, true);
+        c.closePath();
+      });
+      shape(c, fill, 0, () => {
+        c.arc(0, 0, r - 3, a0 + 0.08, a1 - 0.05);
+        c.arc(0, 0, Math.max(24, r - thick * 0.56), a1 - 0.05, a0 + 0.08, true);
+        c.closePath();
+      });
+      c.restore();
+    }
     if (f.act === "guard") {
       const k = f.parrying ? 1 : 0.55;
       c.lineCap = "round";
@@ -200,6 +246,24 @@ export class BladesScene extends Scene<Blades> {
     }
   }
 
+  private swingArc(f: Fighter) {
+    if (f.act === "heavy" && f.t < blade.heavy.live + 0.08) {
+      return { k: sat(f.t / (blade.heavy.live + 0.08)), big: true, fill: gold, shade: "#ff6a2b" };
+    }
+    if (f.act === "cut" || f.act === "chain") {
+      const m = blade[f.act], wind = m.wind + f.lag, past = f.t - wind;
+      if (past >= -0.01 && past < m.live + 0.06) {
+        return {
+          k: sat((past + 0.01) / (m.live + 0.07)),
+          big: false,
+          fill: paper,
+          shade: f.act === "chain" ? gold : "#9fdcff",
+        };
+      }
+    }
+    return null;
+  }
+
   draw() {
     const { stage, bout } = this,
       c = stage.pen;
@@ -215,15 +279,23 @@ export class BladesScene extends Scene<Blades> {
     if (bout.phase === "ready" && bout.round > 1) lettering(c, "ROUND " + bout.round, stage.x, floor - 250, 54, gold);
   }
   hud(): Hud {
-    const { men, clock, sudden } = this.bout;
+    const { men, clock, sudden, round, phase } = this.bout,
+      foe = men[1];
     const side = (f: Fighter) => [
       { label: "Health", value: f.hp / blade.hp, tone: f.hp <= 2 ? red : "#35c46b", hot: f.hp <= 2 },
       { label: "Breath", value: f.poise / blade.poise, tone: "#4bb8ff", hot: f.poise < blade.effort.cut },
     ];
+    let hint: string | undefined;
+    if (phase === "fight" && !sudden) {
+      if (foe.act === "charge" && round === 1) hint = "Heavy coming! Guard late with {B} to parry.";
+      else if (foe.act === "guard" && round === 1 && clock > 24) hint = "Hold {A} for a heavy to break their guard.";
+      else if (round === 1 && clock > blade.clock - 4.5) hint = "{A} cuts (hold: heavy). {B} guards late to parry.";
+    }
     return {
       goal: blade.rounds,
       meters: [side(men[0]), side(men[1])],
       middle: sudden ? "!" : String(Math.ceil(clock)),
+      hint,
     };
   }
 }

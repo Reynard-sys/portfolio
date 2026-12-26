@@ -2,7 +2,7 @@ import type { Cue, Side } from "../core/bout";
 import { other } from "../core/bout";
 import { Cast, CelName, PropName, idleLoop } from "../core/cast";
 import { Hud, Scene } from "../core/scene";
-import { ease, gold, ink, lettering, mix, paper, poly, red, sat, shape } from "../core/stage";
+import { blue, ease, gold, ink, lettering, mix, paper, poly, red, sat, shape } from "../core/stage";
 import { Cards, CardsMind, deck } from "./cards";
 import { mid, nudgeMark, say, sitter, tallScreen, tavern } from "./parlour";
 import { kit } from "./roster";
@@ -28,8 +28,8 @@ export class CardsScene extends Scene<Cards> {
 
   private get g() {
     return tallScreen(this.stage)
-      ? { w: 640, h: 800, top: -64, x: [286, 674], tall: 384, foot: 500, prize: [480, 150, 124], slot: [288, 672, 432, 118], hand: [480, 622, 84, 82], rest: [480, 408] }
-      : { w: 980, h: 534, top: 20, x: [140, 820], tall: 416, foot: 508, prize: [480, 204, 118], slot: [366, 594, 384, 76], hand: [480, 495, 78, 76], rest: [756, 372] };
+      ? { w: 640, h: 800, top: -64, x: [286, 674], tall: 384, foot: 500, prize: [480, 150, 124], slot: [288, 672, 432, 118], hand: [480, 628, 84, 82], rest: [480, 396] }
+      : { w: 980, h: 552, top: 20, x: [140, 820], tall: 416, foot: 508, prize: [480, 200, 116], slot: [358, 560, 376, 68], hand: [462, 514, 74, 70], rest: [766, 358] };
   }
   focus() {
     const { w, h, top } = this.g;
@@ -82,7 +82,7 @@ export class CardsScene extends Scene<Cards> {
       case "tie":
         sound.play("clash", 0.9);
         fx.star(mid, g.slot[2], 58);
-        fx.word("TIE! IT CARRIES OVER", mid, g.slot[2] - 104, 38, "#9beaff", 1.1);
+        fx.word("TIE! CARRIES OVER", mid, py - 98, 38, "#9beaff", 1.1);
         stage.shake(0.3);
         break;
       case "take": {
@@ -237,11 +237,11 @@ export class CardsScene extends Scene<Cards> {
       const at = this.place(i, hand.length),
         up = this.lifted[v] ?? 0,
         dim = bout.phase !== "choose" || bout.ready[0];
-      this.face(at.x, at.y - up * 30 + (dim ? 16 : 0), w, v, 0, { turn: at.turn * (1 - up), scale: 1 + up * 0.16 });
+      this.face(at.x, at.y - up * 22 + (dim ? 16 : 0), w, v, 0, { turn: at.turn * (1 - up), scale: 1 + up * 0.12 });
     });
     if (bout.phase === "choose" && !bout.ready[0]) {
       const at = this.place(bout.cursor[0], hand.length);
-      nudgeMark(c, at.x, at.y - w * 0.71 - 58 - Math.sin(this.now * 7) * 4, 14, Math.PI / 2);
+      nudgeMark(c, at.x, at.y - w * 0.71 - 42 - Math.sin(this.now * 7) * 4, 13, Math.PI / 2);
     }
   }
 
@@ -250,16 +250,38 @@ export class CardsScene extends Scene<Cards> {
     const { pen: c } = this.stage,
       { bout, g } = this,
       [x, y] = g.rest,
-      gap = 30;
+      tall = tallScreen(this.stage),
+      gap = tall ? 28 : 30;
     for (let v = 1; v <= deck.size; v++) {
       const has = bout.hands[1].includes(v),
         cx = x + (v - 4) * gap;
-      shape(c, has ? suit[1].band : "#1f4c42", has ? 3 : 0, () => c.roundRect(cx - 13, y - 18, 26, 36, 5));
-      if (has) say(c, String(v), cx, y + 1, 22, "#1d5ba6");
+      shape(c, has ? suit[1].band : "#1f4c42", has ? 3 : 0, () => c.roundRect(cx - 12, y - 17, 24, 34, 5));
+      if (has) say(c, String(v), cx, y + 1, 21, "#1d5ba6");
     }
-    say(c, "still in their hand", x, y + 33, 20, "#cfe8dd");
-    // Their one raise, while they still have it.
-    if (bout.raises[1]) this.cast.prop(c, "coins", x + 4 * gap + 2, y - 4, 42);
+    say(c, "still in their hand", x, y + 31, 19, "#cfe8dd");
+    // Their one raise, while they still have it, parked cleanly below their tracker.
+    if (bout.raises[1]) {
+      const rx = x,
+        ry = y + 58;
+      shape(c, "#1f4c42", 3, () => c.roundRect(rx - 52, ry - 14, 104, 28, 10));
+      this.cast.prop(c, "coins", rx - 30, ry - 1, 28);
+      lettering(c, "+3", rx + 14, ry + 1, 18, "#9fd0ff", { rim: 0.12 });
+    }
+  }
+  private raiseChip() {
+    const { stage, bout, g } = this,
+      c = stage.pen;
+    if (!bout.raises[0]) return;
+    const tall = tallScreen(stage),
+      x = tall ? 480 : 204,
+      y = tall ? 506 : g.slot[2] + 4,
+      can = bout.phase === "choose" && !bout.ready[0] && bout.hands[0].length > 1,
+      touch = stage.names.b === "Blue";
+    shape(c, can ? "#1f3257" : "#1c3832", 4, () => c.roundRect(x - 102, y - 24, 204, 48, 14), can ? gold : ink);
+    this.cast.prop(c, "coins", x - 76, y - 2, 36);
+    lettering(c, "RAISE +3", x - 4, y + 1, 19, can ? gold : "#a8bfb5", { rim: 0.14 });
+    shape(c, blue, 3, () => c.arc(x + 80, y, 13, 0, 7));
+    if (!touch) lettering(c, stage.names.b, x + 80, y + 1, 16, paper, { rim: 0.14 });
   }
 
   private cel(s: Side): CelName {
@@ -286,17 +308,17 @@ export class CardsScene extends Scene<Cards> {
     this.count();
     this.table();
     this.treasure();
+    this.raiseChip();
     this.hand();
-    if (bout.raises[0]) this.cast.prop(c, "coins", g.slot[0] - (tallScreen(stage) ? 92 : 100), g.slot[2] - 4, 52);
     this.fx.draw(c);
   }
   hud(): Hud {
     const { phase, ready, trick, clock, raises, score, pot } = this.bout;
     let hint: string | undefined;
     if (phase === "choose" && !ready[0]) {
-      if (trick === 0) hint = "Higher card takes it";
+      if (trick === 0) hint = "Higher card takes it. Press {A}";
       else if (trick === 1) hint = "Each card plays once";
-      else if (trick === 2 && raises[0]) hint = "You can raise once";
+      else if (trick === 2 && raises[0]) hint = "Press {B} to raise +3 once";
       else if (pot.length > 1) hint = "The tie rides on this";
     }
     return {

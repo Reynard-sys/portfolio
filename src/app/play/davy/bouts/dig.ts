@@ -11,7 +11,10 @@ export const sand = {
   speed: 285,
   dig: 0.75,
   haul: 1.05,
-  shove: { lunge: 0.16, reach: 74, push: 105, stun: 0.75, miss: 0.42, rest: 2.6 },
+  /** B with the shovel in the sand: heels in for this long. A shove bounces off, but the work starts over. */
+  brace: 0.42,
+  /** The shoulder drops for `wind` seconds before it goes, and the line is fixed by then. */
+  shove: { wind: 0.35, lunge: 0.16, reach: 74, push: 105, stun: 0.75, miss: 0.42, rest: 2.6 },
   /** A chest nobody finds gives itself away. */
   help: 13,
   helpEvery: 3,
@@ -22,7 +25,7 @@ export const sand = {
 };
 export const squash = sand.ch / sand.cw;
 export type Heat = 0 | 1 | 2 | 3;
-export type Act = "free" | "dig" | "haul" | "shove" | "miss" | "stun" | "win";
+export type Act = "free" | "dig" | "haul" | "brace" | "shove" | "miss" | "stun" | "win";
 export type Digger = { x: number; y: number; fx: number; fy: number; act: Act; t: number; cell: number; rest: number; hit: boolean; vx: number; vy: number; id: number; moving: boolean };
 
 export const cellAt = (x: number, y: number) =>
@@ -154,6 +157,7 @@ export class Dig extends Bout {
       }
       case "dig":
         // Somebody else opened this patch first: straighten up and use what they found.
+        if (this.dugIn(s)) break;
         if (this.holes.has(m.cell)) this.set(m, "free");
         else if (m.t >= this.digTime(s)) {
           this.set(m, "free");
@@ -162,11 +166,14 @@ export class Dig extends Bout {
         }
         break;
       case "haul":
+        if (this.dugIn(s)) break;
         if (this.phase !== "hunt") this.set(m, "free");
         else if (m.t >= sand.haul) this.take(s);
         break;
       case "shove": {
-        const k = 400 * (1 - m.t / 0.3);
+        const going = m.t - sand.shove.wind;
+        if (going < 0) break;
+        const k = 400 * (1 - going / 0.3);
         m.x += m.fx * k * dt;
         m.y += m.fy * k * squash * dt;
         const o = this.men[other(s)],
@@ -175,22 +182,38 @@ export class Dig extends Bout {
           far = Math.hypot(dx, dy);
         if (!m.hit && far < sand.shove.reach && dx * m.fx + dy * m.fy > far * 0.2 && o.act !== "stun") {
           m.hit = true;
-          const n = far || 1,
-            lost = o.act === "dig" || o.act === "haul";
+          const n = far || 1;
+          if (o.act === "brace") {
+            this.set(m, "stun");
+            m.vx = (-dx / n) * sand.shove.push * 6;
+            m.vy = (-dy / n) * sand.shove.push * 6 * squash;
+            this.set(o, "free");
+            this.cue("bounce", { side: s, x: (m.x + o.x) / 2, y: (m.y + o.y) / 2 });
+            this.stop(0.07);
+            break;
+          }
+          const lost = o.act === "dig" || o.act === "haul";
           this.set(o, "stun");
           o.vx = (dx / n) * sand.shove.push * 9;
           o.vy = (dy / n) * sand.shove.push * 9 * squash;
           this.cue("hit", { side: other(s), x: (m.x + o.x) / 2, y: (m.y + o.y) / 2, power: lost ? 1 : 0.4 });
           this.stop(lost ? 0.08 : 0.05);
         }
-        if (m.t >= sand.shove.lunge) this.set(m, m.hit ? "free" : "miss");
+        if (going >= sand.shove.lunge) this.set(m, m.hit ? "free" : "miss");
         break;
       }
+      case "brace": if (m.t >= sand.brace) this.set(m, "free"); break;
       case "miss": if (m.t >= sand.shove.miss) this.set(m, "free"); break;
       case "stun": if (m.t >= sand.shove.stun) this.set(m, "free"); break;
     }
     m.x = clamp(m.x, -sand.cols * sand.cw * 0.5 + 12, sand.cols * sand.cw * 0.5 - 12);
     m.y = clamp(m.y, 10, sand.rows * sand.ch - 6);
+  }
+  private dugIn(s: Side) {
+    if (!this.pressed(s, "b", 0.05)) return false;
+    this.set(this.men[s], "brace");
+    this.cue("brace", { side: s, x: this.men[s].x, y: this.men[s].y });
+    return true;
   }
   private apart() {
     const [a, b] = this.men,
@@ -211,6 +234,7 @@ export class Dig extends Bout {
     if (heat === 3) {
       this.chest = cell;
       this.cue("found", { side: by ?? undefined, x: at.x, y: at.y });
+      this.stop(0.06);
     } else this.cue("hole", { side: by ?? undefined, x: at.x, y: at.y, power: heat / 2, text: by === null ? "gull" : undefined });
   }
   private take(s: Side) {
@@ -221,6 +245,7 @@ export class Dig extends Bout {
     this.t = 0;
     const at = middle(this.chest!);
     this.cue("take", { side: s, x: at.x, y: at.y });
+    this.stop(0.09);
     const late = this.time > sand.bell && this.score[s] > this.score[other(s)];
     if (this.score[s] >= sand.wins || late) this.end(s, late ? "Ahead when the tide came in." : "Three chests in the boat.");
   }
@@ -261,12 +286,17 @@ export class DigMind extends Mind<Dig> {
       const round = this.round;
       // A hole you dug yourself is read at once; theirs has to be noticed.
       this.after(cell === me.cell ? 0.2 : this.reaction() + mix(0.4, 0.16, this.skill), () => {
-        if (round !== this.round || (cell !== me.cell && heat < 3 && !this.knows(0.55, 1))) return;
+        if (round !== this.round || (cell !== me.cell && heat < 3 && !this.knows(0.75, 1))) return;
         this.read.set(cell, heat);
         if (this.goal === null || !this.possible(this.goal) || heat === 3) this.goal = null;
       });
     }
     this.pause -= dt;
+    // A shoulder drops beside a busy shovel: heels in.
+    if (foe.act === "shove" && (me.act === "dig" || me.act === "haul") && this.notice("shove", foe.id) && Math.hypot(foe.x - me.x, (foe.y - me.y) / squash) < sand.shove.reach + 50 && this.knows(0.35, 0.85))
+      this.after(this.reaction(), () => {
+        if ((this.me.act === "dig" || this.me.act === "haul") && this.foe.act === "shove") this.tap("b", 0.06);
+      });
     if (me.act !== "free") {
       this.pad.x = this.pad.y = 0;
       return;
@@ -331,7 +361,7 @@ export class DigMind extends Mind<Dig> {
     const { me, foe, bout } = this,
       all = Array.from({ length: sand.cols * sand.rows }, (_, c) => c).filter((c) => !bout.holes.has(c));
     // A weaker player digs near the warmest hole and does not cross-check it with the others.
-    const sharp = this.chance(mix(0.24, 0.94, sat(this.skill * 1.6)));
+    const sharp = this.chance(mix(0.5, 0.82, this.skill));
     let maybe = all.filter((c) => this.possible(c));
     if (!sharp && this.read.size) {
       const hottest = [...this.read].sort((a, b) => b[1] - a[1])[0];
@@ -350,7 +380,7 @@ export class DigMind extends Mind<Dig> {
         for (const q of maybe) n[heatOf(c, q)]++;
         split = 1 - n.reduce((sum, v) => sum + (v / maybe.length) ** 2, 0);
       }
-      const value = split * 2 * sat(this.skill * 1.8) - walk * 1.5 - (taken ? 2 : 0) + this.random() * mix(1.3, 0.65, this.skill);
+      const value = split * 2 * sat(this.skill * 1.8) - walk * 1.5 - (taken ? 2 : 0) + this.random() * mix(1, 0.65, this.skill);
       if (value > top) {
         top = value;
         best = c;

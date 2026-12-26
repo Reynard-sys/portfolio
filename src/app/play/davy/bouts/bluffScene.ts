@@ -25,9 +25,14 @@ export class BluffScene extends Scene<Bluff> {
   private gone: Side | null = null;
 
   private get g() {
-    return tallScreen(this.stage)
-      ? { w: 640, h: 850, top: -140, x: [292, 668], tall: 400, foot: 548, talk: -42, pick: 98, dice: 470, my: [196, 62, 54], cup: 668, notes: [480, 640] }
-      : { w: 980, h: 512, top: 26, x: [158, 802], tall: 424, foot: 548, talk: 142, pick: 270, dice: 446, my: [186, 66, 58], cup: 762, notes: [546, 466] };
+    if (tallScreen(this.stage)) {
+      return { w: 640, h: 850, top: -140, x: [292, 668], tall: 400, foot: 548, talk: -42, pick: 98, dice: 470, my: [196, 62, 54], cup: 668, notes: [480, 640] };
+    }
+    // Landscape phone touch buttons reach into the bottom-right corner: tuck rival dice inward and add bottom lift.
+    if (this.stage.inset.right > 0) {
+      return { w: 1040, h: 596, top: 18, x: [182, 778], tall: 410, foot: 548, talk: 136, pick: 262, dice: 444, my: [176, 56, 50], cup: 696, notes: [478, 456] };
+    }
+    return { w: 980, h: 512, top: 26, x: [158, 802], tall: 424, foot: 548, talk: 142, pick: 270, dice: 446, my: [186, 66, 58], cup: 762, notes: [546, 466] };
   }
   focus() {
     const { w, h, top } = this.g;
@@ -67,11 +72,15 @@ export class BluffScene extends Scene<Bluff> {
         sound.duck(1.2);
         this.does(s, "strike", 0.9);
         this.does(other(s), "guard", 0.94);
-        fx.word("LIAR!", mid, g.pick, 78, red, 0.9);
+        fx.word("LIAR!", mid, g.pick - 18, 76, red, 0.7);
         stage.shake(0.35);
         stage.kick(0.05);
         break;
-      case "lift": sound.play("heave", 0.6); sound.play("gasp"); break;
+      case "lift":
+        fx.bits = fx.bits.filter((b) => b.kind !== "word");
+        sound.play("heave", 0.6);
+        sound.play("gasp");
+        break;
       case "match": {
         const k = c.power ?? 0;
         sound.play(k >= 1 ? "ready" : "coin", 0.6, 0.8 + Math.min(1.4, k) * 0.4);
@@ -319,7 +328,7 @@ export class BluffScene extends Scene<Bluff> {
     const side = (s: Side) => [{ label: "Dice left", value: left[s] / dice.each, tone: left[s] === 1 ? red : s ? "#4b9bf0" : "#ff6a4d", hot: left[s] <= stake }];
     let hint: string | undefined;
     if (phase === "bid" && !turn) {
-      if (round === 1) hint = !bid ? "Skulls are wild" : "Go higher, or call it";
+      if (round === 1) hint = !bid ? "Skulls are wild. Press {A} to bid" : "Go higher ({A}), or call lie ({B})";
       else if (round === 2) hint = "Read their face";
       else if (stake > 1) hint = "Two dice at stake";
     }

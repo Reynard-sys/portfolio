@@ -1,4 +1,4 @@
-import { Bout, BoutOptions, Side, clamp, mix, other } from "../core/bout";
+import { Bout, BoutOptions, Side, clamp, mix, other, sat } from "../core/bout";
 import { Mind } from "../core/mind";
 
 export const deck = {
@@ -324,11 +324,13 @@ export class CardsMind extends Mind<Cards> {
     if (hand.length === 1) return hand[0];
     // Rookies match the prize loosely by gut, occasionally chasing big pots with their highest card.
     if (skill < 0.3) {
-      if (this.chance(0.78)) {
+      if (this.chance(0.5)) {
         return this.near(hand, prize + (worth > 7 ? 0.8 : 0) + this.bell() * 1.75);
       }
       return hand[Math.floor(this.random() * hand.length)];
     }
+    // Nobody counts every card on every trick. Now and then the hand just matches the prize.
+    if (hand.length > 2 && this.chance(mix(0.45, 0.1, sat((skill - 0.3) / 0.64)))) return this.near(hand, prize + this.bell() * 1.5);
     const habit = this.read(),
       probs = this.foeDist(foeHand, prize, worth, habit),
       coming = [...bout.coming].sort((a, b) => a - b),
@@ -371,7 +373,7 @@ export class CardsMind extends Mind<Cards> {
     });
 
     const best = Math.max(...scores);
-    const heat = captain ? 0.025 : 0.42;
+    const heat = captain ? 0.05 : 0.7;
     const weights = scores.map((s) => Math.exp((s - best) / heat));
     let roll = this.random() * weights.reduce((n, w) => n + w, 0);
     return hand[Math.max(0, weights.findIndex((w) => (roll -= w) <= 0))];

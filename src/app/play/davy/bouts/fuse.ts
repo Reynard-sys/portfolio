@@ -104,6 +104,7 @@ export class Fuse extends Bout {
           this.boomed = true;
           this.score[w]++;
           this.cue("boom", { side: this.loser! });
+          this.stop(0.11);
           if (this.score[w] >= crate.wins) this.end(w, w ? "You cut the last fuse." : "They cut the last fuse.");
         }
         if (this.t < crate.blast) break;
@@ -155,6 +156,7 @@ export class Fuse extends Bout {
       cord = this.cords.shift()!;
     this.drag = cord.knot && this.cords.length > 0;
     this.cue("cut", { side: s, x: cord.id, power: this.drag ? 1 : 0, y: this.cords.length });
+    if (this.drag) this.stop(0.03);
     this.go("snip");
     if (this.cords.length) return;
     this.loser = s;

@@ -14,7 +14,6 @@ const tall = 152,
 const picture: Record<Kind, [PropName, number]> = {
   silver: ["fishSilver", 74], big: ["fishBig", 128], gold: ["fishGold", 76], octopus: ["octopus", 96],
 };
-const tones = ["#ff5a4c", "#3aa2ff"] as const;
 
 export class HarpoonScene extends Scene<Harpoon> {
   private squash = [1, 1];
@@ -193,7 +192,6 @@ export class HarpoonScene extends Scene<Harpoon> {
     }
     this.cast.prop(c, "rock", 148, floor - 24, 100);
     this.cast.prop(c, "rock", 640, floor - 18, 80, { face: -1 });
-    this.cast.prop(c, "chestOpen", 385, floor - 16, 74, { turn: -0.12 });
     for (const [x, h, tone, shade] of [[30, 120, "#46b183", "#2b7f66"], [62, 84, "#5cc794", "#2b7f66"], [262, 74, "#46b183", "#2b7f66"], [520, 96, "#5cc794", "#2b7f66"], [545, 134, "#46b183", "#2b7f66"], [700, 104, "#5cc794", "#2b7f66"]] as const) this.kelp(c, x, h, tone, shade);
     for (const [x, tone] of [[222, "#ff8d7a"], [470, "#ffb25c"], [604, "#ff8d7a"]] as const)
       for (let i = -2; i <= 2; i++) {
@@ -364,7 +362,21 @@ export class HarpoonScene extends Scene<Harpoon> {
         [name, size] = picture[l.kind];
       this.cast.prop(c, name, mix(hand.x + 24 * flip, this.deckX(l.side) - 34 * flip, k), hand.y - Math.sin(k * Math.PI) * 120 + k * 40, size * mix(1, 0.55, k), { face: flip, turn: -k * 5 * flip });
     }
-    const [me] = bout.men;
+    const [me, foe] = bout.men;
+    // Highlight stealable rival catch with a pulsing warm gold target ring.
+    if (foe.act === "reel" && foe.prey && foe.prey.fresh <= 0 && !bout.verdict) {
+      const pf = foe.prey,
+        r = catches[pf.kind].size + 14 + Math.sin(this.now * 14) * 3;
+      c.setLineDash([12, 8]);
+      for (const [w, tone] of [[9, ink], [4.5, gold]] as const) {
+        c.beginPath();
+        c.arc(pf.x, pf.y, r, this.now * 2, this.now * 2 + Math.PI * 2);
+        c.lineWidth = w;
+        c.strokeStyle = tone;
+        c.stroke();
+      }
+      c.setLineDash([]);
+    }
     if (this.raided()) {
       const r = 46 + Math.sin(this.now * 24) * 5;
       for (const [w, tone] of [[13, ink], [7, tell]] as const) {
@@ -375,9 +387,30 @@ export class HarpoonScene extends Scene<Harpoon> {
         c.stroke();
       }
     }
-    for (const s of [0, 1] as const) {
-      const x = this.deckX(s);
-      if (bout.men[s].act === "reel" && bout.men[s].cool <= 0) lettering(c, "B", x, -tall - 34, 24, tones[s]);
+    // Pulsing reel-tug meter + YANK badge right beside the player's hooked fish.
+    if (me.act === "reel" && me.prey && !bout.verdict) {
+      const bx = Math.max(96, Math.min(sea.wide - 96, me.tip.x)),
+        by = Math.max(38, me.tip.y - catches[me.prey.kind].size - 28),
+        ready = me.cool <= 0,
+        isTouch = this.stage.names.b === "Blue";
+      if (ready) {
+        const pulse = 1 + Math.sin(this.now * 16) * 0.06;
+        c.save();
+        c.translate(bx, by);
+        c.scale(pulse, pulse);
+        shape(c, this.raided() ? tell : "#1f8ef1", 4, () => c.roundRect(-58, -17, 116, 34, 12));
+        if (isTouch) {
+          shape(c, paper, 2.5, () => c.arc(-38, 0, 7, 0, 7));
+          lettering(c, "YANK!", 10, 1, 20, paper, { rim: 0.16 });
+        } else {
+          lettering(c, this.stage.keyed("YANK {B}!"), 0, 1, 20, gold, { rim: 0.16 });
+        }
+        c.restore();
+      } else {
+        const frac = sat(1 - me.cool / sea.yank.cool);
+        shape(c, "#18203d", 3.5, () => c.roundRect(bx - 42, by - 7, 84, 14, 7));
+        if (frac > 0.04) shape(c, "#4bb8ff", 0, () => c.roundRect(bx - 39, by - 4, 78 * frac, 8, 4));
+      }
     }
     this.fx.draw(c);
   }
@@ -393,10 +426,10 @@ export class HarpoonScene extends Scene<Harpoon> {
       goal: 99,
       meters: [side(me), side(men[1])],
       middle: sudden ? "!" : String(Math.ceil(clock)),
-      hint: this.raided() ? "They want your fish. Yank!"
-        : time < 4 ? "Hold A, let go to throw."
-        : me.act === "reel" && time < 14 ? "Reeling in. B yanks the line."
-        : men[1].act === "reel" && men[1].prey?.kind === "big" && me.act === "aim" ? "They hooked a big one. Steal it!"
+      hint: this.raided() ? "They want your fish! Press {B} to yank!"
+        : time < 4 ? "Hold {A}, release to throw."
+        : me.act === "reel" && time < 14 ? "Reeling in! Press {B} to yank the line."
+        : men[1].act === "reel" && men[1].prey?.kind === "big" && me.act === "aim" ? "They hooked a big one! Hit it to steal."
         : undefined,
     };
   }

@@ -15,7 +15,7 @@ export const barrel = {
   /** Pull down the slope, at the start of a round and once it has gone on too long. */
   slope: { calm: 0.45, wild: 3.1, from: 6, to: 20 },
   kick: { wind: 0.42, air: 0.24, cost: 0.38, least: 230, gain: 1.15, cooldown: 0.7 },
-  grip: { least: 0.12, drain: 0.62, enter: 0.05, brake: 1.5, stiff: 0.16 },
+  grip: { least: 0.12, drain: 0.7, enter: 0.15, brake: 1.5, stiff: 0.16 },
   breath: { back: 0.17, winded: 0.9 },
   swell: { every: 4.6, warn: 0.95, push: 135 },
   bell: 78,
@@ -148,7 +148,7 @@ export class Barrel extends Bout {
       case "wind":
         m.r = toward(m.r, -this.spin * run.idle, run.accel * 0.6 * dt);
         // Drop the kick into a grip: they brace for a turn that never comes.
-        if (this.pressed(side, "b")) { m.breath = Math.max(0, m.breath - 0.06); this.hold(side); this.cue("feint", { side }); }
+        if (this.pressed(side, "b")) { this.hold(side); this.cue("feint", { side }); }
         else if (m.t >= kick.wind) {
           const way = -Math.sign(this.spin || 1), power = Math.max(kick.least, Math.abs(this.spin) * kick.gain);
           this.cue("kick", { side, power: sat(Math.abs(this.spin) / barrel.spin.most) });
@@ -182,6 +182,8 @@ export class Barrel extends Bout {
     m.s += m.drift * dt;
   }
   private hold(side: Side) {
+    // Grabbing on costs breath at once, so holding at every raised foot runs dry.
+    this.men[side].breath = Math.max(0, this.men[side].breath - barrel.grip.enter);
     this.set(this.men[side], "grip");
     this.cue("grip", { side });
   }
@@ -196,6 +198,7 @@ export class Barrel extends Bout {
     this.since = 0;
     this.score[other(side)]++;
     const last = this.score[other(side)] >= barrel.rounds;
+    this.stop(last ? 0.14 : 0.08);
     this.cue("dunk", { side, power: last ? 1 : 0.5 });
     if (last) this.end(other(side), "Dunked them three times");
   }
@@ -216,6 +219,9 @@ export class BarrelMind extends Mind<Barrel> {
   private bluff = false;
   private wander = 0;
   private wanderAt = 0;
+  /** How often they grab on when this foot goes up, and when it last did. */
+  private clings = 0;
+  private raised = -9;
   /** How often their wind-ups turned out to be bluffs. */
   private doubt = 0;
 
@@ -235,27 +241,28 @@ export class BarrelMind extends Mind<Barrel> {
       this.nextKick = this.clock + 1.4 + this.random() * 1.6;
       return;
     }
-    const { me: self, foe, spin } = this.eyes.see(this.lag);
+    const { me: self, foe, spin, swell } = this.eyes.see(this.lag);
 
     // Feet: run against what was felt a moment ago, corrected toward the top.
     if (this.clock > this.wanderAt) {
       this.wanderAt = this.clock + 0.25 + this.random() * 0.5;
-      this.wander = (this.random() + this.random() - 1) * mix(74, 50, skill);
+      this.wander = (this.random() + this.random() - 1) * mix(70, 20, sat(skill * 1.6));
     }
     const guess = self.s + self.drift * this.lag * mix(0.35, 0.9, skill);
-    const want = -spin - (guess - this.wander) * mix(2.7, 3.7, skill);
+    const want = -spin - (guess - this.wander + swell * 20 * skill) * mix(2.7, 3.7, skill);
     this.pad.x = clamp(want / barrel.run.top, -1, 1);
     if (Math.abs(this.pad.x) < 0.16) this.pad.x = 0.17 * (Math.sign(this.pad.x) || 1);
 
     // A foot goes up: hold on, unless they have cried wolf too often.
     if (foe.act === "wind" && this.notice("wind", foe.id)) {
       const danger = Math.abs(spin) > 90;
-      if (danger && this.knows(0.42, 0.84) && !this.chance(this.doubt * 0.5)) {
-        const wait = Math.max(0.02, barrel.kick.wind - foe.t - this.lag - mix(0.02, 0.1, this.random()) + (this.random() - 0.5) * mix(0.24, 0.1, skill));
+      if (danger && this.chance(mix(0.42, 0.9, sat(skill * 1.4))) && !this.chance(this.doubt * 0.5)) {
+        const wait = Math.max(0.02, barrel.kick.wind - foe.t - this.lag - mix(0.02, 0.1, this.random()) + (this.random() - 0.5) * mix(0.24, 0.1, sat(skill * 1.4)));
         this.after(wait, () => (this.holdUntil = this.clock + mix(0.5, 0.36, skill) + this.random() * 0.14));
       }
     }
     if (foe.act === "grip" && this.notice("dropped", foe.id)) this.doubt = sat(this.doubt * 0.8 + 0.12);
+    if (foe.act === "grip" && this.notice("cling", foe.id) && this.clock - this.raised < 0.8) this.clings = mix(this.clings, 1, 0.3);
     if (foe.act === "air" && this.notice("kicked", foe.id)) this.doubt *= 0.5;
     // Nearly gone: grab on.
     if (Math.abs(guess) > barrel.edge * mix(0.95, 0.74, skill) && Math.sign(self.drift) === Math.sign(self.s) && this.notice("slip", Math.floor(this.clock / 0.7)) && this.knows(0.45, 0.95))
@@ -274,9 +281,12 @@ export class BarrelMind extends Mind<Barrel> {
       const lean = -Math.sign(spin) * foe.s / barrel.edge, spent = foe.breath < 0.2 || foe.act === "winded";
       const worth = fast / 260 + lean * 0.9 * skill + (spent ? 0.45 * skill : 0) - (foe.act === "grip" ? 0.6 * skill : 0);
       if (steady && worth > mix(0.98, 0.62, temper.bold)) {
-        this.bluff = this.chance(0.06 + 0.3 * temper.sly * skill);
+        // Someone who grabs on at every raised foot is spending breath: show them the foot until they have none, then kick.
+        this.bluff = !spent && me.breath > 0.4 && me.breath > foe.breath - 0.15 && this.chance(0.06 + 0.3 * temper.sly * skill + 0.7 * skill * this.clings);
         this.tap("a");
-        this.nextKick = this.clock + mix(2.6, 1.5, temper.bold) * (0.6 + 0.8 * this.random());
+        this.raised = this.clock;
+        this.clings *= 0.9;
+        this.nextKick = this.clock + mix(2.6, 1.5, temper.bold) * (0.6 + 0.8 * this.random()) * (this.bluff ? mix(1, 0.3, skill) : 1);
       } else this.nextKick = this.clock + mix(0.3, 0.08, skill);
     }
   }

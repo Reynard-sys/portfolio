@@ -211,7 +211,7 @@ export class LootScene extends Scene<Loot> {
   private loose(i: Item) {
     const { pen: c } = this.stage,
       up = i.fall > 0 ? (i.fall / (i.kind === "chest" ? 1.6 : 0.65)) ** 2 : 0,
-      z = up * 420,
+      z = up * 240,
       big = i.kind === "chest";
     if (i.fall > 0) {
       const k = 1 - up;
@@ -225,7 +225,18 @@ export class LootScene extends Scene<Loot> {
       }
     } else shape(c, "#0c10244d", 0, () => c.ellipse(i.x, i.y + 5, big ? 40 : 20, big ? 10 : 6, 0, 0, 7));
     const bob = i.fall > 0 ? 0 : Math.sin(this.now * 4 + i.id) * 3 - 3;
-    this.cast.prop(c, i.kind, i.x, i.y - size[i.kind] * 0.34 - z + bob, size[i.kind], { turn: i.vx * 0.0012 + up * 0.6 });
+    if (i.fall > 0) {
+      // Clip falling loot below the HUD bar so drops never cross over the clock.
+      const roof = Math.max(142, this.stage.y - (this.stage.h / 2 - this.stage.inset.top - 10) / this.stage.scale);
+      c.save();
+      c.beginPath();
+      c.rect(this.stage.left, roof, this.stage.right - this.stage.left, this.stage.bottom - roof);
+      c.clip();
+      this.cast.prop(c, i.kind, i.x, i.y - size[i.kind] * 0.34 - z + bob, size[i.kind], { turn: i.vx * 0.0012 + up * 0.6 });
+      c.restore();
+    } else {
+      this.cast.prop(c, i.kind, i.x, i.y - size[i.kind] * 0.34 + bob, size[i.kind], { turn: i.vx * 0.0012 });
+    }
   }
   private post(p: (typeof posts)[number], n: number) {
     const { pen: c } = this.stage;
@@ -319,7 +330,7 @@ export class LootScene extends Scene<Loot> {
     let hint: string | undefined;
     if (bout.rush && !bout.sudden && bout.clock > hold.rush - 3) hint = "Banking pays double!";
     else if (bout.clock > hold.bell - 9) hint = me.sack.length ? "Take it to your chest." : "Grab the loot.";
-    else if (bout.clock > hold.bell - 24 && foe.load >= 4) hint = "They are loaded. Tackle!";
+    else if (bout.clock > hold.bell - 24 && foe.load >= 4) hint = "They are loaded. Press {A} to tackle!";
     return { goal: 99, meters: [side(me), side(foe)], middle: bout.sudden ? "!" : String(Math.ceil(bout.clock)), hint };
   }
 }

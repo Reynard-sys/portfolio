@@ -109,7 +109,8 @@ export class FuseScene extends Scene<Fuse> {
         this.gone = this.now;
         this.squash[s] = 1.2;
         fx.star(0, lid, 230, paper, gold);
-        fx.ring(0, lid, 280);
+        fx.ring(0, lid, 280, gold);
+        fx.ring(0, lid, 190, red);
         fx.puff(0, lid, 16, 44, 420, "#6f6683", "#4a4260");
         fx.shards(0, lid, 24, 760, "#a9642f");
         stage.flash(paper, 0.06);
@@ -117,7 +118,7 @@ export class FuseScene extends Scene<Fuse> {
         stage.kick(0.09);
         sound.duck();
         this.pose(other(s), "win", 1.6);
-        fx.word("BOOM!", 0, beam + 90, 90, gold, 1.1);
+        fx.word("KABOOM!", 0, beam + 100, 88, gold, 1.15);
         break;
       }
       case "verdict": fx.confetti((s ? 1 : -1) * home, -230, 40); break;
@@ -198,8 +199,9 @@ export class FuseScene extends Scene<Fuse> {
       shape(c, "#d9c38f", 3.5, () => c.roundRect(x - 11, mid - 25, 22, 50, 5));
       shape(c, "#f1e2b8", 0, () => c.roundRect(x - 9, mid - 23, 12, 46, 4));
       c.fillStyle = "#a58449";
-      c.fillRect(x - 9.5, mid - 15, 19, 4);
-      c.fillRect(x - 9.5, mid + 11, 19, 4);
+      c.fillRect(x - 9.5, mid - 16, 19, 3.5);
+      c.fillRect(x - 9.5, mid + 12.5, 19, 3.5);
+      lettering(c, "?", x, mid + 1, 20, "#5e4524", { rim: 0, bold: false });
     }
     // Cords the rival has looked under carry their mark: you may not know what they saw, but you know where.
     if (bout.seen[1].has(cord.id)) {
@@ -248,6 +250,47 @@ export class FuseScene extends Scene<Fuse> {
       turnClock(c, -78, -26, 156, bout.phase === "turn" ? sat(bout.left / (bout.cuts ? crate.again : bout.limit())) : 0, bout.turn, this.now, bout.left < 1.2);
     }
   }
+  private wreckage(c: Pen) {
+    // Charred scorch and splintered crate planks stay on deck after a blast.
+    shape(c, "#1a1426", 0, () => c.ellipse(0, 2, half + 10, 20, 0, 0, 7));
+    shape(c, "#362a42", 0, () => c.ellipse(0, 1, half - 40, 12, 0, 0, 7));
+    const planks: readonly [number, number, number, number, number][] = [
+      [-136, -6, 86, 16, -0.22],
+      [-32, -3, 98, 17, 0.14],
+      [88, -7, 88, 16, -0.18],
+      [-70, 5, 70, 14, 0.06],
+      [30, 4, 74, 14, -0.09],
+    ];
+    for (const [px, py, pw, ph, rot] of planks) {
+      c.save();
+      c.translate(px, py);
+      c.rotate(rot);
+      shape(c, "#5c3622", 3.5, () => c.rect(-pw / 2, -ph / 2, pw, ph));
+      shape(c, "#2a1c2e", 0, () => c.rect(-pw / 2 + 2, -ph / 2 + 2, pw * 0.42, ph - 4));
+      c.restore();
+    }
+    const age = this.now - this.gone;
+    if (age < 1.8) {
+      for (const ox of [-64, 0, 58]) {
+        const k = (age * 0.9 + (ox + 70) / 140) % 1;
+        const r = 18 * (1 - k * 0.85);
+        if (r > 3) shape(c, "#6f6683", 3, () => c.arc(ox + Math.sin(this.now * 5 + ox) * 8, -14 - k * 84, r, 0, 7));
+      }
+    }
+  }
+  private actionBadge(c: Pen) {
+    const { bout, stage } = this;
+    if (bout.phase !== "turn" || bout.turn !== 0) return;
+    const action = bout.cuts ? "STOP" : bout.peeks[0] ? "PEEK" : null;
+    if (!action) return;
+    const x = -278,
+      y = -tall - 48,
+      touch = stage.names.b === "Blue";
+    shape(c, "#1e2747", 4, () => c.roundRect(x - 74, y - 21, 148, 42, 12));
+    shape(c, blue, 3.5, () => c.roundRect(x - 66, y - 14, 28, 28, 14));
+    if (!touch) lettering(c, stage.names.b, x - 52, y + 1, 18, paper, { rim: 0.14 });
+    lettering(c, action, x + 16, y + 1, 22, action === "PEEK" ? gold : paper, { rim: 0.16 });
+  }
   private knife(c: Pen) {
     const { bout } = this,
       s = bout.turn,
@@ -258,7 +301,10 @@ export class FuseScene extends Scene<Fuse> {
     // Cuts left this turn ride along with the blade.
     for (let i = 0; i < crate.cuts; i++)
       shape(c, i < bout.cuts ? "#4a4260" : s ? blue : red, 3, () => c.arc(this.hand + (i - 1) * 17, beam - 16, 6.5, 0, 7));
-    if (!s) lettering(c, "YOU", this.hand, beam - 40, 22, paper);
+    if (!s) {
+      shape(c, red, 3, () => c.roundRect(this.hand - 30, beam - 2, 60, 20, 6));
+      lettering(c, "YOU", this.hand, beam + 8, 17, paper, { rim: 0.14 });
+    }
   }
   private fighter(s: Side) {
     const { pen: c } = this.stage,
@@ -314,8 +360,9 @@ export class FuseScene extends Scene<Fuse> {
       c.restore();
       for (const f of this.fallen) this.falling(c, f);
       this.box(c);
-    }
+    } else this.wreckage(c);
     if (bout.phase === "turn" || bout.phase === "snip" || bout.phase === "peek") this.knife(c);
+    this.actionBadge(c);
     this.fighter(bout.turn);
     this.fx.draw(c);
   }
@@ -327,8 +374,8 @@ export class FuseScene extends Scene<Fuse> {
       goal: crate.wins,
       meters: [side(0), side(1)],
       middle: bout.phase === "turn" ? String(Math.max(1, Math.ceil(bout.left))) : "·",
-      hint: mine && bout.round === 1 && bout.turns < 3 ? (bout.cuts ? "Cut again, or stop here." : "Your turn. Cut one to three.")
-        : mine && !bout.cuts && bout.peeks[0] && bout.cords.length <= 7 ? "Good time to peek."
+      hint: mine && bout.round === 1 && bout.turns < 3 ? (bout.cuts ? "Cut again ({A}), or stop ({B})." : "Your turn. Press {A} to cut 1 to 3.")
+        : mine && !bout.cuts && bout.peeks[0] && bout.cords.length <= 7 ? "Good time to peek ({B})."
         : bout.phase === "peek" && bout.turn === 0 ? "Knots drag the next one down."
         : bout.fidget[1] && bout.turn === 1 && bout.phase === "turn" ? "They look worried. Or want to."
         : undefined,

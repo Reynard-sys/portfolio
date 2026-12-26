@@ -51,14 +51,14 @@ export class BarrelScene extends Scene<Barrel> {
         sound.play("wood", 1, 0.7);
         this.impact(power > 0.6 ? "heavy" : "light", at.x, at.y - 6);
         fx.puff(at.x, at.y, 6, 14, 180);
-        fx.word("TURN!", at.x, at.y - tall - 26, 38, s ? danger : gold, 0.6);
+        fx.word("TURN!", at.x, at.y - tall + 8, 38, s ? danger : gold, 0.6);
         this.rock = 12;
         this.squash[s] = 0.84;
         break;
       case "land": sound.play("thud", 0.5); fx.puff(at.x, at.y, 3, 11, 90); this.squash[s] = 0.86; break;
       case "grip": sound.play("thud", 0.6, 1.5); this.squash[s] = 0.88; break;
-      case "feint": fx.word("fake", at.x, at.y - tall - 16, 24, "#a9d8ff", 0.6); sound.play("tick"); break;
-      case "winded": sound.play("gasp"); fx.word("winded", at.x, at.y - tall - 16, 24, "#a9d8ff"); break;
+      case "feint": fx.word("FAKE!", at.x, at.y - tall + 8, 34, "#8ff0ff", 0.65); sound.play("tick"); break;
+      case "winded": sound.play("gasp"); fx.word("WINDED!", at.x, at.y - tall + 8, 32, "#ff9a76", 0.7); break;
       case "swell": sound.play("splash", 0.3, 0.7); break;
       case "wave":
         sound.play("splash", 0.8);
@@ -244,13 +244,27 @@ export class BarrelScene extends Scene<Barrel> {
       c.rotate(this.feet(s).a);
       shape(c, "#0c10244d", 0, () => c.ellipse(0, 0, 46 - lift * 0.3, 9, 0, 0, 7));
       if (m.act === "wind") {
-        const grow = 1.5 - 0.6 * sat(m.t / barrel.kick.wind);
-        for (const [w, tone] of [[11, ink], [6, s ? danger : paper]] as const) shape(c, null, w, () => c.ellipse(0, 0, 56 * grow, 17 * grow, 0, 0, 7), tone);
+        const k = sat(m.t / barrel.kick.wind), grow = 1.5 - 0.6 * k;
+        for (const [w, tone] of [[11, ink], [6, s ? danger : gold]] as const) shape(c, null, w, () => c.ellipse(0, 0, 56 * grow, 17 * grow, 0, 0, 7), tone);
+        // Clear reverse-spin tell above the kicking foot so the opponent can read and grip.
+        const rev = -Math.sign(this.bout.spin || 1);
+        for (const [w, tone] of [[11, ink], [5, s ? danger : gold]] as const)
+          shape(c, null, w, () => c.arc(0, -28, 32, -Math.PI * 0.85, -Math.PI * 0.15), tone);
+        const ax = rev * 29, ay = -42;
+        shape(c, s ? danger : gold, 3.5, () => poly(c, [[ax, ay - 10], [ax + rev * 16, ay + 4], [ax - rev * 6, ay + 9]]));
       }
       c.restore();
     }
     const h = this.squash[s] * sy;
     this.cast.draw(c, this.players[s], this.cel(m, s), x, y - lift, tall, { face: this.face[s], sx: 1 / h, sy: h, turn, tone: this.flash[s] > 0 ? paper : undefined });
+    if (m.act !== "fall" && m.act !== "back" && Math.abs(m.s) > barrel.edge * 0.62 && m.act !== "grip") {
+      // Sweat / slip marks when leaning near the rim.
+      const leanWay = Math.sign(m.s);
+      for (let i = 0; i < 2; i++) {
+        const syOff = -tall * 0.78 + i * 16, sxOff = leanWay * (44 + i * 8);
+        shape(c, "#8ff0ff", 2.5, () => c.ellipse(x + sxOff, y - lift + syOff, 7, 4, leanWay * 0.5, 0, 7));
+      }
+    }
     if (m.act === "grip") {
       // Two clenched arcs at the feet: planted, and for how much longer.
       const k = sat(m.breath / 0.6), at = this.feet(s);
@@ -291,7 +305,7 @@ export class BarrelScene extends Scene<Barrel> {
       goal: barrel.rounds,
       meters: [meter(me), meter(foe)],
       middle: String(Math.max(0, Math.ceil(barrel.bell - time))),
-      hint: phase !== "fight" ? undefined : foe.act === "wind" && time < 30 ? "They are about to turn it. Grip!" : time < 5 ? "Run against the spin to stay on top." : undefined,
+      hint: phase !== "fight" ? undefined : foe.act === "wind" && time < 30 ? "They are turning it! Hold {B} to grip." : time < 5 ? "Run against the spin. {A} kicks, {B} grips." : undefined,
     };
   }
 }

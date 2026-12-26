@@ -190,7 +190,7 @@ export class FlagsScene extends Scene<Flags> {
         stage.shake(0.5);
         this.pose(s, "win", 1);
         this.pose(other(s), "hurt", 0.7);
-        if (!this.bout.verdict) this.tell(s ? "Your knock is ready again." : "Their knock is ready again.");
+        if (!this.bout.verdict) this.tell(s ? "Your kick is ready again." : "Their kick is ready again.");
         break;
       case "floor":
         sound.play("crack", 1);
@@ -328,13 +328,49 @@ export class FlagsScene extends Scene<Flags> {
     c.drawImage(this.front, -half - 4, top - 4, half * 2 + 8, rack.rows * cell + 8);
     shape(c, null, 5, () => c.rect(-half, top, half * 2, rack.rows * cell));
     this.clock(c);
+    if (bout.phase === "aim" && bout.turn === 0 && bout.knocks[0] > 0) this.kickHint(c, me);
     if (bout.phase === "aim") this.pointer(c);
     if (bout.phase === "show") this.winning(c);
     c.restore();
     this.fighter(0);
     this.fighter(1);
+    if (bout.phase === "aim" && bout.turn === 0 && bout.taken[0] < 3) lettering(c, "YOU", this.home(0), -tall - 22, 22, paper);
     for (const l of this.loose) this.stamp(l.side, l.x, l.y, 60 * Math.min(1, 1.25 - Math.max(0, l.age - 0.6) * 2.4), l.turn);
     this.fx.draw(c);
+  }
+  private kickHint(c: Pen, col: number) {
+    const { bout } = this,
+      pulse = Math.sin(this.now * 8) * 2.5,
+      touch = this.stage.names.b === "Blue";
+    // Subtle gold chevrons below every non-empty column show Kick is armed across the rack.
+    for (let i = 0; i < rack.cols; i++) {
+      if (!bout.columns[i].length || i === col) continue;
+      const ox = cx(i);
+      shape(c, "#f3bd77", 2.4, () => {
+        c.moveTo(ox - 7, -6);
+        c.lineTo(ox + 7, -6);
+        c.lineTo(ox, -14);
+        c.closePath();
+      });
+    }
+    if (!bout.columns[col].length) return;
+    const x = cx(col),
+      y = cy(0);
+    // Target ring around the kickable bottom disc.
+    shape(c, null, 7, () => c.arc(x, y, 27 + pulse * 0.4, 0, 7), ink);
+    shape(c, null, 4, () => c.arc(x, y, 27 + pulse * 0.4, 0, 7), gold);
+    // Upward kick chevron + key/colour tag tucked cleanly below the rack bar.
+    const by = 4;
+    shape(c, gold, 3, () => {
+      c.moveTo(x - 10, by - 11);
+      c.lineTo(x + 10, by - 11);
+      c.lineTo(x, by - 22);
+      c.closePath();
+    });
+    shape(c, "#1e2747", 3.5, () => c.roundRect(x - 54, by - 10, 108, 30, 10), gold);
+    shape(c, blue, 2.8, () => c.arc(x - 36, by + 5, 10, 0, 7));
+    if (!touch) lettering(c, this.stage.names.b, x - 36, by + 6, 14, paper, { rim: 0.14 });
+    lettering(c, "KICK", x + 14, by + 6, 17, gold, { rim: 0.14 });
   }
   private pointer(c: Pen) {
     const { bout } = this,
@@ -349,7 +385,6 @@ export class FlagsScene extends Scene<Flags> {
       c.lineTo(x, y + 45);
       c.closePath();
     });
-    if (!s && bout.taken[0] < 3) lettering(c, "YOU", x, y - 46, 22, paper);
   }
   private winning(c: Pen) {
     const k = sat((this.now - this.showAt) / 0.28);
@@ -369,7 +404,7 @@ export class FlagsScene extends Scene<Flags> {
   }
   hud(): Hud {
     const { bout } = this,
-      side = (s: Side) => [{ label: "Knock", value: bout.ready(s), tone: gold }];
+      side = (s: Side) => [{ label: "Kick", value: bout.ready(s), tone: gold, hot: bout.knocks[s] > 0 }];
     const mine = bout.phase === "aim" && bout.turn === 0;
     return {
       goal: rack.goal,
@@ -377,8 +412,9 @@ export class FlagsScene extends Scene<Flags> {
       middle: bout.phase === "aim" ? String(Math.max(1, Math.ceil(bout.left))) : "·",
       hint: this.now < this.noteUntil ? this.note
         : bout.need === 3 && bout.time < rack.sudden + 5 ? "Three in a line scores now."
-        : mine && bout.taken[0] === 0 ? "Your turn. Pick a column and drop."
-        : mine && bout.left < 2.5 ? "Drop it!"
+        : mine && bout.taken[0] === 0 ? "Your turn. Pick a column and drop ({A})."
+        : mine && bout.taken[0] <= 2 && bout.knocks[0] > 0 && bout.columns[bout.cursor[0]].length > 0 ? "Drop ({A}), or kick out the bottom ({B})."
+        : mine && bout.left < 2.5 ? "Drop it ({A})!"
         : undefined,
     };
   }

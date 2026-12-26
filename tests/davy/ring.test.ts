@@ -79,3 +79,9 @@ test("slabs shake before they drop, and the ring only gets smaller", () => {
   run(bout, ring.warn);
   assert.ok(bout.slabs.some((s) => s.state === "gone"));
 });
+test("the quickest jab still shows for a third of a second before it goes", () => {
+  const bout = fresh();
+  assert.ok(!run(bout, 0.02, { a: true }).includes("ram"));
+  assert.ok(!run(bout, 0.32).includes("ram"));
+  assert.ok(run(bout, 0.06).includes("ram"));
+});

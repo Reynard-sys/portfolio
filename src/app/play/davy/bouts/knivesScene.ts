@@ -20,12 +20,12 @@ export class KnivesScene extends Scene<Knives> {
   private shake = [0, 0];
 
   focus() {
-    const w = this.stage.w < this.stage.h ? 616 : 700;
-    return { x: mid - w / 2, y: floorOf(2) - 142, w, h: 2 * step + 142 + 52 };
+    const w = this.stage.w < this.stage.h ? 624 : 700;
+    return { x: mid - w / 2, y: floorOf(2) - 142, w, h: 2 * step + 142 + 78 };
   }
   spot(side: Side) {
     const m = this.bout.men[side];
-    return { x: m.x, y: floorOf(m.lane) - 60 };
+    return { x: mix(m.x, mid, 0.28), y: floorOf(m.lane) - 60 };
   }
   cue(c: Cue) {
     const { fx, sound, stage, bout } = this,
@@ -174,16 +174,32 @@ export class KnivesScene extends Scene<Knives> {
         shape(c, "#9a5f38", 4, () => c.roundRect(from - (s ? 8 : 0), y, w, 17, 4));
         c.fillStyle = "#c98a52";
         c.fillRect(from - (s ? 5 : -3), y + 2, w - 6, 5);
-        shape(c, tone, 3, () => c.roundRect(inner - 6 - (s ? 8 : 0) + (s ? 4 : -2), y - 2, 12, 21, 4));
+        const hasStuck = this.bout.men[s].stuck[lane as Lane] > 0;
+        shape(c, hasStuck ? gold : tone, 3, () => c.roundRect(inner - 6 - (s ? 8 : 0) + (s ? 4 : -2), y - 2, 12, 21, 4));
       }
     }
   }
   private stuck() {
     const c = this.stage.pen;
-    for (const m of this.bout.men) for (const lane of [0, 1, 2] as Lane[]) for (let i = 0; i < Math.min(4, m.stuck[lane]); i++) {
-      const wall = m.side ? hold.wide - 40 : 40,
-        shiver = this.shake[m.side] * Math.sin(this.now * 80) * 0.14;
-      this.cast.prop(c, "knife", wall, chest(lane) - 16 + i * 15, 58, { turn: (m.side ? 0 : Math.PI) + shiver + (i - 1) * 0.1 });
+    for (const m of this.bout.men) for (const lane of [0, 1, 2] as Lane[]) {
+      const count = m.stuck[lane];
+      if (!count) continue;
+      const wall = m.side ? hold.wide - 42 : 42,
+        cy = chest(lane),
+        shiver = this.shake[m.side] * Math.sin(this.now * 80) * 0.14,
+        pulse = 1 + Math.sin(this.now * 7 + lane * 2) * 0.14;
+      // Warm cel pickup ring & glint behind wall-stuck knives so the ammo-steal loop reads at a glance.
+      shape(c, gold, 3.5, () => c.arc(wall, cy, 24 * pulse, 0, 7));
+      shape(c, paper, 0, () => c.arc(wall, cy, 14 * pulse, 0, 7));
+      for (let i = 0; i < Math.min(4, count); i++) {
+        this.cast.prop(c, "knife", wall, cy - 12 + i * 13, 62, { turn: (m.side ? 0 : Math.PI) + shiver + (i - 1) * 0.1 });
+      }
+      // 4-point star glint + count tag.
+      const gx = wall + (m.side ? -16 : 16),
+        gy = cy - 22,
+        gr = 9 * pulse;
+      shape(c, paper, 2.5, () => poly(c, [[gx, gy - gr], [gx + gr * 0.3, gy - gr * 0.3], [gx + gr, gy], [gx + gr * 0.3, gy + gr * 0.3], [gx, gy + gr], [gx - gr * 0.3, gy + gr * 0.3], [gx - gr, gy], [gx - gr * 0.3, gy - gr * 0.3]]));
+      lettering(c, `+${count}`, wall + (m.side ? -22 : 22), cy + 24, 21, gold, { rim: 0.24 });
     }
   }
   /** Where a throw is going, drawn while the arm is still back. The rival's is warm: that one is for you. */
@@ -199,8 +215,8 @@ export class KnivesScene extends Scene<Knives> {
         const x = m.x + face * 46,
           y = chest(lane),
           to = x + face * far * (0.25 + 0.75 * k),
-          w = m.side ? 7 : 4;
-        shape(c, m.side ? "#ff8a1f" : paper, m.side ? 3 : 2.5, () => poly(c, [[x, y - w], [to, y - 1.5], [to + face * 12, y], [to, y + 1.5], [x, y + w]]));
+          w = m.side ? 7 : 6;
+        shape(c, m.side ? "#ff8a1f" : "#9fdcff", 3, () => poly(c, [[x, y - w], [to, y - 2], [to + face * 14, y], [to, y + 2], [x, y + w]]));
       }
     }
   }
@@ -219,15 +235,21 @@ export class KnivesScene extends Scene<Knives> {
       this.cast.prop(c, "knife", k.x, y, 66, { turn: (way > 0 ? 0 : Math.PI) - way * turns });
     }
   }
-  /** What each pirate has left, big enough to count at a glance. */
+  /** What each pirate has left, big enough to count at a glance on a solid rack tray. */
   private belt(s: Side) {
     const c = this.stage.pen,
-      n = this.bout.men[s].knives;
+      n = this.bout.men[s].knives,
+      trayW = 216,
+      tx = s ? hold.wide - trayW - 6 : 6,
+      ty = base + 22;
+    shape(c, "#3a231c", 3.5, () => c.roundRect(tx, ty, trayW, 44, 10));
+    c.fillStyle = s ? "#2f7fe0" : "#e8433a";
+    c.fillRect(tx + 6, ty + 3, trayW - 12, 5);
     for (let i = 0; i < hold.most; i++) {
-      const x = s ? hold.wide - 26 - i * 33 : 26 + i * 33,
-        y = base + 38;
-      if (i < n) this.cast.prop(c, "knife", x, y, 46, { turn: -Math.PI / 2 + 0.12 });
-      else shape(c, "#3a231c", 0, () => c.ellipse(x, y + 4, 4, 4, 0, 0, 7));
+      const x = s ? hold.wide - 30 - i * 33 : 30 + i * 33,
+        y = ty + 23;
+      if (i < n) this.cast.prop(c, "knife", x, y, 42, { turn: -Math.PI / 2 + 0.12 });
+      else shape(c, "#211413", 2, () => c.ellipse(x, y + 2, 5, 5, 0, 0, 7), "#5d3f35");
     }
   }
   draw() {
@@ -247,14 +269,16 @@ export class KnivesScene extends Scene<Knives> {
   }
   hud(): Hud {
     const { bout } = this,
-      [me] = bout.men;
+      [me, foe] = bout.men;
+    const ammo = (m: Thrower) => [{ label: "Knives", value: m.knives / hold.most, tone: m.knives >= hold.fan.cost ? gold : m.knives === 0 ? red : "#9beaff", hot: m.knives >= hold.fan.cost }];
     const hint =
-      bout.men[1].act === "fan" ? "All three! Snatch it."
-      : bout.time < 5 ? "Throw along your shelf."
-      : bout.time < 12 && me.stuck.some(Boolean) ? "Grab their misses."
-      : bout.time < 16 && me.knives >= 3 ? "Hold to throw three."
+      foe.act === "fan" ? "All three! Press {B} to snatch."
+      : me.knives === 0 ? "Out of knives! Snatch ({B}) or wait."
+      : bout.time < 5 ? "Press {A} to throw along your shelf."
+      : bout.time < 12 && me.stuck.some(Boolean) ? "Hop to a gold knife in your wall to grab it."
+      : bout.time < 16 && me.knives >= 3 ? "Hold {A} to throw on all three shelves."
       : undefined;
-    return { goal: hold.wins, meters: [[], []], middle: bout.sudden ? "!" : String(Math.ceil(bout.clock)), hint };
+    return { goal: hold.wins, meters: [ammo(me), ammo(foe)], middle: bout.sudden ? "!" : String(Math.ceil(bout.clock)), hint };
   }
 }
 

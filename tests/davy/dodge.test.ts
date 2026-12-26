@@ -37,6 +37,23 @@ test("jump the low arm, duck the high one, and nothing else works", () => {
   assert.equal(pass(0, duck), top.hearts - 1);
   assert.equal(pass(1, jump), top.hearts - 1);
 });
+test("holding down is not a place to live: the knees give out until it is pressed again", () => {
+  assert.equal(pass(1, () => ({ b: true })), top.hearts - 1);
+  const bout = fresh();
+  bout.spars[0].live = false;
+  for (let t = 0; t < 2; t += TICK) bout.step([{ ...still, b: true }, still]);
+  assert.equal(bout.men[0].act, "stand");
+});
+test("a shove needs a run-up that can be seen", () => {
+  const bout = fresh();
+  bout.spars[0].live = false;
+  bout.men[0].at = bout.men[1].at + top.body * 2;
+  bout.men[0].cool = 0;
+  for (let t = 0; t < 0.33; t += TICK) bout.step([{ ...still, x: 1 }, still]);
+  assert.notEqual(bout.men[1].act, "stagger");
+  for (let t = 0; t < 0.05; t += TICK) bout.step([{ ...still, x: 1 }, still]);
+  assert.equal(bout.men[1].act, "stagger");
+});
 test("a shove moves a standing rival and bounces off a braced one", () => {
   for (const brace of [false, true]) {
     const bout = fresh();

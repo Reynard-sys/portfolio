@@ -3,7 +3,7 @@ import { other } from "../core/bout";
 import { backdrop } from "../core/backdrop";
 import { CelName, runLoop } from "../core/cast";
 import { Hud, Scene } from "../core/scene";
-import { blue, ease, gold, ink, paper, poly, red, sat, shape } from "../core/stage";
+import { blue, ease, gold, ink, lettering, paper, poly, red, sat, shape } from "../core/stage";
 import { celFor, limb } from "./limbs";
 import { kit } from "./roster";
 import { Puller, Tug, TugMind, rope } from "./tug";
@@ -54,14 +54,14 @@ export class TugScene extends Scene<Tug> {
       x = this.foot(s),
       middle = 480 + this.at * span;
     switch (c.kind) {
-      case "go": sound.play("whistle"); fx.word("PULL!", 480, 236, 58, gold); break;
+      case "go": sound.play("whistle"); fx.word("PULL!", 480, 294, 56, gold); break;
       case "round": sound.play("count"); this.at = 0; this.marks = []; break;
       case "beat":
         sound.play("thud", 0.9, 1 + (c.power ?? 0) * 0.25);
         sound.play("wood", 0.5, 0.7);
         this.pulse = 1;
         break;
-      case "tide": sound.play("warn"); fx.word("FLAGS CLOSE IN", 480, 236, 38, gold, 1.2); break;
+      case "tide": sound.play("warn"); fx.word("FLAGS CLOSE IN!", 480, 294, 36, gold, 1.2); break;
       case "load": sound.play("charge", 0.4); break;
       case "dig": sound.play("step"); fx.puff(x, floor, 3, 10, 90, "#fbe6b0", "#d9b56c"); break;
       case "heave": {
@@ -69,16 +69,16 @@ export class TugScene extends Scene<Tug> {
         sound.play("heave", c.power, big ? 0.8 : 1.1);
         this.squash[s] = big ? 0.82 : 0.9;
         fx.puff(x + face * 26, floor, big ? 7 : 3, big ? 15 : 10, 150, "#fbe6b0", "#d9b56c");
-        if (c.text === "perfect") fx.word("PERFECT", x, floor - tall - 26, 26, gold);
+        if (c.text === "perfect") fx.word("PERFECT!", x, floor - tall - 10, 30, gold);
         else if (big) {
-          fx.word("HEAVE!", x, floor - tall - 32, 40, gold);
+          fx.word("HEAVE!", x, floor - tall - 16, 40, gold);
           stage.shake(0.25);
-        } else if (c.text === "tired") fx.word("out of breath", x, floor - tall - 24, 24, "#a9d8ff");
+        } else if (c.text === "tired") fx.word("WINDED!", x, floor - tall - 10, 28, "#a9d8ff");
         break;
       }
       case "slip":
         sound.play("dash");
-        fx.word(this.bout.next < this.bout.gap / 2 ? "too early" : "too late", x, floor - tall - 24, 26, paper);
+        fx.word(this.bout.next < this.bout.gap / 2 ? "EARLY!" : "LATE!", x, floor - tall - 10, 28, paper);
         fx.puff(x, floor, 4, 11, 130, "#fbe6b0", "#d9b56c");
         break;
       case "anchor": {
@@ -87,7 +87,7 @@ export class TugScene extends Scene<Tug> {
           vx = this.foot(victim);
         sound.play("slam", c.power);
         this.impact((c.power ?? 0) > 0.7 ? "heavy" : "light", x + face * 40, grip);
-        fx.word("HELD!", x, floor - tall - 30, 38, "#9beaff");
+        fx.word("HELD!", x, floor - tall - 14, 38, "#9beaff");
         fx.puff(vx, floor, 6, 14, 170, "#fbe6b0", "#d9b56c");
         this.flash[victim] = 0.07;
         this.squash[victim] = 1.16;
@@ -95,7 +95,7 @@ export class TugScene extends Scene<Tug> {
       }
       case "sink":
         sound.play("thud", 0.3, 0.7);
-        fx.word("sinking", x, floor - tall - 18, 22, "#ffe2a6");
+        fx.word("SINKING!", x, floor - tall - 10, 26, "#ffe2a6");
         break;
       case "strain": sound.play("tick", 0.6, 0.6); this.hum = 1; break;
       case "shift":
@@ -109,7 +109,7 @@ export class TugScene extends Scene<Tug> {
         sound.play("splash", 0.5);
         this.verdictAt = this.now;
         this.impact((c.power ?? 0) > 0.9 ? "final" : "heavy", this.foot(other(s)), floor - 60);
-        fx.word("HAULED!", 480 + this.at * span, 230, 58, gold, 1.1);
+        fx.word("HAULED!", 480 + this.at * span, 290, 56, gold, 1.1);
         fx.puff(this.foot(other(s)), floor, 12, 20, 260, "#fbe6b0", "#d9b56c");
         if ((c.power ?? 0) > 0.9) fx.confetti(this.foot(s), floor - 170, 36);
         break;
@@ -300,6 +300,11 @@ export class TugScene extends Scene<Tug> {
       c.strokeStyle = tone;
       c.stroke();
     }
+    // Button badge on the drum face: letter on keyboard/pad, matching red disc on touch.
+    const bx = x + 64, by = drumY + 2;
+    shape(c, hot ? gold : red, 4, () => c.arc(bx, by, 18, 0, 7));
+    if (this.stage.names.a !== "Red") lettering(c, this.stage.names.a, bx, by + 1, 20, hot ? ink : paper, { rim: hot ? 0 : 0.2 });
+    else shape(c, paper, 0, () => c.arc(bx, by, 6, 0, 7));
   }
 
   draw() {
@@ -345,10 +350,10 @@ export class TugScene extends Scene<Tug> {
     const side = (p: Puller) => [{ label: "Breath", value: p.breath / rope.breath, tone: "#4bb8ff", hot: p.breath < 24 }];
     let hint: string | undefined;
     if (bout.phase === "pull" && bout.round === 1) {
-      if (foe.act === "load" && foe.t > 0.12) hint = "Big heave. Dig in!";
-      else if (foe.act === "stumble") hint = "Pull now!";
-      else if (bout.beat < 4) hint = "Heave on the drum.";
-      else if (me.breath < 24) hint = "Rest a beat.";
+      if (foe.act === "load" && foe.t > 0.12) hint = "Big heave coming! Hold {B} to dig in.";
+      else if (foe.act === "stumble") hint = "They stumbled! Press {A} on the drum!";
+      else if (bout.beat < 4) hint = "Press {A} on the drum (hold for big heave).";
+      else if (me.breath < 24) hint = "Low breath! Skip a beat to rest.";
     }
     return {
       goal: rope.wins,

@@ -1,4 +1,4 @@
-import { Bout, BoutOptions, Side, clamp, mix, other } from "../core/bout";
+import { Bout, BoutOptions, Side, clamp, mix, other, sat } from "../core/bout";
 import { Mind } from "../core/mind";
 
 /** One bar is eight steps, two to a beat. All windows are measured in bout time. */
@@ -14,8 +14,8 @@ export const war = {
   notes: [3, 5, 6, 7],
   fewest: 2,
   /** After this many turns one slip is enough. */
-  sudden: 8,
-  most: 24,
+  sudden: 7,
+  most: 16,
 } as const;
 
 /** 1 is don, 2 is ka, 0 is a rest. */
@@ -223,19 +223,28 @@ export function load(phrase: readonly Beat[]) {
 
 /** Hears the phrase, forgets some of it, and plays what it remembers with human hands. */
 export class DrumsMind extends Mind<Drums> {
-  private heard = new Map<string, number>();
+  private heard: Beat[][] = [];
   private planned = -1;
 
   private bell() {
     return (this.random() + this.random() + this.random() - 1.5) / 0.5;
   }
-  /** What it thinks it heard. A familiar phrase is easier, so repeating one stops working. */
+  /** How hard this phrase is to hold for someone who has heard the earlier ones. */
+  private weight(phrase: Beat[]) {
+    const same = this.heard.filter((old) => old.every((b, i) => b === phrase[i])).length;
+    // Playing between the beats surprises once or twice. After that the ear waits for it, and only the notes are left.
+    const off = (p: Beat[]) => p.filter((b, i) => b && i % 2).length;
+    const between = load(phrase) - load(phrase.map((b, i) => (i % 2 ? 0 : b)));
+    const plain = off(phrase);
+    let used = 0;
+    for (const old of this.heard.slice(-4)) used += Math.min(1, off(old) / Math.max(1, off(phrase)));
+    return (load(phrase) - Math.max(0, between - plain) * (1 - 0.25 ** (used * this.skill))) * 0.6 ** same;
+  }
+  /** What it thinks it heard. A familiar phrase is easier, so one favourite trick stops working. */
   private recall(phrase: Beat[]) {
-    const key = phrase.join(""),
-      times = this.heard.get(key) ?? 0;
-    this.heard.set(key, times + 1);
-    const weight = load(phrase) * 0.6 ** times,
-      doubt = clamp((weight - mix(1.4, 2.6, this.skill)) * mix(0.036, 0.021, this.skill), 0.004, 0.3);
+    const weight = this.weight(phrase),
+      doubt = clamp((weight - mix(1.4, 2.6, this.skill)) * mix(0.036, 0.024, sat(this.skill * 1.5)), 0.004, mix(0.3, 0.2, this.skill));
+    this.heard.push([...phrase]);
     const out = [...phrase];
     phrase.forEach((b, i) => {
       if (!b || !this.chance(doubt)) return;

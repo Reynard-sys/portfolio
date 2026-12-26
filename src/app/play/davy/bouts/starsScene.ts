@@ -75,8 +75,8 @@ export class StarsScene extends Scene<Stars> {
   }
 
   focus() {
-    if (this.isPortrait()) return { x: -228, y: -336, w: 456, h: 628 };
-    return { x: -380, y: -258, w: 760, h: 498 };
+    if (this.isPortrait()) return { x: -228, y: -336, w: 456, h: 636 };
+    return { x: -404, y: -272, w: 808, h: 530 };
   }
 
   /** Responsive world geometry shared between draw, cursors, and particle origins. */
@@ -85,13 +85,13 @@ export class StarsScene extends Scene<Stars> {
     const { cols, rows } = this.bout;
     const cards: CardBox[] = [];
     if (portrait) {
-      const target: CardBox = { x: 0, y: -198, w: 174, h: 136 };
+      const target: CardBox = { x: 0, y: -162, w: 170, h: 126 };
       const cw = 136;
-      const ch = rows === 2 ? 132 : 112;
-      const gx = 12, gy = 12;
+      const ch = rows === 2 ? 124 : 104;
+      const gx = 12, gy = 10;
       const totalW = cols * cw + (cols - 1) * gx;
       const totalH = rows * ch + (rows - 1) * gy;
-      const topY = rows === 2 ? -76 : -94;
+      const topY = rows === 2 ? -36 : -56;
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           cards.push({
@@ -108,18 +108,18 @@ export class StarsScene extends Scene<Stars> {
         cards,
         board: { x: 0, y: topY + totalH / 2, w: totalW + 22, h: totalH + 22 },
         fighters: [
-          { x: -158, y: -124, tall: 136 },
-          { x: 158, y: -124, tall: 136 },
+          { x: -158, y: -92, tall: 128 },
+          { x: 158, y: -92, tall: 128 },
         ],
       };
     }
-    const target: CardBox = { x: 0, y: -144, w: 170, h: 120 };
-    const cw = rows === 2 ? 140 : 136;
-    const ch = rows === 2 ? 110 : 85;
-    const gx = 14, gy = 11;
+    const target: CardBox = { x: 0, y: -158, w: 180, h: 122 };
+    const cw = rows === 2 ? 152 : 154;
+    const ch = rows === 2 ? 116 : 98;
+    const gx = 12, gy = 9;
     const totalW = cols * cw + (cols - 1) * gx;
     const totalH = rows * ch + (rows - 1) * gy;
-    const topY = rows === 2 ? -48 : -64;
+    const topY = rows === 2 ? -54 : -72;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         cards.push({
@@ -136,8 +136,8 @@ export class StarsScene extends Scene<Stars> {
       cards,
       board: { x: 0, y: topY + totalH / 2, w: totalW + 26, h: totalH + 24 },
       fighters: [
-        { x: -302, y: 162, tall: 194 },
-        { x: 302, y: 162, tall: 194 },
+        { x: -326, y: 174, tall: 196 },
+        { x: 326, y: 174, tall: 196 },
       ],
     };
   }
@@ -347,8 +347,8 @@ export class StarsScene extends Scene<Stars> {
     }
 
     // Yardarm crossbeam supporting the target chart and perches.
-    const beamY = lay.portrait ? -128 : 162;
-    const beamW = lay.portrait ? 444 : 740;
+    const beamY = lay.portrait ? -96 : 174;
+    const beamW = lay.portrait ? 444 : 788;
     shape(c, "#6b3b20", 4, () => c.roundRect(-beamW / 2, beamY, beamW, 24, 8));
     shape(c, "#9e5c30", 0, () => c.rect(-beamW / 2 + 6, beamY + 3, beamW - 12, 8));
     // Wooden crow's nest railings behind the pirates.
@@ -402,11 +402,19 @@ export class StarsScene extends Scene<Stars> {
       c.stroke();
     }
 
-    // Regular stars (index 1..n-1).
+    // Regular stars (index 1..n-1): degree-1 tips get a distinct warm-cyan size/colour so shapes pop without eye-strain.
+    const deg = new Int8Array(chart.stars.length);
+    for (const [a, b] of chart.links) {
+      deg[a]++;
+      deg[b]++;
+    }
     for (let i = 1; i < chart.stars.length; i++) {
       const [gx, gy] = chart.stars[i];
       const x = px(gx), y = py(gy);
-      shape(c, opts.starColor, 2.8, () => c.arc(x, y, opts.starR, 0, Math.PI * 2));
+      const tip = deg[i] <= 1;
+      const r = tip ? opts.starR * 1.18 : opts.starR * 0.88;
+      const fill = tip && opts.starColor === paper ? "#ff9e5e" : opts.starColor;
+      shape(c, fill, 2.8, () => c.arc(x, y, r, 0, Math.PI * 2));
     }
 
     // Anchor North Star (index 0): bold gold 4-point star with bright core so it pops instantly.
@@ -471,11 +479,11 @@ export class StarsScene extends Scene<Stars> {
     }
 
     const compact = bout.rows === 3 && !lay.portrait;
-    const starR = compact ? 4.3 : 5.0;
-    const northR = compact ? 8.6 : 10.2;
-    const lineW = compact ? 2.9 : 3.4;
-    const padX = compact ? 20 : 22;
-    const padY = compact ? 14 : 18;
+    const starR = compact ? 5.2 : 5.6;
+    const northR = compact ? 10.4 : 11.2;
+    const lineW = compact ? 3.8 : 4.2;
+    const padX = compact ? 18 : 20;
+    const padY = compact ? 14 : 17;
 
     const dealAge = this.now - this.dealAt;
     const playerClouded = bout.cloud[0] > 0;
@@ -757,13 +765,13 @@ export class StarsScene extends Scene<Stars> {
         : bout.lock[0] > 0
           ? "Wrong chart! Locked out."
           : bout.cloud[1] > 0
-            ? "Rival clouded! Call the match now."
+            ? "Rival clouded! Call the match ({A})."
             : bout.time > sky.sudden && !bout.verdict
               ? "Sudden death. Next chart wins."
               : bout.round === 1 && bout.time < 3.6
-                ? "Match the top chart."
+                ? "Match the top chart ({A}). Cloud rival ({B})."
                 : bout.totalCharts === 9 && bout.score[0] + bout.score[1] === 4 && bout.t < 3.5
-                  ? "Nine charts now. Watch for one odd star."
+                  ? "Nine charts! Spot one odd star."
                   : undefined;
 
     return {

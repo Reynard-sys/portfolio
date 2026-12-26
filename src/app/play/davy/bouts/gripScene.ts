@@ -111,7 +111,7 @@ export class GripScene extends Scene<Grip> {
         sound.play("parry");
         fx.star(h.x, h.y, 72, paper, "#58d7ff");
         fx.ring(h.x, h.y, 94, "#c9f4ff");
-        fx.word("LOCKED!", x, y - 4, 42, "#9beaff");
+        fx.word("LOCKED!", mix(x, h.x, 0.55), y - 4, 42, "#9beaff");
         stage.shake(0.35);
         this.flash[v] = 0.07;
         this.squash[v] = 1.12;
@@ -121,7 +121,7 @@ export class GripScene extends Scene<Grip> {
         sound.play("crack", 0.9);
         fx.star(h.x, h.y, 60);
         fx.shards(h.x, h.y, 10, 380, "#c9f4ff");
-        fx.word("ROLLED!", x, y - 4, 42, "#d7b3ff");
+        fx.word("ROLLED!", mix(x, h.x, 0.55), y - 4, 42, "#d7b3ff");
         stage.shake(0.35);
         this.flash[other(s)] = 0.07;
         this.squash[other(s)] = 1.12;
@@ -131,7 +131,7 @@ export class GripScene extends Scene<Grip> {
         sound.play(big ? "slam" : "hit", c.power);
         this.impact(big ? "heavy" : "light", h.x, h.y);
         fx.streaks(h.x, h.y, 5, s ? Math.PI : 0, 60);
-        if (big) fx.word(c.text === "caught" ? "CAUGHT!" : "SURGE!", x, y - 4, 42, gold);
+        if (big) fx.word(c.text === "caught" ? "CAUGHT!" : "SURGE!", mix(x, h.x, 0.6), y - 8, 42, gold);
         this.flash[other(s)] = big ? 0.07 : 0;
         break;
       }
@@ -177,32 +177,40 @@ export class GripScene extends Scene<Grip> {
     this.wrist = ease(this.wrist, twist, 24, dt);
   }
 
+  /** Always stay in forward-leaning wrestling cels so a crossed arm or sword hand never sprouts beside the wrestling arm. */
   private cel(m: Wrestler, s: Side): CelName {
     const id = this.players[s];
     switch (m.act) {
-      case "won": return m.t < 0.4 ? celFor(id, "ram") : "win";
-      case "lost":
-      case "open": return "hurt";
-      case "surge": return celFor(id, "crouch");
+      case "won":
       case "drive": return celFor(id, "ram");
-      case "lock": return celFor(id, "brace");
-      default: return this.bout.brink === s ? "hurt" : celFor(id, "crouch");
+      default: return celFor(id, "crouch");
     }
   }
   private wrestler(s: Side) {
     const { pen: c } = this.stage,
       m = this.bout.men[s],
       face = this.face(s);
-    let x = this.seat(s) - face * this.drop[s] * 20;
+    const recoiling = m.act === "open" || m.act === "lost" || this.bout.brink === s,
+      locked = m.act === "lock";
+    let x = this.seat(s) - face * (this.drop[s] * 20 + (recoiling ? 14 : 0));
     const winning = this.at * face,
-      y = floor + this.drop[s] * 12;
+      y = floor + this.drop[s] * 12 + (locked ? 8 : 0);
     if (this.bout.freeze > 0 && (m.act === "open" || m.act === "lost")) x += Math.sin(this.now * 130) * 7;
     if (m.act === "surge") x += Math.sin(this.now * 66) * 2.2 * sat(m.t / arm.surge.wind);
+    if (recoiling) x += Math.sin(this.now * 38 + s) * 3;
     const pant = m.breath < 25 ? Math.sin(this.now * 14) * 0.028 : Math.sin(this.now * 3.1 + s * 2) * 0.01,
-      h = this.squash[s] * (1 + pant);
+      h = this.squash[s] * (1 + pant) * (locked ? 0.94 : 1);
+    const lean = winning * 0.09 - this.drop[s] * 0.07 - (recoiling ? 0.16 : 0) - (locked ? 0.07 : 0);
     this.cast.draw(c, this.players[s], this.cel(m, s), x, y, tall, {
-      face, sx: 1 / h, sy: h, turn: face * (winning * 0.09 - this.drop[s] * 0.07), tone: this.flash[s] > 0 ? paper : undefined,
+      face, sx: 1 / h, sy: h, turn: face * lean, tone: this.flash[s] > 0 ? paper : undefined,
     });
+    if (m.act === "open") {
+      // Orbiting stun stars read "wide open!" without switching to a two-armed hurt pose.
+      for (let i = 0; i < 3; i++) {
+        const a = this.now * 7 + (i * Math.PI * 2) / 3;
+        shape(c, gold, 3, () => c.ellipse(x + face * 10 + Math.cos(a) * 44, y - tall * 0.84 + Math.sin(a) * 11, 7, 7, 0, 0, 7));
+      }
+    }
   }
   private barrel() {
     const { pen: c } = this.stage,
@@ -406,12 +414,12 @@ export class GripScene extends Scene<Grip> {
     const side = (m: Wrestler) => [{ label: "Breath", value: m.breath / arm.breath, tone: "#4bb8ff", hot: m.breath < arm.surge.cost }];
     let hint: string | undefined;
     if (bout.phase === "grip" && bout.round < 3) {
-      if (bout.brink === 0) hint = "Push back!";
-      else if (foe.act === "open") hint = "Surge now!";
-      else if (foe.act === "surge" && foe.t > 0.1) hint = "Surge coming. Lock!";
-      else if (foe.act === "lock" && foe.t > 0.1) hint = "Locked. Roll it!";
-      else if (foe.act === "roll" || foe.act === "twist") hint = "Rolling. Surge!";
-      else if (bout.t < 3 && bout.round === 1) hint = "Drive their hand down.";
+      if (bout.brink === 0) hint = "Push back! Surge with {A}!";
+      else if (foe.act === "open") hint = "Wide open! Surge with {A}!";
+      else if (foe.act === "surge" && foe.t > 0.1) hint = "Surge coming! Hold {B} to lock.";
+      else if (foe.act === "lock" && foe.t > 0.1) hint = "Locked! Move to roll their wrist.";
+      else if (foe.act === "roll" || foe.act === "twist") hint = "Rolling! Surge with {A}!";
+      else if (bout.t < 3 && bout.round === 1) hint = "{A} surges, {B} locks, move rolls.";
     }
     return { goal: arm.pins, meters: [side(me), side(foe)], middle: String(Math.max(0, Math.ceil(arm.bell - bout.t))), hint };
   }

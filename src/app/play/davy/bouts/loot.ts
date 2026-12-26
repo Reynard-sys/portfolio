@@ -19,7 +19,7 @@ export const hold = {
   slowest: 0.42,
   pick: 40,
   bank: { reach: 58, every: 0.2 },
-  tackle: { wind: 0.13, go: 0.24, speed: 640, reach: 50, prone: 0.8, catch: 0.22 },
+  tackle: { wind: 0.35, go: 0.24, speed: 640, reach: 50, prone: 0.8, catch: 0.22 },
   stun: 0.85,
   safe: 1.1,
   drop: 0.5,
@@ -262,7 +262,7 @@ export class Loot extends Bout {
     const gone = m.sack.splice(-most);
     gone.forEach((kind, i) => {
       const item = this.place(kind),
-        a = (by ? Math.atan2(by.dy, by.dx) : this.random() * 6.3) + ((i + 0.5) / gone.length - 0.5) * 3.6;
+        a = (by ? Math.atan2(366 - m.y, 480 - m.x) : this.random() * 6.3) + ((i + 0.5) / gone.length - 0.5) * 2.4;
       Object.assign(item, { x: m.x, y: m.y, vx: Math.cos(a) * 430, vy: Math.sin(a) * 330, fall: 0, keep: m.side, keepFor: 0.95 });
     });
   }
@@ -273,17 +273,21 @@ export class Loot extends Bout {
       return;
     }
     if (Math.hypot(bank.x - m.x, bank.y - m.y) < hold.bank.reach) {
-      if (m.sack.length && (m.banking += dt) >= hold.bank.every) {
-        m.banking = 0;
-        const kind = m.sack.pop()!,
-          pay = worth[kind] * (this.rush || this.sudden ? 2 : 1);
-        this.score[m.side] += pay;
-        this.cue("bank", { side: m.side, power: sat(pay / 6), text: "+" + pay });
-        if (this.sudden) return this.finish(m.side, "with the last crown");
+      if (m.sack.length) {
+        if ((m.banking += dt) >= hold.bank.every) {
+          m.banking = 0;
+          const kind = m.sack.pop()!,
+            pay = worth[kind] * (this.rush || this.sudden ? 2 : 1);
+          this.score[m.side] += pay;
+          this.cue("bank", { side: m.side, power: sat(pay / 6), text: "+" + pay });
+          if (this.sudden) return this.finish(m.side, "with the last crown");
+        }
+        return;
       }
-      return;
+      m.banking = 0;
+    } else {
+      m.banking = 0;
     }
-    m.banking = 0;
     for (const i of this.items) {
       if (i.fall > 0 || (i.keepFor > 0 && i.keep === m.side) || m.sack.length >= 9) continue;
       if (Math.hypot(i.x - m.x, (i.y - m.y) * 1.1) > hold.pick) continue;
@@ -330,7 +334,7 @@ export class LootMind extends Mind<Loot> {
       });
     }
     if (this.clock >= this.next) {
-      this.next = this.clock + mix(0.42, 0.2, this.skill) * (0.7 + this.random() * 0.6);
+      this.next = this.clock + mix(0.95, 0.2, Math.sqrt(this.skill)) * (0.7 + this.random() * 0.6);
       this.lag = Math.min(0.7, this.reaction());
       this.decide();
     }
@@ -371,11 +375,11 @@ export class LootMind extends Mind<Loot> {
     if (loot && this.foe.safe <= 0 && this.foe.act !== "stun")
       options.push([(loot * 0.62 * mix(0.6, 1.35, bold)) / (0.55 + gap / 330) * mix(0.55, 1, wise) * (load > 4 ? 0.45 : 1), { x: seen.x, y: seen.y, foe: true }]);
     if (!options.length) return this.go({ x: 480 + (this.side ? 60 : -60) * patient, y: 366 });
-    const heat = mix(0.5, 0.12, wise);
+    const heat = mix(1.6, 0.12, this.skill);
     options.forEach((o) => (o[0] += (this.random() - 0.5) * heat));
     this.go(options.sort((p, q) => q[0] - p[0])[0][1]);
     // Being run down with full pockets: let one go so they trip over it or slow down.
-    if (load >= 3 && gap < 135 && !this.plan_.foe && toHome > 0.45 && this.chance(wise * (0.1 + 0.35 * this.temper.sly))) this.tap("b");
+    if (load >= 3 && gap < 135 && !this.plan_.foe && toHome > 0.45 && this.foe.act === "run" && this.chance(wise * (0.01 + 0.06 * this.temper.sly))) this.tap("b");
   }
   private dist(i: { x: number; y: number }, j: { x: number; y: number }) {
     return Math.hypot(i.x - j.x, i.y - j.y);
@@ -432,7 +436,7 @@ export class LootMind extends Mind<Loot> {
     if (me.act !== "run" || this.pad.a || foe.safe > 0 || foe.act === "stun" || !this.live) return;
     const seen = this.late.see(this.lag),
       gap = this.far(seen.x, seen.y),
-      reach = mix(205, 158, wise);
+      reach = mix(205, 118, wise);
     const wants = this.plan_.foe || (seen.load >= 2 && gap < 120);
     if (!wants || gap > reach || (!seen.load && !this.chance(0.002))) return;
     if (this.clock < this.ready) return;

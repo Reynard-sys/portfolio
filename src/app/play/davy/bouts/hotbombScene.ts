@@ -18,7 +18,6 @@ export class HotBombScene extends Scene<HotBomb> {
   private squash = [1, 1];
   private stride = [0, 0];
   private feet = [deck.wide - 190, 190];
-  private heartPop = [0, 0];
   private bombSquash = 0;
   private spin = 0;
   private tick = 0;
@@ -143,7 +142,7 @@ export class HotBombScene extends Scene<HotBomb> {
         break;
       case "red":
         sound.play("warn", 0.65, 1.1);
-        fx.word("HOT!", bout.bomb?.x ?? mid, y((bout.bomb?.h ?? 90) + 95), 32 * this.big, "#ff8a1f", 0.55);
+        fx.word("HOT! 2x GOLD", bout.bomb?.x ?? mid, y((bout.bomb?.h ?? 90) + 95), 32 * this.big, "#ff8a1f", 0.65);
         break;
       case "swell":
         sound.play("warn", 0.9, 1.45);
@@ -166,8 +165,6 @@ export class HotBombScene extends Scene<HotBomb> {
         const label = c.text === "both" ? "BOTH BLASTED!" : c.text === "one" ? (c.side === 0 ? "BLASTED!" : "GOT 'EM!") : "BOOM!";
         const tone = c.text === "one" && c.side === 1 ? gold : c.text === "none" ? paper : red;
         fx.word(label, mid, floor - 235, 48 * this.big, tone, 0.9);
-        if (c.text === "both") this.heartPop = [1, 1];
-        else if (c.text === "one" && c.side !== undefined) this.heartPop[c.side] = 1;
         if (p >= 1 || c.text === "both") {
           this.punch = 0.15;
           this.punchAt = { x, y: by };
@@ -214,7 +211,6 @@ export class HotBombScene extends Scene<HotBomb> {
     }
     for (const s of [0, 1] as const) {
       this.squash[s] = ease(this.squash[s], 1, 13, dt);
-      this.heartPop[s] = ease(this.heartPop[s], 0, 9, dt);
       const m = bout.men[s],
         moved = Math.abs(m.x - this.feet[s]);
       this.feet[s] = m.x;
@@ -328,39 +324,19 @@ export class HotBombScene extends Scene<HotBomb> {
       shape(c, tone, 3.5, () => c.roundRect(px - 14, floor - 134, 28, 22, 5));
       shape(c, "#f0d7a0", 3.5, () => c.ellipse(px, floor - 150, 14, 10, 0, 0, 7));
     }
-    // Lower deck apron: three hearts and gold purse total per side (tracks camera center on portrait).
+    // Lower deck apron: exact gold purse totals per side (blasts live in top HUD pips only, no duplicate hearts).
     const portrait = stage.w < stage.h,
-      anchor = portrait ? clamp(stage.x, 225, deck.wide - 225) : mid,
+      anchor = portrait ? clamp(stage.x, 195, deck.wide - 195) : mid,
       ay = portrait ? floor + 44 : floor + 37,
-      scale = portrait ? 1.1 : 1;
+      scale = portrait ? 1.08 : 1;
     for (const s of [0, 1] as const) {
-      const lefts = deck.blasts - bout.score[other(s)];
-      const pop = 1 + this.heartPop[s] * 0.25;
-      const dir = s ? 1 : -1;
-      for (let i = 0; i < deck.blasts; i++) {
-        const hx = anchor + dir * (126 + i * 33) * scale,
-          alive = i < lefts;
-        this.heart(hx, ay, (alive ? 14 * (i === lefts - 1 ? pop : 1) : 11.5) * scale, alive);
-      }
-      const gx = anchor + dir * 78 * scale,
-        m = bout.men[s];
+      const dir = s ? 1 : -1,
+        m = bout.men[s],
+        holding = bout.bomb?.owner === s,
+        gx = anchor + dir * 124 * scale;
       this.cast.prop(c, "coins", gx, ay, 34 * scale);
-      lettering(c, String(Math.floor(m.gold)), anchor + dir * 40 * scale, ay + 2, 22 * scale, bout.bomb?.owner === s ? gold : paper, { rim: 0.24 });
+      lettering(c, `${Math.floor(m.gold)}/${deck.purse}`, anchor + dir * 56 * scale, ay + 2, 21 * scale, holding ? gold : paper, { rim: 0.24 });
     }
-  }
-
-  private heart(x: number, hy: number, r: number, alive: boolean) {
-    const c = this.stage.pen;
-    c.save();
-    c.translate(x, hy);
-    shape(c, alive ? red : "#3b262d", 3.5, () => {
-      c.moveTo(0, r * 0.9);
-      c.bezierCurveTo(-r * 1.35, r * 0.1, -r * 1.2, -r * 0.95, 0, -r * 0.35);
-      c.bezierCurveTo(r * 1.2, -r * 0.95, r * 1.35, r * 0.1, 0, r * 0.9);
-      c.closePath();
-    });
-    if (alive) shape(c, "#ff917d", 0, () => c.ellipse(-r * 0.36, -r * 0.22, r * 0.24, r * 0.16, -0.5, 0, 7));
-    c.restore();
   }
 
   /** Live arc and landing ring while the player holds A to choose throw distance. */
@@ -411,7 +387,7 @@ export class HotBombScene extends Scene<HotBomb> {
     c.setLineDash([]);
   }
 
-  /** Visual position of the bomb: held out at chest height so faces stay clear, and cocked overhead on wind-up. */
+  /** Visual position of the bomb: held out at chest height so faces stay clear, and drops below the HUD clock. */
   private bombPos(b: Bomb) {
     if (b.state === "held" && b.owner !== null) {
       const m = this.bout.men[b.owner];
@@ -420,6 +396,13 @@ export class HotBombScene extends Scene<HotBomb> {
         return { x: m.x - m.face * (18 + 14 * k), h: 168 + 10 * k };
       }
       return { x: m.x + m.face * 44, h: 86 };
+    }
+    if (b.state === "drop") {
+      // Keep the dropping bomb cleanly below the top HUD clock on every aspect ratio.
+      const safeTop = this.stage.y + (this.stage.inset.top + 52 - this.stage.h / 2) / this.stage.scale;
+      const maxH = Math.min(268, Math.max(140, floor - safeTop));
+      const frac = sat((b.h - 24) / (420 - 24));
+      return { x: b.x, h: mix(24, maxH, frac) };
     }
     return { x: b.x, h: b.h };
   }
@@ -504,10 +487,13 @@ export class HotBombScene extends Scene<HotBomb> {
     c.translate(pos.x + shiver, at);
     c.scale(grow * stretch, grow / stretch);
 
-    // Hot outer alarm rim while swelling.
+    // Hot outer alarm rim in the red (2x gold) and while swelling (3x gold / about to blow).
     if (b.swell > 0) {
       const hot = Math.floor(this.now * 18) % 2 === 0;
-      shape(c, hot ? red : gold, 4, () => c.arc(0, 0, 35, 0, Math.PI * 2));
+      shape(c, hot ? red : gold, 4, () => c.arc(0, 0, 36, 0, Math.PI * 2));
+    } else if (heat === 1) {
+      const pulse = 31 + Math.sin(this.now * 20) * 2.5;
+      shape(c, "#ff6b1f", 3.5, () => c.arc(0, 0, pulse, 0, Math.PI * 2));
     }
 
     // Rotate the iron body slightly in flight; keep fuse upright enough to read clearly.
@@ -578,6 +564,9 @@ export class HotBombScene extends Scene<HotBomb> {
     const sparkSize = (b.swell > 0 ? 22 : heat === 1 ? 18 : 14) * (this.tickPop > 0 ? 1.28 : 1),
       sparkSpin = this.now * (b.swell > 0 ? 14 : heat === 1 ? 9 : 4);
     this.spark(sx, sy, sparkSize, sparkSpin, b.swell > 0 ? red : "#e84a17");
+    if (heat >= 1) {
+      lettering(c, heat === 2 ? "3x" : "2x", 0, 2, 20, heat === 2 ? gold : "#ffe89e", { rim: 0.24 });
+    }
     c.restore();
   }
 
@@ -645,11 +634,11 @@ export class HotBombScene extends Scene<HotBomb> {
       b = bout.bomb,
       [me] = bout.men;
     let hint: string | undefined;
-    if (me.act === "wind") hint = "Hold A for distance, let go to throw.";
-    else if (b && b.owner === 0 && bout.heat === 2) hint = "SWELLING! Throw it now!";
-    else if (b && b.state === "fly" && b.by === 1 && bout.heat >= 1) hint = "Press B to swat it back!";
+    if (me.act === "wind") hint = "Hold {A} for distance, release to throw.";
+    else if (b && b.owner === 0 && bout.heat === 2) hint = "SWELLING! Press {A} to throw now!";
+    else if (b && b.state === "fly" && b.by === 1 && bout.heat >= 1) hint = "Press {B} to swat it back!";
     else if (bout.time < 5 && b && b.owner === null && (b.state === "lie" || b.h < 180)) hint = "Grab the bomb to earn gold.";
-    else if (bout.time < 12 && b && b.owner === 0 && bout.heat === 1) hint = "In the red! Hold A to throw.";
+    else if (bout.time < 12 && b && b.owner === 0 && bout.heat === 1) hint = "In the red! 2x gold, hold {A} to throw.";
     return {
       goal: deck.blasts,
       meters: [

@@ -210,11 +210,13 @@ export class RallyScene extends Scene<Rally> {
       shape(c, "#8a4f2c", 4, () => c.rect(x + (out > 0 ? 0 : -26), top - 20, 26, floor - top + 32));
       c.fillStyle = "#6d3a22";
       c.fillRect(x + (out > 0 ? 14 : -26), top - 18, 11, floor - top + 28);
-      for (let i = 0; i < 5; i++) {
-        const py = floor + 8 - i * 58;
-        shape(c, i % 2 ? paper : tone, 3.5, () => c.roundRect(x + (out > 0 ? -3 : -13), py - 56, 16, 54, 7));
-        c.fillStyle = i % 2 ? "#e3cf9e" : dark;
-        c.fillRect(x + (out > 0 ? 5 : -11), py - 50, 5, 42);
+      // One continuous painted bumper rail per goal post (not segmented pips).
+      const bx = x + (out > 0 ? -3 : -11);
+      shape(c, tone, 3.5, () => c.roundRect(bx, top + 6, 14, floor - top, 6));
+      c.fillStyle = dark;
+      c.fillRect(x + (out > 0 ? 4 : -9), top + 10, 5, floor - top - 8);
+      for (const ly of [top + 30, floor - 28]) {
+        shape(c, "#f0d7a0", 2.5, () => c.roundRect(bx - 3, ly, 20, 12, 4));
       }
     }
     shape(c, "#a8683a", 4, () => c.roundRect(-44, top - 18, court.wide + 88, 20, 8));
@@ -290,8 +292,9 @@ export class RallyScene extends Scene<Rally> {
     if (phase !== "play" || keg.to !== 0 || keg.held || m.act !== "ready") return;
     const c = this.stage.pen,
       ahead = keg.x - m.x,
-      now = ahead > -16 && ahead < court.reach && keg.h < court.zone;
-    for (const [w, tone] of [[now ? 12 : 8, ink], [now ? 7 : 4, now ? gold : paper]] as const) {
+      now = ahead > -16 && ahead < court.reach && keg.h < court.zone,
+      sweet = now && (keg.pull > 0 ? keg.h < 85 : ahead < Math.max(32, Math.abs(keg.vx) * 0.042));
+    for (const [w, tone] of [[sweet ? 15 : now ? 12 : 8, ink], [sweet ? 9 : now ? 7 : 4, sweet ? "#ff7a2b" : now ? gold : paper]] as const) {
       c.beginPath();
       c.arc(m.x - 10, floor - 92, court.reach + 12, -0.75, 0.6);
       c.setLineDash(now ? [] : [2, 17]);
@@ -340,9 +343,10 @@ export class RallyScene extends Scene<Rally> {
     const { bout } = this,
       m = bout.men[0];
     let hint: string | undefined;
-    if (bout.phase === "serve") hint = bout.server === 0 ? "Your serve. Aim, then bat." : "Their serve.";
-    else if (m.act === "hold") hint = "Aim, then let go!";
-    else if (bout.points < 2 && bout.keg.to === 0 && !bout.keg.held && bout.keg.live) hint = bout.keg.pull ? "Meet it on the marker." : "Swing on gold.";
+    if (bout.phase === "serve") hint = bout.server === 0 ? "Your serve. Aim and press {A}." : "Their serve.";
+    else if (m.act === "hold") hint = "Aim, then release {A}. ({B} to fake)";
+    else if (bout.points < 2 && bout.keg.to === 0 && !bout.keg.held && bout.keg.live)
+      hint = bout.keg.pull ? "Meet the lob on the ring!" : bout.points === 0 ? "Press {A} on gold. Hold to catch." : "Press {A} on gold, or {B} to lob.";
     return {
       goal: court.goal,
       meters: [[], []],

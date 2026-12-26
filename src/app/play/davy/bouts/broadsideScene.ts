@@ -44,6 +44,7 @@ export class BroadsideScene extends Scene<Broadside> {
 
   cue(c: Cue) {
     const { fx, sound, stage } = this,
+      k = this.narrow ? 1.45 : 1,
       safe = (n: number) => Math.max(stage.left + 175, Math.min(stage.right - 175, n)),
       x = c.x ?? 465,
       y = c.y ?? 200,
@@ -72,14 +73,14 @@ export class BroadsideScene extends Scene<Broadside> {
         sound.play("parry");
         fx.star(x, y, 58, paper, "#58d7ff");
         fx.shards(x, y, 12, 380, "#5a6076");
-        fx.word("SHOT DOWN!", safe(x), y - 44, 34, "#9beaff");
+        fx.word("SHOT DOWN!", safe(x), y - 44, 34 * k, "#9beaff");
         stage.shake(0.25);
         break;
       case "collide":
         sound.play("boom", 0.6);
         fx.star(x, y, 64);
         fx.shards(x, y, 14, 420, "#5a6076");
-        fx.word("CLASH!", x, y - 50, 36, gold);
+        fx.word("CLASH!", x, y - 50, 36 * k, gold);
         stage.shake(0.35);
         break;
       case "splash": {
@@ -87,7 +88,7 @@ export class BroadsideScene extends Scene<Broadside> {
         sound.play("splash", near ? 0.8 : 0.45);
         fx.drops(x, y, near ? 13 : 8, near ? 420 : 300);
         fx.ring(x, y + 4, 34, "#c9f4ff");
-        if (!s) fx.word(c.text === "long" ? "LONG" : "SHORT", safe(x), y - 60, 30, paper, 0.9);
+        if (!s) fx.word(c.text === "long" ? "LONG" : "SHORT", safe(x), y - 60, 30 * k, paper, 0.9);
         break;
       }
       case "hit": {
@@ -102,7 +103,7 @@ export class BroadsideScene extends Scene<Broadside> {
         this.squash[s] = 0.9;
         this.hurtAt[s] = this.now;
         const word = c.text === "plunge" ? "THROUGH THE DECK!" : c.text === "chain" ? "SAILS TORN!" : c.text === "crew" ? "MAN DOWN!" : "HIT!";
-        fx.word(word, safe(x), guns.water - 190, power > 0.5 ? 36 : 32, s ? gold : red, 0.95);
+        fx.word(word, safe(x), guns.water - 190, (power > 0.5 ? 36 : 32) * k, s ? gold : red, 0.95);
         if (final) sound.play("cheer", 1);
         else if (power > 0.5) sound.play("gasp");
         break;
@@ -111,7 +112,7 @@ export class BroadsideScene extends Scene<Broadside> {
         sound.play("coin");
         fx.star(x, y, 54);
         fx.shards(x, y, 12, 330, "#c98b4f");
-        fx.word(c.text === "chain" ? "CHAIN SHOT!" : "PATCHED UP +2", safe(this.bout.ships[s].x), guns.water - 220, 32, s ? "#9fd0ff" : gold, 1.1);
+        fx.word(c.text === "chain" ? "CHAIN SHOT!" : "PATCHED UP +2", safe(this.bout.ships[s].x), guns.water - 220, 32 * k, s ? "#9fd0ff" : gold, 1.1);
         this.squash[s] = 1.12;
         break;
       case "crate": sound.play("whistle"); break;
@@ -369,8 +370,9 @@ export class BroadsideScene extends Scene<Broadside> {
         y = at.y + vy * t + 0.5 * guns.gravity * t * t;
       shape(c, held ? gold : ship.load > 0 ? "#b9c4d6" : paper, 2.5, () => c.arc(x, y, (held ? 6.4 : 5) - i * 0.4, 0, 7));
     }
-    // Gauge beside the ship, clear of the pirate and the arc.
-    const gx = Math.max(ship.x - 118, this.stage.left + 50),
+    // Gauge beside the ship, inset well inside the visible glass edge on narrow portrait screens.
+    const glassLeft = this.stage.x - this.stage.w / 2 / this.stage.scale + 22 / this.stage.scale,
+      gx = Math.max(ship.x - 114, glassLeft),
       gy = guns.water - 84,
       height = 128;
     shape(c, ink, 0, () => c.roundRect(gx - 13, gy - height - 5, 26, height + 10, 8));
@@ -412,43 +414,53 @@ export class BroadsideScene extends Scene<Broadside> {
     if (front) shape(c, "#1f6cb3", 0, () => line(34));
   }
 
-  private weather() {
+  private skyStorm() {
     const { pen: c, left, right, top } = this.stage,
       { bout } = this;
-    if (this.clouds > 0.02) {
-      const drop = (1 - this.clouds) * -190;
-      for (let i = 0; i < 9; i++) {
-        const x = left + ((i + 0.5) / 9) * (right - left) + Math.sin(this.now * 0.3 + i) * 14;
-        shape(c, i % 2 ? "#5d6f95" : "#4c5c82", 4.5, () => puffPath(c, x, top + 8 + drop + (i % 3) * 13, 78, 7, i));
-      }
-      c.strokeStyle = "#dff4ff";
-      c.lineWidth = 2.5;
-      c.beginPath();
-      for (let i = 0; i < 34; i++) {
-        const span = right - left,
-          x = left + (((i * 97.3 + this.now * bout.wind * 150) % span) + span) % span,
-          y = top + ((i * 53.7 + this.now * 780) % (guns.water - top));
-        c.moveTo(x, y);
-        c.lineTo(x + bout.wind * 18, y + 24 * this.clouds);
-      }
-      c.stroke();
+    if (this.clouds <= 0.02) return;
+    const drop = (1 - this.clouds) * -190;
+    for (let i = 0; i < 9; i++) {
+      const x = left + ((i + 0.5) / 9) * (right - left) + Math.sin(this.now * 0.3 + i) * 14;
+      shape(c, i % 2 ? "#5d6f95" : "#4c5c82", 4.5, () => puffPath(c, x, top + 8 + drop + (i % 3) * 13, 78, 7, i));
     }
-    // Wind: arrows count its strength. A turning wind shows the next one first.
+    c.strokeStyle = "#dff4ff";
+    c.lineWidth = 2.5;
+    c.beginPath();
+    for (let i = 0; i < 34; i++) {
+      const span = right - left,
+        x = left + (((i * 97.3 + this.now * bout.wind * 150) % span) + span) % span,
+        y = top + ((i * 53.7 + this.now * 780) % (guns.water - top));
+      c.moveTo(x, y);
+      c.lineTo(x + bout.wind * 18, y + 24 * this.clouds);
+    }
+    c.stroke();
+  }
+
+  /** Pinned top-sky wind banner drawn over drifting crates so wind arrows stay readable. */
+  private windBanner() {
+    const { pen: c, y: cy, h, scale, inset } = this.stage,
+      { bout } = this;
     const x = 465,
-      y = Math.max(this.narrow ? -46 : 8, top + 160);
+      // Anchor cleanly in the top-sky lane below HUD + hint pill, high above crates and cannon arcs.
+      freeTop = cy - h / 2 / scale + (inset.top + 48) / scale,
+      y = this.narrow ? freeTop + 164 : Math.max(-24, freeTop + 26),
+      turning = bout.nextWind !== null && Math.sin(this.now * 16) > -0.5,
+      boxH = turning ? 98 : 56,
+      boxW = turning ? 220 : 194;
+    shape(c, "#1a2544", 3.5, () => c.roundRect(x - boxW / 2, y - 18, boxW, boxH, 14), ink);
     const arrows = (force: number, ay: number, size: number, fill: string) => {
       const n = Math.max(1, Math.ceil(Math.abs(force) * 4 - 0.2)),
         way = Math.sign(force);
       for (let i = 0; i < n; i++) {
-        const ax = x + (i - (n - 1) / 2) * size * 1.05 + Math.sin(this.now * 5 + i * way) * 2.5;
-        shape(c, fill, 4, () => poly(c, [[ax - way * size * 0.55, ay - size * 0.6], [ax + way * size * 0.6, ay], [ax - way * size * 0.55, ay + size * 0.6], [ax - way * size * 0.22, ay]]));
+        const ax = x + (i - (n - 1) / 2) * size * 1.02 + Math.sin(this.now * 5 + i * way) * 2;
+        shape(c, fill, 3.2, () => poly(c, [[ax - way * size * 0.55, ay - size * 0.55], [ax + way * size * 0.6, ay], [ax - way * size * 0.55, ay + size * 0.55], [ax - way * size * 0.22, ay]]));
       }
     };
-    lettering(c, "WIND", x, y, 24, paper);
-    arrows(bout.wind, y + 36, 32, "#bfeaff");
-    if (bout.nextWind !== null && Math.sin(this.now * 16) > -0.5) {
-      lettering(c, "TURNING", x, y + 74, 24, gold);
-      arrows(bout.nextWind, y + 108, 32, gold);
+    lettering(c, "WIND", x, y - 3, 20, paper, { rim: 0.14 });
+    arrows(bout.wind, y + 22, 24, "#bfeaff");
+    if (turning) {
+      lettering(c, "TURNING", x, y + 48, 18, gold, { rim: 0.14 });
+      arrows(bout.nextWind!, y + 68, 22, gold);
     }
   }
 
@@ -524,8 +536,9 @@ export class BroadsideScene extends Scene<Broadside> {
       c = stage.pen;
     backdrop(c, stage, this.cast, "sea", 292, 1560, 465, 0.7);
     this.sea(false);
-    this.weather();
+    this.skyStorm();
     this.crate();
+    this.windBanner();
     this.ship(1);
     this.ship(0);
     this.sea(true);
@@ -539,14 +552,14 @@ export class BroadsideScene extends Scene<Broadside> {
     const { ships, clock, sudden, time, nextWind, balls } = this.bout;
     const side = (s: Ship) => [
       { label: "Hull", value: s.hull / guns.hull, tone: s.hull <= 3 ? red : "#35c46b", hot: s.hull <= 3 },
-      { label: "Gun loaded", value: s.load > 0 ? 1 - s.load / s.loadFor : 1, tone: s.load > 0 ? "#8d93a8" : gold },
+      { label: "Cannon", value: s.load > 0 ? 1 - s.load / s.loadFor : 1, tone: s.load > 0 ? "#8d93a8" : gold },
     ];
     let hint: string | undefined;
     if (ships[0].grape > 0) this.notedGrape = true;
-    if (time < 6.5 && ships[0].shots < 2) hint = "Hold, then let go";
+    if (time < 6.5 && ships[0].shots < 2) hint = "Hold {A} to charge, let go to fire";
     else if (nextWind !== null) hint = "The wind is turning";
     else if (ships[0].torn > 0) hint = "Sails torn, no steering";
-    else if (!this.notedGrape && time < 25 && balls.some((b) => b.side && b.vy > 0)) hint = "Shoot it down!";
+    else if (!this.notedGrape && time < 25 && balls.some((b) => b.side && b.vy > 0)) hint = "Press {B} to shoot it down!";
     return { goal: 0, meters: [side(ships[0]), side(ships[1])], middle: sudden ? "!" : String(Math.ceil(clock)), hint };
   }
 }

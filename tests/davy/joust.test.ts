@@ -25,7 +25,10 @@ test("a steady lance unseats, a shield at its height stops it", () => {
   assert.ok(g.men[0].nextSplit);
 });
 test("a late switch hides the aim but cannot unseat", () => {
-  assert.equal(pass((g) => [{ y: g.left < 0.3 ? 1 : -1, ...drive(g) }, {}]).score[0], 1);
+  assert.equal(pass((g) => [{ y: g.left < 0.7 ? 1 : -1, ...drive(g) }, {}]).score[0], 1);
+});
+test("a lance moved in the last half second glances off, so waiting for their shield pays nothing", () => {
+  assert.equal(pass((g) => [{ y: g.left < 0.44 ? 1 : -1, ...drive(g) }, {}]).score[0], 0);
 });
 test("always aiming at the middle with perfect timing still loses to a Rival", () => {
   let wins = 0;

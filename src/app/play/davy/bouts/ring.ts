@@ -9,9 +9,10 @@ export const ring = {
   body: 38,
   walk: 255,
   accel: 1500,
-  charge: { full: 0.6, limit: 1.35, slow: 0.42, least: 0.08 },
+  /** Even a tapped charge winds up this long, so the quickest jab still shows for 370 ms with the coil. */
+  charge: { full: 0.6, limit: 1.35, slow: 0.42, least: 0.24 },
   /** `coil` is the beat between letting go and moving: from far away it can be walked out of. */
-  ram: { coil: 0.07, speed: 500, full: 1180, live: 0.15, slide: 0.085, recover: 0.24, cooldown: 0.5 },
+  ram: { coil: 0.13, speed: 500, full: 1180, live: 0.15, slide: 0.085, recover: 0.24, cooldown: 0.5 },
   brace: { live: 0.24, recover: 0.24, cooldown: 0.35 },
   knock: { base: 350, tired: 6.6, tau: 0.28 },
   stagger: 0.5,
@@ -439,6 +440,10 @@ export class RingMind extends Mind<Ring> {
   private sees = 0;
   private holdFor = 0.4;
   private bluff = false;
+  /** How often they answer a charge with a set shoulder. */
+  private shy = 0.25;
+  /** The brace this rival has decided to run in behind. */
+  private strike = -1;
   private dodge = 0;
   private dodgeFor = 0;
   private nextRam = 0.6;
@@ -495,10 +500,10 @@ export class RingMind extends Mind<Ring> {
     const open = foe.act === "recover" || foe.act === "stagger" || foe.act === "teeter" || (foe.act === "brace" && foe.t > ring.brace.live);
     if (open && this.notice("open", foe.id) && this.knows(0.35, 0.95) && gap < 240) {
       this.nextRam = 0;
-      this.holdFor = foe.act === "stagger" ? 0.3 + 0.2 * this.random() : 0.12 + 0.12 * this.random();
+      this.holdFor = foe.act === "stagger" ? 0.24 + 0.1 * this.random() : this.hold();
       this.bluff = false;
     } else if (me.act === "free" && !me.cool && this.clock > this.nextRam && gap < 250 && this.nextRam) {
-      this.holdFor = mix(0.34, 0.62, this.random()) + (1 - skill) * 0.12;
+      this.holdFor = this.hold();
       this.bluff = this.chance(0.08 + 0.3 * temper.sly * skill);
       this.nextRam = 0;
     }
@@ -510,6 +515,13 @@ export class RingMind extends Mind<Ring> {
       // Charging at someone whose back is to safety, with the rim behind them: only a careless pirate does that from far away.
       const past = Math.hypot(me.x + (gx / gap) * Ring.reach(k), me.y + (gy / gap) * Ring.reach(k)) > bout.rim(fx, fy);
       const sure = !past || gap < 125 + 40 * this.temper.bold || !(skill > 0.3);
+      // They set their shoulder too soon: go now, and arrive just as it drops.
+      if (foe.act === "brace" && !this.bluff && this.notice("early", foe.id) && this.knows(0.2, 0.9)) {
+        const lands = foe.t + this.lag + ring.ram.coil + Math.max(0, gap - ring.body * 2) / Ring.speed(k);
+        this.holdFor = me.t + Math.max(0, ring.brace.live + 0.03 - lands);
+        this.strike = foe.id;
+      }
+      if (foe.act === "brace" && this.notice("shy", foe.id)) this.shy = mix(this.shy, 1, 0.4);
       if (me.t >= this.holdFor) {
         if (this.bluff && foe.act !== "brace") {
           this.pad.a = false;
@@ -521,7 +533,7 @@ export class RingMind extends Mind<Ring> {
           this.after(0.05, () => (this.pad.a = false));
         } else if ((gap < far && sure) || me.t > 0.95) {
           // Do not run onto a set shoulder.
-          if (foe.act === "brace" && foe.t < 0.2 && this.skill > 0.35 && me.t < 0.95) return;
+          if (foe.act === "brace" && foe.t < 0.2 && this.strike !== foe.id && this.skill > 0.35 && me.t < 0.95) return;
           this.pad.a = false;
           this.rest();
         }
@@ -560,8 +572,15 @@ export class RingMind extends Mind<Ring> {
     }
     this.walk(tx, ty);
   }
+  /** A short jab now, a long hold next. Against someone who always sets their shoulder, wait for it and run in behind. */
+  private hold() {
+    const { skill } = this;
+    if (this.chance(this.shy * skill)) return 0.92;
+    return mix(0.42 - 0.16 * skill, 0.66 + 0.24 * skill, this.random());
+  }
   private rest() {
-    this.nextRam = this.clock + mix(1.5, 0.75, this.temper.bold) * (0.6 + this.random() * 0.8) * mix(1.25, 0.9, this.skill);
+    this.shy *= 0.85;
+    this.nextRam = this.clock + mix(1.5, 0.75, this.temper.bold) * (0.6 + this.random() * 0.8) * mix(1.2, 0.68, sat(this.skill * 1.6));
   }
   /** They have wound up. Step out, set the shoulder, or hit them first. */
   private answer(foe: Wrestler, gap: number) {
@@ -569,17 +588,18 @@ export class RingMind extends Mind<Ring> {
     if (gap > 330) return;
     const me = this.bout.men[this.side];
     if (!this.knows(0.58, 0.96)) return;
-    const quick = gap < 150 && !me.cool && me.act === "free" && this.chance(0.1 + 0.3 * temper.bold);
+    const quick = gap < 150 && !me.cool && me.act === "free" && this.chance((0.1 + 0.3 * temper.bold) * sat((this.habit - 0.25) / 0.2));
     if (quick) {
       this.nextRam = 0;
       this.holdFor = 0.1;
       this.bluff = false;
       return;
     }
-    if (this.chance(0.3 + 0.35 * temper.patient)) {
+    // The quicker they always let go, the surer the shoulder.
+    if (this.chance(0.3 + 0.35 * temper.patient + 0.5 * skill * sat((0.5 - this.habit) / 0.2))) {
       // Set just before the usual moment of release. A changed rhythm beats this.
       const wobble = (this.random() + this.random() - 1) * mix(0.3, 0.1, skill);
-      const late = this.habit - this.lag + ring.ram.coil - 0.02 + wobble;
+      const late = this.habit - this.lag + ring.ram.coil - 0.08 + wobble;
       this.after(Math.max(0.02, late), () => {
         if (this.bout.men[this.side].act === "charge") this.pad.a = true;
         this.tap("b");

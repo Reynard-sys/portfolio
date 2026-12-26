@@ -9,10 +9,10 @@ export const cups = {
   swap: [0.58, 0.54, 0.5, 0.46, 0.43],
   /** Each chained swap runs at this share of the one before, down to `floor`. */
   chain: 0.84,
-  floor: 0.27,
+  floor: 0.3,
   /** Press within this long of a landing, either side, and the chain runs on. */
   beat: 0.13,
-  fake: 0.72,
+  fake: 0.85,
   fumble: 0.5,
   guess: 4,
   reveal: 1.55,
@@ -46,6 +46,7 @@ export class Shells extends Bout {
   stops: [boolean, boolean] = [true, true];
   /** Fumbles so far, so a watcher can tell two apart. */
   fumbles = 0;
+  private faked = false;
   private queued: { fake: boolean; pair: Pair } | null = null;
   private ids = 0;
 
@@ -61,7 +62,7 @@ export class Shells extends Bout {
     const open = this.phase === "show" || this.phase === "reveal" || this.tipped > 0;
     return open || eyes === this.shuffler ? this.pearl : null;
   }
-  private pair(side: Side): Pair {
+  pair(side: Side): Pair {
     const { x } = this.pads[side];
     return x < -0.4 ? 0 : x > 0.4 ? 1 : 2;
   }
@@ -139,7 +140,9 @@ export class Shells extends Bout {
     }
   }
   private start(fake: boolean, pair: Pair, chained: boolean) {
-    this.chain = chained ? this.chain + 1 : 0;
+    // Fake after fake never gets faster: only a cup that really moves carries the rhythm on.
+    this.chain = chained ? this.chain + (fake && this.faked ? 0 : 1) : 0;
+    this.faked = fake;
     this.best = Math.max(this.best, this.chain, 1);
     const base = cups.swap[Math.min(this.round, 5) - 1] * (1 - 0.1 * this.edge[this.shuffler]);
     const time = Math.max(cups.floor, base * cups.chain ** this.chain) * (pair === 2 ? 1.12 : 1);
@@ -197,6 +200,7 @@ export class ShellsMind extends Mind<Shells> {
   private sure = 1;
   private lastPair = -1;
   private repeats = 0;
+  private fakes = 0;
   /** Where this shuffler has left the pearl before. */
   private ends = [1, 1, 1];
   private aim: Pair = 2;
@@ -241,7 +245,10 @@ export class ShellsMind extends Mind<Shells> {
     if (this.belief !== a && this.belief !== b) return;
     // Pace is what breaks the eye: twice the speed is nearly four times the trouble.
     const pace = (0.42 / m.for) ** 1.9 * (m.pair === 2 ? 1.25 : 1) * (this.repeats ? 0.45 : 1);
-    const slip = clamp(mix(0.23, 0.048, this.skill ** 0.8) * pace * (m.fake ? 1.35 : 1), 0, 0.5);
+    // One fake is a trap. A string of them is a habit, and the eye stops falling for it.
+    this.fakes = m.fake ? this.fakes + 1 : 0;
+    const trap = m.fake ? 1.35 * mix(0.9, 0.45, this.skill) ** (this.fakes - 1) : 1;
+    const slip = clamp(mix(0.21, 0.03, this.skill ** 0.7) * pace * trap, 0, 0.5);
     this.sure = Math.max(0, this.sure - slip * 0.9);
     const lost = this.chance(slip);
     // Losing it means following the other cup: believing a fake, or missing a real swap.
@@ -270,7 +277,7 @@ export class ShellsMind extends Mind<Shells> {
     }
     if (!this.notice("next", m.id)) return;
     // Feel for the landing. A tired hand drifts off the beat, more so as it speeds up.
-    const wobble = (this.random() + this.random() + this.random() - 1.5) * mix(0.3, 0.13, this.skill) * (1 + m.chain * 0.05);
+    const wobble = (this.random() + this.random() + this.random() - 1.5) * mix(0.3, 0.1, this.skill) * (1 + m.chain * 0.05);
     this.after(Math.max(0.04, m.for - 0.03 + wobble), () => this.play());
   }
   private play() {

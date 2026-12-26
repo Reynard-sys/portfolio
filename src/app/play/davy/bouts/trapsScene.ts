@@ -61,7 +61,7 @@ export class TrapsScene extends Scene<Traps> {
 
   spot(side: Side) {
     const p = this.place(this.bout.men[side]);
-    return { x: p.x, y: p.y - 74 };
+    return { x: Math.max(-wide * 0.34, Math.min(wide * 0.34, p.x)), y: Math.max(-24, Math.min(deep - 50, p.y - 74)) };
   }
 
   private place(m: Walker) {
@@ -283,6 +283,20 @@ export class TrapsScene extends Scene<Traps> {
     c.restore();
   }
 
+  /** Quiet flat-cel chalk reminder for the player's own traps during crossing (never looks like an enemy mine). */
+  private ownChalk(c: Pen, x: number, y: number) {
+    c.save();
+    c.translate(x, y);
+    c.strokeStyle = "#f4dfb2";
+    c.lineWidth = 2.4;
+    c.setLineDash([4, 3]);
+    c.beginPath();
+    c.ellipse(0, 0, 9.5, 6.5, 0, 0, 7);
+    c.stroke();
+    c.setLineDash([]);
+    shape(c, "#c85b4d", 1.6, () => c.arc(0, 0, 3.2, 0, 7), "#6d2e28");
+    c.restore();
+  }
   private drawCheck(c: Pen, x: number, y: number, s: number) {
     c.save();
     c.translate(x, y);
@@ -399,7 +413,7 @@ export class TrapsScene extends Scene<Traps> {
           c.stroke();
         }
 
-        // Player's own live traps: bold & central in place phase, neat red badge in cross phase.
+        // Player's own live traps: bold & central in place phase, quiet chalk mark in corner while crossing.
         if (hasMine) {
           c.save();
           if (bout.phase === "place") {
@@ -407,9 +421,7 @@ export class TrapsScene extends Scene<Traps> {
             c.scale(popScale, popScale);
             this.trapIcon(c, 0, 0, 18, red, false);
           } else {
-            const corner = trod0 || solid0 || spentFoe !== undefined;
-            c.translate(corner ? x + 16 : cx, corner ? y + 14 : cy);
-            this.trapIcon(c, 0, 0, corner ? 9 : 13, red, false);
+            this.ownChalk(c, x + 16, y + 13);
           }
           c.restore();
         }
@@ -636,10 +648,10 @@ export class TrapsScene extends Scene<Traps> {
     let hint: string | undefined;
     if (bout.phase === "place") {
       const left = most - bout.hidden[0].size;
-      hint = left > 0 ? `Hide ${left} ${left === 1 ? "trap" : "traps"} with A.` : "All traps hidden. Crossing starts soon.";
+      hint = left > 0 ? `Hide ${left} ${left === 1 ? "trap" : "traps"} with {A}.` : "All traps hidden. Crossing starts soon.";
     } else if (bout.phase === "cross") {
       if (bout.t > deck.loose) hint = "The deck rolls! Traps are shaking loose.";
-      else if (bout.round === 1 && bout.t < 7) hint = "Pick a plank. A steps, B taps to test.";
+      else if (bout.round === 1 && bout.t < 7) hint = "Pick a plank. {A} steps, {B} taps to test.";
     }
 
     return { goal: deck.wins, meters, middle, hint };

@@ -7,11 +7,11 @@ export const arm = {
   brink: 0.78,
   count: 2.4,
   surge: { wind: 0.44, drive: 0.24, rest: 0.26, cost: 25, push: 0.24 },
-  roll: { wind: 0.24, live: 0.16, rest: 0.3, cost: 15, push: 0.05 },
-  /** A lock is quick to set, quick to tire, and cannot be thrown up again at once. */
-  lock: { set: 0.09, most: 1.5, rest: 0.22, cost: 5, drain: 19 },
+  roll: { wind: 0.35, live: 0.16, rest: 0.3, cost: 15, push: 0.05 },
+  /** A lock is quick to set, quick to tire, and cannot be thrown up again at once. It stays shut for `least`, so a feint can draw it out. */
+  lock: { set: 0.09, least: 0.42, most: 1.5, rest: 0.22, cost: 5, drain: 19 },
   /** Swapping out of a surge while it is still only a wind-up. */
-  swap: { until: 0.32, cost: 6 },
+  swap: { until: 0.34, cost: 6 },
   open: { held: 0.72, broken: 0.72, caught: 0.42 },
   regain: 21,
   breath: 100,
@@ -146,7 +146,7 @@ export class Grip extends Bout {
       }
     } else if (w.act === "lock") {
       w.breath = Math.max(0, w.breath - arm.lock.drain * dt);
-      if ((!pad.b && w.t > 0.2) || w.t > arm.lock.most || w.breath <= 0) this.set(w, "rest", arm.lock.rest);
+      if ((!pad.b && w.t > arm.lock.least) || w.t > arm.lock.most || w.breath <= 0) this.set(w, "rest", arm.lock.rest);
     } else if (w.t >= w.hold) this.set(w, "ready");
   }
   private lock(w: Wrestler) {
@@ -263,7 +263,7 @@ export class GripMind extends Mind<Grip> {
   /** Show a surge, then change it once they have had time to believe it. */
   private fake(into: Move) {
     this.surge();
-    this.after(mix(0.16, 0.24, this.random()), () => (into === "roll" ? this.roll() : this.lock(0.5)));
+    this.after(mix(0.18, 0.32, this.random()), () => (into === "roll" ? this.roll() : this.lock(0.5)));
   }
   private answer(move: Move, id: number, floor: number, run: () => void, odds: [number, number]) {
     this.after(this.reaction(floor), () => {

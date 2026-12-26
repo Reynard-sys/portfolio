@@ -16,8 +16,11 @@ export const top = {
   jump: { up: 900, fall: 3100, clear: 40 },
   land: 0.07,
   duck: 0.05,
+  /** The longest a crouch lasts. It covers one pass of the high arm, not the whole bout. */
+  squat: 0.6,
   dive: -1150,
-  shove: { cool: 2.2, speed: 3.4, stagger: 0.24, brace: 0.42, safe: 0.9 },
+  /** A shove needs a run-up of `lean` seconds the same way, so it can be seen coming. */
+  shove: { lean: 0.35, cool: 2.2, speed: 3.4, stagger: 0.24, brace: 0.42, safe: 0.9 },
   hurt: { for: 0.5, safe: 1.5 },
   /** Spar speed in radians a second, from first turn to last. */
   speed: [2.1, 5.1],
@@ -45,6 +48,8 @@ export type Man = {
   safe: number;
   steady: number;
   hold: number;
+  /** Knees gave out: down has to be pressed again. */
+  stiff: boolean;
 };
 export type Spar = {
   kind: "low" | "high";
@@ -75,7 +80,7 @@ export class Dodge extends Bout {
     super(options);
     const man = (side: Side): Man => ({
       side, at: side ? 1.08 : Math.PI - 1.08, slide: 0, way: 0, lift: 0, rise: 0, act: "stand", t: 0, id: 0,
-      hearts: top.hearts, cool: 0.6, safe: 0, steady: 0, hold: 0,
+      hearts: top.hearts, cool: 0.6, safe: 0, steady: 0, hold: 0, stiff: false,
     });
     this.men = [man(0), man(1)];
     const way = this.random() < 0.5 ? 1 : -1;
@@ -162,6 +167,7 @@ export class Dodge extends Bout {
     m.cool = Math.max(0, m.cool - dt);
     m.safe = Math.max(0, m.safe - dt);
     m.steady = Math.max(0, m.steady - dt);
+    if (!pad.b) m.stiff = false;
     // Right on the pad is a smaller angle.
     const push = Math.abs(pad.x) > 0.3 ? -Math.sign(pad.x) : 0;
     m.way = 0;
@@ -171,13 +177,13 @@ export class Dodge extends Bout {
         this.set(m, "air");
         m.rise = top.jump.up * (1 + 0.05 * this.edge[s]);
         this.cue("jump", { side: s });
-      } else if (pad.b) {
+      } else if (pad.b && !m.stiff) {
         this.set(m, "duck");
         this.cue("duck", { side: s });
       } else {
         m.way = push;
         const act = push ? "run" : "stand";
-        if (m.act !== act) this.set(m, act);
+        if (m.act !== act || (push && push !== m.hold)) this.set(m, act, push);
         m.at += push * top.run * dt;
       }
     } else if (m.act === "duck") {
@@ -185,9 +191,12 @@ export class Dodge extends Bout {
         this.set(m, "air");
         m.rise = top.jump.up;
         this.cue("jump", { side: s });
-      } else if (!pad.b && m.t > 0.12) this.set(m, "stand");
+      } else if (m.t > top.squat || (!pad.b && m.t > 0.12)) {
+        m.stiff = pad.b;
+        this.set(m, "stand");
+      }
     } else if (m.act === "land") {
-      if (m.t >= top.land) this.set(m, pad.b ? "duck" : "stand");
+      if (m.t >= top.land) this.set(m, pad.b && !m.stiff ? "duck" : "stand");
     } else if (m.act === "stagger" || m.act === "hurt") {
       if (m.t >= m.hold && m.lift <= 0) this.set(m, "stand");
     }
@@ -224,7 +233,7 @@ export class Dodge extends Bout {
       near = top.body * 2;
     if (Math.abs(gap) >= near || Math.abs(a.lift - b.lift) > 84) return;
     const toB = Math.sign(gap) || 1;
-    const runs = (m: Man, way: number) => m.act === "run" && m.way === way && m.cool <= 0;
+    const runs = (m: Man, way: number) => m.act === "run" && m.way === way && m.t >= top.shove.lean && m.cool <= 0;
     const ia = runs(a, toB),
       ib = runs(b, -toB);
     if (ia && ib) {
@@ -311,6 +320,7 @@ export class DodgeMind extends Mind<Dodge> {
   private duckTill = 0;
   private mood = 0;
   private hunting = false;
+
   private walk = 0;
   /** How often this rival braces when leaned on. */
   private braces = 0;
@@ -342,8 +352,8 @@ export class DodgeMind extends Mind<Dodge> {
       this.planned[i] = 1;
       this.passes[i]++;
       // Faster spars are harder to time, for anyone.
-      this.slip[i] = this.bell() * mix(0.062, 0.027, skill) * mix(0.8, 1.25, clamp(bout.time / 45, 0, 1));
-      this.sleepy[i] = this.chance(mix(0.045, 0.006, skill));
+      this.slip[i] = this.bell() * mix(0.064, 0.042, skill) * mix(0.8, 1.25, clamp(bout.time / 45, 0, 1));
+      this.sleepy[i] = this.chance(mix(0.05, 0.02, skill));
     }
     const ground = me.act === "stand" || me.act === "run" || me.act === "duck";
     if (toLow < 0.2 + this.slip[0] && ground && !this.sleepy[0] && this.jumped !== this.passes[0]) {
@@ -384,6 +394,7 @@ export class DodgeMind extends Mind<Dodge> {
     if (this.mood <= 0) {
       this.mood = 0.45 + this.random() * 0.7;
       const danger = Math.min(toLow, toHigh);
+
       this.hunting = danger > 0.5 && this.chance(mix(0.1, 0.5, temper.bold) * mix(0.7, 1.1, skill));
       if (!this.hunting && this.chance(0.3)) this.walk = (Math.PI / 2 + (this.random() - 0.5) * 1.4 - me.at) * 0.5;
       // Someone who always braces gets leaned at and left alone.
@@ -395,7 +406,7 @@ export class DodgeMind extends Mind<Dodge> {
     }
     if (!this.hunting || me.cool > 0 || foe.steady > 0) return;
     if (Math.min(toLow, toHigh) < 0.42) return;
-    const travel = Math.max(0, room) / top.run,
+    const travel = Math.max(Math.max(0, room) / top.run, top.shove.lean - (me.act === "run" ? me.t : 0)),
       theirs = Math.min(bout.due(low, foe.at), bout.due(high, foe.at));
     // Arrive just before the spar does. A beginner just runs.
     if (this.skill < 0.25 || travel > 0.35 || (theirs - travel > 0.02 && theirs - travel < mix(0.6, 0.4, skill))) this.pad.x = -Math.sign(gap);

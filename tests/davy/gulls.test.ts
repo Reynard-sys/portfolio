@@ -38,3 +38,13 @@ test("shooing moves a gull toward the one who shouted", () => {
   assert.ok([2, 5, 8].some((i) => bout.perches[i].state === "fly"));
   assert.equal(bout.perches[4].state, "empty");
 });
+test("a Captain keeps up with the birds", () => {
+  let points = 0;
+  for (let i = 0; i < 10; i++) {
+    const bout = new Gulls({ seed: "alone" + i }), mind = new GullsMind(bout, 1, 0.94, { bold: 0.5, patient: 0.5, sly: 0.5 }, "c" + i);
+    bout.live = true;
+    while (!bout.verdict) bout.step([still, mind.think()]);
+    points += bout.score[1] / 10;
+  }
+  assert.ok(points > 45, `${points}`);
+});

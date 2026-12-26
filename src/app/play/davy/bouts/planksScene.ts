@@ -1,4 +1,5 @@
 import type { Cue, Side } from "../core/bout";
+import { clamp, other } from "../core/bout";
 import { backdrop } from "../core/backdrop";
 import { Cast, CelName, idleLoop, runLoop } from "../core/cast";
 import { Hud, Scene } from "../core/scene";
@@ -19,6 +20,7 @@ export class PlanksScene extends Scene<Planks> {
   private face = [1, -1];
   private dunked = [0, 0];
   private stride = [0, 0];
+  private geysers: { x: number; y: number; age: number; life: number }[] = [];
 
   private get tall() { return this.stage.h > this.stage.w ? 178 : 158; }
   focus() {
@@ -32,8 +34,10 @@ export class PlanksScene extends Scene<Planks> {
     return { x: mix(px(m.fromX), px(m.x), e), y: mix(py(m.fromY), py(m.y), e) + 14, lift, k };
   }
   spot(s: Side) {
-    const p = this.place(this.bout.men[s]);
-    return { x: p.x, y: p.y - 70 };
+    const p = this.place(this.bout.men[s]),
+      l = this.place(this.bout.men[other(s)]);
+    // Keep both the victor and the falling loser / splash inside the KO zoom frame.
+    return { x: clamp(mix(p.x, l.x, 0.35), -190, 190), y: clamp(mix(p.y, l.y, 0.3), -90, 110) - 54 };
   }
 
   cue(c: Cue) {
@@ -70,28 +74,37 @@ export class PlanksScene extends Scene<Planks> {
         stage.shake(0.32);
         break;
       case "slip": sound.play("gasp"); fx.word("!", x, y - this.tall - 12, 44, danger, 0.4); break;
-      case "fall": sound.play("bad", 0.5); this.dunked[s] = 0; stage.kick(0.03); break;
+      case "fall":
+        sound.play("bad", 0.5);
+        this.dunked[s] = 0;
+        stage.shake(0.24);
+        stage.kick(power === 1 ? 0.07 : 0.04);
+        break;
       case "round": sound.play("count"); break;
       case "verdict": sound.play("cheer", 1); break;
     }
   }
   step(dt: number) {
     super.step(dt);
+    for (const g of this.geysers) g.age += dt;
+    this.geysers = this.geysers.filter((g) => g.age < g.life);
     for (const s of [0, 1] as const) {
       this.squash[s] = ease(this.squash[s], 1, 13, dt);
       this.flash[s] = Math.max(0, this.flash[s] - dt);
       const m = this.bout.men[s];
       if (m.fx) this.face[s] = m.fx;
       if (m.act === "step") this.stride[s] += dt * 26;
-      if (m.act === "fall" && m.t > 0.42 && !this.dunked[s]) {
+      if (m.act === "fall" && m.t > 0.24 && !this.dunked[s]) {
         this.dunked[s] = 1;
-        const x = px(m.x), y = py(m.y) + 46;
+        const x = px(m.x), y = py(m.y) + 38;
         this.sound.play("splash", 1);
         this.sound.play("cheer", 0.6);
-        this.fx.drops(x, y, 28, 520, foam, seaLight);
-        this.fx.ring(x, y, 72, foam);
-        this.fx.word("OVERBOARD!", 0, py(0) - 90, 52, gold);
-        this.stage.shake(0.5);
+        this.geysers.push({ x, y, age: 0, life: 0.55 });
+        this.fx.drops(x, y, 32, 560, foam, seaLight);
+        this.fx.puff(x, y, 8, 22, 180, foam, seaLight);
+        this.fx.ring(x, y, 86, foam);
+        this.fx.word(this.bout.verdict ? "OVERBOARD!" : "SPLASH!", x, y - 92, 48, gold, 0.95);
+        this.stage.shake(0.55);
       }
     }
   }
@@ -256,8 +269,34 @@ export class PlanksScene extends Scene<Planks> {
     for (const s of [0, 1] as const) this.line(c, s);
     const order = ([0, 1] as Side[]).filter((s) => bout.men[s].act !== "fall").sort((a, b) => this.place(bout.men[a]).y - this.place(bout.men[b]).y);
     for (const s of order) this.man(c, s);
+    this.splashColumns(c);
     this.fx.draw(c);
     if (bout.round > 1 && bout.since < 0.7 && bout.phase === "fight") lettering(c, "ROUND " + bout.round, 0, py(0) - 92, 54, gold);
+  }
+  /** Tall two-tone cel water geyser when a pirate plunges into the storm sea. */
+  private splashColumns(c: Pen) {
+    for (const g of this.geysers) {
+      const k = sat(g.age / g.life),
+        rise = k < 0.25 ? k / 0.25 : 1 - (k - 0.25) / 0.75,
+        h = 152 * rise,
+        w = (42 + 16 * k) * Math.max(0.15, rise);
+      if (h < 6) continue;
+      shape(c, seaLight, 4, () => {
+        c.moveTo(g.x - w, g.y + 8);
+        c.quadraticCurveTo(g.x - w * 0.7, g.y - h * 0.55, g.x - w * 1.15, g.y - h * 0.86);
+        c.quadraticCurveTo(g.x, g.y - h * 1.16, g.x + w * 1.15, g.y - h * 0.86);
+        c.quadraticCurveTo(g.x + w * 0.7, g.y - h * 0.55, g.x + w, g.y + 8);
+        c.closePath();
+      });
+      shape(c, foam, 0, () => {
+        c.moveTo(g.x - w * 0.55, g.y + 4);
+        c.quadraticCurveTo(g.x - w * 0.35, g.y - h * 0.5, g.x - w * 0.75, g.y - h * 0.82);
+        c.quadraticCurveTo(g.x, g.y - h * 1.04, g.x + w * 0.75, g.y - h * 0.82);
+        c.quadraticCurveTo(g.x + w * 0.35, g.y - h * 0.5, g.x + w * 0.55, g.y + 4);
+        c.closePath();
+      });
+      shape(c, foam, 3, () => c.ellipse(g.x, g.y + 6, w * 1.25, 14 * rise, 0, 0, 7));
+    }
   }
   hud(): Hud {
     const { men, time } = this.bout, [me, foe] = men;
@@ -269,7 +308,7 @@ export class PlanksScene extends Scene<Planks> {
       goal: planks.rounds,
       meters: [meter(me), meter(foe)],
       middle: String(this.bout.deck.filter((p) => !p.gone).length),
-      hint: line && time < 40 ? "Get off their line!" : time < 6 ? "Stay too long and the plank breaks." : undefined,
+      hint: line && time < 40 ? "Get off their line! Step or {B} to leap." : time < 6 ? "Keep moving! {A} shoves, {B} leaps a gap." : undefined,
     };
   }
 }

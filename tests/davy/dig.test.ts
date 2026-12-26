@@ -27,10 +27,26 @@ test("finding the chest is not having it: a shove takes the haul away", () => {
   while (g.men[0].act !== "haul") run(g, 0.01);
   run(g, 0.3);
   run(g, 0.02, {}, { b: true });
+  run(g, 0.3);
+  // The dropped shoulder is there to be seen before anything lands.
+  assert.equal(g.men[0].act, "haul");
   run(g, 0.2);
   assert.equal(g.men[0].act, "stun");
   assert.deepEqual(g.score, [0, 0]);
   assert.equal(g.chest, g.buried);
+});
+test("heels in turn a shove away, so standing over a digger is no plan", () => {
+  const g = hunt();
+  Object.assign(g.men[0], { x: 0, y: 150 });
+  Object.assign(g.men[1], { x: 60, y: 150, fx: -1, fy: 0 });
+  g.buried = 53;
+  run(g, 0.05, { a: true });
+  run(g, 0.02, {}, { b: true });
+  run(g, 0.25);
+  run(g, 0.03, { b: true });
+  run(g, 0.2);
+  assert.equal(g.men[1].act, "stun");
+  assert.notEqual(g.men[0].act, "stun");
 });
 test("a beach nobody can read gives clues by itself", () => {
   const g = hunt();

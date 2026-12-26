@@ -19,13 +19,16 @@ test("a tackle empties the sack, a miss leaves you on the floor", () => {
   const g = room();
   Object.assign(g.men[0], { x: 430, y: 380 });
   Object.assign(g.men[1], { x: 520, y: 380, sack: ["ruby", "crown"] });
-  run(g, 0.35, (t) => ({ x: 1, a: t < 0.05 }));
+  run(g, 0.33, (t) => ({ x: 1, a: t < 0.05 }));
+  // The crouch is there to be seen: nothing lands inside a third of a second.
+  assert.equal(g.men[1].act, "run");
+  run(g, 0.24, () => ({ x: 1 }));
   assert.equal(g.men[1].act, "stun");
   assert.equal(g.men[1].load, 0);
   assert.ok(g.items.length >= 2);
   const miss = room();
   Object.assign(miss.men[0], { x: 330, y: 480 });
-  run(miss, 0.5, (t) => ({ x: 1, a: t < 0.05 }));
+  run(miss, 0.72, (t) => ({ x: 1, a: t < 0.05 }));
   assert.equal(miss.men[0].act, "prone");
 });
 test("loot slows you, banks at your own chest, and pays double in the rush", () => {

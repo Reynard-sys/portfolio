@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { Blades, BladesMind } from "../../src/app/play/davy/bouts/blades";
+import { Blades, BladesMind, blade } from "../../src/app/play/davy/bouts/blades";
+import { idlePad } from "../../src/app/play/davy/core/bout";
 import { play, rate, robot, type Player } from "../davy-lab";
 
 const even = { bold: 0.5, patient: 0.5, sly: 0.5 };
@@ -27,4 +28,15 @@ test("one repeated button does not beat a Rival", () => {
     parry: robot((t) => ({ b: t % 0.3 < 0.05 })),
   };
   for (const [name, r] of Object.entries(spam)) assert.ok(versus(0.5, () => r).wins < 0.35, name);
+});
+test("a heavy shows for 450 ms, and a cut that was only blocked is not a free double hit", () => {
+  assert.ok(blade.heavy.wind - blade.heavy.hold >= 0.45);
+  const g = new Blades({ seed: "block" });
+  g.live = true;
+  while (g.phase !== "fight") g.step([idlePad(), idlePad()]);
+  g.men[0].x = 400;
+  g.men[1].x = 520;
+  Object.assign(g.men[0], { act: "stagger", hold: blade.recoil, t: 0 });
+  for (let i = 0; i < 40; i++) g.step([idlePad(), { ...idlePad(), a: i < 4 }]);
+  assert.equal(g.men[0].hp, blade.hp - 1);
 });

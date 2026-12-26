@@ -61,3 +61,8 @@ test("a wind-up can be dropped into a grip", () => {
   assert.ok(run(bout, 0.05, { b: true }).includes("feint"));
   assert.ok(bout.spin > 0);
 });
+test("grabbing on costs breath at once, so gripping at every raised foot runs dry", () => {
+  const bout = fresh();
+  run(bout, 0.03, { b: true });
+  assert.ok(bout.men[0].breath < 1 - barrel.grip.enter + 0.01);
+});

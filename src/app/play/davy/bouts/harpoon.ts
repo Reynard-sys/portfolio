@@ -358,8 +358,8 @@ export class HarpoonMind extends Mind<Harpoon> {
       }
     }
     this.prey = best?.id ?? -1;
-    this.lead = 1 + this.bell() * mix(1.9, 0.45, skill) - mix(0.2, 0, skill);
-    this.wobble = this.bell() * mix(0.24, 0.05, skill);
+    this.lead = 1 + this.bell() * mix(1.9, 0.85, skill) - mix(0.2, 0, skill);
+    this.wobble = this.bell() * mix(0.32, 0.08, skill);
     this.began = this.clock;
   }
 
@@ -380,14 +380,14 @@ export class HarpoonMind extends Mind<Harpoon> {
       // Otherwise the yank is only spent when nobody is lining up a theft.
       const watched = foe.act === "charge" || foe.act === "aim";
       if (me.cool <= 0 && !this.busy && this.notice("haul", Math.floor(this.clock * 4)) && (far < 130 || this.chance(watched ? mix(0.4, 0.08, skill) : 0.5))) this.tap("b");
-      this.idle = mix(0.35, 0.12, skill) * (0.6 + this.random());
+      this.idle = mix(0.9, 0.3, skill) * (0.6 + this.random());
       this.prey = -1;
       return;
     }
     if (me.act !== "aim" && me.act !== "charge") {
       this.pad.a = false;
       this.prey = -1;
-      this.idle = mix(0.6, 0.14, skill) * (0.6 + this.random());
+      this.idle = mix(1.8, 0.5, skill) * (0.6 + this.random());
       return;
     }
     if ((this.idle -= dt) > 0) return;

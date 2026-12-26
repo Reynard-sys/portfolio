@@ -65,3 +65,19 @@ test("no rival ever draws faster than a person could", () => {
   }
   assert.ok(fastest > 0.19, String(fastest));
 });
+test("a Captain's hand stays human, and two twitches a round soon stop fooling it", () => {
+  const mind = new DrawMind(new Draw({ seed: "hand" }), 1, 0.94, { bold: 0.5, patient: 0.5, sly: 0.5 }, "hand") as unknown as { hand(): number };
+  const times = Array.from({ length: 801 }, () => mind.hand()).sort((a, b) => a - b);
+  assert.ok(times[400] >= 0.26, `${times[400]}`);
+  let wins = 0;
+  for (let i = 0; i < 40; i++) {
+    const bout = new Draw({ seed: "twitch" + i }), rival = new DrawMind(bout, 1, 0.94, { bold: 0.5, patient: 0.5, sly: 0.5 }, "t" + i);
+    bout.live = true;
+    while (!bout.verdict) {
+      const on = (at: number) => bout.t >= at && bout.t < at + 0.05;
+      bout.step([{ ...idlePad(), a: bout.phase === "signal" && on(0.275), b: bout.phase === "hush" && (on(1.25) || on(1.9)) }, rival.think()]);
+    }
+    if (bout.verdict.winner === 0) wins++;
+  }
+  assert.ok(wins < 24, `${wins} of 40`);
+});

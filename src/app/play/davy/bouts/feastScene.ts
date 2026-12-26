@@ -83,7 +83,7 @@ export class FeastScene extends Scene<Feast> {
         this.sore[s] = 0.6;
         this.drop = 0.8;
         fx.star(cx, top - 56, 30);
-        fx.word("bonk", cx, top - 118, 30, paper);
+        fx.word("BONK!", cx, top - 118, 32, paper);
         stage.shake(0.16);
         break;
       case "late": sound.play("slap", 0.2); break;
@@ -135,7 +135,7 @@ export class FeastScene extends Scene<Feast> {
           if (this.bout.verdict || Math.random() > 0.35 + (c.power ?? 0) * 0.5) return;
           const big = (c.power ?? 0) > 0.55;
           sound.play("gulp", 1, big ? 0.42 : 0.6);
-          fx.word(big ? "BURRRP" : "burp", at.x + face * 20, at.y - 100, big ? 34 : 24, "#cfe9a0");
+          fx.word(big ? "BURRRP!" : "BURP!", at.x + face * 20, at.y - 100, big ? 36 : 28, "#cfe9a0");
           fx.puff(at.x + face * 14, at.y - 4, big ? 5 : 3, big ? 13 : 9, 110, "#e6f3c4", "#a9c37a");
           this.squash[s] = 0.9;
         });
@@ -406,23 +406,28 @@ export class FeastScene extends Scene<Feast> {
         this.food(bout.seen, x, y, pop === 1 ? 1 : pop * 0.999);
       }
     }
-    // The lid hangs from the cook's hook, so it always has somewhere to go.
+    // The lid hangs from the cook's hook and clips cleanly below the HUD bar so it never touches the clock.
     const rattle = phase === "lid" && !bout.lid ? Math.sin(this.now * 58) * (Math.sin(this.now * 5.1) > 0.1 ? 3.4 : 0.8) : 0,
-      up = this.lift * 330,
+      up = this.lift * 380,
       ly = top - 24 + drop - up,
-      hook = ly - 62;
-    if (phase !== "taken") {
+      hook = ly - 62,
+      roof = Math.max(176, this.stage.y - (this.stage.h / 2 - this.stage.inset.top - 8) / this.stage.scale);
+    if (phase !== "taken" && ly + 92 > roof) {
+      c.save();
+      c.beginPath();
+      c.rect(this.stage.left, roof, this.stage.right - this.stage.left, this.stage.bottom - roof);
+      c.clip();
       c.strokeStyle = ink;
       c.lineWidth = 9;
       c.beginPath();
-      c.moveTo(cx, this.stage.top);
+      c.moveTo(cx, roof - 4);
       c.lineTo(cx + rattle * 0.5, hook);
       c.stroke();
       c.strokeStyle = "#d9b27a";
       c.lineWidth = 4;
       c.stroke();
-      if (hook > this.stage.top - 40)
-        cast.prop(c, "cloche", cx + rattle, ly, 184, { turn: rattle * 0.012 + (bout.lid === 0.42 ? -0.24 : 0), sx: 1 / squash, sy: squash });
+      cast.prop(c, "cloche", cx + rattle, ly, 184, { turn: rattle * 0.012 + (bout.lid === 0.42 ? -0.24 : 0), sx: 1 / squash, sy: squash });
+      c.restore();
     }
   }
   private feeding(s: Side) {
@@ -483,12 +488,12 @@ export class FeastScene extends Scene<Feast> {
       me = bout.men[0];
     const side = (e: Eater, s: Side) => [
       { label: "Belly", value: e.belly / table.goal, tone: "#ff9d3c", hot: e.belly >= table.goal - 4 },
-      { label: "Mouthful", value: e.mouth ? (e.bites - 1 + sat(e.chew / table.bite)) / this.helping[s] : 0, tone: "#f3dfb0" },
+      { label: "Chewing", value: e.mouth ? (e.bites - 1 + sat(e.chew / table.bite)) / this.helping[s] : 0, tone: "#f3dfb0" },
     ];
     let hint: string | undefined;
-    if (bout.phase === "fly" && bout.flyTo === 0) hint = "Slap it back!";
-    else if (bout.serving <= 2 && !me.mouth) hint = bout.phase === "open" ? "Grab or slap!" : "Wait for the lid.";
-    else if (me.mouth && bout.phase === "open" && bout.time < 25) hint = "Mouth full. Slap!";
+    if (bout.phase === "fly" && bout.flyTo === 0) hint = "Slap it back with {B}!";
+    else if (bout.serving <= 2 && !me.mouth) hint = bout.phase === "open" ? "{A} grabs, {B} slaps!" : "Wait for the lid.";
+    else if (me.mouth && bout.phase === "open" && bout.time < 25) hint = "Mouth full! Slap with {B}!";
     return {
       goal: 0,
       meters: [side(bout.men[0], 0), side(bout.men[1], 1)],

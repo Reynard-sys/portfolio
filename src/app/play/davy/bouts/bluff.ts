@@ -301,7 +301,7 @@ export class BluffMind extends Mind<Bluff> {
   private decide(): { call: boolean; bid: Bid } {
     const { bout } = this,
       { bold, sly } = this.temper;
-    const blur = mix(0.75, 0.06, Math.sqrt(this.skill)),
+    const blur = mix(1.15, 0.03, Math.sqrt(this.skill)),
       mine = bout.hand(this.side, this.side)!;
     const call = bout.bid ? 1 - this.holds(bout.bid, blur) + (0.5 - bold) * 0.06 - mix(0.2, 0, Math.min(1, this.skill * 2)) : -1;
     let best: Bid | null = null,
@@ -318,7 +318,7 @@ export class BluffMind extends Mind<Bluff> {
         // Not being called pushes the problem back to them, more so when the bid leaves little room.
         const room = mix(0.5, 0.66, clamp((count / bout.total - 0.25) * 2, 0, 1));
         // A rookie falls in love with a tall bid.
-        const thrill = (count - low.count) * mix(0.12, 0, Math.min(1, this.skill * 2));
+        const thrill = (count - low.count) * mix(0.24, 0, Math.min(1, this.skill * 1.6));
         let worth = thrill + called * good + (1 - called) * room;
         if (matches(mine, face) === 0) worth += (sly - 0.5) * 0.12;
         worth += (this.random() - 0.5) * mix(0.3, 0.05, this.skill);

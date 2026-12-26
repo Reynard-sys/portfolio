@@ -4,23 +4,24 @@ import { Mind } from "../core/mind";
 export type Dish = "meat" | "fishplate" | "cake" | "pancakes" | "lobster" | "ham" | "goldmeat" | "chili" | "bombplate";
 /** `value` is bites, `haul` is how long the hand is exposed while dragging it home. */
 export const menu: Record<Dish, { value: number; haul: number }> = {
-  cake: { value: 1, haul: 0.08 },
-  fishplate: { value: 2, haul: 0.15 },
-  meat: { value: 2, haul: 0.15 },
+  cake: { value: 1, haul: 0.15 },
+  fishplate: { value: 2, haul: 0.18 },
+  meat: { value: 2, haul: 0.18 },
   pancakes: { value: 3, haul: 0.27 },
   lobster: { value: 3, haul: 0.3 },
   ham: { value: 4, haul: 0.44 },
   goldmeat: { value: 5, haul: 0.52 },
-  chili: { value: 3, haul: 0.12 },
-  bombplate: { value: 0, haul: 0.12 },
+  chili: { value: 3, haul: 0.15 },
+  bombplate: { value: 0, haul: 0.15 },
 };
 export const table = {
   goal: 20,
   clock: 50,
   /** Below this the kitchen sends second helpings: every bite counts twice. */
   rush: 14,
-  reach: 0.18,
-  slap: { wind: 0.06, live: 0.12, whiff: 0.42, settle: 0.1 },
+  /** With the shortest haul a hand is in the open for 410 ms, so every grab can be slapped on sight. */
+  reach: 0.26,
+  slap: { wind: 0.06, live: 0.12, whiff: 0.6, settle: 0.1 },
   stun: 0.85,
   bang: 0.55,
   /** Pulling an empty hand back. */
@@ -30,6 +31,8 @@ export const table = {
   burn: { chili: 1.75, bombplate: 1.35 },
   scorch: 3,
   flight: 0.62,
+  /** However often it is batted, a bomb takes this long to arrive. */
+  quickest: 0.42,
 } as const;
 
 export type Act = "ready" | "reach" | "haul" | "slap" | "whiff" | "clap" | "back" | "bang" | "stun" | "burn";
@@ -211,7 +214,7 @@ export class Feast extends Bout {
     this.phase = "fly";
     this.flyTo = to;
     this.flight = 0;
-    this.flyFor = table.flight * 0.84 ** this.bats;
+    this.flyFor = Math.max(table.quickest, table.flight * 0.84 ** this.bats);
     this.bats++;
     this.stop(0.04);
     this.cue("bat", { side: to, power: clamp(this.bats / 6, 0, 1) });
@@ -376,9 +379,8 @@ export class FeastMind extends Mind<Feast> {
   private snatches = 0.5;
   private slaps = 0.35;
   private again = 0;
-  /** Table sense comes early: most of it is there by the middle of the ladder. */
   private get sharp() {
-    return 1 - (1 - this.skill) ** 1.7;
+    return this.skill ** 0.85;
   }
   private keen(rookie: number, captain: number) {
     return this.chance(mix(rookie, captain, this.sharp));
@@ -398,9 +400,11 @@ export class FeastMind extends Mind<Feast> {
     if (!bout.live) return;
     if (this.notice("foe", foe.id)) {
       if (foe.act === "reach") {
-        if (bout.phase === "open") this.lean("snatches", true), this.lean("slaps", false);
+        // Helping yourself while the other is stunned says nothing about what you do first.
+        const down = me.act === "stun" || me.act === "whiff" || me.act === "burn" || me.act === "bang" || me.mouth;
+        if (bout.phase === "open" && !down) this.lean("snatches", true), this.lean("slaps", false);
         this.after(this.reaction(), () => {
-          if (this.foe.out && this.me.free && this.keen(0.48, 0.85)) this.tap("b");
+          if (this.foe.out && this.me.free && this.keen(0.3, 0.62)) this.tap("b");
         });
       } else if (foe.act === "slap") {
         this.lean("slaps", true);
@@ -412,7 +416,7 @@ export class FeastMind extends Mind<Feast> {
     if (this.notice("peek", bout.peekId)) {
       if (!this.keen(0.78, 0.96)) this.after(this.reaction(), () => this.me.free && !this.me.mouth && this.tap("a"));
     }
-    if (bout.phase === "open" && this.notice("open", bout.serving)) this.after(this.reaction(), () => this.choose());
+    if (bout.phase === "open" && this.notice("open", bout.serving)) this.after(this.reaction(bout.seen === "bombplate" ? 0.22 : 0.27), () => this.choose());
     if (bout.phase === "fly" && bout.flyTo === this.side && this.notice("fly", bout.serving * 10 + bout.bats)) {
       const wait = Math.max(this.reaction(), bout.flyFor - table.slap.wind - 0.06 + (this.random() - 0.5) * mix(0.28, 0.16, this.skill));
       if (this.keen(0.55, 0.9)) this.after(wait, () => this.tap("b"));
@@ -428,7 +432,7 @@ export class FeastMind extends Mind<Feast> {
   }
   private choose() {
     const { bout, me, foe } = this;
-    this.again = this.clock + mix(0.55, 0.32, this.sharp) * (0.7 + this.random() * 0.7);
+    this.again = this.clock + mix(0.62, 0.3, this.sharp) * (0.7 + this.random() * 0.7);
     if (bout.phase !== "open" || !me.free || !bout.seen) return;
     const dish = bout.seen,
       { value, haul } = menu[dish];
@@ -439,7 +443,7 @@ export class FeastMind extends Mind<Feast> {
     }
     if (me.mouth) {
       // Cannot eat, can still deny: guess when their hand comes.
-      if (!foe.mouth && this.chance(mix(0.12, 0.5, this.sharp) * (0.4 + this.snatches))) this.after(this.random() * 0.12, () => this.me.free && this.tap("b"));
+      if (!foe.mouth && this.chance(mix(0.12, 0.5, this.sharp) * mix(0.4 + this.snatches, 1.6 * this.snatches, this.sharp))) this.after(this.random() * 0.12, () => this.me.free && this.tap("b"));
       return;
     }
     const blocked = foe.act === "stun" || foe.act === "burn" || foe.act === "whiff";
@@ -452,15 +456,19 @@ export class FeastMind extends Mind<Feast> {
     if (blocked) return this.tap("a");
     const { bold, patient, sly } = this.temper,
       wise = this.sharp;
-    const grab = 1.5 + bold + (foe.mouth ? 0.8 : 0) - wise * 1.5 * this.slaps - haul * 1.2 * wise;
-    const slap = foe.mouth ? 0 : (0.3 + 0.35 * patient) + wise * (1.25 * (this.snatches - 0.35) + haul * 1.6);
-    const feint = foe.mouth && !wise ? 0 : wise * sly * (0.3 + 2.2 * this.slaps);
+    const grab = 1.5 + bold + (foe.mouth ? 0.8 : 0) - wise * (1.5 * this.slaps + 1.4 * Math.max(0, this.slaps - 0.5)) - haul * 1.2 * wise;
+    // There is nothing to slap if they never go first.
+    const greedy = mix(1, Math.min(1, this.snatches * 2.2), wise);
+    const slap = foe.mouth ? 0 : greedy * (0.3 + 0.35 * patient + wise * (1.25 * Math.max(0, this.snatches - 0.35) + haul * 1.6));
+    const feint = foe.mouth && !wise ? 0 : wise * sly * (0.3 + 3 * this.slaps);
     let roll = this.random() * (Math.max(0.15, grab) + Math.max(0, slap) + feint);
     if ((roll -= Math.max(0.15, grab)) <= 0) this.tap("a");
     else if ((roll -= feint) <= 0) {
       this.tap("a", 0.05);
-      this.after(0.08, () => this.tap("b", 0.05));
-      this.again = this.clock + 0.3;
+      // Against someone who waits and slaps on sight, leave the hand out until they swing.
+      const bait = this.chance(this.slaps * 1.4) ? 0.25 + this.random() * 0.06 : 0.08;
+      this.after(bait, () => this.tap("b", 0.05));
+      this.again = this.clock + bait + 0.22;
     } else this.tap("b");
   }
 }

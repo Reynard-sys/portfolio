@@ -67,11 +67,11 @@ export class DrumsScene extends Scene<Drums> {
       }
       case "lead":
         this.pop.fill(0);
-        if (!s) fx.word("YOUR LEAD", middle, 232, 44, tones[0], 0.75);
+        if (!s) fx.word("YOUR LEAD", middle, 286, 40, tones[0], 0.75);
         break;
       case "echo":
         this.pop.fill(0);
-        fx.word(s ? "THEIR ECHO" : "ECHO IT!", middle, 232, s ? 36 : 54, s ? tones[1] : gold, 0.75);
+        fx.word(s ? "THEIR ECHO" : "ECHO IT!", middle, 286, s ? 34 : 46, s ? tones[1] : gold, 0.75);
         break;
       case "note": this.pop[c.x ?? 0] = 1; break;
       case "match":
@@ -101,13 +101,13 @@ export class DrumsScene extends Scene<Drums> {
       case "flawless":
         sound.play("point");
         sound.play("cheer", 0.5);
-        fx.word("PERFECT! +1 NOTE", middle, 232, 38, gold, 0.9);
+        fx.word("PERFECT! +1 NOTE", middle, 286, 36, gold, 0.9);
         fx.confetti(this.drumAt(s), floor - 120, 16);
         break;
-      case "held": sound.play("cheer", 0.2); fx.word("HELD", middle, 232, 36, paper, 0.6); break;
-      case "shaky": sound.play("gasp"); fx.word("JUST HELD", middle, 232, 36, "#ffd9a0", 0.6); break;
-      case "weak": sound.play("lose"); fx.word("NO BEAT, NO TURN", middle, 232, 34, "#cfd8e6", 0.9); break;
-      case "sudden": sound.play("warn"); sound.heat = 1; fx.word("ONE SLIP BREAKS IT", middle, 290, 40, red, 1.3); break;
+      case "held": sound.play("cheer", 0.2); fx.word("HELD", middle, 286, 34, paper, 0.6); break;
+      case "shaky": sound.play("gasp"); fx.word("JUST HELD", middle, 286, 34, "#ffd9a0", 0.6); break;
+      case "weak": sound.play("lose"); fx.word("NO BEAT, NO TURN", middle, 286, 32, "#cfd8e6", 0.9); break;
+      case "sudden": sound.play("warn"); sound.heat = 1; fx.word("ONE SLIP BREAKS IT", middle, 294, 38, red, 1.3); break;
       case "verdict":
         sound.play("cheer", 1);
         fx.confetti(this.at(s), floor - 210, 60);
@@ -130,12 +130,19 @@ export class DrumsScene extends Scene<Drums> {
   // --- The board
 
   private token(c: Pen, x: number, y: number, beat: Beat, size: number, dull = false) {
-    // Round for the skin, square for the rim: colour never has to carry it alone.
+    const isTouch = this.stage.names.a === "Red";
+    // Round for the skin, diamond for the rim: colour and shape match the device's buttons.
     if (beat === 1) {
-      shape(c, dull ? "#b9a98a" : donTone, 5, () => c.arc(x, y, 25 * size, 0, 7));
-      if (!dull) shape(c, "#ffa184", 0, () => c.ellipse(x - 7 * size, y - 8 * size, 9 * size, 6 * size, -0.6, 0, 7));
-    } else shape(c, dull ? "#b9a98a" : kaTone, 5, () => poly(c, [[x, y - 29 * size], [x + 29 * size, y], [x, y + 29 * size], [x - 29 * size, y]]));
-    lettering(c, beat === 1 ? "A" : "B", x, y + 1, 26 * size, paper, { rim: 0.24 });
+      const fill = dull ? "#b9a98a" : isTouch ? red : donTone;
+      shape(c, fill, 5, () => c.arc(x, y, 25 * size, 0, 7));
+      if (!dull) shape(c, isTouch ? "#ff8c80" : "#ffa184", 0, () => c.ellipse(x - 7 * size, y - 8 * size, 9 * size, 6 * size, -0.6, 0, 7));
+      if (isTouch) shape(c, paper, 0, () => c.arc(x, y, 8.5 * size, 0, 7));
+    } else {
+      const fill = dull ? "#b9a98a" : isTouch ? "#1f8ef1" : kaTone;
+      shape(c, fill, 5, () => poly(c, [[x, y - 29 * size], [x + 29 * size, y], [x, y + 29 * size], [x - 29 * size, y]]));
+      if (isTouch) shape(c, paper, 0, () => poly(c, [[x, y - 11 * size], [x + 11 * size, y], [x, y + 11 * size], [x - 11 * size, y]]));
+    }
+    if (!isTouch) lettering(c, beat === 1 ? this.stage.names.a : this.stage.names.b, x, y + 1, 26 * size, paper, { rim: 0.24 });
   }
   private slate(c: Pen) {
     const { bout } = this,
@@ -158,10 +165,27 @@ export class DrumsScene extends Scene<Drums> {
     shape(c, tones[actor], 0, () => c.roundRect(x - 13, y - 9, w + 26, h + 14, 18));
     shape(c, "#fbe7bd", 5, () => c.roundRect(x - 4, y, w + 8, h, 12));
     if (bout.phase !== "breath") {
-    c.fillStyle = "#f1d49a";
-    for (let i = 0; i < war.steps; i += 4) c.fillRect(x + i * cell + (i ? 0 : -1), y + 4, cell * 2, h - 8);
-    c.fillStyle = "#c79a5c";
-    for (let i = 1; i < war.steps; i++) c.fillRect(x + i * cell - (i % 2 ? 1 : 2), y + (i % 2 ? 36 : 12), i % 2 ? 2 : 4, h - (i % 2 ? 72 : 24));
+      c.fillStyle = "#f1d49a";
+      for (let i = 0; i < war.steps; i += 4) c.fillRect(x + i * cell + (i ? 0 : -1), y + 4, cell * 2, h - 8);
+      // Bold quarter-beat dividers + clear half-beat ticks & slot dots so rests feel clean.
+      for (let i = 1; i < war.steps; i++) {
+        const main = i % 2 === 0;
+        c.fillStyle = main ? "#7d4f28" : "#b8844c";
+        c.fillRect(x + i * cell - (main ? 2 : 1.5), y + (main ? 6 : 22), main ? 4 : 3, h - (main ? 12 : 44));
+      }
+      const curBeat = Math.floor(bout.t / bout.beat);
+      for (let i = 0; i < war.steps; i++) {
+        const px = stepX(i),
+          main = i % 2 === 0;
+        // Subtle rest-slot marker centered on every step.
+        shape(c, main ? "#a5733e" : "#cfa168", 0, () => c.arc(px, laneY, main ? 5 : 3.5, 0, 7));
+        // Visual metronome pulse pip on the top rim of each of the 4 main beats.
+        if (main) {
+          const active = Math.floor(i / 2) === curBeat,
+            pr = active ? 7 + this.pulse * 3.5 : 4.5;
+          shape(c, active ? gold : "#f3dcb0", active ? 3 : 2, () => c.arc(px, y + 1, pr, 0, 7));
+        }
+      }
     }
     // Arrow under the board: whose hands are on it.
     const tip = actor ? this.drumAt(1) : this.drumAt(0);
@@ -332,9 +356,9 @@ export class DrumsScene extends Scene<Drums> {
       meters: [[], []],
       middle: String(bout.turn + 1),
       hint: bout.verdict || bout.turn > 3 ? undefined
-        : bout.phase === "breath" ? (mineLead ? "Make a beat: A and B." : "Listen. You echo next.")
+        : bout.phase === "breath" ? (mineLead ? "Make a beat with {A} and {B}." : "Listen! You echo next.")
         : bout.phase === "lead" ? (mineLead ? "Rests count too." : "Remember this.")
-        : mineLead ? "Now they copy you." : "Play it back in time.",
+        : mineLead ? "Now they copy you." : "Play it back in time ({A} and {B}).",
     };
   }
 }

@@ -266,6 +266,7 @@ export class Planks extends Bout {
     this.since = 0;
     this.score[other(side)]++;
     const last = this.score[other(side)] >= planks.rounds;
+    this.stop(last ? 0.14 : 0.08);
     this.cue("fall", { side, x: m.x, y: m.y, power: last ? 1 : 0.5 });
     if (last) this.end(other(side), "The deck gave way under them");
   }
@@ -365,7 +366,7 @@ export class PlanksMind extends Mind<Planks> {
     if (me.act !== "stand" && me.act !== "slip") {
       if (me.act !== "wind") { this.pad.x = this.pad.y = 0; }
       this.ready = Math.max(this.ready, this.clock + 0.02);
-      if (this.notice("landed", me.id)) this.margin = this.chance(0.13 * (1 - skill) ** 2) ? 0.02 : mix(0.44, 0.28, skill);
+      if (this.notice("landed", me.id)) this.margin = this.chance(0.24 * (1 - skill) ** 2) ? 0.02 : mix(0.44, 0.28, skill);
       this.stay = bout.bear(side) * mix(0.12, 0.68, Math.sqrt(skill) * 0.7 + temper.patient * 0.3) * (0.75 + this.random() * 0.5);
       return;
     }

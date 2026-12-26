@@ -3,7 +3,7 @@ import { other } from "../core/bout";
 import { backdrop } from "../core/backdrop";
 import { Cast, CelName, idleLoop } from "../core/cast";
 import { Hud, Scene } from "../core/scene";
-import { ease, gold, ink, lettering, mix, paper, poly, red, sat, shape } from "../core/stage";
+import { ease, gold, ink, lettering, mix, paper, poly, red, sat, shape, blue } from "../core/stage";
 import { nudgeMark, tallScreen } from "./parlour";
 import { kit } from "./roster";
 import { Shells, ShellsMind, cups, pairs } from "./shells";
@@ -197,6 +197,29 @@ export class ShellsScene extends Scene<Shells> {
     if (bout.phase !== "shuffle") return;
     if (bout.chain > 1) lettering(c, "×" + bout.chain, 480, 128, 44 + Math.min(8, bout.chain) * 4 + this.glow * 9, bout.shuffler ? "#9fd0ff" : gold, { tilt: -0.05 });
     if (bout.shuffler) return;
+    // Double-headed arc over the two cups currently aimed for the next swap.
+    const [a, b] = pairs[bout.pair(0)],
+      xa = this.slot(a),
+      xb = this.slot(b),
+      mid = (xa + xb) / 2,
+      y0 = top - g.cup * 1.06,
+      lift = (b - a === 2 ? 56 : 38) + Math.sin(this.now * 7) * 3;
+    for (const [w, tone] of [[11, ink], [5.5, gold]] as const) {
+      c.lineWidth = w;
+      c.strokeStyle = tone;
+      c.beginPath();
+      c.moveTo(xa, y0);
+      c.quadraticCurveTo(mid, y0 - lift, xb, y0);
+      c.stroke();
+    }
+    for (const [px, dir] of [[xa, 1], [xb, -1]] as const) {
+      const ang = dir > 0 ? Math.PI * 0.62 : Math.PI * 0.38;
+      shape(c, gold, 3.5, () => poly(c, [
+        [px, y0 + 8],
+        [px + Math.cos(ang - 0.55) * 16, y0 + 8 - Math.sin(ang - 0.55) * 16],
+        [px + Math.cos(ang + 0.55) * 16, y0 + 8 - Math.sin(ang + 0.55) * 16],
+      ]));
+    }
     // Landing bar: press while the bead is in the gold.
     const w = 236,
       y = top + 112,
@@ -221,15 +244,32 @@ export class ShellsScene extends Scene<Shells> {
     shape(c, "#0c10244d", 0, () => c.ellipse(g.x[s], ground + 15, 78, 12, 0, 0, 7));
     this.cast.draw(c, this.players[s], this.cel(s), x, ground + 12, g.tall, { face: s ? -1 : 1, sx: 1 / h, sy: h, turn: lean });
     // The one stop each side may call, planted beside them until it is spent.
+    const px = g.x[s] + (s ? 1 : -1) * (tallScreen(this.stage) ? 62 : 96),
+      py = ground - 74;
     if (bout.stops[s]) {
-      const px = g.x[s] + (s ? 1 : -1) * (tallScreen(this.stage) ? 62 : 96),
-        py = ground - 74;
-      shape(c, "#8a5632", 3.5, () => c.rect(px - 4, py, 8, 92));
+      const ready = bout.phase === "shuffle" && bout.guesser === s && bout.best > 0,
+        bob = ready ? Math.abs(Math.sin(this.now * 8)) * 7 : 0,
+        sy = py - bob;
+      shape(c, "#8a5632", 3.5, () => c.rect(px - 4, sy, 8, ground + 18 - sy));
+      if (ready) {
+        shape(c, gold, 4, () => {
+          for (let i = 0; i < 8; i++) c.lineTo(px + Math.cos((i + 0.5) * Math.PI / 4) * 37, sy + Math.sin((i + 0.5) * Math.PI / 4) * 37);
+          c.closePath();
+        });
+      }
       shape(c, red, 4, () => {
-        for (let i = 0; i < 8; i++) c.lineTo(px + Math.cos((i + 0.5) * Math.PI / 4) * 31, py + Math.sin((i + 0.5) * Math.PI / 4) * 31);
+        for (let i = 0; i < 8; i++) c.lineTo(px + Math.cos((i + 0.5) * Math.PI / 4) * 31, sy + Math.sin((i + 0.5) * Math.PI / 4) * 31);
         c.closePath();
       });
-      lettering(c, "STOP", px, py, 18, paper, { rim: 0 });
+      lettering(c, "STOP", px, sy, 18, paper, { rim: 0 });
+      if (!s) {
+        const touch = this.stage.names.b === "Blue";
+        shape(c, blue, 3.5, () => c.arc(px, sy + 40, 14, 0, 7));
+        if (!touch) lettering(c, this.stage.names.b, px, sy + 41, 17, paper, { rim: 0.14 });
+      }
+    } else {
+      // Snapped post stump shows the one-shot stop has been spent.
+      shape(c, "#6b4126", 3, () => poly(c, [[px - 4, ground + 16], [px - 4, ground - 10], [px + 4, ground - 4], [px + 4, ground + 16]]));
     }
   }
 
@@ -249,10 +289,10 @@ export class ShellsScene extends Scene<Shells> {
     let hint: string | undefined;
     if (phase === "show" || phase === "between") hint = shuffler ? "Follow the pearl" : "Your turn to shuffle";
     else if (phase === "shuffle") {
-      if (!shuffler) hint = round < 3 ? "Press as the cups land" : undefined;
-      else if (round < 3 && stops[0]) hint = "You can call stop once";
+      if (!shuffler) hint = round < 3 ? "Steer a pair. Press {A} as cups land ({B}: fake)" : undefined;
+      else if (round < 3 && stops[0]) hint = "Press {B} to call stop once";
     } else if (phase === "guess" && !shuffler) hint = undefined;
-    else if (phase === "guess") hint = "Which cup?";
+    else if (phase === "guess") hint = "Which cup? Press {A}";
     return {
       goal: cups.goal, meters: [[], []], hint,
       middle: phase === "shuffle" ? String(Math.max(0, Math.ceil(clock))) : phase === "guess" ? String(Math.max(0, Math.ceil(wait))) : "",

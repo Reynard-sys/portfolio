@@ -52,3 +52,10 @@ test("a lead cannot hold more notes than its budget", () => {
   const { cues } = exchange([1, 1, 1, 1, 1, 1, 1, 1], []);
   assert.equal(cues.filter((k) => k === "note").length, war.notes[0]);
 });
+test("off-beat tricks wear off when they are all you play", () => {
+  const mind = new DrumsMind(new Drums({ seed: "ear" }), 1, 0.94, { bold: 0.5, patient: 0.5, sly: 0.5 }, "ear") as unknown as { weight(p: Beat[]): number; recall(p: Beat[]): Beat[] };
+  const trick: Beat[] = [0, 1, 0, 2, 0, 1, 0, 2], first = mind.weight(trick);
+  mind.recall([0, 2, 0, 1, 0, 2, 0, 0]);
+  mind.recall([0, 1, 0, 1, 0, 2, 0, 1]);
+  assert.ok(mind.weight(trick) < first * 0.85);
+});

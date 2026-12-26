@@ -157,7 +157,8 @@ export class GullsScene extends Scene<Gulls> {
     c.translate(x + Math.sin(this.now * 70) * j * 3, y);
     c.scale(k * (1 + j * 0.07), k * (1 - j * 0.08));
     shape(c, "#0c10244d", 0, () => c.ellipse(4, 0, 64, 15, 0, 0, 7));
-    shape(c, "#2a1830", 5, () => c.ellipse(0, -60, 47, 15, 0, 0, 7));
+    const hasParrot = p.bird === "parrot" && p.state === "up";
+    shape(c, "#2a1830", 5, () => c.ellipse(0, -60, 47, 15, 0, 0, 7), hasParrot ? red : ink);
     this.bird(c, p);
     // The front wall hides whatever is still inside.
     shape(c, "#b36f3c", 5, () => {
@@ -218,7 +219,32 @@ export class GullsScene extends Scene<Gulls> {
     c.beginPath();
     c.rect(-90, -230, 180, 222);
     c.clip();
-    this.plumage(c, p.bird, 0, -lift + 8, 96, sx, sy);
+    const leaving = p.state === "up" && p.bird !== "parrot" && p.stay - p.t < 0.32;
+    this.plumage(c, p.bird, 0, -lift + 8 + (leaving ? 8 : 0), 96, sx, sy);
+    // Clear red prohibition badge (no-symbol) on green parrots so "do not hit" reads at a glance.
+    if (p.bird === "parrot" && p.state === "up" && p.t >= roost.bare * 0.5) {
+      const bx = 30,
+        by = -lift - 24,
+        r = 15;
+      shape(c, paper, 3.5, () => c.arc(bx, by, r, 0, 7), red);
+      c.lineWidth = 4.5;
+      c.strokeStyle = red;
+      c.beginPath();
+      c.arc(bx, by, r - 1, 0, 7);
+      c.moveTo(bx - 9, by - 9);
+      c.lineTo(bx + 9, by + 9);
+      c.stroke();
+    }
+    // Duck-soon sweat-drop tell on gulls about to disappear.
+    if (leaving && Math.floor(this.now * 16) % 2 === 0) {
+      const dx = 32,
+        dy = -lift - 28;
+      shape(c, "#8ff0ff", 2.5, () => {
+        c.moveTo(dx, dy - 10);
+        c.quadraticCurveTo(dx + 8, dy + 4, dx, dy + 9);
+        c.quadraticCurveTo(dx - 8, dy + 4, dx, dy - 10);
+      });
+    }
     if (p.state === "hit") for (let i = 0; i < 3; i++) {
       const a = this.now * 9 + i * 2.1;
       shape(c, gold, 2.5, () => c.ellipse(Math.cos(a) * 40, -lift - 26 + Math.sin(a) * 9, 6, 6, 0, 0, 7));
@@ -250,25 +276,69 @@ export class GullsScene extends Scene<Gulls> {
   }
   private reticle(c: Pen, s: Side) {
     const { x, y, k } = this.mark[s],
-      w = (s ? 78 : 66) * k,
-      pulse = 1 + Math.sin(this.now * 8 + s * 2) * 0.03,
+      pulse = 1 + Math.sin(this.now * 9 + s * 2) * 0.04,
       m = this.bout.men[s];
+    if (s === 1) {
+      // Rival keeps four blue corner brackets cleanly around the barrel base.
+      const w = 78 * k;
+      c.save();
+      c.translate(x, y - 3);
+      c.scale(pulse, pulse);
+      for (const [line, tone] of [[11, ink], [5, tones[1]]] as const) {
+        c.lineWidth = line;
+        c.strokeStyle = tone;
+        for (let i = 0; i < 4; i++) {
+          c.beginPath();
+          c.ellipse(0, 0, w, w * 0.36, 0, i * (Math.PI / 2) + 0.28, i * (Math.PI / 2) + Math.PI / 2 - 0.28);
+          c.stroke();
+        }
+      }
+      c.restore();
+      return;
+    }
+    // Player reticle lifted cleanly onto the barrel rim with crisp crosshair ticks so it never hides under rims or blurs with blue.
+    const ry = y - 58 * k,
+      rx = 56 * k,
+      ryRad = 20 * k;
     c.save();
-    c.translate(x, y - 3);
+    c.translate(x, ry);
     c.scale(pulse, pulse);
-    for (const [line, tone] of [[s ? 11 : 14, ink], [s ? 5 : 8, tones[s]]] as const) {
+    for (const [line, tone] of [[11, ink], [5.5, gold], [2.5, tones[0]]] as const) {
       c.lineWidth = line;
       c.strokeStyle = tone;
-      // Red is a full ring, blue is four corners: told apart by shape as well as colour.
-      for (let i = 0; i < (s ? 4 : 1); i++) {
-        c.beginPath();
-        if (s) c.ellipse(0, 0, w, w * 0.36, 0, i * (Math.PI / 2) + 0.28, i * (Math.PI / 2) + Math.PI / 2 - 0.28);
-        else c.ellipse(0, 0, w, w * 0.36, 0, 0, 7);
-        c.stroke();
-      }
+      c.beginPath();
+      c.ellipse(0, 0, rx, ryRad, 0, 0, 7);
+      c.stroke();
+    }
+    // Four bold outer corner pointers.
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+      const px = dx * (rx + 12),
+        py = dy * (ryRad + 11);
+      shape(c, tones[0], 3, () => {
+        if (dx) {
+          c.moveTo(px - dx * 9, py);
+          c.lineTo(px + dx * 6, py - 7);
+          c.lineTo(px + dx * 6, py + 7);
+        } else {
+          c.moveTo(px, py - dy * 8);
+          c.lineTo(px - 7, py + dy * 5);
+          c.lineTo(px + 7, py + dy * 5);
+        }
+        c.closePath();
+      });
     }
     c.restore();
-    if (!s && m.cool <= 0 && this.bout.time < 6) lettering(c, "A", x, y + 34 * k, 24, paper);
+    if (m.cool <= 0 && this.bout.time < 6) {
+      const isTouch = this.stage.names.a === "Red";
+      const by = y + 26 * k;
+      if (isTouch) {
+        shape(c, red, 3, () => c.arc(x, by, 10, 0, 7));
+        shape(c, paper, 0, () => c.arc(x - 3, by - 3, 3.5, 0, 7));
+      } else {
+        shape(c, tones[0], 3, () => c.roundRect(x - 14, by - 13, 28, 26, 7));
+        lettering(c, this.stage.names.a, x, by + 1, 18, paper, { rim: 0.14 });
+      }
+    }
   }
 
   // --- Fighters
@@ -355,10 +425,10 @@ export class GullsScene extends Scene<Gulls> {
     this.mat(c, 0);
     this.mat(c, 1);
     const men = ([0, 1] as const).map((s) => ({ y: this.place(bout.men[s]).y, draw: () => this.fighter(c, s) }));
-    const marks: Side[] = [1, 0];
     const queue = [
       ...bout.perches.map((p, i) => ({ y: spotOf(i).y, draw: () => this.barrel(c, i, p) })),
-      ...marks.map((s) => ({ y: this.mark[s].y - 40, draw: () => this.reticle(c, s) })),
+      { y: this.mark[1].y - 40, draw: () => this.reticle(c, 1) },
+      { y: this.mark[0].y + 1, draw: () => this.reticle(c, 0) },
       ...men,
     ].sort((a, b) => a.y - b.y);
     for (const q of queue) q.draw();
@@ -375,7 +445,10 @@ export class GullsScene extends Scene<Gulls> {
       goal: 99,
       meters: [side(men[0]), side(foe)],
       middle: sudden ? "!" : String(Math.ceil(clock)),
-      hint: time < 4 ? "Aim the red ring, then whack." : time > 7 && time < 11 ? "Shoo sends a gull to your side." : men[other(foe.side)].run % 4 === 3 ? "One more in a row for a bonus." : undefined,
+      hint: time < 4 ? "Aim the red ring, press {A} to whack. Skip parrots!"
+        : time > 7 && time < 11 ? "Press {B} to shoo a gull to your side."
+        : men[other(foe.side)].run % 4 === 3 ? "One more in a row for a bonus!"
+        : undefined,
     };
   }
 }

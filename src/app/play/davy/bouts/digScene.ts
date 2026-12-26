@@ -29,6 +29,7 @@ export class DigScene extends Scene<Dig> {
   private gull: { x: number; y: number; at: number } | null = null;
   private prize: { x: number; y: number; at: number; side: Side } | null = null;
   private scoop = [0, 0];
+  private spread = [0, 0];
 
   focus() {
     return { x: -368, y: -128, w: 736, h: 446 };
@@ -53,14 +54,25 @@ export class DigScene extends Scene<Dig> {
       case "dig": sound.play("row", 0.6); this.squash[s] = 0.9; break;
       case "haul": sound.play("heave", 0.6); this.squash[s] = 0.88; break;
       case "no": sound.play("bad", 0.2); break;
-      case "shove": sound.play("dash"); fx.puff(x, y, 3, 9, 90); break;
-      case "hit":
-        sound.play(c.power! > 0.5 ? "slam" : "slap", 0.8);
-        this.impact(c.power! > 0.5 ? "heavy" : "light", x, y - 55);
-        this.flash[s] = 0.07;
-        this.squash[s] = 1.15;
-        if (c.power! > 0.5) fx.word("OFF!", x, y - tall - 14, 34, gold);
+      case "brace": sound.play("step"); this.squash[s] = 0.84; break;
+      case "bounce":
+        sound.play("block", 0.8);
+        this.impact("light", x, y - 55);
+        fx.word("HELD!", x, y - tall - 14, 30, gold);
         break;
+      case "shove": sound.play("dash"); fx.puff(x, y, 3, 9, 90); break;
+      case "hit": {
+        const heavy = c.power! > 0.5;
+        sound.play(heavy ? "slam" : "slap", 0.8);
+        this.impact(heavy ? "heavy" : "light", x, y - 55);
+        const dir = Math.atan2(bout.men[s].vy, bout.men[s].vx || (s ? 1 : -1));
+        fx.puff(x, y - 16, heavy ? 8 : 5, heavy ? 13 : 10, 150, "#fff0c4", "#d9a85c");
+        fx.streaks(x, y - 54, heavy ? 6 : 3, dir, 46, gold);
+        this.flash[s] = 0.08;
+        this.squash[s] = 1.18;
+        if (heavy) fx.word("OFF!", x, y - tall - 14, 34, gold);
+        break;
+      }
       case "hole": {
         const heat = c.power! * 2;
         this.shown.set(cellAt(x, y), { heat: heat as Heat, born: this.now });
@@ -81,9 +93,11 @@ export class DigScene extends Scene<Dig> {
         sound.play("wood", 1, 0.7);
         sound.play("ready", 1);
         sound.play("gasp");
+        fx.star(x, y - 28, 54, paper, gold);
+        fx.ring(x, y - 28, 72, gold);
         fx.word("CHEST!", x, y - 70, 50, gold, 0.9);
         fx.puff(x, y - 6, 9, 14, 170, "#fff0c4", "#d9a85c");
-        stage.shake(0.35);
+        stage.shake(0.38);
         break;
       case "take":
         sound.play("coin", 1);
@@ -126,6 +140,23 @@ export class DigScene extends Scene<Dig> {
       } else this.scoop[s] = -1;
       if (m.act === "haul" && Math.floor(m.t / 0.26) !== Math.floor((m.t - dt) / 0.26)) sound.play("wood", 0.5, 0.8 + m.t * 0.5);
     }
+    const [m0, m1] = bout.men,
+      dx = m1.x - m0.x,
+      dy = m1.y - m0.y;
+    let push0 = 0,
+      push1 = 0;
+    if (Math.abs(dy) < 56 && Math.abs(dx) < 68) {
+      const side = dx === 0 ? 1 : Math.sign(dx),
+        need = (68 - Math.abs(dx)) * sat(1 - Math.abs(dy) / 68);
+      if (m0.act === "haul" && m1.act !== "haul") push1 = side * need;
+      else if (m1.act === "haul" && m0.act !== "haul") push0 = -side * need;
+      else {
+        push0 = -side * need * 0.5;
+        push1 = side * need * 0.5;
+      }
+    }
+    this.spread[0] = ease(this.spread[0], push0, 14, dt);
+    this.spread[1] = ease(this.spread[1], push1, 14, dt);
     sound.heat = sat(0.25 + 0.14 * (bout.score[0] + bout.score[1]) + (bout.chest !== null ? 0.25 : 0));
   }
 
@@ -216,7 +247,8 @@ export class DigScene extends Scene<Dig> {
       face = this.face[s],
       won = this.bout.verdict?.winner;
     let cel: CelName = Cast.loop(idleLoop, this.now + s * 0.4, 5.5),
-      x = m.x,
+      mx = m.x + this.spread[s],
+      x = mx,
       y = 0,
       turn = 0;
     const beat = (m.t % 0.25) / 0.25;
@@ -224,23 +256,29 @@ export class DigScene extends Scene<Dig> {
     else if (won === s || m.act === "win") { cel = "win"; y = -Math.abs(Math.sin(this.now * 9)) * 11; }
     else if (m.act === "dig") cel = beat < 0.45 ? "coil" : "follow";
     else if (m.act === "haul") { cel = Math.floor(m.t / 0.26) % 2 ? "crouch" : "brace"; x += Math.sin(this.now * 40) * 1.5; }
-    else if (m.act === "shove") cel = "ram";
+    else if (m.act === "shove") cel = m.t < sand.shove.wind ? "crouch" : "ram";
     else if (m.act === "miss") cel = "follow";
+    else if (m.act === "brace") cel = "brace";
     else if (m.act === "stun") { cel = "hurt"; turn = Math.sin(m.t * 15) * 0.06; if (this.bout.freeze > 0) x += Math.sin(this.now * 130) * 6; }
     else if (m.moving) cel = runLoop[Math.floor(this.stride[s]) % 8];
     const h = this.squash[s];
-    shape(c, "#0c10244d", 0, () => c.ellipse(m.x, m.y + 2, 34, 8, 0, 0, 7));
+    shape(c, "#0c10244d", 0, () => c.ellipse(mx, m.y + 2, 34, 8, 0, 0, 7));
     // Whose pirate is whose stays clear even when both are the same colour.
-    shape(c, null, 4, () => c.ellipse(m.x, m.y + 2, 37, 10, 0, 0, 7), s ? blue : red);
+    shape(c, null, 4, () => c.ellipse(mx, m.y + 2, 37, 10, 0, 0, 7), s ? blue : red);
     this.cast.draw(c, this.players[s], cel, x, m.y + y, tall, { face, sx: 1 / h, sy: h, turn, tone: this.flash[s] > 0 ? paper : undefined });
     if (m.act === "dig")
-      this.cast.prop(c, "shovel", m.x + face * mix(30, 40, beat), m.y - mix(46, 24, beat), 62, { face: -face, turn: face * mix(-0.9, 0.5, beat) });
-    if (m.act === "dig" || m.act === "haul") this.ring(c, m.x, m.y - tall - 20, sat(m.t / (m.act === "dig" ? this.bout.digTime(s) : sand.haul)), m.act === "haul" ? gold : s ? blue : red);
+      this.cast.prop(c, "shovel", mx + face * mix(30, 40, beat), m.y - mix(46, 24, beat), 62, { face: -face, turn: face * mix(-0.9, 0.5, beat) });
+    if (m.act === "dig" || m.act === "haul") {
+      const otherM = this.bout.men[s ? 0 : 1];
+      const bothBusy = (otherM.act === "dig" || otherM.act === "haul") && Math.abs(mx - (otherM.x + this.spread[s ? 0 : 1])) < 44;
+      const rx = mx + (bothBusy ? (mx < otherM.x + this.spread[s ? 0 : 1] ? -16 : 16) : 0);
+      this.ring(c, rx, m.y - tall - 20, sat(m.t / (m.act === "dig" ? this.bout.digTime(s) : sand.haul)), m.act === "haul" ? gold : s ? blue : red);
+    }
     if (m.act === "stun") for (let i = 0; i < 3; i++) {
       const a = this.now * 7 + (i * Math.PI * 2) / 3;
-      shape(c, gold, 2.5, () => c.ellipse(m.x + Math.cos(a) * 26, m.y - tall - 2 + Math.sin(a) * 7, 5, 5, 0, 0, 7));
+      shape(c, gold, 2.5, () => c.ellipse(mx + Math.cos(a) * 26, m.y - tall - 2 + Math.sin(a) * 7, 5, 5, 0, 0, 7));
     }
-    if (!s && this.bout.time < 5 && m.act !== "dig") lettering(c, "YOU", m.x, m.y - tall - 16, 22, paper);
+    if (!s && this.bout.time > 0.7 && this.bout.time < 5 && m.act !== "dig") lettering(c, "YOU", mx, m.y - tall - 16, 22, paper);
   }
   private tide(c: Pen) {
     if (this.wash > 1.5) return;
@@ -299,9 +337,11 @@ export class DigScene extends Scene<Dig> {
     }
     if (this.prize) {
       const m = bout.men[this.prize.side],
+        mx = m.x + this.spread[this.prize.side],
         k = sat((this.now - this.prize.at) / 0.3),
-        out = k * (2 - k);
-      this.cast.prop(c, "chestOpen", mix(this.prize.x, m.x, out), mix(this.prize.y - 20, m.y - tall - 44, out) - Math.sin(k * Math.PI) * 40, 84, { turn: Math.sin(this.now * 8) * 0.06 });
+        out = k * (2 - k),
+        py = Math.max(-72, mix(this.prize.y - 20, m.y - tall - 44, out) - Math.sin(k * Math.PI) * 32);
+      this.cast.prop(c, "chestOpen", mix(this.prize.x, mx, out), py, 84, { turn: Math.sin(this.now * 8) * 0.06 });
     }
     this.fx.draw(c);
   }
@@ -312,9 +352,9 @@ export class DigScene extends Scene<Dig> {
       goal: sand.wins,
       meters: [side(0), side(1)],
       middle: bout.time < sand.bell ? String(Math.ceil(sand.bell - bout.time)) : "!",
-      hint: bout.chest !== null && bout.phase === "hunt" ? (bout.men[1].act === "haul" ? "Shove them off it!" : bout.men[0].act === "haul" ? "Hold on!" : "Grab the chest!")
+      hint: bout.chest !== null && bout.phase === "hunt" ? (bout.men[1].act === "haul" ? "Shove them off ({B})!" : bout.men[0].act === "haul" ? (bout.men[1].act === "shove" ? "Heels in ({B})!" : "Hold on!") : "Haul the chest ({A})!")
         : bout.time > sand.bell && !bout.verdict ? "Next lead wins."
-        : bout.round === 1 && bout.phase === "hunt" ? (bout.holes.size ? "Two flames: right beside it. One: two away." : "Dig anywhere to get a reading.")
+        : bout.round === 1 && bout.phase === "hunt" ? (bout.holes.size ? "Two flames: right beside it. One: two away." : "Press {A} to dig for a reading.")
         : undefined,
     };
   }

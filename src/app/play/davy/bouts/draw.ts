@@ -228,8 +228,8 @@ export class DrawMind extends Mind<Draw> {
   private hand() {
     const u = Math.max(1e-4, this.random()),
       bell = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * this.random());
-    const median = this.skill < 0.5 ? mix(0.4, 0.32, this.skill * 2) : mix(0.32, 0.275, this.skill * 2 - 1);
-    return Math.max(0.205, median * (1.04 - 0.08 * this.temper.bold) * Math.exp(bell * mix(0.27, 0.22, this.skill)));
+    const median = this.skill < 0.5 ? mix(0.35, 0.283, this.skill * 2) : mix(0.283, 0.262, this.skill * 2 - 1);
+    return Math.max(0.205, median * (1.02 - 0.04 * this.temper.bold) * Math.exp(bell * mix(0.27, 0.15, this.skill)));
   }
   private grab() {
     this.forget();
@@ -243,7 +243,7 @@ export class DrawMind extends Mind<Draw> {
       this.forget();
       this.pad = { x: 0, y: 0, a: false, b: false };
       // Having just talked yourself out of a flinch, you are slow to go.
-      const braced = foe.act === "twitch" || (foe.nerve < duel.nerve && foe.t < 0.45) ? 0.045 : 0;
+      const braced = foe.act === "twitch" || (foe.nerve < duel.nerve && foe.t < 0.45) ? 0.045 * (1 - this.wary) : 0;
       this.after(this.hand() + braced + 0.02 * me.strikes, () => this.tap("a"));
       return;
     }
@@ -260,8 +260,8 @@ export class DrawMind extends Mind<Draw> {
     const due = 0.35 + 0.65 * sat(bout.t / 1.7),
       nerve = 1 - 0.45 * me.strikes;
     if (foe.act === "twitch" && this.notice("twitch", foe.id * 100 + bout.hush)) {
-      const p = mix(0.52, 0.27, this.skill) * due * nerve * (1 - this.wary) * (0.8 + 0.4 * this.temper.bold);
-      this.wary = Math.min(0.75, this.wary + mix(0.08, 0.24, this.skill));
+      const p = mix(0.52, 0.15, this.skill) * due * nerve * (1 - this.wary) * (0.8 + 0.4 * this.temper.bold);
+      this.wary = Math.min(0.9, this.wary + mix(0.08, 0.36, this.skill));
       if (this.chance(p)) this.after(this.hand(), () => bout.phase === "hush" && this.grab());
     }
     if (bout.decoy && this.notice("decoy", bout.decoy.id)) {

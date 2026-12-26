@@ -72,7 +72,7 @@ export class RingScene extends Scene<Ring> {
         break;
       case "fumble":
         sound.play("bad", 0.4);
-        fx.word("held too long", x, y - tall - 12, 24, "#a9d8ff");
+        fx.word("OVERHEATED!", x, y - tall - 12, 30, "#a9d8ff");
         break;
       case "teeter": sound.play("warn"); sound.play("gasp"); fx.puff(x, y, 3, 10, 80); break;
       case "saved":
@@ -81,13 +81,15 @@ export class RingScene extends Scene<Ring> {
         break;
       case "fall":
         sound.play("cheer", power);
-        fx.word(power === 1 ? "RING OUT!" : "OUT!", 0, -this.reach * tilt - 60, 60, gold, 0.9);
+        // Anchor OUT! directly over where the fighter went over the rim instead of far above center.
+        fx.word(power === 1 ? "RING OUT!" : "OUT!", x, y - 92, power === 1 ? 70 : 60, gold, 1.0);
         break;
       case "splash":
         sound.play("splash", 1);
-        fx.drops(x, y + 12, 26, 460);
-        fx.ring(x, y + 14, 70, "#d6f5ff");
-        stage.shake(0.35);
+        fx.drops(x, y + 12, 34, 520);
+        fx.puff(x, y + 8, 8, 22, 180, "#e6f8ff", "#7fd4f2");
+        fx.ring(x, y + 14, 86, "#d6f5ff");
+        stage.shake(0.4);
         break;
       case "back": fx.drops(this.bout.men[s].x, this.bout.men[s].y * tilt + 10, 12, 300); sound.play("swing", 0.4); break;
       case "ready": sound.play("whistle", 0.4); for (const m of this.bout.men) fx.puff(m.x, m.y * tilt, 3, 10, 90); break;
@@ -351,13 +353,13 @@ export class RingScene extends Scene<Ring> {
   }
   hud(): Hud {
     const { men, time } = this.bout, me = men[0];
-    const meter = (m: Wrestler) => [{ label: "Tired", value: m.tired / 100, tone: m.tired > 60 ? red : "#ff9b3d", hot: m.tired > 60 }];
+    const meter = (m: Wrestler) => [{ label: "Groggy", value: m.tired / 100, tone: m.tired > 60 ? red : "#ff9b3d", hot: m.tired > 60 }];
     const shaking = this.bout.slabs.some((s) => s.state === "shaking");
     return {
       goal: ring.falls,
       meters: [meter(men[0]), meter(men[1])],
       middle: String(Math.max(0, Math.ceil(ring.bell - time))),
-      hint: me.act === "teeter" ? "Push back toward the middle!" : time < 5 ? "Hold to wind up. Let go to ram." : shaking && time < 22 ? "The edge is breaking off." : undefined,
+      hint: me.act === "teeter" ? "Push back toward the middle!" : time < 5 ? "Hold {A} to wind up, release to ram. {B} braces." : shaking && time < 22 ? "The edge is breaking off!" : undefined,
     };
   }
 }

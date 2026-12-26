@@ -59,7 +59,7 @@ export class ClimbScene extends Scene<Climb> {
       low = this.far() ? a.h - 60 : Math.min(a.h, b.h);
     const top = Math.min(high + 390, rig.top + 330),
       bottom = Math.max(-120, Math.min(low - 110, top - 620));
-    return { x: middle - 325, y: -top, w: 650, h: top - bottom };
+    return { x: middle - 325, y: -top, w: 684, h: top - bottom };
   }
   spot(side: Side) {
     const m = this.bout.men[side];
@@ -391,20 +391,63 @@ export class ClimbScene extends Scene<Climb> {
       y = -m.h - 150,
       k = m.since / m.beat,
       left = m.beat - m.since,
+      clean = Math.abs(left) <= rig.clean,
       ready = Math.abs(left) <= rig.good,
-      late = left < -rig.good;
-    shape(c, ready ? gold : late ? "#d8b06e" : "#fff9dc", 5, () => c.arc(x, y, ready ? 23 : 18, 0, 7));
+      near = left > rig.good && left <= rig.good * 1.8,
+      late = left < -rig.good,
+      isTouch = this.stage.names.a === "Red";
+    // Sweet-spot halo pops bright gold the moment the press is live.
+    if (ready) {
+      const halo = clean ? 34 : 29;
+      shape(c, clean ? "#ff9a2e" : gold, 4, () => c.arc(x, y, halo, 0, 7));
+    }
+    shape(c, ready ? gold : late ? "#d8b06e" : "#fff9dc", 5, () => c.arc(x, y, ready ? 23 : 19, 0, 7));
     if (late || ready) {
-      lettering(c, "A", x, y + 1, 24, ink, { rim: 0 });
+      if (isTouch) {
+        shape(c, red, 3, () => c.arc(x, y, ready ? 11 : 9, 0, 7));
+        shape(c, paper, 0, () => c.arc(x - 3, y - 3, 3.5, 0, 7));
+      } else {
+        lettering(c, this.stage.names.a, x, y + 1, 24, ink, { rim: 0 });
+      }
       return;
     }
     const r = mix(74, 21, sat(k));
-    for (const [w, tone] of [[11, ink], [5.5, paper]] as const) {
+    for (const [w, tone] of [[11, ink], [5.5, near ? gold : paper]] as const) {
       c.beginPath();
       c.arc(x, y, r, 0, 7);
       c.lineWidth = w;
       c.strokeStyle = tone;
       c.stroke();
+    }
+  }
+  /** Vertical mini-mast progress ruler so both climbers' race standing stays visible at all times. */
+  private ruler(c: Pen) {
+    const { bout, stage } = this,
+      portrait = stage.w < stage.h;
+    const x = ropeX(rig.ropes - 1) + (portrait ? 78 : 96),
+      topY = this.view.top + (portrait ? 172 : 78),
+      botY = this.view.bottom - 52,
+      span = botY - topY;
+    if (span < 160) return;
+    // Track plate & mini mast pole.
+    shape(c, "#18203d", 3.5, () => c.roundRect(x - 16, topY - 26, 32, span + 42, 12));
+    shape(c, "#9c6236", 2.5, () => c.roundRect(x - 4, topY, 8, span, 3));
+    // Yardarm tick marks along the mini-mast.
+    for (const yh of rig.yards) {
+      const yy = mix(botY, topY, yh / rig.top);
+      c.fillStyle = "#e0b06c";
+      c.fillRect(x - 9, yy - 1.5, 18, 3);
+    }
+    // Golden crow's-nest cap at the finish.
+    shape(c, gold, 3, () => poly(c, [[x - 13, topY - 16], [x + 13, topY - 16], [x + 9, topY - 3], [x - 9, topY - 3]]));
+    // Player (red, left) and Rival (blue, right) race pips.
+    for (const s of [1, 0] as const) {
+      const frac = sat(bout.men[s].h / rig.top),
+        yy = mix(botY, topY, frac),
+        lead = bout.leader === s && bout.men[0].h !== bout.men[1].h,
+        px = x + (s ? 14 : -14);
+      shape(c, mine[s], 3.5, () => poly(c, [[x + (s ? 3 : -3), yy], [px, yy - 9], [px + (s ? 9 : -9), yy - 9], [px + (s ? 9 : -9), yy + 9], [px, yy + 9]]));
+      if (lead) shape(c, gold, 2, () => c.arc(px + (s ? 4 : -4), yy, 3.5, 0, 7));
     }
   }
 
@@ -492,11 +535,12 @@ export class ClimbScene extends Scene<Climb> {
     this.ring();
     this.fx.draw(c);
     this.pointer();
+    this.ruler(c);
   }
   hud(): Hud {
     const { men, clock, time } = this.bout;
     const side = (m: Climber) => [
-      { label: "Climbed", value: m.h / rig.top, tone: "#35c46b" },
+      { label: "Height", value: m.h / rig.top, tone: "#35c46b" },
       { label: "Kick", value: 1 - m.cool / rig.boot.cool, tone: m.cool <= 0 ? gold : "#4bb8ff" },
     ];
     const me = men[0];
@@ -504,9 +548,9 @@ export class ClimbScene extends Scene<Climb> {
       goal: 0,
       meters: [side(me), side(men[1])],
       middle: String(Math.ceil(clock)),
-      hint: time < 4.5 ? "Press A as the ring closes."
-        : me.stuck ? "Blocked. Swing to a gold arrow."
-        : me.cool <= 0 && me.act === "climb" && (["up", "down", "left", "right"] as const).some((a) => this.bout.reaches(me, men[1], a)) ? "In reach. Kick!"
+      hint: time < 4.5 ? "Press {A} as the ring closes."
+        : me.stuck ? "Blocked! Swing to a gold arrow."
+        : me.cool <= 0 && me.act === "climb" && (["up", "down", "left", "right"] as const).some((a) => this.bout.reaches(me, men[1], a)) ? "In reach! Press {B} to kick."
         : undefined,
     };
   }

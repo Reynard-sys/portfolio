@@ -11,7 +11,9 @@ export const court = {
   reach: 104,
   zone: 196,
   near: 45,
-  far: 345,
+  /** Nobody may crowd the middle: from here the next keg still takes `least` seconds to arrive. */
+  far: 280,
+  least: 0.38,
   run: 420,
   goal: 5,
   serve: 1.7,
@@ -242,8 +244,10 @@ export class Rally extends Bout {
   private launch(m: Batter, aim: (from: Side) => Shot, speed: number) {
     const keg = this.keg,
       foe = other(m.side),
-      v = Math.min(court.speed.max, speed),
-      shot = aim(m.side);
+      shot = aim(m.side),
+      // From close in, the same swing goes slower, so there is always time to see it and answer.
+      room = Math.abs(this.men[foe].x - keg.x) - 34,
+      v = Math.min(court.speed.max, speed, Math.max(260, room / court.least));
     this.shot++;
     Object.assign(keg, flight(keg.x, keg.h, m.side, shot, v), { to: foe, held: false });
   }
@@ -321,7 +325,7 @@ export class RallyMind extends Mind<Rally> {
   }
   /** Pick the shot that asks the most of where they are standing now. */
   private choose(x: number, h: number): Shot {
-    const free = this.chance(mix(0.55, 0.3, this.skill));
+    const free = this.chance(mix(0.66, 0.16, this.skill));
     if (free) return shots[Math.floor(this.random() * (this.skill < 0.3 ? 3 : 5))];
     let best: Shot = "straight",
       top = -1e9;
@@ -414,7 +418,7 @@ export class RallyMind extends Mind<Rally> {
     if (!at) return;
     this.goal = at.x + (this.random() - 0.5) * mix(46, 12, this.skill);
     const speed = bout.speed,
-      late = at.t + (this.random() + this.random() - 1) * mix(0.112, 0.08, this.skill) * (1 + 0.35 * speed);
+      late = at.t + (this.random() + this.random() - 1) * mix(0.116, 0.072, this.skill) * (1 + 0.35 * speed);
     const greedy = this.chance(0.2 + 0.5 * this.temper.bold * (0.4 + this.skill));
     const still = () => bout.shot === shot && !keg.held && keg.live;
     // A fast keg is worth catching if there is fuse left: it takes the sting out.

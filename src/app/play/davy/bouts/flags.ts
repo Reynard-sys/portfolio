@@ -258,7 +258,7 @@ export class FlagsMind extends Mind<Flags> {
       foe = other(side),
       board = new Board(bout.columns.map((c) => c.map((f) => f.side)));
     // Sight climbs sharply from Rookie to Rival, then sharpens into Captain.
-    const sharp = 1 - (1 - sat(skill)) ** 2.2;
+    const sharp = 1 - (1 - sat(skill)) ** 1.15;
     // One glance per turn: a column overlooked now stays overlooked until the next look.
     this.blind = Array.from({ length: rack.cols }, () => !this.chance(mix(0.24, 0.99, sharp)));
     const moves: Move[] = [];

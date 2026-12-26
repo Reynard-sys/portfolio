@@ -1,4 +1,4 @@
-import { Bout, BoutOptions, Side, clamp, mix, other } from "../core/bout";
+import { Bout, BoutOptions, Side, clamp, mix, other, sat } from "../core/bout";
 import { Mind } from "../core/mind";
 
 /** Nine barrels, three across and three deep. Times in seconds. */
@@ -19,6 +19,8 @@ export const roost = {
   home: 0.17,
   whiff: 0.42,
   stun: 0.52,
+  /** Bounced off by the hammer that got there first. Short, or one lost race would lose the next as well. */
+  beaten: 0.34,
   late: 0.3,
   shoo: { wind: 0.12, rest: 0.16, cool: 2.4, fly: 0.4 },
   repeat: 0.12,
@@ -244,7 +246,7 @@ export class Gulls extends Bout {
     m.run = 0;
     // Beaten to it: the first hammer is still there, and it bounces you off.
     if (this.time - p.struck < roost.late && p.by !== s) {
-      this.set(m, "stun", roost.stun);
+      this.set(m, "stun", roost.beaten);
       this.cue("beaten", { side: s, x });
       this.stop(0.06);
       return;
@@ -285,9 +287,9 @@ export class GullsMind extends Mind<Gulls> {
   private hold = 0;
   private rate = 0;
 
-  /** Hands and judgement: a narrower band than reaction, because forty birds add every small gap up. */
+  /** Hands and judgement. Forty birds add every small gap up, so a rookie starts well above nothing. */
   private get eye() {
-    return mix(0.4, 0.52, this.skill);
+    return mix(0.97, 1, sat(this.skill * 2));
   }
   private get me() {
     return this.bout.men[this.side];
@@ -312,8 +314,8 @@ export class GullsMind extends Mind<Gulls> {
       const { id, bird } = p;
       const read: Bird = bird === "parrot" && this.chance(mix(0.24, 0.02, this.eye)) ? "gull" : bird;
       // Green or white is a second question, and nobody watches nine barrels at once.
-      const missed = this.chance(mix(0.46, 0.34, this.eye)) ? 0.3 + this.random() * 0.8 : 0;
-      this.after(this.reaction() + mix(0.16, 0.05, this.eye) + missed, () => {
+      const missed = this.chance(mix(0.62, 0.02, this.eye)) ? 0.3 + this.random() * 0.8 : 0;
+      this.after(this.reaction(0.27) + mix(0.16, 0.01, this.eye) + missed, () => {
         this.seen.set(id, read);
         if (this.seen.size > 24) this.seen.delete(this.seen.keys().next().value!);
       });
@@ -333,7 +335,7 @@ export class GullsMind extends Mind<Gulls> {
         // Experience is knowing which birds are already gone.
         if (left < eta * mix(0.4, 1, this.eye)) continue;
         const theirs = this.steps(foe.at, i) * 0.13 + bout.reach(foe.side, i) + (foe.act === "ready" || foe.act === "home" ? 0 : 0.15);
-        const race = foe.act === "leap" && foe.goal === i ? 0.12 : theirs < eta ? mix(0.9, 0.5, this.eye) + 0.25 * temper.bold : 1;
+        const race = foe.act === "leap" && foe.goal === i ? 0.12 : theirs < eta ? mix(0.9, 0.3, this.eye) + 0.25 * temper.bold : 1;
         const score = (worth[bird] * race) / (eta + 0.3) * (0.8 + this.random() * 0.4);
         if (score > top) {
           top = score;
@@ -361,8 +363,14 @@ export class GullsMind extends Mind<Gulls> {
       return this.tap("b", 0.05);
     }
     const wait = p.state === "fly" ? Math.max(0, roost.shoo.fly - p.t - bout.reach(this.side, this.want) + 0.03) : 0;
-    this.hold = 0.24 + wait;
-    this.after(wait + mix(0.1, 0.025, this.eye) * (0.4 + this.random() * 1.2), () => this.tap("a", 0.05));
+    const aim = wait + mix(0.1, 0.025, this.eye) * (0.4 + this.random() * 1.2),
+      { id } = p;
+    this.hold = aim + mix(0.24, 0.07, this.eye);
+    this.after(aim, () => {
+      this.tap("a", 0.05);
+      // That one is dealt with: line up the next while the hammer is still in the air.
+      this.seen.delete(id);
+    });
   }
   private nudge(to: number) {
     const { me } = this;

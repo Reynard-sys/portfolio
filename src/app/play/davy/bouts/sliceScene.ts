@@ -51,23 +51,6 @@ function propFor(kind: ObjKind, variant: number): PropName {
   return kind;
 }
 
-function drawHeart(c: Pen, x: number, y: number, r: number, full: boolean) {
-  c.save();
-  c.translate(x, y);
-  shape(c, full ? red : "#222b4d", 2.8, () => {
-    c.moveTo(0, r * 0.85);
-    c.bezierCurveTo(-r * 1.15, r * 0.15, -r * 1.1, -r * 0.9, -r * 0.48, -r * 0.82);
-    c.bezierCurveTo(-r * 0.15, -r * 0.78, 0, -r * 0.45, 0, -r * 0.32);
-    c.bezierCurveTo(0, -r * 0.45, r * 0.15, -r * 0.78, r * 0.48, -r * 0.82);
-    c.bezierCurveTo(r * 1.1, -r * 0.9, r * 1.15, r * 0.15, 0, r * 0.85);
-    c.closePath();
-  });
-  if (full) {
-    shape(c, "#ffa39b", 0, () => c.ellipse(-r * 0.42, -r * 0.32, r * 0.22, r * 0.14, -0.5, 0, 7));
-  }
-  c.restore();
-}
-
 export class SliceScene extends Scene<Slice> {
   private squash = [1, 1];
   private flash = [0, 0];
@@ -128,14 +111,6 @@ export class SliceScene extends Scene<Slice> {
     if (!text) return ["barrel", 0];
     const [k, v] = text.split(":");
     return [(k as ObjKind) || "barrel", Number(v) || 0];
-  }
-
-  private heartSlot(side: Side, index: number) {
-    const portrait = this.stage.w < this.stage.h;
-    const gap = portrait ? 24 : 22;
-    const cx = this.bout.men[side].x + (side ? 16 : -16);
-    const mid = (deck.hearts - 1) / 2;
-    return { x: cx + (index - mid) * gap, y: floor + 38 };
   }
 
   cue(c: Cue) {
@@ -254,8 +229,7 @@ export class SliceScene extends Scene<Slice> {
         this.impact(p >= 1 ? "final" : "light", x, at);
         this.flash[s] = 0.09;
         this.squash[s] = 1.15;
-        const slot = this.heartSlot(s, f.hearts);
-        fx.shards(slot.x, slot.y, 7, 240, red, ink);
+        fx.shards(f.x, floor - 110, 7, 240, red, ink);
         break;
       }
       case "boom": {
@@ -268,8 +242,7 @@ export class SliceScene extends Scene<Slice> {
         fx.word("BOOM!", x, at - 92, 38 * this.big, red, 0.76);
         this.flash[s] = 0.11;
         this.squash[s] = 1.18;
-        const slot = this.heartSlot(s, f.hearts);
-        fx.shards(slot.x, slot.y, 9, 280, red, ink);
+        fx.shards(f.x, floor - 110, 9, 280, red, ink);
         break;
       }
       case "sudden":
@@ -428,21 +401,28 @@ export class SliceScene extends Scene<Slice> {
 
       // Gate sits cleanly at ahead = 64 in front of the player, well clear of their weapon/body.
       const gateX = p.x - 64;
-      const r = 28;
+      const r = 30;
       const hot = hasCut || hasKeg;
       const stroke = hasKeg ? red : inPerfect ? gold : hasCut ? "#ffe999" : "#cde3ff";
-      const wOuter = inPerfect ? 12 : hot ? 9.5 : 6.5;
-      const wInner = inPerfect ? 7 : hot ? 5.5 : 3;
+      const wOuter = inPerfect ? 15 : hot ? 10 : 7;
+      const wInner = inPerfect ? 9 : hot ? 6 : 3.5;
 
-      c.setLineDash(hot ? [] : [5, 8]);
+      c.setLineDash(hot ? [] : [6, 8]);
       for (const [w, tone] of [[wOuter, ink], [wInner, stroke]] as const) {
         c.beginPath();
-        c.arc(gateX + 16, ly, r, Math.PI * 0.72, Math.PI * 1.28);
+        c.arc(gateX + 16, ly, r, Math.PI * 0.68, Math.PI * 1.32);
         c.lineWidth = w;
         c.strokeStyle = tone;
         c.stroke();
       }
       c.setLineDash([]);
+
+      // Bold gold diamond flash on the strike gate when an object hits the perfect sweet spot.
+      if (inPerfect && !hasKeg) {
+        const dx = gateX - 14;
+        shape(c, gold, 3, () => poly(c, [[dx, ly - 12], [dx + 10, ly], [dx, ly + 12], [dx - 10, ly]]));
+        shape(c, paper, 0, () => poly(c, [[dx, ly - 6], [dx + 5, ly], [dx, ly + 6], [dx - 5, ly]]));
+      }
 
       // When a lit keg enters the zone, draw a crisp red X right on the gate so "do not cut" reads instantly.
       if (hasKeg) {
@@ -457,12 +437,50 @@ export class SliceScene extends Scene<Slice> {
           c.stroke();
         }
       }
+
+      // Compact lane button badge (key letter on keyboard/pad, colored dot on touch) pinned near the left rail.
+      const bx = gateX - 58;
+      const isTouch = this.stage.names.a === "Red";
+      const badgeTone = lane === "high" ? red : blue;
+      if (isTouch) {
+        shape(c, badgeTone, 3, () => c.arc(bx, ly, 11, 0, 7));
+        shape(c, paper, 0, () => c.arc(bx - 3, ly - 3, 3.5, 0, 7));
+      } else {
+        shape(c, badgeTone, 3, () => c.roundRect(bx - 13, ly - 13, 26, 26, 7));
+        lettering(c, lane === "high" ? this.stage.names.a : this.stage.names.b, bx, ly + 1, 17, paper, { rim: 0.14 });
+      }
     }
 
-    // Brief lane labels during the first 4.2 s so a new player maps High and Low at a glance.
-    if (bout.time < 4.2) {
-      const k = bout.time > 3.5 ? sat((4.2 - bout.time) / 0.7) : 1;
-      const sz = 22 * this.big * k;
+    // Highlight tight cross-lane cuttable clusters with a gold link bar to telegraph Heavy Sweep (CLEAVE!).
+    const incoming = bout.items
+      .filter((it) => it.alive && !it.passed && it.side === 0 && it.kind !== "keg" && bout.ahead(p, it.x) > 30 && bout.ahead(p, it.x) < deck.sight)
+      .sort((a, b) => bout.ahead(p, a.x) - bout.ahead(p, b.x));
+    for (let i = 0; i < incoming.length - 1; i++) {
+      const a = incoming[i],
+        b = incoming[i + 1];
+      if (a.lane === b.lane) continue;
+      if (Math.abs(a.x - b.x) > 105) continue;
+      const kegBetween = bout.items.some(
+        (k) => k.alive && !k.passed && k.side === 0 && k.kind === "keg" && Math.abs(k.x - (a.x + b.x) / 2) < 120,
+      );
+      if (kegBetween) continue;
+      const ay = yOf(deck.laneH[a.lane]),
+        by = yOf(deck.laneH[b.lane]);
+      for (const [w, tone] of [[9, ink], [4.5, gold]] as const) {
+        c.beginPath();
+        c.moveTo(a.x, ay);
+        c.lineTo(b.x, by);
+        c.lineWidth = w;
+        c.strokeStyle = tone;
+        c.stroke();
+      }
+      break;
+    }
+
+    // Brief lane labels after FIGHT! clears so a new player maps High and Low cleanly.
+    if (bout.time > 0.65 && bout.time < 4.5) {
+      const k = bout.time > 3.8 ? sat((4.5 - bout.time) / 0.7) : 1;
+      const sz = 21 * this.big * k;
       if (sz > 4) {
         lettering(c, "HIGH", 136, yOf(deck.laneH.high) - 44, sz, paper);
         lettering(c, "LOW", 136, yOf(deck.laneH.low) - 44, sz, paper);
@@ -573,19 +591,6 @@ export class SliceScene extends Scene<Slice> {
         c.quadraticCurveTo(dropX + 9, dropY + 4, dropX, dropY + 10);
         c.quadraticCurveTo(dropX - 9, dropY + 4, dropX, dropY - 10);
       });
-    }
-
-    // Cel-shaded hearts anchored inside a crisp deck plaque under each fighter.
-    const portrait = this.stage.w < this.stage.h;
-    const first = this.heartSlot(s, 0);
-    const last = this.heartSlot(s, deck.hearts - 1);
-    const padX = portrait ? 18 : 16;
-    const padY = portrait ? 16 : 14;
-    shape(c, "#18203d", 3, () => c.roundRect(first.x - padX, first.y - padY, last.x - first.x + padX * 2, padY * 2, 10));
-    shape(c, s ? blue : red, 0, () => c.roundRect(first.x - padX + 4, first.y - padY + 2, last.x - first.x + padX * 2 - 8, 4, 2));
-    for (let i = 0; i < deck.hearts; i++) {
-      const slot = this.heartSlot(s, i);
-      drawHeart(c, slot.x, slot.y + 1, portrait ? 11.2 : 10, i < f.hearts);
     }
   }
 
@@ -846,7 +851,7 @@ export class SliceScene extends Scene<Slice> {
       bout.items.some((it) => it.alive && !it.passed && it.side === 0 && it.kind === "keg" && bout.ahead(p, it.x) < 280);
     if (bout.sudden) hint = "Sudden gale! Next hit wins.";
     else if (kegSoon) hint = "Let the lit keg pass!";
-    else if (bout.time < 4.5) hint = "Cut high or low. Hold for a heavy sweep.";
+    else if (bout.time < 4.5) hint = "Press {A} high, {B} low. Hold to sweep both.";
 
     return {
       goal: 0,

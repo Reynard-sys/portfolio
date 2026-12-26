@@ -9,14 +9,14 @@ export const blade = {
   heavyReach: 160,
   walk: 235,
   back: 185,
-  hp: 6,
+  hp: 7,
   rounds: 2,
   clock: 40,
   cut: { wind: 0.15, live: 0.07, rest: 0.23 },
   /** Second cut of a chain: only reachable off a cut that touched something. */
   chain: { wind: 0.13, live: 0.07, rest: 0.3 },
-  /** Hold A past `hold` and the cut becomes a heavy. It cannot come out before `wind`. */
-  heavy: { hold: 0.14, wind: 0.44, full: 0.95, live: 0.09, rest: 0.42 },
+  /** Hold A past `hold` and the cut becomes a heavy. It cannot come out before `wind`: 460 ms of raised blade, because there are three answers. */
+  heavy: { hold: 0.14, wind: 0.6, full: 1.05, live: 0.09, rest: 0.42 },
   parry: 0.17,
   dash: { for: 0.19, far: 178, safe: 0.15, rest: 0.09 },
   poise: 100,
@@ -300,7 +300,8 @@ export class Blades extends Bout {
       if (foe.hp <= 0) this.fell(foe.side);
       return;
     }
-    const open = foe.act === "stagger";
+    // A parry or a broken guard leaves them wide open. A cut that was only blocked does not.
+    const open = foe.act === "stagger" && foe.hold > blade.recoil;
     const damage = heavy ? (f.force > 0.85 ? 3 : 2) : open && f.act === "cut" ? 2 : 1;
     f.touched = true;
     foe.hp = Math.max(0, foe.hp - damage);
@@ -397,12 +398,12 @@ export class BladesMind extends Mind<Blades> {
     const total = entries.reduce((n, [, v]) => n + v, 0);
     if (total < 1.8) return null;
     const [name, count] = entries.sort((p, q) => q[1] - p[1])[0];
-    return count / total > 0.42 ? name : null;
+    return count / total > 0.6 ? name : null;
   }
   /** True only when the other fighter is doing almost nothing but swinging cut after cut. */
   private spammingCut() {
     const total = this.habits.cut + this.habits.guard + this.habits.heavy + this.habits.dash;
-    return this.habits.cut > 2.2 && total > 0 && this.habits.cut / total > 0.78;
+    return this.habits.cut > 2.2 && total > 0 && this.habits.cut / total > 0.88;
   }
 
   protected plan(dt: number) {
@@ -425,21 +426,30 @@ export class BladesMind extends Mind<Blades> {
           if (this.foe.id === id && me.free) run();
         });
       if (act === "charge" && gap < 300) seen(() => this.answerCharge());
-      else if (act === "stagger") seen(() => (foe.hold > 0.7 && gap < 190 && this.knows(0.15, 0.7) ? this.heavy() : this.chase(0.4)));
+      else if (act === "stagger") seen(() => (foe.hold > 0.7 && gap < 190 && this.knows(0.15, 0.5) ? this.heavy() : this.knows(0.6, 0.85) && this.chase(0.4)));
       else if (act === "guard" && gap < 180) this.after(this.reaction() + 0.12, () => {
         if (this.foe.act === "guard" && me.free && this.knows(0.25, 0.75)) this.heavy();
       });
     }
+    // Held past the first beat to spoil a parry: that is a blade in the air and an open body.
+    if (foe.act === "charge" && foe.t > blade.heavy.wind + 0.06 && this.notice("held", foe.id) && this.knows(0.25, 1))
+      this.after(this.reaction(), () => {
+        if (!me.free || this.foe.act !== "charge") return;
+        if (Math.abs(this.foe.x - me.x) < blade.reach + 10) this.cut();
+        else if (this.favourite() === "heavy") this.chase(0.3);
+        else this.walk(-1);
+      });
     // Only a cut that actually comes out is a cut: until then it might become a heavy.
     if (foe.act === "cut" && foe.t > blade.cut.wind && this.notice("cut", foe.id)) this.learn("cut");
-    if (me.act === "guard" && foe.act === "stagger" && this.notice("riposte", foe.id) && (this.spammingCut() ? this.knows(0.55, 1.2) : this.knows(0.3, 1.1)))
-      this.after(mix(0.16, 0.05, this.skill), () => {
+    if (me.act === "guard" && foe.act === "stagger" && this.notice("riposte", foe.id) && (this.spammingCut() ? this.knows(0.8, 1.2) : this.knows(0.35, 0.6)))
+      // The parry was meant, so the answer is already in the arm: only the hand's own delay is left.
+      this.after(mix(0.2, 0.09, this.skill), () => {
         this.pad.b = false;
         if (Math.abs(this.foe.x - this.me.x) < blade.reach - 4) this.cut();
         else this.chase(0.28);
       });
     // Coming out of a hit, a sensible fighter covers up first (or backdashes if guard would break).
-    if (me.act === "hurt" && this.notice("cover", me.id) && gap < 260 && this.knows(0.3, 0.88)) {
+    if (me.act === "hurt" && this.notice("cover", me.id) && gap < 260 && this.knows(0.25, 0.6)) {
       this.forget();
       this.pad = { x: 0, y: 0, a: false, b: false };
       this.after(Math.max(0, me.hold - 0.06), () => (this.me.poise <= 32 ? this.dash(-1) : this.guard(0.42)));
@@ -449,7 +459,8 @@ export class BladesMind extends Mind<Blades> {
       this.after(this.reaction(), () => {
         const d = Math.abs(this.foe.x - this.me.x);
         const live = this.foe.act === "cut" && this.foe.t < blade.cut.wind + blade.effort.slow + blade.cut.live;
-        if (me.free && live && d < blade.reach + 36 && this.knows(0.25, 1)) {
+        if (!this.spammingCut() && !this.knows(0.35, 0.55)) return;
+        if (me.free && live && d < blade.reach + 36) {
           if (this.me.poise > 32) {
             this.guard(0.22);
             this.after(0.24, () => this.chase(0.45));
@@ -458,11 +469,14 @@ export class BladesMind extends Mind<Blades> {
           }
         } else if (!live && d < blade.reach + 115) this.chase(0.45);
       });
-    // Someone walking straight in can be met: this is anticipation, not reaction.
-    if (foe.act === "walk" && foe.dir > 0 && gap < blade.reach + 70 && me.free && this.notice("walkin", foe.id) && this.knows(0.25, 0.8)) {
-      const read = this.favourite();
-      if ((read === "cut" || (read !== "heavy" && this.chance(0.3 + 0.4 * this.temper.patient))) && me.poise > 32) this.guard(0.4);
-      else this.cut();
+    // Someone walking straight in can be met.
+    if (foe.act === "walk" && foe.dir > 0 && gap < blade.reach + 70 && me.free && this.notice("walkin", foe.id) && this.knows(0.3, 0.45)) {
+      this.after(this.reaction(), () => {
+        if (!me.free) return;
+        const read = this.favourite();
+        if ((read === "cut" || (read !== "heavy" && this.chance(0.3 + 0.4 * this.temper.patient))) && me.poise > 32) this.guard(0.4);
+        else if (Math.abs(this.foe.x - me.x) < blade.reach + 20) this.cut();
+      });
     }
     // A cut that missed leaves them open: punish it if this pirate is the type.
     if ((foe.act === "cut" || foe.act === "heavy") && this.notice("whiff", foe.id)) {
@@ -470,10 +484,10 @@ export class BladesMind extends Mind<Blades> {
       this.after(this.reaction(0.2), () => {
         const d = Math.abs(this.foe.x - this.me.x);
         const reach = this.foe.act === "heavy" || this.foe.winded ? blade.reach + 100 : blade.reach + 42;
-        if (this.foe.id === id && !this.foe.struck && d < reach && this.knows(0.25, 0.92)) this.chase(0.3);
+        if (this.foe.id === id && !this.foe.struck && d < reach && this.knows(0.25, 0.35)) this.chase(0.3);
       });
     }
-    if (me.touched && me.act === "cut" && this.notice("chain", me.id) && this.knows(0.25, 0.8))
+    if (me.touched && me.act === "cut" && this.notice("chain", me.id) && this.knows(0.3, 0.45))
       this.after(0.1, () => this.cut());
 
     if (this.clock < this.hunt && me.free) {
@@ -494,9 +508,12 @@ export class BladesMind extends Mind<Blades> {
     if (this.busy || !me.free) return;
     // Someone who only ever swings gets met by a raised blade (or a backdash if low on breath), and answered.
     const cutSpam = this.spammingCut();
-    if (gap < blade.reach + 40 && this.habits.cut > 1.8 && this.favourite() === "cut" && foe.act !== "stagger" && foe.act !== "hurt" && (!cutSpam || foe.act === "cut" || gap < blade.reach + 22) && this.notice("mash", foe.id) && (cutSpam ? this.knows(0.65, 1.3) : this.knows(0.2, 1.1))) {
-      if (me.poise > 32) this.guard(0.55);
-      else this.dash(-1);
+    if (gap < blade.reach + 40 && this.habits.cut > 1.8 && this.favourite() === "cut" && foe.act !== "stagger" && foe.act !== "hurt" && (!cutSpam || foe.act === "cut" || gap < blade.reach + 22) && this.notice("mash", foe.id) && (cutSpam ? this.knows(0.65, 1.3) : this.knows(0.1, 0.6))) {
+      this.after(this.reaction(), () => {
+        if (!me.free) return;
+        if (me.poise > 32) this.guard(0.55);
+        else this.dash(-1);
+      });
       return;
     }
     // --- Footwork.
@@ -509,11 +526,11 @@ export class BladesMind extends Mind<Blades> {
     this.walk(gap > this.want + 18 ? 1 : gap < this.want - 28 ? -1 : 0);
     if (this.clock < this.think_at) return;
     // --- Choose.
-    const pace = mix(0.62, 0.3, this.skill) * mix(1.25, 0.8, this.temper.bold);
+    const pace = mix(0.76, 0.5, this.skill) * mix(1.25, 0.8, this.temper.bold);
     this.think_at = this.clock + pace * (0.6 + this.random() * 0.9);
     if (gap > 300) return;
     const read = this.favourite();
-    if (read && gap < 210 && this.chance(mix(0.1, 0.72, this.skill))) {
+    if (read && gap < 210 && this.chance(mix(0.08, 0.4, this.skill))) {
       if (read === "guard") return this.heavy();
       if (read === "cut") return this.guard(0.45);
       if (read === "heavy") return this.cut();
@@ -526,7 +543,7 @@ export class BladesMind extends Mind<Blades> {
     this.pick([
       [near ? 1 + 1.6 * bold : 0.1, () => this.cut()],
       [near ? 0.35 + 0.5 * bold : gap < 240 ? 0.5 + 0.7 * bold : 0, () => this.heavy(this.chance(0.3) ? 0.3 : 0)],
-      [near ? 0.5 + 1.3 * patient : 0.25, () => this.guard(mix(0.5, 0.26, this.skill))],
+      [near ? 0.3 + 0.9 * patient : 0.25, () => this.guard(mix(0.5, 0.26, this.skill))],
       [gap < 250 ? 0.9 * sly * this.skill : 0, () => this.feint()],
       [cornered && near ? 1.4 : near ? 0.35 + 0.5 * sly : gap < 260 ? 0.3 * bold : 0, () => this.dash(cornered || this.chance(bold) ? 1 : -1)],
       [0.5 + patient, () => {}],
@@ -547,7 +564,7 @@ export class BladesMind extends Mind<Blades> {
       if (this.foe.id <= id + 1 && me.free) run();
     };
     // Close enough to land first, with time to do it.
-    if (gap < blade.reach + 22 && due > blade.cut.wind - 0.03 && this.chance(0.5 + 0.4 * this.temper.bold)) return this.cut();
+    if (gap < blade.reach + 22 && due > blade.cut.wind - 0.03 && this.chance(0.5 + 0.4 * this.temper.bold + (this.favourite() === "heavy" ? 0.3 : 0))) return this.cut();
     // Never more than two clean parries running, however good the pirate.
     if (this.streak < 2 && this.chance(0.15 + 0.5 * this.temper.patient * this.skill)) {
       this.streak++;

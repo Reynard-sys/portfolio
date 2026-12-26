@@ -309,7 +309,7 @@ export class GlyphsScene extends Scene<Glyphs> {
       case "false_call":
         this.does(s, "hurt", 0.93);
         sound.play("bad", 0.45, 0.8);
-        fx.word("CLEAN!", this.g.pirateX[s], this.g.ground - this.g.pirateTall - 10, 30, paper, 0.7);
+        fx.word("CLEAN!", 480, this.g.slab.y + 34, 30, paper, 0.7);
         break;
       case "caught": {
         const t = this.tileRect(gid);
@@ -329,7 +329,7 @@ export class GlyphsScene extends Scene<Glyphs> {
         sound.play("crack", 0.6);
         stage.shake(0.26);
         fx.shards(t.cx, t.cy, 8, 260, "#c8beb2", ink);
-        fx.word("CRACKED!", this.g.pirateX[s], this.g.ground - this.g.pirateTall - 10, 32, "#ffb648", 0.85);
+        fx.word("CRACKED!", t.cx, t.cy - 18, 34, "#ffb648", 0.85);
         break;
       }
       case "hurry":
@@ -473,8 +473,10 @@ export class GlyphsScene extends Scene<Glyphs> {
       shape(c, hasPeek ? "#22344d" : "#242636", 3.5, () => c.roundRect(bx - 22, by - 16, 44, 32, 9));
       if (hasPeek) {
         shape(c, "#4ce8dc", 2.8, () => poly(c, [[bx, by - 11], [bx + 12, by], [bx, by + 11], [bx - 12, by]]));
-        if (s === 0) lettering(c, "B", bx, by + 0.5, 13, ink, { rim: 0 });
-        else shape(c, paper, 0, () => c.arc(bx, by, 3.6, 0, 7));
+        if (s === 0) {
+          if (this.stage.names.b === "Blue") shape(c, blue, 2, () => c.arc(bx, by, 5, 0, 7));
+          else lettering(c, this.stage.names.b, bx, by + 0.5, 13, ink, { rim: 0 });
+        } else shape(c, paper, 0, () => c.arc(bx, by, 3.6, 0, 7));
       } else {
         shape(c, "#4d5268", 0, () => poly(c, [[bx - 7, by - 5], [bx + 7, by + 5], [bx + 4, by + 8], [bx - 10, by - 2]]));
         shape(c, "#4d5268", 0, () => poly(c, [[bx + 7, by - 5], [bx - 7, by + 5], [bx - 4, by + 8], [bx + 10, by - 2]]));
@@ -488,9 +490,12 @@ export class GlyphsScene extends Scene<Glyphs> {
         if (intact) shape(c, sideLight[s], 0, () => c.arc(px - 2, by - 2.5, 2.5, 0, 7));
       }
 
-      // Sharp-eye bonus tag tucked cleanly beside the active pirate's head when earned.
+      // Sharp-eye bonus plaque anchored cleanly on the upper corner of their side of the slab.
       if (bout.bonus[s] > 0) {
-        lettering(c, "+TIME", g.pirateX[s], g.ground - g.pirateTall - 14, 20, gold, { rim: 0.22 });
+        const tx = s === 0 ? x + 52 : x + w - 52,
+          ty = g.slab.y + 2;
+        shape(c, "#252c44", 3, () => c.roundRect(tx - 40, ty - 12, 80, 24, 9), gold);
+        lettering(c, "+TIME", tx, ty + 1, 15, gold, { rim: 0.12 });
       }
     }
   }
@@ -661,9 +666,15 @@ export class GlyphsScene extends Scene<Glyphs> {
       shape(c, lip, 0, () => c.roundRect(-hw + 4, hh - 12, t.w - 8, 8, 4));
       shape(c, null, 4.5, () => c.roundRect(-hw, -hh, t.w, t.h, 13));
 
-      // Crisp inner highlight frame when lit.
+      // Crisp inner highlight frame when lit, or jewel corner gem + accent lip when unlit so shape & bead colour reinforce each other.
       if (isLit || isFlaw) {
         shape(c, null, 4, () => c.roundRect(-hw + 7, -hh + 7, t.w - 14, t.h - 14, 8), isFlaw ? "#ffb648" : glyphFill[id]);
+      } else {
+        // Subtle colour-matched jewel gem in the top-left corner and thin bottom inlay bar linking each tile to its ribbon bead colour.
+        const gx = -hw + 16,
+          gy = -hh + 17;
+        shape(c, glyphFill[id], 2.5, () => poly(c, [[gx, gy - 7.5], [gx + 7.5, gy], [gx, gy + 7.5], [gx - 7.5, gy]]));
+        shape(c, glyphFill[id], 0, () => c.roundRect(-hw + 14, hh - 9.5, t.w - 28, 4, 2));
       }
 
       // The carved glyph itself!
@@ -715,8 +726,14 @@ export class GlyphsScene extends Scene<Glyphs> {
       const t = this.tileRect(bout.flawGlyph);
       const bob = Math.sin(this.now * 24) * 3;
       const py = t.cy - t.h * 0.44 + bob;
-      shape(c, "#ffb648", 4.5, () => c.roundRect(t.cx - 56, py - 20, 112, 40, 20));
-      lettering(c, "B CALL!", t.cx, py + 1, 22, ink, { rim: 0 });
+      const touch = this.stage.names.b === "Blue";
+      shape(c, "#ffb648", 4.5, () => c.roundRect(t.cx - 60, py - 20, 120, 40, 20));
+      if (touch) {
+        shape(c, blue, 3, () => c.arc(t.cx - 38, py, 10, 0, 7));
+        lettering(c, "CALL!", t.cx + 12, py + 1, 21, ink, { rim: 0 });
+      } else {
+        lettering(c, this.stage.keyed("{B} CALL!"), t.cx, py + 1, 22, ink, { rim: 0 });
+      }
     }
   }
 
@@ -775,11 +792,11 @@ export class GlyphsScene extends Scene<Glyphs> {
     if (!bout.verdict) {
       if (phase === "show") hint = "Watch the carved glyphs.";
       else if (phase === "peek") hint = actor === 0 ? "Showing the row again." : "They spent their peek.";
-      else if (phase === "flaw") hint = actor === 1 ? (!callLocked ? "Wrong glyph! Press B to call it." : "They slipped!") : "Wrong glyph!";
-      else if (phase === "add") hint = actor === 0 ? "Now add one glyph of your choice." : "Watch what they add.";
+      else if (phase === "flaw") hint = actor === 1 ? (!callLocked ? "Wrong glyph! Press {B} to call it." : "They slipped!") : "Wrong glyph!";
+      else if (phase === "add") hint = actor === 0 ? "Now add one glyph of your choice ({A})." : "Watch what they add.";
       else if (phase === "repeat") {
-        if (actor === 0) hint = slab === 1 ? (peekLeft[0] ? "Repeat the row with A. B peeks once." : "Repeat the row in order.") : undefined;
-        else if (slab === 1 && !callLocked) hint = "Watch closely. Press B if they slip.";
+        if (actor === 0) hint = slab === 1 ? (peekLeft[0] ? "Repeat the row with {A}. {B} peeks once." : "Repeat the row with {A}.") : undefined;
+        else if (slab === 1 && !callLocked) hint = "Watch closely. Press {B} if they slip.";
       }
     }
     const middle =

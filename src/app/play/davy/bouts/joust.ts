@@ -7,7 +7,7 @@ export type Height = 0 | 1 | 2;
 export type Sea = "calm" | "choppy" | "wind";
 export const lance = {
   goal: 6,
-  passes: 10,
+  passes: 9,
   /** Seconds from the starting call to contact: first pass, last pass. */
   slow: 4.6,
   quick: 3.1,
@@ -15,13 +15,14 @@ export const lance = {
   lead: 0.15,
   perfect: 0.045,
   good: 0.09,
-  /** After this the lance and shield stay where they are. */
-  set: 0.07,
-  /** A lance that has just moved shakes. Seconds until it is dead steady. */
+  /** After this the lance and shield stay where they are. Early enough that a shield cannot wait for a lance's last move and still cover it. */
+  set: 0.3,
+  /** A lance that has just moved shakes. Seconds until it is dead steady. Moved in the last half second it glances off:
+   * the rider across the water always gets that long to see where it points. */
   steady: 1.7,
-  shaky: 0.36,
+  shaky: 0.18,
   unseat: 0.72,
-  graze: 0.2,
+  graze: 0.4,
 } as const;
 
 export type Blow = { height: Height; quality: number; points: number; blocked: boolean; timing: "perfect" | "good" | "early" | "none" };
@@ -227,7 +228,7 @@ export class JoustMind extends Mind<Joust> {
     this.after(0.15 + this.random() * 0.5, () => this.point(this.roll([1, 0.8, 1])));
     // An early shield is a statement: it tells them where not to aim.
     if (this.chance(0.25 + 0.3 * patient)) this.after(0.8 + this.random() * 0.8, () => this.tap("b"));
-    const look = long - mix(1.25, 0.72, wise) - this.random() * 0.35 - 0.2 * bold;
+    const look = long - mix(1.2, 0.77, wise) + this.random() * 0.14 - 0.06 * bold;
     this.after(look, () => {
       if (!this.chance(mix(0.45, 0.98, wise))) return this.attack(0.05);
       const seen = this.late.see(this.lag),
@@ -243,10 +244,10 @@ export class JoustMind extends Mind<Joust> {
         this.attack(0.02, cover === strike ? strike : undefined);
       });
     });
-    const noise = (this.random() + this.random() + this.random() - 1.5) * mix(0.2, 0.065, this.skill);
+    const noise = (this.random() + this.random() + this.random() - 1.5) * mix(0.23, 0.062, wise);
     this.after(long - lance.lead - 0.008 + noise, () => this.tap("a", 0.05));
     // The late switch: hides the aim, costs the steadiness.
-    if (this.chance(wise * (0.1 + 0.35 * sly + 0.95 * this.caught))) this.after(long - 0.22 - this.random() * 0.1, () => {
+    if (this.chance(wise * (0.1 + 0.35 * sly + 0.95 * this.caught))) this.after(long - 0.52 - this.random() * 0.1, () => {
       const guard = this.late.see(this.lag).shield ?? this.hold;
       this.point(this.roll([0, 1, 2].map((h) => (h === guard ? 0.05 : h === this.hold ? 0.25 : 1))));
     });

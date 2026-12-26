@@ -3,7 +3,7 @@ import { other } from "../core/bout";
 import { backdrop } from "../core/backdrop";
 import type { CelName } from "../core/cast";
 import { Hud, Scene } from "../core/scene";
-import { ease, gold, ink, mix, paper, poly, red, sat, shape, wave } from "../core/stage";
+import { ease, gold, ink, lettering, mix, paper, poly, red, sat, shape, wave } from "../core/stage";
 import { Height, Joust, JoustMind, Rider, lance } from "./joust";
 import { celFor, limb } from "./limbs";
 import { kit } from "./roster";
@@ -95,7 +95,7 @@ export class JoustScene extends Scene<Joust> {
         break;
       case "hit":
         this.impact("heavy", x + face * 10, deck - rise[bout.men[other(s)].aim]);
-        fx.word("+1", this.x(other(s)), deck - tall - 34, 40, gold, 0.9);
+        fx.word("+1", this.x(other(s)), deck - tall - 44, 42, gold, 0.95);
         this.flash[s] = 0.07;
         this.squash[s] = 1.14;
         break;
@@ -106,14 +106,15 @@ export class JoustScene extends Scene<Joust> {
         fx.star(hx, hy, 76, paper, "#58d7ff");
         fx.ring(hx, hy, 96, "#c9f4ff");
         fx.shards(hx, hy, 12, 460, "#e9c07a", ink, face > 0 ? 0 : Math.PI, 2);
-        fx.word("BLOCKED", hx, hy + 74, 32, "#9beaff", 0.9);
+        // Anchor BLOCKED! above the blocker (never over the buoy) and tint by who blocked.
+        fx.word("BLOCKED!", x, deck - tall + 6, 34, s ? "#9beaff" : "#ffd2a6", 0.95);
         stage.shake(0.3);
         break;
       }
       case "miss": {
         const blow = bout.men[s].blow;
-        if (blow?.timing === "none") fx.word("no thrust", x, deck - tall - 30, 26, paper);
-        else if (!blow?.blocked) fx.word("too shaky", x, deck - tall - 30, 26, paper);
+        if (blow?.timing === "none") fx.word("NO THRUST", x, deck - tall - 24, 28, paper);
+        else if (!blow?.blocked) fx.word("SHAKY!", x, deck - tall - 24, 28, paper);
         sound.play("dash");
         break;
       }
@@ -360,6 +361,10 @@ export class JoustScene extends Scene<Joust> {
       c.strokeStyle = tone;
       c.stroke();
     }
+    const bx = 480 + 54, by = y - 2;
+    shape(c, hot ? gold : red, 4, () => c.arc(bx, by, 18, 0, 7));
+    if (this.stage.names.a !== "Red") lettering(c, this.stage.names.a, bx, by + 1, 20, hot ? ink : paper, { rim: hot ? 0 : 0.2 });
+    else shape(c, paper, 0, () => c.arc(bx, by, 6, 0, 7));
   }
 
   draw() {
@@ -389,9 +394,9 @@ export class JoustScene extends Scene<Joust> {
     let hint: string | undefined;
     if (bout.pass <= 3 && bout.phase === "charge") {
       const names = ["high", "middle", "low"] as const satisfies Record<Height, string>;
-      if (bout.left < 0.95) hint = "Drive on the ring!";
-      else if (me.shield === null) hint = `They aim ${names[foe.aim]}. Block!`;
-      else hint = "Hold your aim steady.";
+      if (bout.left < 0.95) hint = "Press {A} on the ring!";
+      else if (me.shield === null) hint = `They aim ${names[foe.aim]}. Press {B} to shield!`;
+      else hint = "Hold your aim steady for +2.";
     }
     return { goal: lance.goal, meters: [side(me), side(foe)], middle: bout.phase === "charge" ? Math.max(0, bout.left).toFixed(1) : "Pass " + bout.pass, hint };
   }

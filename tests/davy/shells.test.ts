@@ -87,3 +87,12 @@ test("no thoughtless pattern beats a Rival", () => {
     assert.ok(r.wins < 0.35, `${name} won ${r.wins}`);
   }
 });
+test("a string of fakes never gets faster", () => {
+  const { g, step } = table("f");
+  step({ b: true }, 0.03);
+  const first = g.move!.for;
+  step({}, 2, () => !!g.move && g.move.for - g.move.t < cups.beat * 0.5);
+  step({ b: true }, 0.03);
+  step({}, 1, () => g.move!.id === 2);
+  assert.ok(g.move!.fake && g.move!.for >= first && first > 0.35);
+});

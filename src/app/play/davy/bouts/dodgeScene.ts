@@ -16,8 +16,7 @@ const tall = 172,
   arms = {
     low: { h: 27, tone: "#ff9d3b", dark: "#c9601c" },
     high: { h: 142, tone: "#a77bff", dark: "#6b45c4" },
-  } as const,
-  tones = ["#ff5a4c", "#3aa2ff"] as const;
+  } as const;
 /** From a place on the round deck to the picture. */
 const at = (a: number, r: number, h = 0) => ({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r * tilt - h });
 
@@ -81,7 +80,8 @@ export class DodgeScene extends Scene<Dodge> {
         sound.play("slam", c.power);
         sound.play("gasp");
         this.impact((c.power ?? 0) >= 1 ? "final" : "heavy", p.x, p.y + (c.x ? -50 : 60));
-        fx.word(c.x ? "DUCK!" : "JUMP!", p.x, p.y - 128, 44, s ? gold : red, 0.8);
+        if ((c.power ?? 0) >= 1) fx.word("SWEPT!", cx, cy - 110, 46, gold, 0.55);
+        else fx.word(c.x ? "DUCK!" : "JUMP!", p.x, p.y - 128, 44, s ? gold : red, 0.75);
         this.flash[s] = 0.08;
         this.squash[s] = 1.2;
         break;
@@ -306,18 +306,6 @@ export class DodgeScene extends Scene<Dodge> {
       face, sx: 1 / Math.sqrt(q), sy: q, turn: spin, tone: this.flash[s] > 0 || blink ? paper : undefined,
     });
     if (m.act === "out") return;
-    // Hearts ride above the head: this is a bout about how many you have left.
-    for (let i = 0; i < top.hearts; i++) {
-      const hx = x + (i - 1) * 25,
-        hy = y - tall * (m.act === "duck" ? 0.72 : 1) - 24,
-        full = i < m.hearts,
-        k = full ? (m.hearts === 1 ? 1 + Math.sin(this.now * 10) * 0.14 : 1) : 0.8;
-      shape(c, full ? tones[s] : "#4a4f6e", 3.5, () => {
-        c.moveTo(hx, hy + 10 * k);
-        c.bezierCurveTo(hx - 20 * k, hy - 4 * k, hx - 10 * k, hy - 15 * k, hx, hy - 5 * k);
-        c.bezierCurveTo(hx + 10 * k, hy - 15 * k, hx + 20 * k, hy - 4 * k, hx, hy + 10 * k);
-      });
-    }
     if (m.act === "stagger") for (let i = 0; i < 3; i++) {
       const a = this.now * 8 + (i * Math.PI * 2) / 3;
       shape(c, gold, 2.5, () => c.ellipse(x + Math.cos(a) * 32, y - tall + 6 + Math.sin(a) * 8, 5.5, 5.5, 0, 0, 7));
@@ -362,15 +350,15 @@ export class DodgeScene extends Scene<Dodge> {
   }
   hud(): Hud {
     const { men, time, tell: soon, change } = this.bout;
-    const side = (m: Man) => [{ label: "Shoulder", value: 1 - m.cool / top.shove.cool, tone: m.cool <= 0 ? gold : "#4bb8ff" }];
+    const side = (m: Man) => [{ label: "Shove", value: 1 - m.cool / top.shove.cool, tone: m.cool <= 0 ? gold : "#4bb8ff" }];
     return {
       goal: top.hearts,
       meters: [side(men[0]), side(men[1])],
       middle: String(Math.floor(time)),
       hint: soon > 0 ? (change === "swap" ? "The arms swap heights!" : "It turns back!")
-        : time < 4 ? "Jump the orange arm."
-        : time > top.second && time < top.second + 4 ? "Duck the purple arm."
-        : time > 11 && time < 15 ? "Run into them to shove. Duck to brace."
+        : time < 4 ? "Press {A} to jump the orange arm."
+        : time > top.second && time < top.second + 4 ? "Hold {B} to duck the purple arm."
+        : time > 11 && time < 15 ? "Run into them to shove. Hold {B} to brace."
         : undefined,
     };
   }

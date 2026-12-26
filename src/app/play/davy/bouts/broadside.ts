@@ -373,7 +373,7 @@ export class BroadsideMind extends Mind<Broadside> {
         const fall = landing(b.x, b.y, b.vx, b.vy, bout.wind, guns.water - 50),
           x = fall.x + this.bell() * mix(46, 14, this.skill),
           off = x - me.x;
-        if (Math.abs(off) > guns.half + 20 || !this.knows(0.25, 0.95)) return;
+        if (Math.abs(off) > guns.half + 20 || !this.knows(0.25, 0.78)) return;
         const way = off > 0 ? -1 : 1,
           room = guns.band - way * (me.x - guns.home[this.side]),
           need = guns.half + 14 - Math.abs(off);
@@ -407,7 +407,7 @@ export class BroadsideMind extends Mind<Broadside> {
     // --- Spotting the fall of shot: each splash halves the error or better.
     for (const c of bout.balls) if (c.side === this.side && c.vy > 0 && this.notice("mine" + c.id, c.id)) {
       const left = landing(c.x, c.y, c.vx, c.vy, bout.wind, guns.water).t;
-      this.after(left + 0.15, () => (this.error = this.error * mix(0.85, 0.3, this.skill) + this.bell() * mix(150, 42, Math.sqrt(this.skill))));
+      this.after(left + 0.15, () => (this.error = this.error * mix(0.85, 0.42, this.skill) + this.bell() * mix(150, 56, this.skill)));
     }
     if (Math.abs(bout.wind - this.feltWind) > 0.05) {
       const shift = (bout.wind - this.feltWind) * guns.wind.force * 0.9;
@@ -443,7 +443,7 @@ export class BroadsideMind extends Mind<Broadside> {
       else if (me.hold >= this.release) {
         this.pad.a = false;
         this.release = -1;
-        this.wait = mix(0.7, 0.08, Math.sqrt(this.skill)) * (0.6 + this.random() * 0.9);
+        this.wait = mix(0.7, 0.22, this.skill) * (0.6 + this.random() * 0.9);
       }
       return;
     }

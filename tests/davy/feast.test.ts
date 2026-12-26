@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { idlePad, type Pad } from "../../src/app/play/davy/core/bout";
-import { Feast, FeastMind, table } from "../../src/app/play/davy/bouts/feast";
+import { Feast, FeastMind, menu, table } from "../../src/app/play/davy/bouts/feast";
 import { fair } from "./fair";
 
 fair({ Game: Feast, Rival: FeastMind }, { shortest: 28, longest: 66 });
@@ -42,4 +42,13 @@ test("grabbing before the lid lifts hurts, and an uncontested grab feeds you", (
   run(g, 1, (t) => [{ a: t < 0.05 }, {}]);
   assert.ok(g.men[0].mouth || g.men[0].belly > 0);
   assert.ok(g.men[0].belly < table.goal);
+});
+test("every hand is out long enough to be slapped on sight", () => {
+  assert.ok(table.reach + Math.min(...Object.values(menu).map((d) => d.haul)) - table.slap.wind >= 0.35);
+});
+test("slapping and waiting is no plan against a Captain: they leave a hand out as bait", () => {
+  const g = open();
+  run(g, 0.75, (t) => [{ a: t < 0.03, b: t > 0.24 && t < 0.29 }, { b: t > 0.26 && t < 0.3 }]);
+  assert.equal(g.men[1].act, "whiff");
+  assert.equal(g.men[0].act, "ready");
 });

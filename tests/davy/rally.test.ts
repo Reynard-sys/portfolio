@@ -61,3 +61,11 @@ test("every aimed shot can be met somewhere on the court", () => {
     assert.ok(ok, `${shot} from ${x},${h}`);
   }
 });
+test("crowding the middle does not take away the time to answer", () => {
+  const { bout } = served();
+  for (const m of bout.men) m.x = m.side ? court.wide - court.far : court.far;
+  const me = bout.men[0], foe = bout.men[1];
+  Object.assign(bout.keg, { x: me.x + 60, h: 110 });
+  (bout as unknown as { launch(m: typeof me, aim: () => string, v: number): void }).launch(me, () => "straight", court.speed.max);
+  assert.ok((foe.x - bout.keg.x - 34) / bout.keg.vx >= 0.35);
+});

@@ -33,7 +33,8 @@ export class DrawScene extends Scene<Draw> {
     return { x: -w / 2, y: floor + 48 - h, w, h };
   }
   spot(side: Side) {
-    return { x: this.home(side) * -1, y: floor - 110 };
+    if (this.still > 0) return { x: 0, y: floor - 110 };
+    return { x: -this.home(side) * 0.82, y: floor - 110 };
   }
   private home(side: Side) {
     return side ? apart : -apart;
@@ -231,19 +232,18 @@ export class DrawScene extends Scene<Draw> {
       c.restore();
     }
   }
-  /** Black bars creep in as the hush drags on. */
+  /** Symmetric cinema bars creep smoothly in from the free viewport edges during the hush. */
   private bars() {
     const { stage } = this,
       c = stage.pen,
-      f = this.focus(),
       tension = this.bout.phase === "hush" ? sat(this.bout.t / 3.4) : 0,
-      in_ = this.closed * (16 + 26 * tension);
-    if (in_ < 0.5) return;
+      barH = this.closed * (14 + 26 * tension);
+    if (barH < 0.5) return;
+    const topEdge = stage.y + (stage.inset.top - stage.h / 2) / stage.scale,
+      botEdge = stage.y + (stage.h / 2 - stage.inset.bottom) / stage.scale;
     c.fillStyle = ink;
-    // A tall phone keeps more sky and sand between the bars.
-    const air = stage.w < stage.h ? 90 : 0;
-    c.fillRect(stage.left, stage.top, stage.right - stage.left, f.y - air + in_ - stage.top);
-    c.fillRect(stage.left, f.y + f.h + air * 0.6 - in_ * 0.35, stage.right - stage.left, stage.bottom);
+    c.fillRect(stage.left, topEdge - 2, stage.right - stage.left, barH + 2);
+    c.fillRect(stage.left, botEdge - barH, stage.right - stage.left, barH + (stage.bottom - botEdge) + 2);
   }
 
   draw() {
@@ -274,19 +274,33 @@ export class DrawScene extends Scene<Draw> {
     if (this.times) {
       const age = this.now - this.timesAt,
         pop = age < 0.1 ? 0.6 + age * 5 : age > 1.7 ? sat((1.9 - age) / 0.2) : 1,
-        big = stage.w < stage.h ? 1.15 : 1;
-      if (pop > 0.02) this.times.forEach((t, s) => lettering(c, t.text, (s ? 1 : -1) * 138, floor - tall - 34, 34 * pop * big * (t.best ? 1.15 : 0.9), t.best ? gold : paper));
+        big = stage.w < stage.h ? 1.15 : 1,
+        safeTop = stage.y + (stage.inset.top + 30 - stage.h / 2) / stage.scale,
+        ty = Math.max(safeTop, floor - tall - 34);
+      if (pop > 0.02)
+        this.times.forEach((t, s) => {
+          const m = bout.men[s];
+          const tx = bout.phase === "slash" ? -this.home(s as Side) * (m.act === "win" ? 0.82 : 0.62) : (s ? 1 : -1) * 138;
+          lettering(c, t.text, tx, ty, 34 * pop * big * (t.best ? 1.15 : 0.9), t.best ? gold : paper);
+        });
     }
-    if (bout.phase === "stare" && bout.live && !this.times) lettering(c, bout.score[0] === 2 && bout.score[1] === 2 ? "LAST DRAW" : "ROUND " + bout.round, 0, eye - 60, 44, paper);
+    if (bout.phase === "stare" && bout.live && bout.round > 1 && !this.times)
+      lettering(c, bout.score[0] === 2 && bout.score[1] === 2 ? "LAST DRAW" : "ROUND " + bout.round, 0, eye - 60, 44, paper);
   }
   hud(): Hud {
     const { bout } = this,
       [a, b] = bout.men;
-    const nerve = (n: number) => [{ label: "Fakes left", value: n / duel.nerve, tone: "#4bb8ff" }];
+    const nerve = (n: number) => [{ label: "Fakes", value: n / duel.nerve, tone: "#4bb8ff" }];
     const hint =
-      bout.phase === "hush" && bout.round < 3 ? (bout.decoy && bout.time - bout.decoy.at < 0.8 ? "Not that one." : "Wait for the gold burst.")
-      : bout.phase === "foul" ? "Two strikes lose the round."
-      : undefined;
+      bout.phase === "hush" && bout.round < 3
+        ? bout.decoy && bout.time - bout.decoy.at < 0.8
+          ? "Decoy! Wait for the gold burst."
+          : bout.round === 1
+            ? "Wait for gold, then press {A}."
+            : "Wait for gold ({A}). Press {B} to fake."
+        : bout.phase === "foul"
+          ? "Two fouls lose the round."
+          : undefined;
     return { goal: duel.wins, meters: [nerve(a.nerve), nerve(b.nerve)], middle: "", hint };
   }
 }
