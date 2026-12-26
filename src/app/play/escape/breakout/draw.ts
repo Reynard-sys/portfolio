@@ -1,3 +1,4 @@
+import { drawCardPickup, drawRestSnail, loadStoryProps } from "./storyProps";
 import { drawWatchSnail } from "./snailArt";
 import { enterRoom } from "./ink";
 import { loadPrisonArt, pool, sprite } from "../prisonArt";
@@ -37,7 +38,7 @@ export function loadArt() {
   loadFrames();
   const depths = new Image();
   depths.src = "/arcade/escape/depths.webp";
-  const art = { ...loadPrisonArt(true), navy: loadShipArt(), depths };
+  const art = { ...loadPrisonArt(true), ...loadStoryProps(), navy: loadShipArt(), depths };
   loadCast();
   return art;
 }
@@ -390,48 +391,6 @@ function drawWorldScenery(c: Pen, g: Run, w: number, h: number, t: number, reduc
       c.fillRect(z.x, SEA_Y + 40, z.w, 160);
     }
   }
-}
-
-function snail(c: Pen, a: Art, x: number, y: number, t: number, saved: boolean) {
-  c.save();
-  c.translate(x, y);
-  const glow = saved ? mint : gold;
-  pool(c, 0, -54, 138, 120, saved ? "#67ffd444" : "#ffba5358");
-  // Carved dark stone plinth matching the world's Hollow Knight stone palette
-  box(c, -56, -12, 112, 12, "#09070f");
-  box(c, -48, -40, 96, 28, "#1b1624");
-  box(c, -54, -44, 108, 6, "#322a40");
-  box(c, -54, -44, 108, 2, glow);
-  c.lineCap = "round";
-  const oval = (ox: number, oy: number, ow: number, oh: number, color: string) => {
-    c.fillStyle = color;
-    c.beginPath();
-    c.ellipse(ox, oy, ow, oh, 0, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = "#2b1922";
-    c.lineWidth = 2.6;
-    c.stroke();
-  };
-  oval(0, -45, 38, 10, "#efaa4b");
-  c.translate(0, Math.sin(t * 2.6) * 1.6);
-  oval(-10, -66, 27, 26, "#d47a36");
-  oval(-10, -67, 22, 21, "#ffcf64");
-  c.strokeStyle = "#aa4929";
-  c.lineWidth = 3;
-  c.beginPath();
-  for (let i = 0; i < 13; i += 0.15)
-    c.lineTo(-10 + Math.cos(i) * i * 1.45, -67 + Math.sin(i) * i * 1.45);
-  c.stroke();
-  oval(22, -56, 15, 13, "#ffe098");
-  for (const dx of [15, 33]) {
-    const tip = dx + (dx === 15 ? -2 : 3);
-    line(c, dx, -63, tip, -80, ink, 8);
-    line(c, dx, -63, tip, -80, "#ffce66", 4);
-    oval(tip, -82, 8, 7, "#ffefc1");
-  }
-  caption(c, "z", 46, -86 + Math.sin(t * 2) * 3, glow, 14);
-  caption(c, "Z", 57, -97 + Math.sin(t * 2 - 1) * 4, glow, 18);
-  c.restore();
 }
 
 function drawParticles(c: Pen, g: Run) {
@@ -1079,9 +1038,12 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     if (!g.activeItem(it)) continue;
     if (it.x + 100 < vx1 || it.x - 100 > vx2 || it.y + 60 < vy1 || it.y - 160 > vy2) continue;
     const { x: ix, y: iy, type } = it;
-    if (type !== "crate") pool(c, ix, iy - 34, 80, 78, "#ffb53755");
+    if (type !== "crate" && type !== "cell" && it.id !== "Flame") pool(c, ix, iy - 34, 80, 78, "#ffb53755");
     if (type === "cell") {
-      snail(c, a, ix, iy, t, g.cell === it.id);
+      drawRestSnail(c, a.restSnail, ix, iy, t, Math.hypot(x - ix, y - iy), g.cell === it.id, reduce);
+    } else if (it.id === "Flame") {
+      drawCardPickup(c, a.vivre, t, ix, iy);
+      label(it.label, ix, iy - 102);
     } else if (type === "ally" || it.id === "Ivankov") {
       drawCaptive(c, g, it.id as Ally, ix, iy, reduce, type === "ally" ? () => sprite(c, a, "cage", ix - 46, iy - 130, 92, 132) : undefined);
       label(it.label, ix, iy - 140);

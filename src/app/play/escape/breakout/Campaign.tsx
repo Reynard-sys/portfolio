@@ -141,7 +141,9 @@ function BoonCard({ id, pad, close }: { id: string; pad: 0 | 1 | 2; close: () =>
   return (
     <div className={s.boon}>
       <b>{id in crests ? "New crest" : "New ability"}</b>
-      <span className={s.boonSeal}>{id in crests ? <CrestIcon name={id as Crest} /> : <Icon size={46} />}</span>
+      <span className={s.boonSeal}>
+        {id === "Flame" ? <span className={s.vivre} aria-hidden /> : id in crests ? <CrestIcon name={id as Crest} /> : <Icon size={46} />}
+      </span>
       <h2>{boon.name}</h2>
       <p>{boon.line}</p>
       <kbd>
@@ -896,7 +898,7 @@ export default function Campaign() {
             {g && screen === "boon" && g.claiming && <BoonCard id={g.claiming.id} pad={gamepad ? 1 : compact ? 2 : 0} close={resume} />}
             {g && screen === "cell" && (
               <>
-                <b>Den Den Mushi · {g.room.name}</b>
+                <b className={s.restTitle}>Den Den Mushi · {g.room.name}</b>
                 <h2>Devil Fruit crests</h2>
                 <p>
                   {unavailable

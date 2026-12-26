@@ -1,3 +1,4 @@
+import { drawVivre, type StoryProps } from "./storyProps";
 import { action } from "./filmArt";
 import { asOne } from "./ink";
 import { pool, sprite, type PrisonArt } from "../prisonArt";
@@ -1033,7 +1034,7 @@ function drawPlunge(c: Pen, g: Run, fell: number, reduce: boolean) {
   c.restore();
 }
 /** Light running into the hand that holds it up. */
-function drawClaim(c: Pen, g: Run, reduce: boolean) {
+function drawClaim(c: Pen, g: Run, reduce: boolean, card: HTMLImageElement) {
   const u = unit(1 - g.claiming!.left / 0.95), i = reduce ? 0 : Math.floor(g.time * 18) % 4, y = -96 - u * 16;
   pool(c, 0, y, 70 + u * 60, 70 + u * 60, "#ffe39ca8");
   c.save();
@@ -1043,7 +1044,9 @@ function drawClaim(c: Pen, g: Run, reduce: boolean) {
     paint(p, path((q) => { for (let k = 0; k < 10; k++) lick(q, 0, 0, (k / 10) * TAU, 46 + ((k + i) % 3) * 15, 4, 0, 0.3); }), "#fff3c4", 0, "#e6a93c");
   }));
   c.restore();
-  drawBoon(c, 0, y, 13 + Math.sin(Math.min(1, u * 2) * Math.PI) * 5, g.time, reduce);
+  const pop = Math.sin(Math.min(1, u * 2) * Math.PI);
+  if (g.claiming!.id === "Flame") drawVivre(c, card, reduce ? 0 : g.time, 0, y - 5, 36 + pop * 9, -0.22 + pop * 0.12);
+  else drawBoon(c, 0, y, 13 + pop * 5, g.time, reduce);
 }
 /** What a keeper was guarding: a knot of light, turning. */
 export function drawBoon(c: Pen, x: number, y: number, r: number, t: number, reduce: boolean) {
@@ -1136,7 +1139,7 @@ function drawParryWon(c: Pen, u: number) {
 }
 
 // ---------------------------------------------------------------- the hero
-export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boolean) {
+export function drawHero(c: Pen, g: Run, a: PrisonArt & Pick<StoryProps, "vivre">, _t: number, reduce: boolean) {
   lendHero(a.hero);
   const m = recall(g);
   const leap = g.ending ? clamp((sceneTime(g) - heroGo) / FLIGHT, 0, 1) : 0;
@@ -1180,7 +1183,7 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boole
   if (g.onGround && g.time - m.stopAt < 0.17) drawSkid(c, g.time - m.stopAt, m.stopDir);
   if (g.soarCharge > 0 && g.soar <= 0) drawSoarCharge(c, g, reduce);
   if (g.soar > 0) drawSoar(c, g, reduce);
-  if (g.claiming) drawClaim(c, g, reduce);
+  if (g.claiming) drawClaim(c, g, reduce, a.vivre);
   else if (!g.onGround && g.vy > 455 && !g.dive && !g.claw && !g.dash) drawPlunge(c, g, g.time - recall(g).dropAt, reduce);
   if (g.dive) drawDive(c, g, reduce);
 

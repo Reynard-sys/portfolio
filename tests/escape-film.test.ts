@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { paintCel } from "../src/app/play/escape/gearFive";
 import { expression } from "../src/app/play/escape/breakout/filmArt";
+import { drawVivre, restPose } from "../src/app/play/escape/breakout/storyProps";
 
 test("the vertical arm always leaves space between body and knuckles, even on recoil", () => {
   for (let index = 0; index < 8; index++) {
@@ -41,4 +42,37 @@ test("speech pauses at punctuation and after reveal, while listeners still blink
   assert.equal(expression(0, line, line.length, 1), 0);
   assert.equal(expression(0, line, Infinity, 1), 0);
   assert.equal(expression(0, line, 0, 0.02), 1);
+});
+
+test("a resting snail wakes as the player approaches, then remembers the saved stop", () => {
+  assert.deepEqual(
+    [190, 132, 115, 86].map((d) => restPose(0, d, false, false)),
+    [0, 2, 3, 4],
+  );
+  assert.equal(restPose(0, 65, true, false), 5);
+  assert.equal(restPose(0, 190, true, false), 4);
+  for (const t of [0, 1.7, 3.6, 6]) {
+    assert.equal(restPose(t, 190, false, true), 0);
+    assert.equal(restPose(t, 65, true, true), 5);
+  }
+});
+
+test("the Vivre Card uses all eight cels and keeps the same paper anchor across the loop", () => {
+  const image = { naturalWidth: 1024, naturalHeight: 512 } as HTMLImageElement;
+  const calls: number[][] = [];
+  const c = {
+    save() {},
+    restore() {},
+    translate() {},
+    rotate() {},
+    drawImage: (src: unknown, ...args: number[]) => {
+      if (src === image) calls.push(args);
+    },
+  } as unknown as CanvasRenderingContext2D;
+  for (let i = 0; i <= 8; i++) drawVivre(c, image, i / 12, 0, 0, 40, 0);
+  assert.equal(calls.length, 9);
+  calls.forEach(([x, y, w, h, ...dest], i) => {
+    assert.deepEqual([x, y, w, h], [(i % 4) * 256, i % 8 < 4 ? 0 : 256, 256, 256]);
+    assert.deepEqual(dest, calls[0].slice(4));
+  });
 });

@@ -488,6 +488,18 @@
   font-size: 13px;
   color: #b7c9da;
 }
+.restTitle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.restTitle::before {
+  content: "";
+  flex: 0 0 58px;
+  aspect-ratio: 32 / 25;
+  background: url(/arcade/escape/story/den-den-rest.webp) 100% 100% / 300% 200% no-repeat;
+}
 .choices {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -1336,6 +1348,27 @@
   background: radial-gradient(circle, #ffd76a3d, #ffd76a00 70%);
   box-shadow: 0 0 0 2px #dcad68, 0 0 46px #ffcf6b80;
   animation: seal 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+.vivre {
+  width: 94%;
+  aspect-ratio: 1;
+  background: url(/arcade/escape/story/vivre.webp) 0 0 / 400% 200% no-repeat;
+  transform: translateY(-6%) rotate(-14deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vivre {
+    animation: flickerCard 0.6667s step-end infinite;
+  }
+}
+@keyframes flickerCard {
+  0% { background-position: 0 0; }
+  12.5% { background-position: 33.333% 0; }
+  25% { background-position: 66.667% 0; }
+  37.5% { background-position: 100% 0; }
+  50% { background-position: 0 100%; }
+  62.5% { background-position: 33.333% 100%; }
+  75% { background-position: 66.667% 100%; }
+  87.5% { background-position: 100% 100%; }
 }
 @keyframes seal {
   from {

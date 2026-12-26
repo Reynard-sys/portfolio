@@ -1,3 +1,4 @@
+import { drawCall, drawVivre, type StoryProps } from "./storyProps";
 import type { Pen } from "../cel";
 import type { PrisonArt } from "../prisonArt";
 import { boards, crew } from "./allyArt";
@@ -9,7 +10,7 @@ import { action, closeup, onDeck, portrait } from "./filmArt";
 import { floors } from "./world";
 
 type Plate = "prison" | "cell" | "ice" | "shaft";
-type Art = PrisonArt & { depths: HTMLImageElement; navy: ShipArt };
+type Art = PrisonArt & StoryProps & { depths: HTMLImageElement; navy: ShipArt };
 type Frame = {
   c: Pen;
   a: Art;
@@ -139,40 +140,8 @@ function searchlight(c: Pen, x: number, y: number, angle: number, length: number
   c.restore();
 }
 
-/** The paper itself curls around a moving fold. The ragged burn line eats into the fold. */
-function vivre(c: Pen, t: number, x: number, y: number, k: number, angle: number) {
-  c.save();
-  c.translate(x, y + S(t * 3) * k * 6);
-  c.rotate(angle + S(t * 2.5) * 0.09);
-  c.scale(k, k);
-  const fold = (i: number) => 9 * S(i * 0.07 - t * 3.2) + i * S(t * 2.4) * 0.12;
-  const edge = (i: number) => -44 + fold(i) + 11 * rnd(i) + 6 * S(i * 0.38 + t * 2.4);
-  const paper = c.createLinearGradient(-40, -38, 33, 38);
-  paper.addColorStop(0, "#e7a554");
-  paper.addColorStop(0.5, "#ffedc3");
-  paper.addColorStop(1, "#cf9054");
-  c.beginPath();
-  for (let i = -60; i <= 60; i += 4) c.lineTo(i, edge(i));
-  for (let i = 60; i >= -60; i -= 4) c.lineTo(i, 45 + fold(i) + rnd(i) * 4);
-  c.closePath();
-  c.fillStyle = paper;
-  c.fill();
-  c.lineWidth = 2;
-  c.strokeStyle = "#492b24";
-  c.stroke();
-  for (let i = -60; i < 60; i += 4) {
-    const y0 = edge(i);
-    const flame = 10 + (0.5 + 0.5 * S(i * 0.37 + t * 9)) ** 2 * 26;
-    seg(c, i, y0, i + 4, edge(i + 4), "#ff5b19", 6);
-    c.fillStyle = i % 3 ? "#ff8223d0" : "#fff3a8";
-    c.beginPath();
-    c.moveTo(i - 5, y0);
-    c.quadraticCurveTo(i + S(t * 12 + i) * 8, y0 - flame / 2, i + 7, y0 - flame);
-    c.quadraticCurveTo(i + 2, y0 - flame / 3, i + 5, y0 + 1);
-    c.fill();
-  }
-  glow(c, 0, -42, 110, "#ff7122", 0.5 + 0.08 * S(t * 9));
-  c.restore();
+function vivre(f: Frame, x: number, y: number, k: number, angle: number) {
+  drawVivre(f.c, f.a.vivre, f.t, x, y + S(f.t * 3) * k * 6, 120 * k, angle + S(f.t * 2.5) * 0.09);
 }
 
 function notice({ c, cx, k, t, u }: Frame) {
@@ -414,33 +383,10 @@ function gate(f: Frame) {
       -1,
     );
     c.restore();
-    c.translate(cx, 336);
-    c.scale(k, k);
-    const wave = S(t * 12);
-    disc(c, 0, 8, 47, 8, "#100e27");
-    disc(c, -7, -16, 26, 26, "#994a32");
-    disc(c, -7, -16, 22, 22, "#ffb644");
-    c.beginPath();
-    for (let i = 0; i < 13; i += 0.16) c.lineTo(-7 + Math.cos(i) * i * 1.47, -16 + S(i) * i * 1.47);
-    c.lineWidth = 3;
-    c.strokeStyle = "#bf5723";
-    c.stroke();
-    disc(c, 5, 0, 39, 10, "#ffda83");
-    disc(c, 27, -9, 16, 15, "#ffda83");
-    for (const d of [-1, 1]) {
-      seg(c, 28 + d * 6, -16, 28 + d * 10, -34 + wave * 2, "#ffda83", 5);
-      disc(c, 28 + d * 10, -34 + wave * 2, 8, 8, "#fff1c3");
-      disc(c, 30 + d * 10, -34 + wave * 2, 3, 4, "#161021");
-      for (let i = 0; i < 3; i++) {
-        const v = (t * 1.5 + i / 3) % 1;
-        c.strokeStyle = "rgba(255,224,148," + (1 - v) + ")";
-        c.lineWidth = 2;
-        c.beginPath();
-        const start = d === 1 ? 0 : Math.PI;
-        c.arc(2, -22, 53 + v * 41, start - 0.4, start + 0.4);
-        c.stroke();
-      }
-    }
+    c.translate(cx, w < 550 ? 377 : 363);
+    const scale = Math.min(1, w / 500);
+    c.scale(scale, scale);
+    drawCall(c, f.a.phone, t, u >= 0.8, f.calm);
     c.restore();
   }
 }
@@ -497,7 +443,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     sparks(f);
   },
   card(f) {
-    const { c, cx, k, t, u, w, h, ending } = f;
+    const { c, cx, k, u, w, h, ending } = f;
     backdrop(f, ending ? "prison" : 7, 1.24 + u * 0.2, u * 0.6 - 0.3);
     shade(c, w, h, "#0a0c20ad");
     const pull = ease((u - 0.22) / 0.69);
@@ -509,7 +455,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
         w * (ending ? 0.28 + 0.06 * pull : 0.34 - 0.04 * pull),
         narrow,
       );
-    const y = ending ? 208 - pull * 36 : 148 + pull * 131;
+    const y = ending ? 208 - pull * 36 : 164 + pull * 115;
     // Follow the scrap with his eyes. On the open sea he lifts his
     // head again as the current carries the paper toward the horizon.
     const look = ending ? 4 + Math.floor(3.99 * pull) : Math.floor(4.99 * pull);
@@ -522,7 +468,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
       483 + pull * 56 - narrow * 90,
     );
     glow(c, x, y, 213, "#ff7a28", 0.46);
-    vivre(c, t, x, y, (1.02 - 0.28 * narrow) * k, ending ? -0.35 : 0.32);
+    vivre(f, x, y, (1.02 - 0.28 * narrow) * k, ending ? -0.35 : 0.32);
     sparks(f, false, x, y - 37 * k);
   },
   descent(f) {
@@ -554,7 +500,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     c.restore();
     const air = S(Math.PI * u);
     action(c, "vault", Math.floor(5 + ease(u) * 7.99), cx + 34 * k * S(u * TAU), 327 + air * 31, (166 + 39 * air) * k);
-    vivre(c, f.t, cx + 45 * k, 338 + air * 14, 0.23 * k, 0.25);
+    vivre(f, cx + 45 * k, 338 + air * 14, 0.23 * k, 0.25);
   },
   venom(f) {
     const { c, w, h, cx, k, t, u } = f;
@@ -684,7 +630,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
       }
     }
     const pull = ease((u - 0.32) / 0.58);
-    vivre(c, t, cx + k * (112 - 97 * pull), 342 - 212 * pull, 0.45 * k, -0.62 + pull * 0.9);
+    vivre(f, cx + k * (112 - 97 * pull), 342 - 212 * pull, 0.45 * k, -0.62 + pull * 0.9);
     sparks(f, false, cx + k * (112 - 97 * pull), 332 - 212 * pull);
   },
   alarm(f) {
