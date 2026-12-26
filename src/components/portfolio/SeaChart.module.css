@@ -228,7 +228,16 @@
   outline: 3px solid #ffffff;
   outline-offset: 2px;
 }
-.ship img {
+.sunny img, .sunny canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sunny[data-ready] img, .sunny:not([data-ready]) canvas {
+  display: none;
+}
+.sunny {
+  display: block;
   width: 78px;
   height: 95px;
   max-width: none;
@@ -725,7 +734,7 @@
   .buoy {
     margin-left: 66px;
   }
-  .ship img {
+  .sunny {
     width: 132px;
     height: 160px;
   }
@@ -813,7 +822,7 @@
 }
 
 /* Low-tier hardware adaptations: eliminate expensive per-frame filter & multi-island surf animation */
-:global([data-perf-tier="low"]) .ship img {
+:global([data-perf-tier="low"]) .sunny {
   filter: none;
 }
 :global([data-perf-tier="low"]) .model .surf {

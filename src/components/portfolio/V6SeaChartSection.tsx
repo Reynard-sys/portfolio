@@ -90,7 +90,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
   const [chart, setChart] = useState<Chart>(EMPTY);
   const chartRef = useRef<Chart>(EMPTY);
   const [open, setOpen] = useState<Port | null>(null);
-  const [burstTick, setBurstTick] = useState(0);
+  const sunnyRef = useRef<HTMLSpanElement>(null);
   // Changes only when the ship docks, leaves, or a new day begins
   const [hud, setHud] = useState({ docked: 0, next: 1, day: PORTS[0].dayNumber });
   const hudRef = useRef(hud);
@@ -283,6 +283,16 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
       typeof window !== "undefined" &&
       window.matchMedia("(pointer: coarse)").matches;
 
+    // Keep the same model and canvas through every Coup de Burst.
+    let sunny: ReturnType<typeof import("./seaChartSunny").mountChartSunny> = null;
+    let disposed = false;
+    let heading = 2.24, targetHeading = heading;
+    void import("./seaChartSunny").then(({ mountChartSunny }) => {
+      if (disposed || !sunnyRef.current) return;
+      sunny = mountChartSunny(sunnyRef.current);
+      sunny?.draw(heading, isDarkRef.current);
+    }).catch(() => { /* The rendered ship remains visible without WebGL. */ });
+
     // Boot WebGL2 Ocean Water Engine & Restrained Underwater Abyssal Shadows
     if (!abyssalShadowsRef.current) {
       abyssalShadowsRef.current = new AbyssalShadowsController();
@@ -374,7 +384,15 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
       const deltaCamY = prevCamYRef.current === null ? 0 : camY - prevCamYRef.current;
       prevCamYRef.current = camY;
 
-      const moved = Math.hypot(shipWorldX - lastShip.x, shipWorldY - lastShip.y) / dt;
+      const dx = shipWorldX - lastShip.x;
+      const moved = Math.hypot(dx, shipWorldY - lastShip.y) / dt;
+      // Steer into each bend. Keep a three-quarter view at rest and ignore
+      // subpixel corrections once the chart has docked.
+      if (!reduced && lastShip.y && Math.abs(dx) > 0.18) {
+        targetHeading = Math.PI / 2 - Math.sign(dx) * 0.67;
+      }
+      heading += (targetHeading - heading) * (1 - Math.exp(-dt * 7));
+      sunny?.draw(heading, darkNow);
       lastShip.x = shipWorldX;
       lastShip.y = shipWorldY;
       speedRef.current += (moved - speedRef.current) * (1 - Math.exp(-12 * dt));
@@ -554,6 +572,8 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
     document.addEventListener("visibilitychange", syncRunningState);
 
     return () => {
+      disposed = true;
+      sunny?.dispose();
       running = false;
       if (rafId) cancelAnimationFrame(rafId);
       io?.disconnect();
@@ -635,7 +655,11 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
   );
 
   const handleBurst = useCallback((el: Element) => {
-    setBurstTick((t) => t + 1);
+    const ship = sunnyRef.current;
+    if (ship) {
+      ship.classList.add("animate-g5-boing");
+      for (const animation of ship.getAnimations()) animation.currentTime = 0;
+    }
     splashBurstQueueRef.current += 1;
     fireGear5Pop(el, { sfxText: "COUP DE BURST!", withBurst: true, withDonut: true });
   }, []);
@@ -735,9 +759,9 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
             <sakuga-tooltip wrap="true" placement="top" text="Coup de Burst!" className="inline-flex">
               <button type="button" onClick={(e) => handleBurst(e.currentTarget)} aria-label="Fire the Thousand Sunny's Coup de Burst">
                 <span ref={shipRockRef} className="block will-change-transform" style={{ transformOrigin: "50% 82%" }}>
-                  <span key={burstTick} className={`block ${burstTick > 0 ? "animate-g5-boing" : ""}`}>
+                  <span ref={sunnyRef} className={styles.sunny} aria-hidden="true">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/images/thousand-sunny.webp" alt="" width={132} height={160} decoding="async" draggable={false} />
+                    <img src="/images/sunny-chart.webp" alt="" width={132} height={160} decoding="async" draggable={false} />
                   </span>
                 </span>
               </button>
