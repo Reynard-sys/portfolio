@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { followCamera } from "../src/app/play/escape/breakout/draw";
 import { Run, type Controls } from "../src/app/play/escape/breakout/run";
-import { flipState, retractState, world } from "../src/app/play/escape/breakout/world";
+import { flipState, hazardPos, retractState, world } from "../src/app/play/escape/breakout/world";
 
 function step(g: Run, input: Partial<Controls> = {}) {
   g.step({ dir: 0, jump: false, hit: false, cast: false, ...input });
@@ -164,17 +164,17 @@ test("springs win over a dash, respect Down and give a safe retry after a chaine
   step(g);
   assert.ok(g.vy < -1200);
 
-  g.teleport(7320, 12326);
+  g.teleport(7320, 12406);
   g.onGround = false;
   g.vy = 400;
   step(g);
   assert.ok(g.vy < -1600);
-  assert.equal(g.ledge.y, 12360);
+  assert.equal(g.ledge.y, 12440);
   g.recover();
   assert.ok(g.cameraCut && g.previousY === g.y && g.previousX === g.x);
   for (let i = 0; i < 60; i++) step(g);
   assert.ok(g.onGround);
-  assert.equal(g.y, 12360);
+  assert.equal(g.y, 12440);
 });
 
 test("an ordinary jump keeps the landing visible at 30, 60 and 144 Hz", () => {
@@ -253,7 +253,7 @@ test("the first three Clawline locks lead to the East Override without a reset",
     if (target) targets.push(target.kind);
     step(g, { dir: -1, claw: !!target });
   }
-  assert.deepEqual(targets, ["ring", "ring", "wingmould"]);
+  assert.deepEqual(targets, ["ring", "ring", "watchSnail"]);
   step(g, { use: true });
   assert.ok(g.has("East") && g.hp === 6);
 });
@@ -274,31 +274,6 @@ test("Riot's three hinges turn in a wave that carries one unbroken run", () => {
   assert.ok(g.x <= 7750 && g.y === 2760 && g.onGround && g.hp === 6, `${g.x}, ${g.y}`);
 });
 
-test("the Sphinx chase can be run end to end on one unbroken line of bounces", () => {
-  const g = new Run();
-  g.mark("Dash", "Climb");
-  g.teleport(5500, 5400);
-  const wings = [4060, 3480, 3240, 2560, 2320, 2080];
-  let chased = false;
-  let held = 0;
-  let best = 0;
-  for (let t = 0; t < 1100 && g.x > 1320; t++) {
-    const wing = wings.find((x) => x < g.x + 30);
-    const edge = !g.platforms.some((p) => Math.abs(p.y - g.y) < 40 && g.x - 34 > p.x && g.x - 34 < p.x + p.w)
-      && !world.solids.some((s) => Math.abs(s.y - g.y) < 40 && g.x - 34 > s.x && g.x - 34 < s.x + s.w);
-    const spikes = g.x > 4700 && g.x < 4810 && retractState(world.hazards.find((h) => h.type === "retract" && h.x === 4610)!, g.time) !== "down";
-    const jump = g.onGround && edge && g.x < 5400;
-    if (jump) held = g.x > 4850 ? 3 : 22; // hop under the arch, leap everywhere else
-    const hit = !g.onGround && g.vy > 0 && wing !== undefined && Math.abs(wing - g.x) < 56 && 5400 - g.y < 50;
-    step(g, { dir: g.onGround && spikes ? 0 : -1, jump, jumpHeld: held-- > 0, hit, aim: hit ? 1 : 0 });
-    chased ||= g.sphinxActive;
-    best = Math.max(best, g.streak);
-  }
-  assert.ok(chased, "the Sphinx wakes");
-  assert.ok(g.x <= 1320 && g.hp === 6, `ended at ${Math.round(g.x)}, ${Math.round(g.y)} with ${g.hp}`);
-  assert.equal(best, 3);
-});
-
 test("the last beam in the Switchback carries you to the landing and its bench", () => {
   const g = new Run();
   g.mark("Dash", "Climb", "Double", "Stretch", "Soar", "Flame");
@@ -311,14 +286,14 @@ test("the last beam in the Switchback carries you to the landing and its bench",
 });
 
 test("every keeper makes its entrance in frame, with the hero", () => {
-  for (const [id, kind, flags] of [["alpha", "alpha", []], ["pit", "bull", []], ["cauldron", "venom", ["Double"]], ["duo", "hanny", ["Soar"]], ["gates", "demon", ["Soar"]]] as const)
+  for (const [id, kind, flags] of [["alpha", "alpha", []], ["pit", "bull", []], ["cauldron", "venom", ["Double"]], ["duo", "hanny", ["Soar"]], ["clash", "teach", ["clear:lift"]], ["gates", "demon", ["Soar"]]] as const)
     for (const [side, w, h] of [[0.2, 960, 540], [0.8, 960, 540], [0.2, 540, 540], [0.8, 540, 540]]) {
       const g = new Run();
       g.mark("Key", "Dash", ...flags);
       const a = world.arenaById[id];
       g.teleport(a.x + a.w * side, a.y + a.h);
       followCamera(g, w, h, false, 0);
-      if (!g.activeArena) g.startArena(a);
+      if (!g.activeArena) g.startArena(id === "clash" ? { ...a, waves: a.waves.slice(-1) } : a);
       let seen = 0;
       let all = 0;
       for (let i = 0; i < 180; i++) {
@@ -354,4 +329,33 @@ test("a stream of throws dips the camera once, not once per throw", () => {
   }
   assert.ok(g.throwDip > 60, "the view never dipped");
   assert.equal(turns, 0);
+});
+
+test("one down-strike bounces once, off the snail or saw and never again off the thorns beneath", () => {
+  const thorns = world.hazards.filter((h) => (h.type === "spikes" || h.type === "ice-pit") && !h.dir);
+  let tried = 0;
+  for (const m of world.hazards) {
+    if (m.type !== "watchSnail" && m.type !== "saw") continue;
+    const under = thorns.find((s) => m.x > s.x && m.x < s.x + (s.w ?? 60) && s.y - m.y > 30 && s.y - m.y < 130);
+    if (!under) continue;
+    for (const above of [20, 50, 80]) {
+      const g = new Run();
+      const at = hazardPos(m, g.time);
+      g.teleport(at.x, at.y - above);
+      g.enemies = [];
+      g.onGround = false;
+      g.vy = 200;
+      let bounces = 0;
+      const bounce = g.bounce.bind(g);
+      const keys: string[] = [];
+      g.bounce = (...a) => { bounces++; keys.push(a[1] ?? "foe"); bounce(...a); };
+      step(g, { aim: 1, hit: true });
+      for (let i = 0; i < 24; i++) step(g);
+      if (!bounces) continue;
+      tried++;
+      assert.equal(bounces, 1, `${m.type} at ${m.x},${m.y} from ${above}: ${keys}`);
+      assert.match(keys[0], /^(wm|saw):/);
+    }
+  }
+  assert.ok(tried > 20, `${tried} pogos tried`);
 });

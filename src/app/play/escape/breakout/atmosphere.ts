@@ -149,6 +149,24 @@ export function drawBackdrop(
 }
 
 /** A soft pocket of light keeps the hero readable against any room. */
+/**
+ * The air between the scenery and the people. Behind a figure the room has to be lighter than his outline,
+ * or the line that ties him to the floor vanishes and he looks pasted on.
+ */
+export function drawAir(c: Pen, camX: number, camY: number, w: number, h: number, biome: Biome) {
+  const air = bake("air" + biome, 160, 90, (v) => {
+    const { mid, haze } = BIOME_THEME[biome];
+    v.scale(1, 90 / 160);
+    const g = v.createRadialGradient(80, 92, 6, 80, 84, 96);
+    g.addColorStop(0, mid + "9c");
+    g.addColorStop(0.5, mid + "66");
+    g.addColorStop(1, haze + "30");
+    v.fillStyle = g;
+    v.fillRect(0, 0, 160, 160);
+  });
+  c.drawImage(air, camX - 60, camY - 60, w + 120, h + 120);
+}
+
 export function drawHeroLight(c: Pen, x: number, y: number, biome: Biome) {
   c.save();
   c.globalCompositeOperation = "lighter";

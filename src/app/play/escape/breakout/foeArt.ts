@@ -1,3 +1,5 @@
+import { murk, rubble, swirl, type Tongue } from "./shotArt";
+import { roomOf } from "./ink";
 import { drawBeast } from "./sphinxArt";
 import type { Pen } from "../cel";
 import { pool } from "../prisonArt";
@@ -6,11 +8,11 @@ import { drawGlint } from "./atmosphere";
 import { bodies, moveOf, type Clip, type Foe, type Head } from "./foes";
 import { drawGiant, drawGiantFront } from "./giantArt";
 import { jointOf, noteJoints, type Spot } from "./joints";
-import { bendCast, putPuppet, REST, Springs, type Bend, type Puppet, type Wash } from "./puppet";
+import { bendCast, bringSheet, putPuppet, REST, Springs, type Bend, type Puppet, type Wash } from "./puppet";
 import { rigs } from "./rigs";
-import type { Run } from "./run";
-import { drawTide } from "./tideArt";
-import { flies, isTide, roster, type Kind } from "./world";
+import { SURGE, surgeHeight, type Run, type Surge } from "./run";
+import { celOf, keepSheet, reelName, reelOf, selfDrawn, sheetOf, showCel, sizeOf, stamp, stepped, tumbles, wardrobe } from "./frameArt";
+import { roster, type Kind, world } from "./world";
 
 /**
  * Brings the keepers to life. Each has four drawings; everything between them is motion:
@@ -210,11 +212,6 @@ function slump(clip: Clip, u: number, t: number, coat = false): Pose {
   return { cel: clip === "cast" || clip === "roar" || clip === "howl" ? STAND : STRIKE, goal: { lean: 0.13, sy: 1 - low + heave * 0.5, sx: 1 + low * 0.7, chest: heave, head: 0.15, arm: 0.09, off: 0.1, hem: S(t * 3) * 4, wing: -0.16, jaw: 5 + heave * 60, tail: -0.25 }, stiff: 150, loose: 0.38 };
 }
 
-function flying(e: Foe, t: number, pose: Pose): Pose {
-  const flap = S(t * (e.awake ? 17 : 11) + e.seed);
-  return { ...pose, goal: { wing: flap * 0.55, y: -flap * 7, rot: Math.max(-0.35, Math.min(0.35, (e.vx * e.face) / 620)), sy: 1 + flap * 0.035, ...pose.goal }, stiff: pose.stiff ?? 700 };
-}
-
 /** Knees first, then over on its back with its whole weight, and a bounce. */
 function fall(e: Foe, u: number, t: number): Pose {
   if (u < 0.2) return { cel: STAND, goal: { sy: 0.74, sx: 1.12, lean: -0.12, head: 0.3, arm: 0.3, off: 0.2, stepA: 14, stepB: -14, jaw: 7 }, stiff: 300, loose: 0.6 };
@@ -266,13 +263,12 @@ export function poseOf(e: Foe, t: number): Pose {
   const u = e.span ? clamp01(e.clock / e.span) : 0;
   const m = moveOf(e);
   if (m) {
-    const p = e.beat === "wind" ? coil(m.clip, u, t) : e.beat === "live" ? blow(m.clip, e, u, t) : slump(m.clip, u, t, e.kind === "venom" || e.kind === "demon");
-    return e.kind === "bat" ? flying(e, t, p) : p;
+    return e.beat === "wind" ? coil(m.clip, u, t) : e.beat === "live" ? blow(m.clip, e, u, t) : slump(m.clip, u, t, e.kind === "venom" || e.kind === "demon");
   }
   switch (e.act) {
     case "notice":
       // A start, up on the toes, before it comes for you
-      return { cel: e.kind === "bat" || isBeast(e.kind) ? COIL : STAND, goal: { y: -S(Math.min(1, u * 1.7) * PI) * 17, sy: u < 0.25 ? 0.88 : 1.07, sx: u < 0.25 ? 1.1 : 0.96, lean: -0.11, head: -0.13, jaw: 7, arm: -0.12, wing: 0.5, tail: -0.4 }, stiff: 620, loose: 0.4 };
+      return { cel: isBeast(e.kind) ? COIL : STAND, goal: { y: -S(Math.min(1, u * 1.7) * PI) * 17, sy: u < 0.25 ? 0.88 : 1.07, sx: u < 0.25 ? 1.1 : 0.96, lean: -0.11, head: -0.13, jaw: 7, arm: -0.12, wing: 0.5, tail: -0.4 }, stiff: 620, loose: 0.4 };
     case "turn": return { cel: STAND, goal: { sx: 1 - 0.55 * S(u * PI), lean: 0.05, sy: 1.02 }, stiff: 900, loose: 0.8 };
     case "intro": return entrance(e, u, t);
     case "stun": case "stagger": {
@@ -291,18 +287,17 @@ export function poseOf(e: Foe, t: number): Pose {
         return { cel: COIL, goal: { rot: -0.12 + k, lean: -0.17 + k * 2, sy: 1.04 + k, head: -0.32, jaw: 15, chest: 0.13 + S(t * 44) * 0.07, arm: S(t * 33) * 0.17, off: S(t * 37) * 0.17, wing: 0.6, hem: S(t * 30) * 17 }, stiff: 520, loose: 0.42 };
       }
       const v = (u - 0.26) / 0.74;
-      // The Warden never lies down. He sinks into his own venom, still on his knees.
+      // The Warden goes over on his back, and his own venom takes him from there.
       if (e.kind === "venom" || e.kind === "demon") {
-        // One last reach for the gate, then the pool takes him. `drawFoes` hides what is under the floor.
-        const sink = ease(clamp01((v - 0.1) / 0.62));
+        // Slowly enough to see him go. `drawFoes` hides what is under the floor.
+        const sink = ease(clamp01((v - 0.46) / 0.54));
         const reach = S(clamp01((v - 0.2) / 0.6) * PI);
         return { cel: COIL, goal: { y: sink * roster[e.kind][2] * (e.kind === "venom" ? 1.5 : 1.3), sy: 0.97, lean: 0.1 + 0.08 * reach, rot: S(t * 3.4) * 0.03 * (1 - sink), head: 0.3 - 0.5 * reach, arm: 0.2 - 0.7 * reach, off: 0.14, wing: -0.5 * sink, hem: S(t * 5) * 14, chest: S(t * 6) * 0.05, jaw: 4 + 8 * reach }, stiff: 240, loose: 0.8 };
       }
       return fall(e, v, t);
     }
   }
-  const p = walking(e, t);
-  return e.kind === "bat" ? flying(e, t, { cel: STAND, goal: {}, stiff: 700 }) : p;
+  return walking(e, t);
 }
 
 const hex = (h: string): [number, number, number] => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
@@ -377,16 +372,18 @@ function stageFoe(e: Foe, g: Run, sheet: HTMLImageElement, t: number, reduce: bo
     if (n > a.spat && !reduce) s.kick(e.act === "fugu" ? { head: 7, lean: 4.2, jaw: 260, sx: 1.6, sy: -1.8, chest: -3.4, hem: -180 } : { lean: 3.6, head: 3, x: 150, arm: 1.6, wing: -5, hem: -240, sy: -1.2 });
     a.spat = n;
   }
+  const name = reelName(e), reel = reelOf(name);
   const pose = poseOf(e, t);
-  play(a, pose, g.time, reduce);
+  if (!reel) play(a, pose, g.time, reduce);
   const row = rowOf(e);
-  const rig = rigs[row][a.cel];
+  const rig = rigs[row]?.[a.cel] ?? rigs[0][0];
   const [, , size] = roster[e.kind];
   const wash: Wash = a.puppet.wash;
   wash.flash = (reduce ? 0.35 : 0.92) * Math.min(1, e.flash / 0.13);
   wash.rim = rimOf(g);
+  wash.room = roomOf(g.zone.biome);
   // Small dark coats get lost in a dark hall, so the common keepers catch a little more light
-  wash.shade = e.boss ? 0.96 : 1.12;
+  wash.shade = e.kind === "teach" ? 1.06 : e.boss ? 0.96 : 1.12;
   wash.burn = burn || (e.act === "dying" && e.kind !== "venom" && e.kind !== "demon" ? clamp01((e.clock / e.span - 0.82) / 0.18) * 0.9 : 0);
   if (e.act === "dying") wash.flash = Math.max(wash.flash, (e.clock / e.span) * 0.5 * (reduce ? 0.5 : 0.5 + 0.5 * S(t * 40)));
   if (e.slow > 0) {
@@ -400,6 +397,15 @@ function stageFoe(e: Foe, g: Run, sheet: HTMLImageElement, t: number, reduce: bo
     wash.amount = 0.26;
   } else wash.amount = 0;
   const p = a.puppet;
+  if (reel) {
+    a.last = g.time;
+    a.coiled = e.beat === "wind" ? [...p.tip] : a.coiled;
+    showCel(p, name, reel, celOf(reel, e, m?.clip, t, e.boss ? 9 : g.time - e.hitAt), sizeOf(e.kind));
+    p.height = size * 1.12;
+    // He goes down into the pool, or comes up out of it, without changing shape
+    p.sunk = isWarden(e) && e.act === "dying" ? (pose.goal.y ?? 0) : isWarden(e) && e.act === "intro" ? p.height * (1 - ease(clamp01(e.clock / e.span / 0.42))) : 0;
+    return p;
+  }
   p.sheet = sheet;
   p.sx = a.cel * 288;
   p.sy = row * 288;
@@ -419,24 +425,37 @@ export function stageFoes(c: Pen, g: Run, sheet: HTMLImageElement, view: readonl
   const crowd: Puppet[] = [];
   onStage = [];
   if (!sheet.naturalWidth) return;
+  bringFoes(g);
   for (const e of g.enemies) {
     if (e.x < x1 - 80 || e.x > x2 + 80 || e.y < y1 - 60 || e.y > y2 + 200 || (e.act === "dying" && e.beat === "rest")) continue;
     onStage.push(e);
-    // The Undertow's own are drawn joint by joint, with no sheet to bend
-    if (isTide(e.kind)) {
-      actorFor(e, e.face, g.time);
-      continue;
-    }
     crowd.push(stageFoe(e, g, sheet, t, reduce));
   }
-  const fallen = g.corpses.filter((k) => !isTide(k.foe.kind));
-  for (const k of fallen) crowd.push(stageFoe({ ...k.foe, act: "corpse" } as Foe, g, sheet, t, reduce, clamp01((0.5 - k.life) / 0.5)));
+  for (const k of g.corpses) crowd.push(stageFoe({ ...k.foe, act: "corpse", clock: tumbled(k.life), span: 1 } as Foe, g, sheet, t, reduce, clamp01((0.5 - k.life) / 0.5)));
   // Corpses are fresh copies each frame, so remember their puppets by body
-  for (let i = 0; i < fallen.length; i++) dead.set(fallen[i], crowd[crowd.length - fallen.length + i]);
+  for (let i = 0; i < g.corpses.length; i++) dead.set(g.corpses[i], crowd[crowd.length - g.corpses.length + i]);
   hunt = { g, reduce };
   bendCast(crowd, c.getTransform().a);
 }
 const dead = new WeakMap<object, Puppet>();
+
+function bringFoes(g: Run) {
+  for (const kind of coming(g)) for (const name of wardrobe(kind)) if (reelOf(name)) kind === "sphinx" ? keepSheet(name) : bringSheet(sheetOf(name));
+}
+/** A scene hides the room. Use the time to finish loading whoever steps out of it. */
+export function awaitFoes(c: Pen, g: Run) {
+  bringFoes(g);
+  bendCast([], c.getTransform().a);
+}
+
+/** Who is near enough to need their drawings soon, and whoever waits in the next arena. */
+function coming(g: Run) {
+  const near = new Set<Kind>();
+  for (const e of g.enemies) if (Math.abs(e.x - g.x) < 1700 && Math.abs(e.y - g.y) < 1100) near.add(e.kind);
+  for (const a of world.arenas)
+    if (!g.has("clear:" + a.id) && g.x > a.x - 900 && g.x < a.x + a.w + 900 && g.y > a.y - 700 && g.y < a.y + a.h + 700) for (const wave of a.waves) for (const kind of wave) near.add(kind);
+  return near;
+}
 
 let hunt: { g: Run; reduce: boolean } | undefined;
 export function drawSphinx(c: Pen, x: number, y: number) {
@@ -454,24 +473,27 @@ function trail(c: Pen, x: number, y: number, r1: number, from: number, to: numbe
   if (Math.abs(head - tail) < 0.02) return;
   c.save();
   c.translate(x, y);
-  for (const [color, fat, fade] of [[edge, 0.36, 0.5], [core, 0.13, 0.9]] as const) {
-    c.globalAlpha = fade * (1 - clamp01((u - 0.4) / 0.6));
+  // One solid blade of air with a hard leading edge, and two slivers torn off its tail
+  c.globalAlpha *= 1 - clamp01((u - 0.55) / 0.45);
+  const blade = (from: number, to: number, out: number, fat: number, color: string) => {
+    const n = 22;
     c.beginPath();
-    const n = 14;
     for (let i = 0; i <= n; i++) {
-      const a = tail + ((head - tail) * i) / n;
-      c.lineTo(Math.cos(a) * far(a), S(a) * far(a));
+      const a = tail + (head - tail) * (from + ((to - from) * i) / n);
+      c.lineTo(Math.cos(a) * far(a) * out, S(a) * far(a) * out);
     }
     for (let i = n; i >= 0; i--) {
-      const a = tail + ((head - tail) * i) / n;
-      // Hair-thin where it began, thickest just behind the edge
-      const k = far(a) * (1 - fat * S(((i / n) ** 1.7) * PI * 0.94));
+      const q = i / n, a = tail + (head - tail) * (from + (to - from) * q), k = far(a) * out * (1 - fat * (1 - u * 0.7) * S(q ** 1.7 * PI * 0.94));
       c.lineTo(Math.cos(a) * k, S(a) * k);
     }
     c.closePath();
     c.fillStyle = color;
     c.fill();
-  }
+  };
+  blade(0, 0.5, 0.86, 0.05, edge);
+  blade(0.12, 0.66, 0.74, 0.04, edge);
+  blade(0.06, 1, 1, 0.36, edge);
+  blade(0.2, 1, 1, 0.23, core);
   c.restore();
 }
 
@@ -493,7 +515,7 @@ function rope(c: Pen, goo: Goo, at: (k: number) => Spot, w0: number, w1: number,
       const [px, py] = at(k), [qx, qy] = at(Math.min(1, k + 0.02)), [ox, oy] = at(Math.max(0, k - 0.02));
       const len = Math.hypot(qx - ox, qy - oy) || 1, nx = -(qy - oy) / len, ny = (qx - ox) / len;
       const bulge = 1 + 0.1 * S(k * 17 - t * 10);
-      const w = Math.max(0.4, (w0 + (w1 - w0) * k) * bulge * (pointed ? Math.min(1, (1 - k) * 3.4) : 1) + grow);
+      const w = Math.max(0.4, (w0 + (w1 - w0) * k) * bulge * (pointed ? Math.min(1, (1 - k) * 3.4) : Math.sqrt(Math.min(1, 0.04 + k * 5))) + grow);
       const up = ny > 0 ? -1 : 1;
       left.push([px + nx * w + nx * up * shift, py + ny * w + ny * up * shift]);
       right.push([px - nx * w + nx * up * shift, py - ny * w + ny * up * shift]);
@@ -570,7 +592,7 @@ function lash(c: Pen, long: number, fat: number, bend: number) {
 /** What gathers in his mouth before he lets it go, the spray as it leaves, and the thread it leaves behind. */
 function spitting(c: Pen, e: Foe, t: number) {
   const m = moveOf(e);
-  if (!m || (m.clip !== "exhale" && m.clip !== "swell")) return;
+  if (!m || (m.clip !== "exhale" && m.clip !== "swell") || selfDrawn(e, m.clip)) return;
   const u = clamp01(e.clock / (e.span || 1)), [x, y] = spotOf(e, "jaw");
   const goo = e.act === "chloro" ? CHLORO : e.kind === "demon" && e.phase > 2 ? CRIMSON : VENOM;
   if (e.beat === "wind") {
@@ -628,7 +650,7 @@ function spitting(c: Pen, e: Foe, t: number) {
 
 /** Horns off his shoulders. They are grown in the wind-up, thrown in the blow and melt on him afterwards. */
 function lances(c: Pen, e: Foe, t: number, side: "back" | "front") {
-  if (e.act !== "horns" && e.act !== "stab") return;
+  if ((e.act !== "horns" && e.act !== "stab") || selfDrawn(e, moveOf(e)?.clip)) return;
   const goo = e.kind === "demon" && e.phase > 2 ? CRIMSON : VENOM;
   const u = clamp01(e.clock / (e.span || 1)), high = e.act === "stab";
   const [sx, sy] = spotOf(e, "back"), [cx, cy] = spotOf(e, "chest");
@@ -661,8 +683,9 @@ function lances(c: Pen, e: Foe, t: number, side: "back" | "front") {
   }
 }
 
-const VENOM = { dark: "#2a0c45", deep: "#5a2196", mid: "#8a41c9", lit: "#dba6ff", eye: "#ffe45c" };
-const CRIMSON = { dark: "#3d040f", deep: "#8d0c22", mid: "#c3142e", lit: "#ff8d8a", eye: "#fff3b0" };
+// Read off the drawings, so what the code pours is the same venom he is wearing
+const VENOM = { dark: "#2b0f36", deep: "#883898", mid: "#b656cf", lit: "#d98cec", eye: "#ffd54a" };
+const CRIMSON = { dark: "#2d0a14", deep: "#7c2838", mid: "#b93849", lit: "#de6b78", eye: "#ffd54a" };
 const CHLORO = { dark: "#0c2a4d", deep: "#2a69ad", mid: "#5aa9ee", lit: "#d3eeff", eye: "#ffffff" };
 type Goo = typeof VENOM;
 
@@ -684,6 +707,18 @@ function neck(c: Pen, h: Head, goo: Goo, face: number, t: number, root: Spot = [
     (1 - k) ** 2 * ry + 2 * (1 - k) * k * my + k * k * y + S(k * 9 - t * 11 + h.i) * 4 * k,
   ];
   rope(c, goo, at, 20 * (0.5 + grow * 0.5), 13, t);
+  const name = goo === CRIMSON ? "fx-demon" : "fx-hydra", drawn = reelOf(name)?.clips;
+  if (drawn) {
+    const f = home > 0 ? stepped(drawn.melt!.f!, home) : strike < 0 ? stepped(drawn.open!.f!, clamp01(h.age / h.rear)) : strike < h.lunge ? stepped(drawn.strike!.f!, strike / h.lunge) : stepped(drawn.shut!.f!, clamp01((strike - h.lunge) / h.hold));
+    c.save();
+    c.translate(x, y);
+    c.scale(face, 1);
+    c.rotate(strike < 0 ? 0.12 : strike < h.lunge + h.hold ? Math.atan2(h.toY - h.fromY, Math.abs(h.toX - h.fromX)) * 0.8 : 0.05);
+    c.translate(-20 * grow, 0);
+    stamp(c, name, f, 1.12 * Math.max(0.05, grow));
+    c.restore();
+    return;
+  }
   // Head
   const open = strike < 0 ? 0.2 + 0.55 * clamp01(h.age / h.rear) : strike < h.lunge ? 0.78 : 0.12;
   const aim = strike >= 0 && strike < h.lunge + h.hold ? Math.atan2(h.toY - h.fromY, Math.abs(h.toX - h.fromX)) * 0.8 : strike < 0 ? 0.12 : 0.05;
@@ -814,6 +849,41 @@ function neck(c: Pen, h: Head, goo: Goo, face: number, t: number, root: Spot = [
   c.restore();
 }
 
+const VOID = { dark: "#050108", deep: "#12041d", mid: "#2a0b3d", lit: "#ff7a3c", eye: "#ffb45c" };
+/** What is rising reaches for him: a dragon's head out of the venom, a tendril out of the Abyss. */
+export function drawSurge(c: Pen, q: Surge, surface: number, time: number, dark: boolean) {
+  const goo = dark ? VOID : VENOM, u = time - q.at, tall = surgeHeight(q, time);
+  const boil = clamp01(u / SURGE.warn) * (1 - clamp01((u - SURGE.warn) * 4));
+  if (boil > 0) {
+    // The surface swells and spits exactly where it will come up
+    c.fillStyle = goo.dark;
+    c.beginPath();
+    c.ellipse(q.x, surface + 6, 46 + boil * 14, 8 + boil * 26, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = dark ? goo.deep : goo.mid;
+    c.beginPath();
+    c.ellipse(q.x, surface + 9, 40 + boil * 14, 5 + boil * 25, 0, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = goo.lit;
+    c.lineWidth = 3;
+    for (let i = 0; i < 5; i++) {
+      const k = (u * 2.3 + i * 0.21) % 1, r = 4 + (i % 3) * 3;
+      c.beginPath();
+      c.arc(q.x + (i - 2) * 17, surface - 8 - k * (26 + boil * 54), r * (1 - k * 0.5), 0, Math.PI * 2);
+      c.stroke();
+    }
+  }
+  if (tall < 6) return;
+  const tip = surface - tall, foot = surface + 60;
+  if (dark) {
+    const lash = S(time * 9 + q.x) * 26 * (tall / q.room);
+    rope(c, goo, (k) => [q.x + S(k * 5 + time * 7 + q.x) * 13 * k * (1 - k) * 4 + lash * k * k * 0.5, foot + (tip - foot) * k], 30, 9, time, true);
+    return;
+  }
+  const strike = u - SURGE.warn;
+  neck(c, { i: 0, lane: "high", age: SURGE.warn + strike, rear: SURGE.warn, lunge: SURGE.up, hold: 9, x: q.x, y: tip, fromX: q.x - 4, fromY: foot, toX: q.x, toY: tip } as Head, goo, Math.sin(q.x) > 0 ? 1 : -1, time);
+}
+
 /** The warning, the crack and the splash, over everything the giant's hand comes down on. */
 export function drawJudgment(c: Pen, g: Run, t: number, reduce: boolean) {
   for (const e of onStage) if (e.kind === "demon") drawGiantFront(c, g, e, t, reduce);
@@ -869,7 +939,7 @@ function fireHoop(c: Pen, e: Foe, a: Actor, front: boolean) {
 /** Swings leave a path. `reach` comes from the same box that hurts. */
 function blowTrail(c: Pen, e: Foe, a: Actor) {
   const m = moveOf(e);
-  if (!m || e.beat !== "live" || !m.boxes) return;
+  if (!m || e.beat !== "live" || !m.boxes || selfDrawn(e, m.clip)) return;
   if (m.clip === "drum") {
     // The club never stops turning. It burns bright on the half of the turn that hurts.
     const turn = clamp01(e.clock / (e.span || 1)) * PI * 6;
@@ -878,7 +948,7 @@ function blowTrail(c: Pen, e: Foe, a: Actor) {
     c.translate(e.x + e.face * 34, e.y - 62);
     c.scale(e.face, 1);
     c.globalAlpha = hot ? 1 : 0.45;
-    trail(c, 0, 0, 74, turn - PI / 2 - 2.6, turn - PI / 2, 0.12, "#ffffff", hot ? "#ffb9a0" : "#a89aa8");
+    trail(c, 0, 0, 74, turn - PI / 2 - 2.6, turn - PI / 2, 0.12, "#ffffff", hot ? "#d5dbe8" : "#a89aa8");
     c.globalAlpha *= 0.45;
     trail(c, 0, 0, 50, turn + PI / 2 - 1.8, turn + PI / 2, 0.3, "#ffffff", "#a89aa8");
     c.restore();
@@ -889,8 +959,8 @@ function blowTrail(c: Pen, e: Foe, a: Actor) {
   if (!boxes.length) return;
   const [x0, y0, x1, y1] = boxes[0];
   const venom = e.kind === "venom" || e.kind === "demon";
-  const core = venom ? "#e6c4ff" : e.kind === "hanny" && e.phase > 1 ? "#fff0b8" : "#ffffff";
-  const edge = venom ? "#8a3ad6" : e.kind === "hanny" && e.phase > 1 ? "#ff7a28" : "#ffb9a0";
+  const core = venom ? "#f4e6ff" : e.kind === "hanny" && e.phase > 1 ? "#fff0b8" : "#ffffff";
+  const edge = venom ? "#c08cf0" : e.kind === "hanny" && e.phase > 1 ? "#ffb04a" : "#d5dbe8";
   if (m.clip === "sweep" && x1 <= 0) {
     // The rear blade comes round behind him
     c.save();
@@ -917,16 +987,18 @@ function blowTrail(c: Pen, e: Foe, a: Actor) {
   } else if (m.clip === "thrust" || m.clip === "bash" || m.clip === "bite") {
     if (u >= 1) return;
     c.save();
-    c.translate(e.x + e.face * x1, e.y + (y0 + y1) / 2);
+    // Thrown along the weapon itself, from the hands to as far as the blow really carries
+    const bite = m.clip === "bite", [tx, ty] = a.puppet.tip, from = tx * (bite ? 0.5 : 0.3), to = Math.max(tx + 6, x1), long = to - from;
+    c.translate(e.x + e.face * from, e.y + ty);
     c.scale(e.face, 1);
-    c.globalAlpha = 1 - u;
-    for (const [dy, len, w] of [[0, x1 * 0.9, Math.min(8, x1 / 14)], [-11, x1 * 0.6, 3], [12, x1 * 0.66, 3]]) {
-      c.fillStyle = dy ? edge : core;
+    c.globalAlpha *= 1 - clamp01((u - 0.6) / 0.4);
+    const fat = Math.min(m.clip === "bash" ? 26 : 9, long / 7) * (1 - u * 0.75);
+    for (const [dy, near, far, w, color] of [[-fat * 1.5, 0.1, 0.62, fat * 0.24, edge], [fat * 1.6, 0.2, 0.74, fat * 0.2, edge], [0, u * 0.5, 1, fat, edge], [-fat * 0.15, 0.2 + u * 0.5, 1, fat * 0.58, core]] as const) {
+      c.fillStyle = color;
       c.beginPath();
-      c.moveTo(6, dy);
-      c.lineTo(-len * 0.4, dy - w);
-      c.lineTo(-len, dy);
-      c.lineTo(-len * 0.4, dy + w);
+      c.moveTo(long * near, dy);
+      c.quadraticCurveTo(long * (near + far) * 0.62, dy - w * 1.3, long * far, dy * 0.3);
+      c.quadraticCurveTo(long * (near + far) * 0.62, dy + w * 1.3, long * near, dy);
       c.closePath();
       c.fill();
     }
@@ -989,7 +1061,7 @@ function iceBlock(c: Pen, e: Foe, t: number) {
   const w = half * 1.5 + 8;
   const shake = e.frozen < 0.4 ? S(t * 80) * 2 : 0;
   c.save();
-  c.translate(e.x + shake, flies(e.kind) ? e.y + 22 : e.y);
+  c.translate(e.x + shake, e.y);
   c.beginPath();
   for (const [x, y] of [[-w, 0], [-w * 1.1, -h * 0.5], [-w * 0.7, -h * 0.95], [-w * 0.1, -h * 1.16], [w * 0.55, -h * 1.02], [w * 1.06, -h * 0.62], [w * 0.98, 0]]) c.lineTo(x, y);
   c.closePath();
@@ -1016,24 +1088,87 @@ function iceBlock(c: Pen, e: Foe, t: number) {
 }
 
 /** A star at the tip as the aim locks. Gold can be parried. Red means get out of the way. */
+/** Local to the planted feet. The near end follows the palm on each drawing. */
+function drawDarkness(c: Pen, e: Foe, [x, y]: Spot, t: number) {
+  if (!e.span || e.beat === "rest") return;
+  const u = clamp01(e.clock / e.span), winding = e.beat === "wind";
+  if (e.act === "blackHole") {
+    const target = (e.mark - e.x) * e.face, floor = e.base.y - e.y;
+    if (winding) {
+      // Hairline cracks mark the reach immediately, before the palm hits the floor.
+      c.strokeStyle = "#dca2ff";
+      c.lineWidth = 1.6;
+      c.beginPath();
+      for (const side of [-1, 1]) {
+        c.moveTo(target + side * 112, floor - 12);
+        c.lineTo(target + side * 105, floor - 3);
+        c.lineTo(target + side * 57, floor - 1);
+        c.lineTo(target + side * 38, floor - 5);
+        c.lineTo(target, floor - 2);
+      }
+      c.stroke();
+      if (u < 6 / 13) return;
+    }
+    const spread = winding ? clamp01((u - 6 / 13) * 2.7) : 1;
+    const end = x + (target - x) * spread;
+    const start = winding ? x : x + (target - x) * u ** 2;
+    const waves: Tongue[] = [];
+    const n = Math.ceil(Math.abs(end - start) / 22);
+    for (let j = 0; j <= n; j++) {
+      const d = j / Math.max(1, n), at = start + d * (end - start);
+      const h = 1 + 0.35 * S(at * 0.07 - t * 16);
+      waves.push([at, floor + 2, -1.9, (13 + 19 * d) * h, 10, 3 + S(t * 7 + j)]);
+    }
+    c.globalAlpha *= winding ? 1 : 1 - u;
+    c.fillStyle = "#11091e";
+    c.beginPath();
+    c.moveTo(start, winding ? y : floor - 6);
+    c.lineTo(end, floor - 9);
+    c.lineTo(end, floor + 1);
+    c.lineTo(start, floor + 1);
+    c.fill();
+    murk(c, waves, 1.2);
+    c.translate(end, floor - 3);
+    swirl(c, 12 + 80 * clamp01((spread - 0.57) / 0.43), 0.16, -t * 5);
+    return;
+  }
+  if (!winding) return;
+  if (e.act === "pullSlam" && u > 0.25 && u < 0.72) {
+    // Grit curves up off the floor and disappears between the closing fingers.
+    const pull = S(PI * (u - 0.25) / 0.47);
+    for (let j = 0; j < 13; j++) {
+      const d = 1 - (t * 2.55 + j * 0.618) % 1;
+      const px = x + d * (330 + 42 * S(j * 8)), py = y * (1 - d) ** 2 - 5 - S(d * PI) * (36 + 48 * S(j * 3.7));
+      const size = pull * S(d * PI);
+      c.strokeStyle = j % 3 ? "#c08ee4" : "#f7daff";
+      c.lineWidth = 2.6 * size;
+      c.beginPath();
+      c.moveTo(px, py);
+      c.quadraticCurveTo(px + 24 * size, py + 10 * size, px + 65 * size, py + 8 * size);
+      c.stroke();
+      if (j % 2) rubble(c, px, py, 6 * size, j, "#847698");
+    }
+  } else if (e.act === "darkShot" && u > 0.14) {
+    const grow = clamp01((u - 0.14) * 1.25);
+    c.translate(x, y);
+    murk(c, [-1, 0, 1].map(n => [0, n * 5, PI + n * 0.55, grow * (52 + S(t * 15 + n) * 12), grow * 12, n * 3]), 1.3);
+    swirl(c, 22 * grow, 1, -t * 6);
+  } else if (e.act === "liberation" && u > 0.2) {
+    for (let j = 0; j < 3; j++) {
+      const d = clamp01((u - 0.2 - j * 0.09) * 1.6);
+      if (!d) continue;
+      const px = x + 38 * S(PI * d) - j * 7, py = y * d - 16;
+      rubble(c, px, py, d * (14 - j), j * 11, "#958097", "#bf7ee7");
+    }
+  }
+}
+
 function tell(c: Pen, e: Foe, a: Actor) {
   const m = moveOf(e);
   if (!m || e.beat !== "wind" || m.clip === "roar" || m.clip === "howl") return;
   const u = e.clock / e.span;
   const lock = Math.min(0.72, m.track || 0.4);
   const since = (u - lock) * e.span;
-  if (flies(e.kind) && m.clip === "shoot") {
-    c.save();
-    c.globalAlpha = 0.25 + 0.6 * u;
-    c.strokeStyle = u > lock ? "#ffd9d2" : "#ff4d5c";
-    c.lineWidth = u > lock ? 2.4 : 1.2;
-    c.setLineDash(u > lock ? [] : [7, 8]);
-    c.beginPath();
-    c.moveTo(e.x + Math.cos(e.mark) * 18, e.y - 14 + S(e.mark) * 18);
-    c.lineTo(e.x + Math.cos(e.mark) * 420, e.y - 14 + S(e.mark) * 420);
-    c.stroke();
-    c.restore();
-  }
   if (since < 0 || since > 0.2) return;
   const tip = a.puppet.tip;
   const size = (e.boss ? 24 : 15) * S((since / 0.2) * PI);
@@ -1058,38 +1193,41 @@ function speech(c: Pen, text: string, x: number, y: number, life: number) {
   c.restore();
 }
 
+/** How far through its fall a body is: over backward while it is in the air, on the floor as it lands. */
+const tumbled = (life: number) => {
+  const age = 0.95 - life;
+  return age < 0.39 ? (age / 0.39) * 0.42 : Math.min(0.999, 0.43 + ((age - 0.39) / 0.3) * 0.57);
+};
+
 export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, reduce: boolean) {
   for (const k of g.corpses) {
     const p = dead.get(k);
-    if (!p && !isTide(k.foe.kind)) continue;
+    if (!p) continue;
     const h = bodies[k.foe.kind].h;
     c.save();
     c.translate(k.x, k.y - h * 0.4);
-    c.rotate(k.angle);
+    // A drawn fall goes over backward, so it is turned to land the way it was thrown
+    const drawn = tumbles(reelOf(k.foe.kind));
+    if (!drawn) c.rotate(k.angle);
     c.translate(0, h * 0.4);
-    c.scale(k.foe.face, 1);
-    if (p) putPuppet(c, p);
-    else {
-      c.globalAlpha = clamp01(k.life / 0.4);
-      drawTide(c, { ...k.foe, act: "corpse", vx: 0 }, g, k, reduce);
-    }
+    c.scale(drawn ? -Math.sign(k.vx || -k.foe.face) : k.foe.face, 1);
+    putPuppet(c, p);
     c.restore();
   }
   for (const e of onStage) {
     const a = cast.get(e);
     if (e.kind === "demon") drawGiant(c, g, e, spotOf(e, "back"), t, reduce);
-    if (a && !isTide(e.kind) && a.puppet.at) {
+    if (a?.puppet.at) {
       const [ox, oy] = offstage(e);
-      noteJoints(e, e.x + ox, e.y + oy + (flies(e.kind) ? 12 : 0), e.face, a.puppet.at);
+      noteJoints(e, e.x + ox, e.y + oy, e.face, a.puppet.at);
     }
   }
   for (const e of onStage) {
     const a = cast.get(e);
     if (!a) continue;
-    const fly = flies(e.kind);
     const w = bodies[e.kind].w;
-    const lift = fly ? 0 : Math.max(0, e.base.y - e.y);
-    if (!fly) pool(c, e.x, e.base.y - 1, w * (1.7 - Math.min(0.9, lift / 300)), 9, "#000008c4");
+    const lift = Math.max(0, e.base.y - e.y);
+    pool(c, e.x, e.base.y - 1, w * (1.7 - Math.min(0.9, lift / 300)), 9, "#000008c4");
     const m = moveOf(e);
     // On the Venom Road there is only the dragon until he steps out of its mouth
     const road = m?.clip === "slide" && e.beat === "live";
@@ -1140,11 +1278,11 @@ export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, re
       continue;
     }
     // A swing passes behind the shoulder that throws it. Only a turning weapon comes round the front
-    const inFront = m?.clip === "spin" || m?.clip === "drum", hoop = e.kind === "hanny" && m?.clip === "spin" && e.beat === "live";
-    if (!isTide(e.kind) && !isWarden(e) && !inFront) blowTrail(c, e, a);
+    const inFront = m?.clip === "spin" || m?.clip === "drum", hoop = e.kind === "hanny" && m?.clip === "spin" && e.beat === "live" && !selfDrawn(e, "spin");
+    if (!isWarden(e) && !inFront) blowTrail(c, e, a);
     if (hoop) fireHoop(c, e, a, false);
     const [offX, offY] = offstage(e);
-    const sinking = e.act === "dying" && (e.kind === "venom" || e.kind === "demon");
+    const sinking = isWarden(e) && (e.act === "dying" || (e.act === "intro" && !!a.puppet.sunk));
     if (sinking) bog(c, e, t, "back");
     c.save();
     if (sinking) {
@@ -1152,17 +1290,22 @@ export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, re
       c.rect(e.x - 260, e.base.y - 420, 520, 424);
       c.clip();
     }
-    c.translate(e.x + offX, e.y + offY + (fly ? 12 : 0));
+    c.translate(e.x + offX, e.y + offY);
     c.scale(e.face, 1);
-    if (isTide(e.kind)) a.puppet.tip = drawTide(c, e, g, e, reduce);
-    else putPuppet(c, a.puppet);
+    if (a.puppet.sunk) c.translate(0, a.puppet.sunk);
+    if (e.kind === "teach") {
+      c.save();
+      drawDarkness(c, e, a.puppet.tip, reduce ? 0 : t);
+      c.restore();
+    }
+    putPuppet(c, a.puppet);
     c.restore();
     if (sinking) bog(c, e, t, "front");
     if (e.frozen > 0) iceBlock(c, e, t);
     if (isWarden(e)) {
       lances(c, e, t, "front");
       spitting(c, e, t);
-    } else if (!isTide(e.kind) && inFront) blowTrail(c, e, a);
+    } else if (inFront) blowTrail(c, e, a);
     if (hoop) fireHoop(c, e, a, true);
     tell(c, e, a);
     if (e.act === "notice") {

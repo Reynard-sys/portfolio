@@ -95,7 +95,7 @@ test("a rescue is spoken about after the cage has opened", () => {
   for (let i = 0; i < 60; i++) g.step(none);
   assert.equal(taleOf(g), undefined);
   for (let i = 0; i < 180 && !g.tale; i++) g.step(none);
-  assert.equal(taleOf(g), "rescue:1");
+  assert.equal(taleOf(g), "rescue:Buggy");
 });
 
 test("an older save is not told everything at once", () => {
@@ -155,4 +155,107 @@ test("scenes are short, and painted ones run 20 to 35 seconds", () => {
       if (b.who) assert.ok(speakers[b.who]);
     }
   }
+});
+
+test("a caption can be revealed without jumping the action or its sound cues", () => {
+  const g = teller();
+  const sounds: string[] = [];
+  g.cue = (cue) => sounds.push(cue);
+  g.tell("open");
+  for (let i = 0; i < 22; i++) g.step(none);
+  g.step({ ...none, jump: true });
+  assert.ok(g.tale?.revealed);
+  assert.ok(g.tale.age < 0.4);
+  g.step(none);
+  g.step({ ...none, jump: true });
+  assert.equal(g.tale.scene.beats[g.tale.beat].shot, "orders");
+  assert.equal(g.tale.revealed, false);
+  for (let i = 0; i < 180; i++) g.step(none);
+  assert.equal(sounds.filter(c => c === "cut").length, 1);
+  g.endTale();
+  for (let i = 0; i < 20; i++) g.step(none);
+  assert.equal(sounds.filter(c => c === "cut").length, 1);
+});
+
+test("rescuing allies out of order remembers the right speaker through a save", () => {
+  const g = teller();
+  told(g, "open");
+  for (const [id, who] of [["Jinbe", "jinbe"], ["Mr. 3", "three"], ["Bon Clay", "bon"]]) {
+    const item = world.items.find(i => i.id === id)!;
+    g.take(item);
+    const reloaded = quiet(new Run(readSave(JSON.stringify(g.save()))));
+    reloaded.tellStories();
+    reloaded.step(none);
+    assert.equal(reloaded.tale?.id, "rescue:" + id);
+    assert.equal(reloaded.tale?.scene.beats[0].who, who);
+    told(g, "rescue:" + id);
+  }
+});
+
+test("the lift switch holds the car for the conversation and launches exactly one wave", () => {
+  for (const bon of [true, false]) {
+    const g = teller();
+    told(g,"open","bell","rescue:Bon Clay");
+    g.flags.add("Flame");
+    if (bon) g.flags.add("Bon Clay");
+    const lift = world.items.find(i => i.id === "Lift")!;
+    g.teleport(lift.x, lift.y);
+    g.step({ ...none, use:true });
+    assert.equal(taleOf(g), "fight:lift");
+    assert.equal(g.tale?.scene.beats.some(b => b.who === "bon"), bon);
+    assert.equal(g.lifting, false);
+    assert.equal(arenaOf(g), undefined);
+    hear(g);
+    for (let i=0; i<10; i++) g.step(none);
+    assert.equal(arenaOf(g), "lift");
+    assert.ok(g.lifting);
+    assert.equal(g.wave, 1);
+    assert.equal(g.enemies.filter(e => e.arenaId === "lift").length, world.arenaById.lift.waves[0].length);
+  }
+});
+
+test("Ivankov and the Vivre Card show the turning point before handing over the new power", () => {
+  for (const [itemId, sceneId] of [["Ivankov","cured"],["Flame","bell"]]) {
+    const g = teller();
+    told(g,"open","hell:6","hell:7","empty");
+    const item = world.items.find(i => i.id === itemId)!;
+    g.teleport(item.x,item.y);
+    g.step({ ...none, use:true });
+    assert.equal(taleOf(g), sceneId);
+    assert.equal(g.claiming?.id, itemId);
+    hear(g);
+    for (let i=0; i<100 && g.panel === "play"; i++) g.step(none);
+    assert.equal(g.panel, "boon");
+    assert.ok(g.has("tale:" + sceneId));
+  }
+});
+
+test("Blackbeard walks in after his crew falls, once, and a retry goes straight to him", () => {
+  const g = teller();
+  const a = world.arenaById.clash;
+  told(g, "open", "bell", "fight:clash", ...Array.from({ length: 11 }, (_, i) => "hell:" + (i + 1)));
+  g.flags.add("clear:lift");
+  const boss = () => g.enemies.filter((e) => e.kind === "teach" && e.arenaId === "clash");
+  /** Fells each wave until the story or the captain interrupts. */
+  const fight = () => {
+    g.teleport(a.triggerX, a.y + a.h);
+    for (let i = 0; i < 3000 && !g.tale && !boss().length; i++) {
+      g.hp = g.maxHP;
+      if (i % 40 === 0) g.enemies = g.enemies.filter((e) => e.arenaId !== "clash");
+      g.step(none);
+    }
+  };
+  fight();
+  assert.equal(taleOf(g), "teach");
+  assert.equal(g.wave, a.waves.length - 1);
+  assert.equal(boss().length, 0);
+  hear(g);
+  for (let i = 0; i < 10; i++) g.step(none);
+  assert.equal(boss().length, 1);
+  assert.equal(g.wave, a.waves.length);
+  assert.ok(readSave(JSON.stringify(g.save()))?.flags.includes("tale:teach"));
+  g.respawn();
+  fight();
+  assert.equal(taleOf(g), undefined);
+  assert.equal(boss().length, 1);
 });

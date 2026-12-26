@@ -1,7 +1,6 @@
-import { flies, isKeeper, roster, world, TILE, COLS, type Kind, type Point } from "./world";
+import { isKeeper, roster, world, TILE, COLS, type Kind, type Point } from "./world";
 import type { Bolt, Run } from "./run";
 import { keeperMoves, keeperRules } from "./keepers";
-import { silt, toll, veil, wick } from "./tide";
 
 /**
  * How everything in the prison fights.
@@ -98,6 +97,8 @@ export type Foe = Point & {
   rose: number;
   /** Times its footing has gone. Each one makes the next harder to earn. */
   broken: number;
+  /** Blows taken at arm's length lately. Magellan only puts up with so many. */
+  crowded: number;
   /** Magellan's three necks. */
   heads: Head[];
   /** Distance walked, so feet match the floor. */
@@ -136,7 +137,6 @@ export const bodies: Record<Kind, { w: number; h: number; heft: number; sees: nu
   guard: { w: 18, h: 66, heft: 1, sees: 430, walk: 62, poise: 0 },
   shield: { w: 24, h: 74, heft: 0.45, sees: 400, walk: 54, poise: 0 },
   wolf: { w: 30, h: 44, heft: 1.1, sees: 520, walk: 120, poise: 0 },
-  bat: { w: 20, h: 34, heft: 0.9, sees: 480, walk: 90, poise: 0 },
   white: { w: 32, h: 48, heft: 0.9, sees: 560, walk: 130, poise: 0 },
   axe: { w: 28, h: 72, heft: 0.35, sees: 440, walk: 58, poise: 0 },
   alpha: { w: 40, h: 104, heft: 0, sees: 2000, walk: 96, poise: 20 },
@@ -144,28 +144,36 @@ export const bodies: Record<Kind, { w: number; h: number; heft: number; sees: nu
   rhino: { w: 44, h: 112, heft: 0, sees: 2000, walk: 90, poise: 24 },
   sphinx: { w: 70, h: 150, heft: 0, sees: 2000, walk: 100, poise: 40 },
   hanny: { w: 26, h: 104, heft: 0, sees: 2000, walk: 140, poise: 33 },
+  teach: { w: 48, h: 141, heft: 0, sees: 2000, walk: 116, poise: 27 },
   venom: { w: 36, h: 136, heft: 0, sees: 2000, walk: 62, poise: 26 },
   demon: { w: 40, h: 150, heft: 0, sees: 2000, walk: 74, poise: 34 },
-  wick: { w: 20, h: 86, heft: 0.9, sees: 460, walk: 60, poise: 0 },
-  toll: { w: 32, h: 60, heft: 0.25, sees: 380, walk: 46, poise: 0 },
-  silt: { w: 24, h: 46, heft: 0.4, sees: 440, walk: 92, poise: 0 },
-  veil: { w: 28, h: 30, heft: 1, sees: 500, walk: 96, poise: 0 },
-  tally: { w: 38, h: 158, heft: 0, sees: 2000, walk: 78, poise: 30 },
 };
 
 /** The stretch of solid floor around a spawn, so no guard ever walks on air. */
-function patrol(x: number, y: number, flying: boolean) {
+function patrol(x: number, y: number) {
   const { solid } = world.grid;
   const footing = (px: number) => {
     const c = Math.floor(px / TILE);
     const r = Math.floor(y / TILE);
-    return flying ? solid[(r - 1) * COLS + c] === 0 : (solid[r * COLS + c] === 1 && solid[(r - 1) * COLS + c] === 0);
+    return solid[r * COLS + c] === 1 && solid[(r - 1) * COLS + c] === 0;
   };
   let lo = x;
   let hi = x;
   while (lo > x - 260 && footing(lo - 34)) lo -= 10;
   while (hi < x + 260 && footing(hi + 34)) hi += 10;
   return { lo, hi };
+}
+
+/** Cracked walls and doors are not in the rock grid. While one stands, it stops a foe as rock would. */
+const barriers = world.solids.filter((s) => s.breakBy || s.openWhen || s.closedWhen);
+function penned(e: Foe, g: Run, lo: number, hi: number): [number, number] {
+  const room = Math.max(34, bodies[e.kind].w + 8);
+  for (const s of barriers) {
+    if (s.y >= e.base.y || s.y + s.h <= e.base.y - bodies[e.kind].h || s.x > hi + room || s.x + s.w < lo - room || !g.solidActive(s)) continue;
+    if (e.base.x < s.x + s.w / 2) hi = Math.min(hi, s.x - room);
+    else lo = Math.max(lo, s.x + s.w + room);
+  }
+  return [lo, Math.max(lo, hi)];
 }
 
 export function makeFoe(id: string, kind: Kind, x: number, y: number, arenaId?: string): Foe {
@@ -177,8 +185,8 @@ export function makeFoe(id: string, kind: Kind, x: number, y: number, arenaId?: 
     id, kind, hp, max: hp, x, y, base: { x, y }, face: -1, boss, phase: 1,
     act: "idle", beat: "wind", clock: (seed % 100) / 60, span: 0, vx: 0, vy: 0,
     wait: 0.3 + (seed % 7) * 0.05, awake: false, poise: 0, recent: [], artNo: 0, artAt: -9, worn: 0, slow: 0, burn: 0, haste: 0, flash: 0,
-    hitAt: -9, hitDir: 1, launch: 0, chill: 0, frozen: 0, embers: 0, ...patrol(x, y, flies(kind)), arenaId,
-    mark: 0, count: 0, rose: 0, broken: 0, heads: [], stride: seed % 80, seed, struckHero: false, giant: 0,
+    hitAt: -9, hitDir: 1, launch: 0, chill: 0, frozen: 0, embers: 0, ...patrol(x, y), arenaId,
+    mark: 0, count: 0, rose: 0, broken: 0, crowded: 0, heads: [], stride: seed % 80, seed, struckHero: false, giant: 0,
   };
 }
 
@@ -187,7 +195,6 @@ export const roll = () => Math.random();
 
 /** Moves the common prisoners' keepers know. */
 const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
-  wick, toll, silt, veil,
   guard: {
     // Someone hiding on a ledge gets something thrown at them
     hurl: {
@@ -269,37 +276,7 @@ const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
       },
     },
   },
-  bat: {
-    gaze: {
-      clip: "shoot", wind: 0.66, live: 0.1, rest: 0.75, near: [110, 460], weight: 3, track: 0.72,
-      onWind: (e, g) => g.cue("parryGlint"),
-      // Aim settles before the shot, so the line you see is the line it takes
-      during: (e, g, u) => {
-        if (e.beat === "wind" && u < 0.72) e.mark = Math.atan2(g.y - 34 - (e.y - 14), g.x - e.x);
-      },
-      onLive: (e, g) => {
-        g.shoot({ kind: "shot", x: e.x + Math.cos(e.mark) * 20, y: e.y - 14 + Math.sin(e.mark) * 20,
-          dx: Math.cos(e.mark) * 560, dy: Math.sin(e.mark) * 560, r: 9, color: "#ff4d5c", life: 1.4, parry: true });
-        e.vx = -Math.cos(e.mark) * 190;
-        e.vy = -Math.sin(e.mark) * 130;
-      },
-    },
-    swoop: {
-      clip: "swoop", wind: 0.42, live: 0.72, rest: 0.5, near: [50, 300], weight: 2, parry: true, track: 0.8,
-      boxes: () => [[-20, -36, 24, 4]],
-      onLive: (e, g) => {
-        e.mark = clamp(g.y - 14, e.base.y - 60, e.base.y + 240);
-        e.count = e.y;
-        e.vx = e.face * clamp(Math.abs(g.x - e.x) * 2.5, 260, 560);
-      },
-      during: (e, _g, u) => {
-        if (e.beat === "live") {
-          e.y = e.count + (e.mark - e.count) * Math.sin(u * Math.PI);
-          e.vy = 0;
-        }
-      },
-    },
-  },
+
   axe: {
     // Someone hiding on a ledge gets something thrown at them
     hurl: {
@@ -412,6 +389,22 @@ function punish(e: Foe, g: Run) {
   return true;
 }
 
+/** Bounces off a keeper's head before it looks up. Two are a good idea, a third is a habit. */
+export const HOPS = 3;
+/** Ride a keeper's head, or eat above it, and it strikes straight up. It will even cut its own rest short to do it. */
+function swat(e: Foe, g: Run) {
+  if (!e.boss || g.onGround || !movesOf(e.kind).swat || helpless(e) || e.act === "notice" || e.act === "swat" || e.y < e.base.y - 2) return false;
+  const m = moveOf(e);
+  if (m && (e.beat === "live" || m.clip === "roar")) return false;
+  const above = e.y - bodies[e.kind].h * 0.5 - g.y;
+  if (above < 0 || above > 290 || Math.abs(g.x - e.x) > 150) return false;
+  if (g.hops < HOPS && g.focus < 0.1) return false;
+  // One more bounce earns another
+  g.hops = Math.min(g.hops, HOPS - 1);
+  useMove(e, g, "swat");
+  return true;
+}
+
 function choose(e: Foe, g: Run, anywhere = false) {
   const gap = Math.abs(g.x - e.x);
   const moves = movesOf(e.kind);
@@ -511,21 +504,16 @@ export function stepFoe(e: Foe, g: Run) {
   }
 
   const arena = e.arenaId ? world.arenaById[e.arenaId] : undefined;
-  const fly = flies(e.kind);
   let lo = arena ? arena.x + body.w + 12 : e.lo;
   let hi = arena ? arena.x + arena.w - body.w - 12 : e.hi;
   if (arena?.id === "gates") {
     lo = world.metrics.gatesPierX1 + 50;
     hi = world.metrics.gatesPierX2 - 50;
   }
+  [lo, hi] = penned(e, g, lo, hi);
   if (arena?.id === "lift") {
-    // Bats ride up with it too, or they would be left behind and the wave could never end
-    const deck = fly ? g.liftY - 145 : g.liftY;
-    if (fly) {
-      e.y += deck - e.base.y;
-      e.mark += deck - e.base.y;
-    } else if (e.y >= e.base.y - 0.5) e.y = deck;
-    e.base.y = deck;
+    if (e.y >= e.base.y - 0.5) e.y = g.liftY;
+    e.base.y = g.liftY;
   }
 
   // However angry it gets, a wind-up is never shorter than a person can answer
@@ -534,7 +522,7 @@ export function stepFoe(e: Foe, g: Run) {
   e.clock += t;
   const far = g.x - e.x;
   const gap = Math.abs(far);
-  const level = Math.abs(g.y - e.y) < (e.boss ? 420 : fly ? 260 : arena && (e.kind === "wolf" || e.kind === "white") ? 220 : 130);
+  const level = Math.abs(g.y - e.y) < (e.boss ? 420 : arena && (e.kind === "wolf" || e.kind === "white") ? 220 : 130);
   const u = e.span ? Math.min(1, e.clock / e.span) : 0;
 
   keeperRules[e.kind]?.tick?.(e, g, t);
@@ -562,7 +550,7 @@ export function stepFoe(e: Foe, g: Run) {
       g.spawnBurst(e.x, e.y - body.h / 2, 40, "#ffe9bd", { speed: 520, up: 90, size: 5, life: 0.9, kind: "silk", gravity: 90 });
       g.felled(e);
     }
-    settle(e, lo, hi, fly, g);
+    settle(e, lo, hi, g);
     return;
   }
   // The floor feels a body arrive
@@ -580,7 +568,7 @@ export function stepFoe(e: Foe, g: Run) {
         e.wait = e.boss ? 0.35 : 0.3;
       }
     }
-    settle(e, lo, hi, fly, g);
+    settle(e, lo, hi, g);
     return;
   }
 
@@ -590,6 +578,7 @@ export function stepFoe(e: Foe, g: Run) {
   if (overlaps(g, e.x - girth, e.y - body.h * 0.86, e.x + girth, e.y - 4))
     g.damage(1, e.kind === "venom" || e.kind === "demon", false, e.x);
 
+  if (swat(e, g)) return settle(e, lo, hi, g);
   const m = moveOf(e);
   if (m) {
     if (e.beat === "wind") {
@@ -657,7 +646,7 @@ export function stepFoe(e: Foe, g: Run) {
     }
   } else roam(e, g, t, far, gap, level, lo, hi);
 
-  settle(e, lo, hi, fly, g);
+  settle(e, lo, hi, g);
 }
 
 const airborneClip = (m: Move) => m.clip === "leap" || m.clip === "pounce" || m.clip === "plunge";
@@ -665,7 +654,6 @@ const airborneClip = (m: Move) => m.clip === "leap" || m.clip === "pounce" || m.
 /** Everything between attacks: pacing, noticing, closing in, circling, giving up. */
 function roam(e: Foe, g: Run, t: number, far: number, gap: number, level: boolean, lo: number, hi: number) {
   const body = bodies[e.kind];
-  const fly = flies(e.kind);
   if (!e.awake) {
     const facing = far * e.face > 0 || gap < 110;
     if (e.arenaId || (gap < body.sees && level && facing)) {
@@ -674,10 +662,6 @@ function roam(e: Foe, g: Run, t: number, far: number, gap: number, level: boolea
       return;
     }
     // On its rounds
-    if (fly) {
-      e.vx += (Math.cos(g.time * 0.8 + e.seed) * 46 - e.vx) * 0.06;
-      return;
-    }
     if (e.act === "idle") {
       e.vx *= 0.8;
       if (e.clock > 1.1 + (e.seed % 5) * 0.3) setAct(e, "walk");
@@ -702,13 +686,13 @@ function roam(e: Foe, g: Run, t: number, far: number, gap: number, level: boolea
       setAct(e, "idle");
       return;
     }
-  } else if (!fly) e.mark = 0;
+  } else e.mark = 0;
 
   e.wait -= t;
   const dir = Math.sign(far) || 1;
   if (dir !== e.face) {
     // A shield is slow to come round. That is how you beat it.
-    if (e.kind === "shield" || e.kind === "axe" || e.kind === "toll") {
+    if (e.kind === "shield" || e.kind === "axe") {
       setAct(e, "turn", e.kind === "shield" ? 0.34 : 0.22);
       return;
     }
@@ -716,7 +700,7 @@ function roam(e: Foe, g: Run, t: number, far: number, gap: number, level: boolea
   }
   if (e.act === "idle") setAct(e, "walk");
 
-  const rest = keeperRules[e.kind]?.keep?.(e) ?? (fly ? 190 : e.kind === "wolf" || e.kind === "white" ? 170 : e.kind === "shield" ? 70 : e.kind === "wick" ? 128 : 88);
+  const rest = keeperRules[e.kind]?.keep?.(e) ?? (e.kind === "wolf" || e.kind === "white" ? 170 : e.kind === "shield" ? 70 : 88);
   let want = 0;
   if (e.plan) {
     // Decided already: it comes to you, or gives ground, until the blow fits
@@ -724,18 +708,14 @@ function roam(e: Foe, g: Run, t: number, far: number, gap: number, level: boolea
     want = gap > b - 12 ? dir * 1.5 : gap < a + 12 ? -dir * 1.3 : 0;
     e.plan.left -= t;
   } else if (gap > rest + 26) want = dir;
-  else if (gap < rest - 40 && (e.boss || e.kind === "wolf" || e.kind === "white" || fly)) want = -dir * 0.7;
+  else if (gap < rest - 40 && (e.boss || e.kind === "wolf" || e.kind === "white")) want = -dir * 0.7;
   else if (e.kind === "wolf" || e.kind === "white") want = Math.sin(g.time * 2.1 + e.seed) > 0 ? 0.55 : -0.55;
   const speed = body.walk * (e.phase > 1 ? 1.15 : 1) * (e.haste > 0 ? 1.4 : 1) * (e.slow > 0 ? 0.6 : 1);
-  e.vx += (want * speed - e.vx) * (fly ? 0.07 : 0.16);
-  if (fly) {
-    const hover = clamp(g.y - 150 + Math.sin(g.time * 2.6 + e.seed) * 16, e.base.y - 130, e.base.y + 130);
-    e.vy += ((hover - e.y) * 3.4 - e.vy) * 0.08;
-  }
+  e.vx += (want * speed - e.vx) * 0.16;
 
   // Out of a blade's reach, but not out of a throw's
   const perched = !!e.arenaId && !level && g.onGround && g.y < e.y - 90 && e.y - g.y < 330 && gap < 520 && !!movesOf(e.kind).hurl;
-  if (e.wait > 0 || (!level && !perched) || (e.y < e.base.y - 1 && !fly)) return;
+  if (e.wait > 0 || (!level && !perched) || e.y < e.base.y - 1) return;
   // Two keepers share one turn, so you are never asked to dodge both at once
   if (e.boss && g.enemies.some((o) => o !== e && o.boss && moveOf(o) && o.beat !== "rest")) {
     e.wait = 0.16;
@@ -773,7 +753,7 @@ function roam(e: Foe, g: Run, t: number, far: number, gap: number, level: boolea
 }
 
 /** Gravity, floors, walls, knockback and footsteps. */
-function settle(e: Foe, lo: number, hi: number, fly: boolean, g: Run) {
+function settle(e: Foe, lo: number, hi: number, g: Run) {
   if (e.launch) {
     e.x += e.launch * dt;
     e.launch = Math.abs(e.launch) < 24 ? 0 : e.launch * 0.82;
@@ -785,12 +765,7 @@ function settle(e: Foe, lo: number, hi: number, fly: boolean, g: Run) {
     keeperRules[e.kind]?.wall?.(e, g);
     if (Math.abs(e.vx) > 0) e.vx = 0;
   }
-  if (fly) {
-    if (moveOf(e)?.clip !== "swoop") e.y += e.vy * dt;
-    e.vy *= 0.97;
-    if (e.act === "stun") e.vy += 26;
-    e.y = clamp(e.y, e.base.y - 170, e.base.y + 260);
-  } else if (e.y < e.base.y || e.vy < 0) {
+  if (e.y < e.base.y || e.vy < 0) {
     e.vy += GRAVITY * dt;
     e.y += e.vy * dt;
     if (e.y >= e.base.y) {

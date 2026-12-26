@@ -17,12 +17,12 @@ export const ARCADE_GAMES: readonly ArcadeGame[] = [
   {
     id: "king",
     title: "King of the Seas",
-    genre: "Open-sea adventure",
+    genre: "Naval action adventure",
     detail:
-      "Capture three forts, recruit crew, and duel Captain Reynard on the open Grand Line.",
-    art: "/images/arcade-posters/dawn.webp",
-    focus: [0.86, 0.42],
-    scoreKey: "grand-line:sea-world",
+      "Pick your ship, sail through three seas, dodge and parry broadsides, break three Navy strongholds and take the crown.",
+    art: "/images/arcade-posters/king.webp",
+    focus: [0.97, 0.5],
+    scoreKey: "grand-line:king-voyage",
     record: (score) => `฿${score}M bounty`,
     accent: "#D97706",
   },
@@ -42,13 +42,13 @@ export const ARCADE_GAMES: readonly ArcadeGame[] = [
   {
     id: "davy",
     title: "Davy Back Fight",
-    genre: "One-on-one minigames",
+    genre: "Thirty one-on-one duels",
     detail:
-      "Duel a rival bot across eight rapid-fire minigames or wager your crew against Goldjaw.",
+      "Fight rival pirates in thirty different duels, or stake your crew in a tournament against Goldjaw.",
     art: "/images/arcade-posters/crew.webp",
     portraits: [4, 0, 15],
     scoreKey: "arcade:davy:wins",
-    record: (score) => `${score} event ${score === 1 ? "win" : "wins"}`,
+    record: (score) => `${score} ${score === 1 ? "win" : "wins"} in one run`,
     accent: "#D91B7A",
   },
 ];

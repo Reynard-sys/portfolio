@@ -9,9 +9,9 @@ export const BOSS_NAMES: Record<string, string> = {
   rhino: "Minorhinoceros",
   sphinx: "Sphinx",
   hanny: "Hannyabal",
+  teach: "Blackbeard",
   venom: "Magellan",
   demon: "Venom Demon Magellan",
-  tally: "The Tallyman",
 };
 
 export const BIOME_COLOR: Record<Biome, { fill: string; stroke: string; contour: string }> = {
@@ -76,7 +76,7 @@ export function MiniMap({ g, onOpenMap }: { g: Run; onOpenMap?: () => void }) {
       h.type !== "soar" &&
       h.type !== "updraft" &&
       h.type !== "saw" &&
-      h.type !== "wingmould" &&
+      h.type !== "watchSnail" &&
       h.type !== "spring"
     ) {
       return false;
@@ -165,13 +165,11 @@ export function MiniMap({ g, onOpenMap }: { g: Run; onOpenMap?: () => void }) {
               width={p.w}
               height={28}
               fill={
-                p.kind === "rest"
-                  ? "#67fad0"
-                  : p.kind === "lift"
-                    ? "#ffd666"
-                    : p.kind === "crumble"
-                      ? "#e39f64"
-                      : "#cfe0ed"
+                p.kind === "lift"
+                  ? "#ffd666"
+                  : p.kind === "crumble"
+                    ? "#e39f64"
+                    : "#cfe0ed"
               }
               opacity={0.85}
             />
@@ -208,7 +206,7 @@ export function MiniMap({ g, onOpenMap }: { g: Run; onOpenMap?: () => void }) {
               </g>
             );
           }
-          if (h.type === "wingmould") {
+          if (h.type === "watchSnail") {
             const pos = hazardPos(h, g.time);
             return (
               <polygon

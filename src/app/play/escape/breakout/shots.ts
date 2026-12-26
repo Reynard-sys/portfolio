@@ -11,7 +11,7 @@ export type Bolt = Point & {
    * the floor, axe comes back, rock falls. The rest are the hero's own techniques.
    */
   kind:
-    | "shot" | "blob" | "pool" | "chloro" | "gas" | "wave" | "wheel" | "axe" | "rock"
+    | "shot" | "blob" | "pool" | "chloro" | "gas" | "wave" | "wheel" | "axe" | "rock" | "shade" | "wreckage"
     | "fist" | "gatling" | "hiken" | "firefly" | "pillar" | "crescent" | "beam" | "magatama" | "bird" | "partisan" | "vortex" | "debris";
   dx: number;
   dy: number;
@@ -88,9 +88,10 @@ export function stepShots(g: Run) {
     b.y += b.dy * dt;
 
     const grounded = b.kind === "pool" || b.kind === "wave" || b.kind === "wheel" || b.kind === "gas" || b.kind === "pillar" || b.kind === "vortex";
-    if ((b.kind === "rock" || b.kind === "blob" || b.kind === "chloro" || b.kind === "firefly") && b.y >= b.floor - 8) {
+    const cast = b.kind === "shade" || b.kind === "wreckage";
+    if ((cast || b.kind === "rock" || b.kind === "blob" || b.kind === "chloro" || b.kind === "firefly") && b.y >= b.floor - 8) {
       b.life = 0;
-      if (b.kind === "rock") g.thud(b.x, b.floor, 9, 0.12);
+      if (b.kind === "rock" || b.kind === "wreckage") g.thud(b.x, b.floor, 9, 0.12);
       else if (b.kind === "chloro") gas(g, b);
       else if (b.kind === "blob")
         g.shoot({ kind: "pool", x: b.x, y: b.floor - 6, dx: 0, dy: 0, r: 40, color: b.color, life: 1.9, parry: false, element: true });
@@ -149,7 +150,7 @@ export function stepShots(g: Run) {
     } else {
       const before = g.hp;
       g.damage(1, b.element, false, b.dx ? g.x - b.dx : b.x);
-      if (g.hp < before && (b.kind === "shot" || b.kind === "blob")) b.life = 0;
+      if (g.hp < before && (cast || b.kind === "shot" || b.kind === "blob")) b.life = 0;
       if (b.kind === "chloro") b.life = 0;
     }
   }

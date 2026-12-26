@@ -1,165 +1,365 @@
-import { arc, Duel, flight } from "./duels";
-import s from "./davy.module.css";
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CircleHelp, Pause, Play, RotateCcw, Volume2, VolumeX, LogOut } from "lucide-react";
+import { entry, type Trial } from "./bouts/roster";
+import type { BoutOptions } from "./core/bout";
+import type { Temper } from "./core/mind";
+import { cast } from "./core/cast";
+import { Hands } from "./core/input";
+import { Runner } from "./core/runner";
+import type { Hud, Meter } from "./core/scene";
+import { defaults, loadSettings, saveSettings, settings, speeds, type Settings } from "./core/settings";
+import { sound } from "./core/sound";
+import { Stage, useFonts as adoptFonts } from "./core/stage";
+import Lesson from "./Lesson";
+import { Portrait } from "./Portrait";
+import { pirates } from "./tournament";
+import s from "./arena.module.css";
 
-const ink = "#12162f";
-function Sea() {
+export type Match = {
+  trial: Trial;
+  player: number;
+  rival: number;
+  skill: number;
+  temper: Temper;
+  seed: string;
+  edge: BoutOptions["edge"];
+  /** Shown under the names, for example "Match point". */
+  note?: string;
+  /** Straight back in: no three-count. */
+  quick?: boolean;
+};
+const muteKey = "arcade:davy:muted";
+
+type Props = {
+  match: Match;
+  done: (won: boolean, reason: string) => void;
+  quit: () => void;
+  quitLabel: string;
+  /** Lets a second mind play the left side. Development only. */
+  pilot?: number;
+};
+
+export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
+  const info = entry(match.trial);
+  const root = useRef<HTMLDivElement>(null),
+    canvas = useRef<HTMLCanvasElement>(null),
+    bar = useRef<HTMLDivElement>(null),
+    deck = useRef<HTMLDivElement>(null),
+    middle = useRef<HTMLElement>(null),
+    hint = useRef<HTMLParagraphElement>(null);
+  const runner = useRef<Runner | null>(null),
+    hands = useRef<Hands | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [paused, setPaused] = useState(false);
+  const [lesson, setLesson] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [touch, setTouch] = useState(false);
+  const [attempt, retry] = useState(0);
+  const [options, setOptions] = useState<Settings>(defaults);
+  const change = (next: Partial<Settings>) => {
+    setOptions(saveSettings(next));
+    sound.level();
+  };
+  const finish = useRef(done);
+  finish.current = done;
+
+  const hold = useCallback((on: boolean) => {
+    setPaused(on);
+    if (!on) setLesson(false);
+    runner.current?.pause(on);
+    if (on) sound.stopBand();
+    else {
+      sound.wake();
+      if (!entry(match.trial).quiet) sound.startBand(entry(match.trial).stat - 2);
+    }
+  }, [match.trial]);
+
+  useEffect(() => {
+    setOptions(loadSettings());
+    sound.level();
+    try {
+      const off = localStorage.getItem(muteKey) === "1";
+      setMuted(off);
+      sound.mute(off);
+    } catch {}
+    setTouch(matchMedia("(pointer: coarse)").matches);
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    const holder = root.current!,
+      surface = canvas.current!;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    adoptFonts(document.body);
+    loadSettings();
+    const stage = new Stage(surface, calm || !settings.shake);
+    const mine = (hands.current = new Hands(window));
+    const label = (d: "keys" | "touch" | "pad") => (stage.names = d === "keys" ? { a: "J", b: "K" } : d === "pad" ? { a: "A", b: "B" } : { a: "Red", b: "Blue" });
+    label(matchMedia("(pointer: coarse)").matches ? "touch" : "keys");
+    mine.onDevice = (d) => {
+      label(d);
+      setTouch(d === "touch");
+    };
+    const fit = () => {
+      const box = holder.getBoundingClientRect(),
+        tall = box.height > box.width,
+        // Sideways phones: thumbs cover the lower corners, so the action stays between them.
+        thumbs = !tall && holder.dataset.touch === "true" && box.height < 560;
+      // Duels without steering have no stick to keep clear of.
+      const still = info.move === "none";
+      stage.inset = {
+        top: (bar.current?.offsetHeight ?? 60) + 6,
+        right: thumbs ? (holder.dataset.swap === "true" && still ? 0 : 176) : 0,
+        bottom: tall ? (deck.current?.offsetHeight ?? 0) : 0,
+        left: thumbs ? (holder.dataset.swap === "true" ? 176 : still ? 0 : 96) : 0,
+      };
+      stage.resize(box.width, box.height, Math.min(devicePixelRatio || 1, 2));
+    };
+    const watch = new ResizeObserver(fit);
+    watch.observe(holder);
+    if (deck.current) watch.observe(deck.current);
+    const hide = () => {
+      if (document.hidden && runner.current && !runner.current.paused) hold(true);
+    };
+    document.addEventListener("visibilitychange", hide);
+    setState("loading");
+    Promise.all([
+      info.load(),
+      cast.load([match.player, match.rival]),
+      cast.loadArt(["stages/" + info.place, "props_food", "props_sea", "props_table", "props_loot"]),
+    ]).then(([{ default: kit }]) => {
+      if (!live) return;
+      fit();
+      const bout = kit.make({ seed: match.seed, edge: match.edge });
+      const mind = kit.mind(bout, 1, match.skill, match.temper, match.seed);
+      const scene = new kit.Scene(bout, stage, cast, sound, [match.player, match.rival]);
+      const second = pilot === undefined ? undefined : kit.mind(bout, 0, pilot, { bold: 0.5, patient: 0.5, sly: 0.5 }, match.seed + "pilot");
+      const run = (runner.current = new Runner(bout, mind, scene, stage, mine, sound, {
+        hud: (h, score) => draw(h, score),
+        done: (won, reason) => finish.current(won, reason),
+      }, second, match.quick));
+      mine.onPause = () => hold(!run.paused);
+      setState("ready");
+      sound.wake();
+      sound.heat = 0.2;
+      if (!info.quiet) sound.startBand(info.stat - 2);
+      cast.warm(stage.pen, [match.player, match.rival]);
+      run.start();
+      if (process.env.NODE_ENV !== "production") Object.assign(window, { davy: { bout, scene, stage, run } });
+    }, () => live && setState("failed"));
+
+    // The HUD changes sixty times a second, so it writes to the page directly instead of re-rendering React.
+    const was = new Map<string, string>();
+    const put = (key: string, value: string, write: () => void) => {
+      if (was.get(key) === value) return;
+      was.set(key, value);
+      write();
+    };
+    const meter = (el: HTMLElement | null, m: Meter | undefined, key: string) => {
+      if (!el) return;
+      put(key + "on", String(!!m), () => (el.hidden = !m));
+      if (!m) return;
+      const v = Math.max(0, Math.min(1, m.value)).toFixed(3);
+      put(key, v, () => {
+        el.style.setProperty("--v", v);
+        el.setAttribute("aria-valuenow", String(Math.round(Number(v) * 100)));
+      });
+      put(key + "t", m.tone ?? "", () => el.style.setProperty("--tone", m.tone ?? "#35c46b"));
+      put(key + "h", String(!!m.hot), () => (el.dataset.hot = String(!!m.hot)));
+      put(key + "l", m.label, () => {
+        el.setAttribute("aria-label", m.label);
+        el.firstElementChild!.textContent = m.label;
+      });
+    };
+    function draw(h: Hud, score: [number, number]) {
+      const at = bar.current;
+      if (!at) return;
+      put("mid", h.middle, () => {
+        if (!middle.current) return;
+        middle.current.textContent = h.middle;
+        middle.current.dataset.long = String(h.middle.length > 4);
+      });
+      put("hint", h.hint ?? "", () => hint.current && (hint.current.textContent = h.hint ?? ""));
+      for (const side of [0, 1] as const) {
+        meter(at.querySelector(`[data-meter="${side}0"]`), h.meters[side][0], "m" + side + "0");
+        meter(at.querySelector(`[data-meter="${side}1"]`), h.meters[side][1], "m" + side + "1");
+        const pips = h.goal > 0 && h.goal <= 7;
+        put("score" + side, score[side] + "/" + h.goal, () => {
+          const el = at.querySelector<HTMLElement>(`[data-score="${side}"]`)!;
+          el.setAttribute("aria-label", `${side ? "Rival" : "You"}: ${score[side]}`);
+          el.replaceChildren(...(pips
+            ? Array.from({ length: h.goal }, (_, i) => Object.assign(document.createElement("i"), { className: i < score[side] ? s.won : "" }))
+            : h.goal ? [Object.assign(document.createElement("b"), { textContent: String(score[side]) })] : []));
+        });
+      }
+    }
+    return () => {
+      live = false;
+      runner.current?.stop();
+      runner.current = null;
+      mine.dispose();
+      watch.disconnect();
+      document.removeEventListener("visibilitychange", hide);
+      sound.stopBand();
+    };
+  }, [match, info, attempt, hold, pilot]);
+
+  const button = (which: "a" | "b") => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      e.currentTarget.dataset.down = "true";
+      sound.wake();
+      hands.current?.press(which, true);
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.currentTarget.dataset.down = "false";
+      hands.current?.press(which, false);
+    },
+    onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.currentTarget.dataset.down = "false";
+      hands.current?.press(which, false);
+    },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    tabIndex: -1,
+  });
+  const home = useRef({ x: 0, y: 0, dx: 0, dy: 0 });
+  const stick = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      sound.wake();
+      // The stick comes to the thumb, not the thumb to the stick.
+      const ring = e.currentTarget.firstElementChild!.getBoundingClientRect(),
+        zone = e.currentTarget.getBoundingClientRect();
+      const hold = (at: number, low: number, high: number, half: number) => Math.max(low + half, Math.min(high - half, at));
+      const x = hold(e.clientX, zone.left, zone.right, ring.width / 2),
+        y = hold(e.clientY, zone.top, zone.bottom, ring.height / 2);
+      const was = home.current.dx || home.current.dy ? home.current : { dx: 0, dy: 0 };
+      const dx = was.dx + x - ring.left - ring.width / 2,
+        dy = was.dy + y - ring.top - ring.height / 2;
+      home.current = { x, y, dx, dy };
+      e.currentTarget.style.setProperty("--dx", dx + "px");
+      e.currentTarget.style.setProperty("--dy", dy + "px");
+      steer(e);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) steer(e);
+    },
+    onPointerUp: rest,
+    onPointerCancel: rest,
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  };
+  function steer(e: React.PointerEvent<HTMLDivElement>) {
+    // Drop the unused axis first, or a diagonal thumb would lose speed.
+    let x = info.move === "y" ? 0 : (e.clientX - home.current.x) / 42,
+      y = info.move === "x" ? 0 : (e.clientY - home.current.y) / 42;
+    const far = Math.hypot(x, y);
+    if (far > 1) {
+      x /= far;
+      y /= far;
+    }
+    const dead = (n: number) => (Math.abs(n) < 0.22 ? 0 : n);
+    if (hands.current) Object.assign(hands.current.touch, { x: dead(x), y: dead(y) });
+    e.currentTarget.style.setProperty("--x", String(x));
+    e.currentTarget.style.setProperty("--y", String(y));
+  }
+  function rest(e: React.PointerEvent<HTMLDivElement>) {
+    if (hands.current) Object.assign(hands.current.touch, { x: 0, y: 0 });
+    e.currentTarget.style.setProperty("--x", "0");
+    e.currentTarget.style.setProperty("--y", "0");
+  }
+  function toggleSound() {
+    const next = !muted;
+    setMuted(next);
+    sound.mute(next);
+    try {
+      localStorage.setItem(muteKey, next ? "1" : "0");
+    } catch {}
+  }
+
   return (
-    <>
-      <rect width="580" height="254" fill="#8ce6ff" />
-      <circle cx="458" cy="34" r="26" fill="#fff697" />
-      <path
-        d="M0 58q27 -22 47 -11q23 -52 61 -13q28 -11 46 20h34v18H0 M347 63q27 -29 56 -15q41 -37 68 1h57q36 -18 52 -4v42H345"
-        fill="#fffce5"
-      />
-      <path
-        d="M0 94l32 -12 52 6 38 -32 28 8 42 25 40 -4 45 22 73 -17 36 -30 27 7 23 26 92 -32 52 18v51H0"
-        fill="#43aba7"
-      />
-      <path d="M0 98h580v156H0" fill="#20bad4" />
-      <path d="M0 111h580v30H0 M0 193h580v61H0" fill="#0091c5" />
-      {Array.from({ length: 51 }, (_, i) => (
-        <path
-          key={i}
-          d={`M${(i * 127) % 580} ${104 + ((i * 29) % 146)}q6 6 13 0q6 6 12 0`}
-          fill="none"
-          stroke="#b7ffef"
-          strokeWidth="3"
-          opacity=".69"
-        />
-      ))}
-    </>
-  );
-}
-export function Regatta({ game: g }: { game: Duel }) {
-  return (
-    <svg
-      viewBox="0 0 580 254"
-      className={s.arena}
-      role="img"
-      aria-label="Your red ship and the bot’s blue ship racing to the checkered flag"
-    >
-      <Sea />
-      <path d="M0 0q290 65 580 0" fill="none" stroke={ink} strokeWidth="3" />
-      {Array.from({ length: 21 }, (_, i) => {
-        const x = i * 28 + 6;
-        return (
-          <path
-            key={i}
-            d={`M${x} ${((130 * x) / 580) * (1 - x / 580)} l10 17 10 -17z`}
-            fill={["#ff5041", "#ffda48", ink][i % 3]}
-          />
-        );
-      })}
-      <path d="M0 155h580" stroke="#fff" strokeWidth="3" strokeDasharray="14 8" />
-      <path d="M537 42v212" stroke={ink} strokeWidth="6" />
-      {Array.from({ length: 42 }, (_, i) => (
-        <rect
-          key={i}
-          x={537 + (i % 2) * 10}
-          y={44 + Math.floor(i / 2) * 10}
-          width="10"
-          height="10"
-          fill={(i + Math.floor(i / 2)) % 2 ? ink : "#fff"}
-        />
-      ))}
-      {g.points.map((n, i) => (
-        <g
-          key={i}
-          className={s.ship}
-          style={{ transform: `translate(${8 + (444 * n) / g.goal}px,${40 + 94 * i}px)` }}
-        >
-          <path d="M-26 85l53 1 -43 -9 62 4 34 10z" fill="white" />
-          <svg
-            width="94"
-            height="94"
-            viewBox={i ? "0 100 100 100" : "100 0 100 100"}
-            overflow="hidden"
-          >
-            <image href="/arcade/fleet.webp" width="300" height="300" />
-          </svg>
-        </g>
-      ))}
-    </svg>
-  );
-}
-export function Archery({ game: g }: { game: Duel }) {
-  return (
-    <svg
-      viewBox="0 0 580 254"
-      className={s.arena}
-      role="img"
-      aria-label="Your bow above the bot’s bow. Aim the dotted arc at the center of the floating target."
-    >
-      <Sea />
-      {[0, 1].map((i) => {
-        const shot = g.shots[i],
-          power = g.power(i);
-        const progress = shot ? Math.min(1, (g.time - shot.at) / flight) : 0;
-        const tip = arc(power, g.wind, progress);
-        const angle =
-          (Math.atan2(
-            (2 * progress - 1) * 4 * (27 + 54 * power),
-            100 + 385 * power + 2 * progress * g.wind,
-          ) *
-            180) /
-          Math.PI;
-        const color = i ? "#a785ff" : "#ff5140";
-        return (
-          <g key={i} transform={`translate(0,${i * 126})`}>
-            <rect y="114" width="580" height="12" fill="#176e9d" />
-            <path d="M0 113h105l-13 13H0" fill="#6c3420" stroke={ink} strokeWidth="4" />
-            <g transform={`translate(${g.target},110)`}>
-              <ellipse rx="60" ry="13" fill="#fa4437" stroke={ink} strokeWidth="3" />
-              <ellipse rx="40" ry="10" fill="#fffef0" />
-              <ellipse rx="18" ry="7" fill="#ffc826" />
-              <path d="M0 -23v-32l-21 7 21 7" fill={color} stroke={ink} strokeWidth="3" />
-            </g>
-            <g transform={`translate(56 100) rotate(-36)`} stroke={ink} strokeWidth="4" fill="none">
-              <path d="M-12 -30Q32 0 -12 30" strokeWidth="9" />
-              <path d="M-12 -30Q32 0 -12 30" stroke={color} strokeWidth="5" />
-              <path d={`M-12 -30L${-12 - power * 23} 0 -12 30`} strokeWidth="2" />
-            </g>
-            {!shot &&
-              Array.from({ length: 21 }, (_, j) => {
-                const a = arc(power, g.wind, j / 20);
-                return (
-                  <circle
-                    key={j}
-                    cx={a.x}
-                    cy={a.y}
-                    r={j === 20 ? 6 : 2.7}
-                    fill={j === 20 ? color : ink}
-                    stroke="white"
-                  />
-                );
-              })}
-            {shot && (
-              <g
-                transform={`translate(${tip.x} ${tip.y}) rotate(${angle})`}
-                stroke={ink}
-                strokeWidth="3"
-              >
-                <path d="M0 0h-48" />
-                <path d="M0 0l-10 -4v8z M-34 0l-10 -6h-10l4 6 -4 6h10z" fill={color} />
-              </g>
-            )}
-            {shot?.landed && (
-              <text
-                x={g.target + 34}
-                y="66"
-                fontSize="27"
-                fontWeight="900"
-                stroke="white"
-                strokeWidth="5"
-                paintOrder="stroke"
-                fill={ink}
-              >
-                +{shot.score}
-              </text>
-            )}
-          </g>
-        );
-      })}
-    </svg>
+    <div className={s.arena} ref={root} data-touch={touch} data-swap={options.swap} data-state={state}>
+      <canvas ref={canvas} role="img" aria-label={`${info.name}: ${pirates[match.player][0]} against ${pirates[match.rival][0]}. ${info.goal}`} />
+      <div className={s.bar} ref={bar}>
+        {([0, 1] as const).map((side) => (
+          <div key={side} className={s.side} data-side={side}>
+            <Portrait id={side ? match.rival : match.player} className={s.face} />
+            <div className={s.stack}>
+              <div className={s.name}>
+                <strong>{pirates[side ? match.rival : match.player][0]}</strong>
+                <span className={s.pips} data-score={side} role="img" />
+              </div>
+              <div className={s.meter} data-meter={side + "0"} role="meter" aria-valuemin={0} aria-valuemax={100} hidden><span /></div>
+              <div className={s.meter} data-meter={side + "1"} data-thin role="meter" aria-valuemin={0} aria-valuemax={100} hidden><span /></div>
+            </div>
+          </div>
+        ))}
+        <b className={s.middle} ref={middle} />
+      </div>
+      <p className={s.hint} ref={hint} aria-live="polite" />
+      <div className={s.tools}>
+        <button onClick={toggleSound} aria-label={muted ? "Turn sound on" : "Turn sound off"} aria-pressed={muted}>
+          {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+        </button>
+        <button onClick={() => hold(true)} aria-label="Pause">
+          <Pause size={18} />
+        </button>
+      </div>
+      <div className={s.deck} ref={deck}>
+        {info.move !== "none" && (
+          <div className={s.zone} {...stick} aria-hidden="true">
+            <div className={s.stick} data-axis={info.move}><i /></div>
+          </div>
+        )}
+        <div className={s.pads}>
+          {info.b && (
+            <button className={s.b} {...button("b")}>
+              {info.b.replace(/ \(.*\)/, "")}
+            </button>
+          )}
+          <button className={s.a} {...button("a")}>
+            {info.a.replace(/ \(.*\)/, "")}
+          </button>
+        </div>
+      </div>
+      {state === "loading" && <div className={s.veil} role="status">Raising the flags…</div>}
+      {state === "failed" && (
+        <div className={s.veil} role="alert">
+          <h2>This duel did not load</h2>
+          <p>Check your connection, then try again.</p>
+          <div className={s.row}>
+            <button onClick={() => retry((n) => n + 1)} autoFocus><RotateCcw size={18} /> Try again</button>
+            <button onClick={quit}>{quitLabel}</button>
+          </div>
+        </div>
+      )}
+      {paused && (
+        <div className={s.veil} role="dialog" aria-label="Paused" aria-modal="true" inert={lesson}>
+         <div className={s.panel}>
+          <h2>Paused</h2>
+          <dl className={s.keys}>
+            {info.move !== "none" && <><dt>{info.move === "x" ? "← →" : info.move === "y" ? "↑ ↓" : "Arrows"}</dt><dd>{info.steer}</dd></>}
+            <dt>J</dt><dd>{info.a}</dd>
+            {info.b && <><dt>K</dt><dd>{info.b}</dd></>}
+          </dl>
+          <div className={s.options}>
+            <label>Music <input type="range" min={0} max={1} step={0.1} value={options.music} onChange={(e) => change({ music: Number(e.target.value) })} /></label>
+            <label>Effects <input type="range" min={0} max={1} step={0.1} value={options.effects} onChange={(e) => change({ effects: Number(e.target.value) })} onPointerUp={() => sound.play("hit", 0.6)} /></label>
+            <label>Speed <select value={options.speed} onChange={(e) => change({ speed: Number(e.target.value) })}>{speeds.map((v) => <option key={v} value={v}>{Math.round(v * 100)}%</option>)}</select></label>
+            <label>Shake and flashes <input type="checkbox" checked={options.shake} onChange={(e) => { change({ shake: e.target.checked }); runner.current?.calm(!e.target.checked); }} /></label>
+            {touch && <label>Left-handed <input type="checkbox" checked={options.swap} onChange={(e) => change({ swap: e.target.checked })} /></label>}
+          </div>
+          <div className={s.row}>
+            <button className={s.hot} onClick={() => hold(false)} autoFocus><Play size={18} /> Keep fighting</button>
+            <button onClick={() => setLesson(true)}><CircleHelp size={18} /> How to play</button>
+            <button onClick={quit}><LogOut size={18} /> {quitLabel}</button>
+          </div>
+         </div>
+        </div>
+      )}
+      {paused && lesson && <Lesson trial={match.trial} player={match.player} rival={match.rival} go={() => setLesson(false)} label="Back" />}
+    </div>
   );
 }

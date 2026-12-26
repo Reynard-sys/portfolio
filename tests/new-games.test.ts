@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { Cup, puzzle, trueCount } from "../src/app/play/davy/tournament";
 import { createCamState, updateCamera } from "../src/app/play/escape/camera";
 import { Escape, fruits, type Fruit } from "../src/app/play/escape/engine";
 import {
@@ -11,103 +10,6 @@ import {
   pickGamepad,
   type GamepadLike,
 } from "../src/app/play/escape/gamepad";
-import { randomStream } from "../src/app/play/voyage";
-
-function draft() {
-  const c = new Cup("seven crews");
-  for (const id of c.offers.slice(0, 3)) c.draft(id);
-  c.begin();
-  return c;
-}
-function playEvent(c: Cup, win: boolean) {
-  const id = c.crew.find((n) => n !== c.rested)!;
-  c.enter(id);
-  assert.equal(c.screen, "play");
-  assert.ok(c.difficulty >= 0 && c.difficulty <= 1);
-  c.result(win, "");
-  c.advance();
-}
-test("a lost crew member fights for Goldjaw and the final needs three wins", () => {
-  const c = draft();
-  playEvent(c, false);
-  c.enter(c.rested);
-  assert.equal(c.screen, "pick");
-  playEvent(c, false);
-  const lost = c.crew[0];
-  c.wager(lost);
-  for (let i = 1; i < 6; i++) {
-    assert.ok(!c.rivals.includes(lost));
-    playEvent(c, true);
-    playEvent(c, true);
-    assert.equal(String(c.screen), "recruit");
-    c.wager(c.rivals[0]);
-  }
-  assert.equal(c.final, true);
-  assert.equal(c.target, 3);
-  playEvent(c, true);
-  assert.equal(c.opponent, lost);
-  playEvent(c, true);
-  assert.equal(String(c.screen), "pick");
-  playEvent(c, true);
-  assert.equal(String(c.screen), "won");
-});
-test("a single remaining pirate can play consecutive events until the last wager", () => {
-  const c = draft();
-  for (let i = 0; i < 3; i++) {
-    playEvent(c, false);
-    playEvent(c, false);
-    c.wager(c.crew[0]);
-  }
-  assert.equal(c.screen, "lost");
-});
-test("davy back fight keeps trial and attr valid on the round summary screen after deciding game 3 and final game 5", () => {
-  const c = draft();
-  // Best-of-3 going to deciding Game 3 (win, lose, win -> 2-1, score + enemyScore === schedule.length === 3)
-  const results = [true, false, true];
-  for (const win of results) {
-    const id = c.crew.find((n) => n !== c.rested)!;
-    c.enter(id);
-    const playedTrial = c.trial;
-    const playedAttr = c.attr;
-    c.result(win, "");
-    assert.equal(c.screen, "round");
-    assert.equal(c.trial, playedTrial, "Round summary must keep the just-played trial");
-    assert.equal(c.attr, playedAttr, "Round summary must not crash or shift to next event's stat");
-    c.advance();
-  }
-  assert.equal(String(c.screen), "recruit");
-
-  // Advance to the Final (round 6, best-of-5) and play all 5 games (2-2 -> 3-2)
-  c.wager(c.rivals[0]);
-  for (let r = 1; r < 6; r++) {
-    playEvent(c, true);
-    playEvent(c, true);
-    c.wager(c.rivals[0]);
-  }
-  assert.equal(c.final, true);
-  for (const win of [true, false, true, false, true]) {
-    const id = c.crew.find((n) => n !== c.rested)!;
-    c.enter(id);
-    const playedTrial = c.trial;
-    const playedAttr = c.attr;
-    c.result(win, "");
-    assert.equal(c.screen, "round");
-    assert.equal(c.trial, playedTrial);
-    assert.equal(c.attr, playedAttr);
-    c.advance();
-  }
-  assert.equal(String(c.screen), "won");
-});
-test("treasure clues always have one consistent answer", () => {
-  const random = randomStream("treasure");
-  for (let i = 0; i < 1000; i++) {
-    const { clues, answer } = puzzle(random);
-    assert.deepEqual(
-      [0, 1, 2, 3].filter((n) => trueCount(clues, n) === 1),
-      [answer],
-    );
-  }
-});
 test("each fruit changes movement or supplies a platform and enforces cooldown", () => {
   for (const fruit of Object.keys(fruits) as Fruit[]) {
     const g = new Escape(fruit, "fruit");

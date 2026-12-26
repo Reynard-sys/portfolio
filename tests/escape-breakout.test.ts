@@ -1,3 +1,4 @@
+import { ABYSS_FLOOR } from "../src/app/play/escape/breakout/escapes";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { boonOf } from "../src/app/play/escape/breakout/boons";
@@ -153,7 +154,7 @@ test("REAL physics traversal of Level 3 West & East Cogwork Galleries + Horizont
   assert.ok(g.has("West"), "Player MUST be able to flip West Override lever!");
 
   // 2. East Cogwork Gauntlet: claim Horizontal Clawline (Stretch) on the eastern balcony (6280, 6160),
-  // then chain Horizontal Clawline westward across rings (5860 -> 5580 -> Wingmould 5320) to East Override (5000, 6160)!
+  // then chain Horizontal Clawline westward across rings (5860 -> 5580 -> Watch snail 5320) to East Override (5000, 6160)!
   g.teleport(6280, 6160);
   tick(g, 1, { use: true });
   assert.ok(g.hasClawline, "East Cogwork chest MUST unlock Horizontal Clawline!");
@@ -270,7 +271,7 @@ test("Act II physical Cargo Lift ascent, Bon Clay bypass, Wall-Climb kick & comb
 
 test("Hollow Knight / Silksong architectural landmarks, platform variety & interconnected shortcut loops", () => {
   const styles = new Set(world.platforms.map((p) => p.style));
-  for (const req of ["archBridge", "cantilever", "outcrop", "truss", "crystal", "shrine", "crumble", "lift"]) {
+  for (const req of ["archBridge", "cantilever", "outcrop", "truss", "crystal", "crumble", "lift"]) {
     assert.ok(styles.has(req as never), `Missing sculpted platform style: ${req}`);
   }
   assert.ok(world.landmarks.length >= 60);
@@ -526,10 +527,12 @@ test("Escape the Abyss climax: eruption trigger, Thermal Updraft, Stage 4 Silk S
 
   // The drop is long and quiet. The Abyss wakes at the bottom.
   tick(g, 80, { dir: 1 });
-  for (let i = 0; i < 700 && !g.abyssActive; i++) g.step(ctrl({ dir: g.y < 2300 ? (g.x < 9640 ? 1 : 0) : g.y < 2460 ? -1 : g.y < 5100 ? 0 : 1 }));
+  const lane = (x: number) => (g.x < x - 10 ? 1 : g.x > x + 10 ? -1 : 0);
+  const steer = () => (g.y < 2300 ? (g.x < 9640 ? 1 : 0) : g.y < 7750 ? lane(9240) : g.y < 9100 ? lane(9020) : g.y < 9241 ? lane(9740) : g.y < ABYSS_FLOOR ? lane(9740) : 1);
+  for (let i = 0; i < 1500 && !g.abyssActive; i++) g.step(ctrl({ dir: steer() }));
   assert.equal(g.zone.id, "throat");
   assert.equal(g.abyssActive, true, "Walking into the pit MUST erupt rising Void-Magma!");
-  assert.ok(g.y > 4900, `it woke at ${Math.round(g.y)}, while the hero was still in the shaft`);
+  assert.ok(g.y > ABYSS_FLOOR - 260, `it woke at ${Math.round(g.y)}, while the hero was still in the shaft`);
   assert.equal(g.hp, 6, "nothing hurts you on the way down");
   const startAbyssY = g.abyssY;
   tick(g, 40);
@@ -574,7 +577,7 @@ test("Escape the Abyss climax: eruption trigger, Thermal Updraft, Stage 4 Silk S
 test("All 5 handcrafted Hollow Knight / Silksong contraptions & Authentic Grounded Silk Soar (charge + mid-air cancel)", () => {
   // 1. Verify EVERY new contraption exists across the handcrafted prison!
   const hazTypes = new Set(world.hazards.map((h) => h.type));
-  for (const req of ["saw", "retract", "wingmould", "spring", "ring", "orb", "updraft", "soar", "boulder"]) {
+  for (const req of ["saw", "retract", "watchSnail", "spring", "ring", "orb", "updraft", "soar", "boulder"]) {
     assert.ok(hazTypes.has(req as never), `Missing handcrafted contraption: ${req}`);
   }
   assert.ok(world.platforms.some((p) => p.kind === "flip"), "Missing rhythmic Flip-Platforms!");
@@ -592,19 +595,19 @@ test("All 5 handcrafted Hollow Knight / Silksong contraptions & Authentic Ground
   assert.equal(gs.hp, hpBefore, "Sawblade pogo must NOT damage player!");
   assert.ok(gs.vy < -750, `Sawblade pogo must bounce high, got vy=${gs.vy}`);
 
-  // 3. Wingmould Armored Target: invincible Down+J Pogo AND Horizontal Clawline Vault + Haki refund!
+  // 3. Watch snail Armored Target: invincible Down+J Pogo AND Horizontal Clawline Vault + Haki refund!
   const gw = new Run();
   gw.mark("Stretch");
-  // Drop-In Kennels Wingmould at (6480, 2945)
+  // Drop-In Kennels Watch snail at (6480, 2945)
   gw.teleport(6280, 2920);
   gw.onGround = false;
   gw.face = 1;
   gw.haki = 2;
   gw.step(ctrl({ claw: true, dir: 1 }));
-  assert.equal(gw.claw?.kind, "wingmould", "Horizontal Clawline must lock onto Wingmould!");
+  assert.equal(gw.claw?.kind, "watchSnail", "Horizontal Clawline must lock onto Watch snail!");
   for (let i = 0; i < 35 && gw.claw; i++) gw.step(ctrl({ dir: 1 }));
-  assert.ok(gw.haki >= 3, `Wingmould Clawline vault must refund +1 Haki, got ${gw.haki}`);
-  assert.ok(gw.vy < -600, `Wingmould Clawline vault must pop upward, got vy=${gw.vy}`);
+  assert.ok(gw.haki >= 3, `Watch snail Clawline vault must refund +1 Haki, got ${gw.haki}`);
+  assert.ok(gw.vy < -600, `Watch snail Clawline vault must pop upward, got vy=${gw.vy}`);
 
   // 4. Horizontal Moving Ferry carries standing rider smoothly!
   const gf = new Run();
@@ -641,7 +644,7 @@ test("the few springs left are the ones that teach, shortcut or launch a chase, 
   const cases: [string, number, number, number, number, number, number, string[]?][] = [
     ["Crimson Watch East -> Armory Bridge", 4120, 1920, 1, 1520, 4320, 4640],
     ["Holding Pens -> Short12 Crimson Watch", 3645, 2760, 1, 1920, 3700, 4120, ["Short12"]],
-    ["Lockdown S4 -> S5", 7320, 12360, 1, 11840, 7440, 7700],
+    ["Lockdown S6 -> S7", 7320, 12440, 1, 11720, 7600, 7900],
     ["Abyss Threshold -> Chapter 1 Sanctuary", 10040, 1985, -1, 1720, 9720, 9980],
   ];
   assert.ok(world.hazards.filter((h) => h.type === "spring").length <= 5);
@@ -680,14 +683,10 @@ const climbs: [string, number, number, -1 | 1, number, number, number, string[]?
   ["armory -> rail gallery", 4760, 1520, 1, 540, 4280, 4600, ["gate:armory"]],
   ["gallery -> West Override", 540, 6540, 1, 6160, 640, 1000],
   ["Forgotten Wing -> Eternal Hub", 3380, 17920, 1, 16880, 3440, 3680],
-  ["switchback 1 -> 2", 8700, 15660, 1, 15240, 8300, 8630],
-  ["switchback 3 -> 4", 8700, 13260, 1, 12840, 8300, 8630],
-  ["switchback 5 -> 6", 8700, 11340, 1, 10780, 8280, 8630],
   ["riot landing -> tier 1", 7760, 5000, 1, 4440, 7840, 8300],
   ["riot tier 1 -> 2", 8700, 4440, -1, 3880, 8160, 8640],
   ["riot tier 2 -> 3", 7560, 3880, 1, 3320, 7640, 8200],
   ["riot tier 3 -> 4", 8700, 3320, -1, 2760, 8240, 8640],
-  ["switchback floor -> 1", 8700, 16440, 1, 15660, 8440, 8760],
 ];
 for (const [name, x, y, side, target, lo, hi, flags = []] of climbs) {
   test(`wall kicks alone carry the climb: ${name}`, () => {
@@ -711,43 +710,12 @@ for (const [name, x, y, side, target, lo, hi, flags = []] of climbs) {
   });
 }
 
-test("Act II start (Lockdown Switchback) is 100% doable with rising venom active, and passive updrafts are strictly minimized (<= 2)", () => {
-  // 1. Verify passive updrafts are minimized across the entire world (<= 2 total!)
-  const updraftCount = world.hazards.filter((h) => h.type === "updraft").length;
-  assert.ok(updraftCount <= 2, `Too many passive updrafts: ${updraftCount} > 2`);
-
-  // 2. REAL PHYSICS diagonal climb across Lockdown Switchback Sector 1 while rising purple venom is ACTIVE!
-  const g = new Run();
-  g.mark("Dash", "Climb", "Dive", "Double", "Burst", "Stretch", "Soar", "Flame");
-  g.teleport(7320, 16260);
-  const startHp = g.hp;
-  tick(g, 3);
-  assert.equal(g.zone.id, "shaft");
-  assert.equal(g.venomActive, true, "Rising purple venom must activate inside Lockdown Switchback");
-
-  // Sprint east on Express Rail & launch jump -> chain Clawline across Ring (7680) -> Wingmould (7940) -> Ring (8180) -> Sector 1 Sanctuary (8440..8760, y=15660)!
-  tick(g, 14, { dir: 1 });
-  g.step(ctrl({ dir: 1, jump: true, jumpHeld: true }));
-  let reachedSanctuary = false;
-  for (let i = 0; i < 240; i++) {
-    const canLock = Boolean(g.clawTarget && g.clawTarget.x > g.x);
-    const needDouble = !g.onGround && g.vy > 80 && g.double && g.y > 15700;
-    g.step(
-      ctrl({
-        dir: g.x < 8540 ? 1 : 0,
-        claw: canLock,
-        jump: needDouble,
-        jumpHeld: g.vy < 0 || needDouble,
-      }),
-    );
-    if (g.onGround && Math.abs(g.y - 15660) <= 4 && g.x >= 8440 && g.x <= 8760) {
-      reachedSanctuary = true;
-      break;
-    }
-  }
-  assert.equal(g.hp, startHp, `Player took venom/hazard damage during Sector 1 climb! hp=${g.hp}`);
-  assert.ok(reachedSanctuary, `Failed to reach Sector 1 Sanctuary (8440..8760, 15660) ahead of rising venom! pos=(${Math.round(g.x)},${Math.round(g.y)}), venomY=${Math.round(g.venomY)}`);
-  assert.ok(g.venomY > g.y + 120, `Venom caught up too closely! y=${Math.round(g.y)}, venomY=${Math.round(g.venomY)}`);
+test("passive updrafts stay rare (<= 2)", () => {
+  // The climb itself is played to its end in escape-escapes.test.ts
+  const drafts = world.hazards.filter((h) => h.type === "updraft");
+  // A lift does the climbing for you. The two gusts in the Sphinx chase are lower than that, and crossed at a run
+  assert.ok(drafts.filter((h) => h.h > 240).length <= 2);
+  assert.ok(drafts.length <= 4);
 });
 
 test("a spike pit never becomes the place you recover to", () => {
@@ -762,11 +730,18 @@ test("a spike pit never becomes the place you recover to", () => {
 test("the venom follows your last footing, not the top of your leap", () => {
   const g = new Run();
   g.mark("Dash", "Climb", "Double", "Stretch", "Soar", "Flame");
-  g.teleport(7360, 14500);
+  g.teleport(7720, 11720);
+  g.enemies = [];
   g.step(ctrl({}));
-  for (let i = 0; i < 110; i++) g.step(ctrl({ aim: i < 50 ? -1 : 0, clawHeld: i < 50 }));
-  assert.ok(g.y < 14300);
-  assert.ok(g.venomY > 14560, `venom at ${g.venomY}`);
+  let peak = g.y;
+  let venom = g.venomY;
+  for (let i = 0; i < 60; i++) {
+    g.step(ctrl({ jump: i === 1 || i === 24, jumpHeld: true }));
+    peak = Math.min(peak, g.y);
+    venom = Math.min(venom, g.venomY);
+  }
+  assert.ok(peak < 11480, `only ${peak}`);
+  assert.ok(venom > 11780, `venom at ${venom}`);
 });
 
 test("the last fight warns before the pier falls and keeps you inside the arena", () => {
@@ -876,6 +851,23 @@ test("whoever steps off the last bench reaches the pit alive", () => {
   }
 });
 
+test("Leopard opens from the original chest and stays equipped in older Zoan saves", () => {
+  const g = new Run();
+  g.tales = true;
+  g.mark("clear:lock");
+  const chest = world.items.find(it => it.id === "Leopard" && it.type === "chest")!;
+  assert.ok(g.activeItem(chest));
+  g.take(chest);
+  assert.equal(g.claiming?.chest, chest);
+  assert.equal(g.activeItem(chest), false);
+  const old = { ...g.save(), flags: ["Rubber", "clear:lock", "Zoan"], crest: "Zoan" };
+  const back = new Run(readSave(JSON.stringify(old)));
+  assert.equal(back.crest, "Leopard");
+  assert.ok(back.has("Leopard") && !back.has("Zoan"));
+  assert.equal(back.activeItem(chest), false);
+  assert.equal(back.save().crest, "Leopard");
+});
+
 test("a save from an older map loses the rooms that are gone and nothing else", () => {
   const g = new Run();
   g.mark("Dash", "Buggy");
@@ -963,4 +955,51 @@ test("a shut West Duct Gate leaves no way down past Sun-Baked Cells", () => {
     assert.ok(g.y <= 6161 || g.x > 2400, `he got under the duct at ${Math.round(g.x)},${Math.round(g.y)}`);
     assert.ok(g.x > 1080, `he got past the shut gate at ${Math.round(g.x)}`);
   }
+});
+
+test("a boss wave waits for the last guard and keeps the Dark chest locked through the defeat animation", () => {
+  const room = world.arenaById.clash;
+  const chest = world.items.find((item) => item.id === "Dark" && item.need.includes("clear:clash"))!;
+  const g = new Run();
+  g.mark("clear:lift");
+  g.teleport(room.triggerX, room.y + room.h);
+  g.invuln = 30;
+  assert.equal(world.items.filter((item) => item.id === "Dark").length, 1);
+  const packs = [["shield", "wolf"], ["axe", "shield"], ["guard", "guard", "white", "white"], ["axe", "shield", "wolf"]];
+  g.startArena(room);
+  const remaining = () => g.enemies.filter((e) => e.arenaId === room.id);
+  for (let i = 0; i < packs.length; i++) {
+    assert.deepEqual(remaining().map((e) => e.kind), packs[i]);
+    assert.equal(g.activeItem(chest), false);
+    for (const e of remaining().slice(1)) e.hp = 0;
+    tick(g, 65);
+    if (i < packs.length - 1) {
+      assert.equal(g.wave, i + 2, "normal packs still overlap");
+      remaining()[0].hp = 0;
+      tick(g);
+    } else {
+      assert.equal(g.wave, packs.length, "the boss cannot overlap the last pack");
+      remaining()[0].hp = 0;
+      tick(g, 38);
+    }
+  }
+  assert.equal(remaining().length, 1);
+  const boss = remaining()[0];
+  assert.equal(boss.kind, "teach");
+  assert.ok(boss.boss && boss.act === "intro");
+  assert.equal(g.activeItem(chest), false);
+  tick(g, 120);
+  boss.hp = 0;
+  tick(g, 30);
+  assert.equal(boss.act, "dying");
+  assert.equal(g.activeItem(chest), false);
+  tick(g, 180);
+  assert.equal(g.activeArena, undefined);
+  assert.equal(g.activeItem(chest), true);
+  g.teleport(chest.x, chest.y);
+  tick(g, 1, { use: true });
+  assert.ok(g.has("Dark"));
+  assert.equal(g.activeItem(chest), false);
+  const saved = readSave(JSON.stringify(g.save()));
+  assert.ok(saved?.flags.includes("Dark") && saved.flags.includes("clear:clash"));
 });

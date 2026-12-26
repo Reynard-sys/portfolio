@@ -1,3 +1,4 @@
+import { flow } from "./liquid";
 import { bake } from "./atmosphere";
 import { dot, type Pen } from "../cel";
 import { pool } from "../prisonArt";
@@ -135,7 +136,6 @@ export const BIOME_THEME: Record<Biome, BiomeTheme> = {
 
 const INK = "#05040a";
 const GOLD = "#ffdc87";
-const MINT = "#89ffdc";
 
 function box(c: Pen, x: number, y: number, w: number, h: number, color: string) {
   c.fillStyle = color;
@@ -1184,73 +1184,6 @@ export function drawSculptedPlatform(c: Pen, p: Platform, fallbackBiome: Biome, 
       return;
     }
 
-    // 7. Serene Hollow Knight Sanctuary Breather Altar (`shrine`)!
-    if (style === "shrine") {
-      // The altar yields to a spring on the same deck, so neither is hidden
-      const lift = springs.find((h) => h.y === p.y && h.x > x && h.x < x + w);
-      const cx = x + w / 2;
-      c.save();
-      if (lift) {
-        c.translate(lift.x > cx ? x + 42 : x + w - 42, y);
-        c.scale(0.7, 0.7);
-        c.translate(-cx, -y);
-      }
-      pool(c, cx, y - 22, 130, 68, "#67ffd438");
-      c.fillStyle = th.stone;
-      c.strokeStyle = INK;
-      c.lineWidth = 2.8;
-      c.beginPath();
-      c.moveTo(cx - 48, y);
-      c.lineTo(cx - 48, y - 42);
-      c.quadraticCurveTo(cx - 48, y - 80, cx, y - 96);
-      c.quadraticCurveTo(cx + 48, y - 80, cx + 48, y - 42);
-      c.lineTo(cx + 48, y);
-      c.closePath();
-      c.fill();
-      c.stroke();
-      c.strokeStyle = th.rim + "66";
-      c.lineWidth = 1.8;
-      c.beginPath();
-      c.moveTo(cx - 38, y - 4);
-      c.lineTo(cx - 38, y - 40);
-      c.quadraticCurveTo(cx - 38, y - 70, cx, y - 84);
-      c.quadraticCurveTo(cx + 38, y - 70, cx + 38, y - 40);
-      c.lineTo(cx + 38, y - 4);
-      c.stroke();
-      box(c, cx - 54, y - 8, 108, 8, INK);
-      box(c, cx - 52, y - 6, 104, 4, th.mid);
-      c.fillStyle = MINT;
-      c.beginPath();
-      c.moveTo(cx, y - 72);
-      c.lineTo(cx + 12, y - 50);
-      c.lineTo(cx, y - 28);
-      c.lineTo(cx - 12, y - 50);
-      c.closePath();
-      c.fill();
-      dot(c, cx, y - 50, 4.5, "#effffb");
-      for (let m = 0; m < 4; m++) {
-        const mx = cx + Math.sin(t * 1.4 + m * 2.1) * 44;
-        const my = y - 24 - ((t * 14 + m * 22) % 68);
-        dot(c, mx, my, 1.8, "#c2fff0");
-      }
-      if (!lift) for (const dx of [-68, 68]) {
-        box(c, cx + dx - 3, y - 16, 6, 16, "#dcd2be");
-        dot(c, cx + dx, y - 20 + Math.sin(t * 7 + dx) * 1.5, 4, "#ffe28a");
-        pool(c, cx + dx, y - 20, 26, 26, "#ffda7844");
-      }
-      c.restore();
-      c.fillStyle = INK;
-      c.beginPath();
-      c.moveTo(x + 4, y + 24);
-      c.lineTo(x + 28, y + 48);
-      c.quadraticCurveTo(cx, y + 32, x + w - 28, y + 48);
-      c.lineTo(x + w - 4, y + 24);
-      c.closePath();
-      c.fill();
-      drawFlagstoneCap(25, MINT);
-      return;
-    }
-
     // 8. Cantilevered Iron-Braced Stone Balcony (`cantilever`)
     if (style === "cantilever") {
       for (const side of [-1, 1]) {
@@ -1364,7 +1297,7 @@ export function drawSculptedPlatform(c: Pen, p: Platform, fallbackBiome: Biome, 
   c.restore();
 }
 
-/** Draw hand-inked creative world hazards (thorny brambles, molten magma, glacial spears, Clawline rings, Void Pogo orbs, updrafts, Silk-Soar beacon, falling boulders, patrolling sawblades, retracting floor spikes, hovering Wingmoulds & pneumatic spring bumpers). */
+/** Draw hand-inked creative world hazards (thorny brambles, molten magma, glacial spears, Clawline rings, Void Pogo orbs, updrafts, Silk-Soar beacon, falling boulders, patrolling sawblades, retracting floor spikes & pneumatic spring bumpers). */
 /** A shaft of light with no hard sides: thin slices, brightest in the middle. */
 export function column(c: Pen, x: number, w: number, top: number, bottom: number, colors: readonly string[], strength = 1) {
   // Bell-shaped across and faded at the head, so a beam never shows an edge
@@ -1597,159 +1530,6 @@ export function drawHazard(c: Pen, hz: Hazard, time: number, reduce: boolean, ph
     return;
   }
 
-  if (hz.type === "wingmould") {
-    // Invincible Armored Hovering Wingmould Bell-Shell (White Palace bounce/Clawline icon!)
-    const pos = hazardPos(hz, time);
-    const bob = reduce ? 0 : Math.sin(t * 3.5 + hz.x * 0.02) * 4;
-    const wx = pos.x;
-    const wy = pos.y + bob;
-    const p = Math.max(0, Math.min(1, pulse / 0.42));
-    const sc = 1 + p * 0.3 + Math.sin(p * Math.PI * 2) * p * 0.1;
-    const flap = reduce ? 0.12 : Math.sin(t * 14 + hz.x * 0.03) * 0.36;
-
-    c.save();
-    // Faint dotted spirit flight-path arc when patrolling
-    if (hz.x2 !== undefined || hz.y2 !== undefined) {
-      const x2 = hz.x2 ?? hz.x;
-      const y2 = hz.y2 ?? hz.y;
-      c.strokeStyle = "#fff2c642";
-      c.lineWidth = 1.6;
-      c.setLineDash([4, 8]);
-      c.beginPath();
-      c.moveTo(hz.x, hz.y);
-      c.lineTo(x2, y2);
-      c.stroke();
-      c.setLineDash([]);
-      for (const [ax, ay] of [
-        [hz.x, hz.y],
-        [x2, y2],
-      ]) {
-        c.fillStyle = "#fff2c655";
-        c.beginPath();
-        c.moveTo(ax, ay - 4);
-        c.lineTo(ax + 4, ay);
-        c.lineTo(ax, ay + 4);
-        c.lineTo(ax - 4, ay);
-        c.closePath();
-        c.fill();
-      }
-    }
-
-    c.translate(wx, wy);
-
-    // Expanding ivory-gold shockwave ring on pogo / Clawline strike!
-    if (p > 0) {
-      const u = 1 - p;
-      c.save();
-      c.globalAlpha = p * 0.92;
-      c.strokeStyle = "#fff6d6";
-      c.lineWidth = 2.2 + p * 4;
-      c.beginPath();
-      c.arc(0, 0, 22 + u * 36, 0, Math.PI * 2);
-      c.stroke();
-      c.restore();
-    }
-
-    pool(c, 0, -2, 72 * sc, 64 * sc, p > 0 ? "#fff2c67e" : "#ffe9b836");
-    c.scale(sc, sc);
-
-    // Delicate fluttering pale ivory filigree wings on both sides
-    for (const side of [-1, 1]) {
-      c.save();
-      c.translate(side * 12, -3);
-      c.scale(side, 1);
-      c.rotate(flap - 0.14);
-      // Outer ivory primary feather wing
-      c.fillStyle = p > 0 ? "#ffffff" : "#f2e8d0";
-      c.strokeStyle = INK;
-      c.lineWidth = 2.2;
-      c.beginPath();
-      c.moveTo(0, 0);
-      c.quadraticCurveTo(16, -20, 34, -12);
-      c.quadraticCurveTo(26, 2, 16, 4);
-      c.quadraticCurveTo(22, 12, 10, 14);
-      c.quadraticCurveTo(4, 10, 0, 4);
-      c.closePath();
-      c.fill();
-      c.stroke();
-      // Inner translucent filigree feather ribs
-      line(c, 2, 0, 24, -8, "#c7b690", 1.3);
-      line(c, 2, 3, 16, 2, "#c7b690", 1.1);
-      line(c, 3, 5, 11, 11, "#c7b690", 1);
-      c.restore();
-    }
-
-    // Ornate carved white-gold Hollow Knight armored bell-shell carapace
-    c.fillStyle = INK;
-    c.beginPath();
-    c.moveTo(0, -22);
-    c.quadraticCurveTo(19, -15, 20, 6);
-    c.lineTo(23, 14);
-    c.lineTo(13, 11);
-    c.lineTo(7, 17);
-    c.lineTo(0, 13);
-    c.lineTo(-7, 17);
-    c.lineTo(-13, 11);
-    c.lineTo(-23, 14);
-    c.lineTo(-20, 6);
-    c.quadraticCurveTo(-19, -15, 0, -22);
-    c.closePath();
-    c.fill();
-
-    const sg = c.createLinearGradient(-12, -20, 12, 16);
-    sg.addColorStop(0, p > 0 ? "#ffffff" : "#fff9e8");
-    sg.addColorStop(0.55, p > 0 ? "#fff1c8" : "#e8dec3");
-    sg.addColorStop(1, "#b8a682");
-    c.fillStyle = sg;
-    c.beginPath();
-    c.moveTo(0, -19);
-    c.quadraticCurveTo(16, -13, 17, 6);
-    c.lineTo(19.5, 11.5);
-    c.lineTo(12, 8.5);
-    c.lineTo(6.5, 14);
-    c.lineTo(0, 10.5);
-    c.lineTo(-6.5, 14);
-    c.lineTo(-12, 8.5);
-    c.lineTo(-19.5, 11.5);
-    c.lineTo(-17, 6);
-    c.quadraticCurveTo(-16, -13, 0, -19);
-    c.closePath();
-    c.fill();
-
-    // Subtle carved white-gold crown seam & scalloped rim trim
-    line(c, 0, -19, 0, -1, "#d9b45e", 1.8);
-    c.strokeStyle = "#d9b45e";
-    c.lineWidth = 1.6;
-    c.beginPath();
-    c.moveTo(-14, 4);
-    c.quadraticCurveTo(0, 1, 14, 4);
-    c.stroke();
-
-    // Dark abyssal core eye-slits & central keyhole crest
-    c.fillStyle = "#08060f";
-    c.beginPath();
-    c.ellipse(-6.5, -2, 3.2, 5.5, 0.22, 0, Math.PI * 2);
-    c.fill();
-    c.beginPath();
-    c.ellipse(6.5, -2, 3.2, 5.5, -0.22, 0, Math.PI * 2);
-    c.fill();
-    box(c, -1.6, 2.5, 3.2, 7.5, "#08060f");
-    if (p > 0) {
-      dot(c, -6.5, -2, 1.8, "#fff7d6");
-      dot(c, 6.5, -2, 1.8, "#fff7d6");
-    }
-
-    // Crisp crown highlight glint
-    c.strokeStyle = "#ffffffe0";
-    c.lineWidth = 1.8;
-    c.beginPath();
-    c.moveTo(-8, -11);
-    c.quadraticCurveTo(-3, -16, 2, -16);
-    c.stroke();
-    c.restore();
-    return;
-  }
-
   if (hz.type === "spring") {
     // Pneumatic Coil Spring Bumper anchored flush at (hz.x, hz.y)
     const hw = hz.w ?? 68;
@@ -1882,28 +1662,30 @@ export function drawHazard(c: Pen, hz: Hazard, time: number, reduce: boolean, ph
       dot(c, hz.x + ((i * 97) % hw), hz.y - u * 200, 1.6 + (i % 3) * 0.7, "#ffb95c");
     }
     c.globalAlpha = 1;
-    const mg = c.createLinearGradient(0, hz.y, 0, hz.y + hz.h + 40);
-    mg.addColorStop(0, "#ffe46b");
-    mg.addColorStop(0.28, "#ff601a");
-    mg.addColorStop(1, "#701307");
-    c.fillStyle = mg;
-    c.fillRect(hz.x, hz.y, hw, hz.h + 40);
-    for (let i = 0; i < hw; i += 44) {
-      const wave = reduce ? 0 : Math.sin(i * 0.08 + t * 2.8) * 4;
-      pool(c, hz.x + i + 22, hz.y + 8 + wave, 46, 36, "#ffd24d77");
-      const crust = 10 + Math.abs(Math.sin(hz.x + i * 1.7)) * 11;
-      c.fillStyle = "#4a160bcc";
-      c.beginPath();
-      c.ellipse(hz.x + i + 20, hz.y + 4 + wave * 0.5, crust, 2.6, 0, 0, Math.PI * 2);
-      c.fill();
-    }
+    c.save();
+    c.beginPath();
+    c.rect(hz.x, hz.y - 90, hw, hz.h + 130);
+    c.clip();
+    flow(c, "fire", { left: hz.x, right: hz.x + hw, y: hz.y + 6, bottom: hz.y + hz.h + 40, t: reduce ? 0 : t, scale: 0.5, shallow: hz.h < 60, strip: 12 });
+    c.restore();
+    return;
+  }
+
+  if (hz.dir) {
+    // Turned to face down or sideways: the same thorns, hung from their own rock
+    const w = hz.w ?? 60, down = hz.dir === "down";
+    c.save();
+    c.translate(hz.x + w / 2, hz.y + hz.h / 2);
+    c.rotate(down ? Math.PI : hz.dir === "right" ? Math.PI / 2 : -Math.PI / 2);
+    const long = down ? w : hz.h, tall = down ? hz.h : w;
+    drawHazard(c, { ...hz, dir: undefined, x: -long / 2, y: -tall / 2, w: long, h: tall }, time, reduce, phase, pulse);
+    c.restore();
     return;
   }
 
   if (hz.type === "spikes" || hz.type === "ice-pit") {
     const hw = hz.w ?? 60;
     const isIce = hz.type === "ice-pit";
-    box(c, hz.x, hz.y + hz.h - 12, hw, 16, isIce ? "#0e2942" : "#18060e");
     for (let sx = hz.x; sx < hz.x + hw - 6; sx += 18) {
       const hOff = 2 + Math.abs(Math.sin(sx * 0.19)) * 14;
       const lean = Math.sin(sx * 0.37) * 5;
@@ -2379,12 +2161,4 @@ export function drawHazard(c: Pen, hz: Hazard, time: number, reduce: boolean, ph
     line(c, hz.x - 3 + shakeX, yy - 56, hz.x + shakeX, yy, "#f2feff", 2.2);
     return;
   }
-
-  // Brass thermal steam vent / seastone prism laser emitter
-  const col = hz.type === "laser" ? "#ff4472" : "#ff8a39";
-  box(c, hz.x - 22, hz.y - 12, 44, 12, INK);
-  box(c, hz.x - 18, hz.y - 10, 36, 8, hz.type === "vent" ? "#6e3e24" : "#343e66");
-  box(c, hz.x - 12, hz.y - 14, 24, 4, col);
-  line(c, hz.x, hz.y - 12, hz.x, hz.y - hz.h, col, phase > 0.61 ? 18 : 2);
-  if (phase > 0.61) line(c, hz.x, hz.y - 12, hz.x, hz.y - hz.h, "#fff5bd", 5);
 }

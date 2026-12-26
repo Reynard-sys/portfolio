@@ -1,8 +1,10 @@
-import { games, Voyage } from "./voyage";
+/** `art` is a picture of 746 by 475 or any size of that shape. */
+export type Poster = { art: string; epithet: string; name: string; bounty: number; game: string; file: string };
 
-export async function downloadPoster(v: Voyage, name: string, game = games[v.mode].name) {
+/** Paints a wanted poster and saves it as a PNG. `bounty` is in millions. */
+export async function downloadPoster({ art: src, epithet, name, bounty, game, file }: Poster) {
   const art = new Image();
-  art.src = "/arcade/dawn.webp";
+  art.src = src;
   await art.decode();
   const sheet = document.createElement("canvas");
   sheet.width = 900;
@@ -24,18 +26,18 @@ export async function downloadPoster(v: Voyage, name: string, game = games[v.mod
     c.fillText(text, 450, y, 760);
   }
   label("WANTED", 161, 183);
-  c.filter = "sepia(80%) contrast(115%)";
-  c.drawImage(art, 626, 56, 1010, 833, 77, 224, 746, 475);
+  c.filter = "sepia(45%) contrast(105%)";
+  c.drawImage(art, 77, 224, 746, 475);
   c.filter = "none";
   c.lineWidth = 8;
   c.strokeRect(77, 224, 746, 475);
   label("D E A D   O R   A L I V E", 40, 766);
-  label("“" + v.epithet + "”", 47, 830);
+  label("“" + epithet + "”", 47, 830);
   label(name.trim().toUpperCase() || "CAPTAIN", 78, 919);
-  label("฿ " + (v.bounty * 1e6).toLocaleString("en-US"), 83, 1017);
+  label("฿ " + (bounty * 1e6).toLocaleString("en-US"), 83, 1017);
   label(game + "    •    Grand Line Arcade", 31, 1091);
   const link = document.createElement("a");
-  link.download = "wanted-" + v.mode + ".png";
+  link.download = "wanted-" + file + ".png";
   link.href = sheet.toDataURL();
   link.click();
 }

@@ -1,3 +1,5 @@
+import { bandsOf, keep, type Band } from "./sheets";
+import { EDGE, MIST, type Room } from "./ink";
 import type { Pen } from "../cel";
 import type { Part, Spot } from "./joints";
 
@@ -49,6 +51,8 @@ export const bendKeys = Object.keys(REST) as (keyof Bend)[];
 
 /** Colour that washes over a character: a hit, frost, fire, the light of the room. */
 export type Wash = {
+  /** The room he stands in, whose ink and colour he takes. */
+  room?: Room;
   flash: number;
   tint: readonly [number, number, number];
   amount: number;
@@ -59,6 +63,8 @@ export type Wash = {
 };
 
 const N = 15;
+/** Atlases kept on the graphics card at once. More kinds than this never share a screen. */
+const HELD = 9;
 const VERTS = (N + 1) * (N + 1);
 /** Room around the cel for a raised axe or a thrown-back head. */
 const PAD = 0.42;
@@ -178,26 +184,40 @@ function weigh(rig: Rig, size: number): Weights {
   return w;
 }
 
+/** Room for the ink outside a drawing. */
+const LIP = EDGE + 1;
+const BARE = [0, 0, 0] as const, FULL = [1, 1, 1] as const;
 const VS = `attribute vec2 p;attribute vec2 t;varying vec2 v;void main(){v=t;gl_Position=vec4(p,0.,1.);}`;
-const FS = `precision mediump float;varying vec2 v;uniform sampler2D s;uniform vec4 cell;uniform vec2 px;
-uniform float flash,amount,burn,shade;uniform vec3 tint,rim;
+// The sheet is read everywhere and masked after. Reading it only inside a drawing, or only where a pixel is
+// see-through, leaves the GPU to guess how blurred a copy to use along the border, and it drew a faint box there.
+const FS = `precision highp float;varying vec2 v;uniform sampler2D s;uniform vec4 cell;uniform vec2 px;
+uniform float flash,amount,burn,shade,mist;uniform vec2 line;uniform vec3 tint,rim,ink,amb,haze;
 float h(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*43758.5);}
 float n(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);
 return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-vec4 at(vec2 q){return any(lessThan(q,cell.xy))||any(greaterThan(q,cell.zw))?vec4(0.):texture2D(s,q);}
+vec4 at(vec2 q){vec2 k=step(cell.xy,q)*step(q,cell.zw);return texture2D(s,q)*k.x*k.y;}
 void main(){vec4 c=at(v);
 float up=at(v+vec2(0.,-3.2)*px).a,bk=at(v+vec2(-3.,-1.)*px).a;
 float edge=c.a*(1.-min(up,bk));
 vec3 q=c.rgb*shade;
-q+=rim*edge*.85*c.a;
+q=mix(q*amb,haze*c.a,mist);
+q+=rim*edge*.4*c.a;
 float l=dot(q,vec3(.3,.59,.11));
 q=mix(q,tint*(l*1.5+.16*c.a),amount);
 q=mix(q,vec3(1.,.98,.93)*c.a,flash);
 float k=1.;
 if(burn>0.){float d=n(v/px*.075)*.7+n(v/px*.21)*.3;k=smoothstep(burn*1.12-.1,burn*1.12,d);
 q+=rim*(1.-smoothstep(0.,.13,abs(d-burn*1.12)))*c.a*1.6;}
-gl_FragColor=vec4(q*k,c.a*k);}`;
+float o=0.;
+if(line.x>0.){vec2 d=line*.7071;
+o=max(max(max(at(v+vec2(line.x,0.)).a,at(v-vec2(line.x,0.)).a),max(at(v+vec2(0.,line.y)).a,at(v-vec2(0.,line.y)).a)),
+max(max(at(v+d).a,at(v-d).a),max(at(v+vec2(d.x,-d.y)).a,at(v+vec2(-d.x,d.y)).a)));}
+q+=ink*o*(1.-c.a);
+float a=c.a+o*(1.-c.a);
+gl_FragColor=vec4(q*k,a*k);}`;
 
+/** One finished drawing in an atlas. The foot point is measured from its top left corner. */
+export type Cel = { x: number; y: number; w: number; h: number; ax: number; ay: number; /** World units to one atlas pixel. */ k: number };
 type Slot = { x: number; y: number; w: number; h: number };
 export type Puppet = {
   sheet: HTMLImageElement;
@@ -208,11 +228,15 @@ export type Puppet = {
   wash: Wash;
   /** Height the full cel is drawn at. */
   height: number;
+  /** A frame of drawn animation, shown exactly as it was drawn. The joints and the bend are then ignored. */
+  cel?: Cel;
   slot?: Slot;
   /** Where the weapon (or the snout) really is after bending, from the feet, facing right. */
   tip: [number, number];
   /** The same for the mouth, hands, shoulders and so on. */
   at?: Partial<Record<Part, Spot>>;
+  /** How far under the floor the feet are, for someone sinking or rising. */
+  sunk?: number;
   /** A body on its way down or lying there. Whatever part hangs lowest rests on the floor. */
   lies?: boolean;
 };
@@ -222,6 +246,7 @@ class Stage {
   private gl: WebGLRenderingContext | null = null;
   private lost = false;
   private at: Record<string, WebGLUniformLocation | null> = {};
+  /** Oldest first. An atlas nobody has used for a while gives its memory back. */
   private textures = new Map<HTMLImageElement, WebGLTexture>();
   private verts = new Float32Array(VERTS * 4);
 
@@ -235,6 +260,7 @@ class Stage {
     this.canvas.addEventListener("webglcontextrestored", () => {
       this.lost = false;
       this.textures.clear();
+      this.jobs.clear();
       this.boot();
     });
     this.boot();
@@ -265,7 +291,7 @@ class Stage {
       return;
     }
     gl.useProgram(prog);
-    for (const u of ["s", "cell", "px", "flash", "amount", "burn", "shade", "tint", "rim"])
+    for (const u of ["s", "cell", "px", "flash", "amount", "burn", "shade", "tint", "rim", "mist", "line", "ink", "amb", "haze"])
       this.at[u] = gl.getUniformLocation(prog, u);
     const index = new Uint16Array(N * N * 6);
     for (let r = 0, i = 0; r < N; r++)
@@ -287,22 +313,87 @@ class Stage {
   }
 
   private texture(img: HTMLImageElement) {
-    const gl = this.gl!;
-    let tex = this.textures.get(img);
-    if (tex) {
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      return;
-    }
-    tex = gl.createTexture()!;
+    const gl = this.gl!, tex = this.textures.get(img);
+    if (!tex) return;
+    this.textures.delete(img);
     this.textures.set(img, tex);
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+  }
+
+  private smooth() {
+    const gl = this.gl!;
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  private jobs = new Map<HTMLImageElement, { size: number; bands?: Band[]; tex?: WebGLTexture }>();
+  /** When each sheet was last wanted, so nothing near is thrown out to make room. */
+  private wanted = new WeakMap<HTMLImageElement, number>();
+
+  /** Asks for a sheet, and says whether it is all here. */
+  bring(img: HTMLImageElement) {
+    this.wanted.set(img, performance.now());
+    if (this.textures.has(img)) return true;
+    if (!this.jobs.has(img) && img.complete && img.naturalWidth) {
+      // Some graphics chips refuse a sheet this tall
+      const most = this.gl!.getParameter(this.gl!.MAX_TEXTURE_SIZE) as number;
+      const job: { size: number; bands?: Band[]; tex?: WebGLTexture } = { size: Math.max(img.naturalWidth, img.naturalHeight) > most ? 0.5 : keep() };
+      this.jobs.set(img, job);
+      bandsOf(img.src, undefined, job.size).then((bands) => {
+        if (this.jobs.get(img) !== job) return;
+        if (bands) return void (job.bands = bands);
+        // No way to do it quietly here: decode in the ordinary way and take the whole sheet at once
+        img.decode().then(() => {
+          if (!this.ready || this.jobs.get(img) !== job) return;
+          const gl = this.gl!, tex = this.room();
+          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          this.smooth();
+          this.jobs.delete(img);
+          this.textures.set(img, tex);
+        }, () => this.jobs.delete(img));
+      });
+    }
+    return false;
+  }
+
+  /** A fresh texture, after giving back whatever has been out of sight for a while. */
+  private room() {
+    const gl = this.gl!, now = performance.now();
+    for (const [old, spent] of this.textures) {
+      if (this.textures.size < HELD) break;
+      if (now - (this.wanted.get(old) ?? 0) < 4000) continue;
+      this.textures.delete(old);
+      gl.deleteTexture(spent);
+    }
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    return tex;
+  }
+
+  /** One band a frame, for whichever sheet has waited longest. */
+  feed() {
+    const gl = this.gl!;
+    for (const [img, job] of this.jobs) {
+      if (!job.bands) continue;
+      if (!job.tex) {
+        job.tex = this.room();
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, Math.ceil(img.naturalWidth * job.size), Math.ceil(img.naturalHeight * job.size), 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      } else gl.bindTexture(gl.TEXTURE_2D, job.tex);
+      const band = job.bands.shift();
+      if (band) {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, band.y * job.size, gl.RGBA, gl.UNSIGNED_BYTE, band.bits);
+        band.bits.close();
+      } else {
+        this.smooth();
+        this.jobs.delete(img);
+        this.textures.set(img, job.tex);
+      }
+      return;
+    }
   }
 
   /** Packs the cast onto shelves, growing the canvas if a crowd needs it. */
@@ -312,16 +403,19 @@ class Stage {
       let y = 0;
       let row = 0;
       for (const p of cast) {
-        const side = Math.min(1000, Math.ceil(p.height * (1 + PAD * 2) * density));
+        // Resolve the fine linework on the large hand-drawn cels before compositing at screen size.
+        const scale = p.cel && p.height >= 145 ? Math.max(1.7, density) : density;
+        const side = p.cel ? Math.min(1000, Math.ceil((p.cel.w * p.cel.k + LIP * 2) * scale)) : Math.min(1000, Math.ceil(p.height * (1 + PAD * 2) * density));
+        const tall = p.cel ? Math.min(1000, Math.ceil((p.cel.h * p.cel.k + LIP * 2) * scale)) : side;
         if (x + side > this.canvas.width) {
           x = 0;
           y += row + 2;
           row = 0;
         }
-        if (y + side > limit) return false;
-        p.slot = { x, y, w: side, h: side };
+        if (y + tall > limit) return false;
+        p.slot = { x, y, w: side, h: tall };
         x += side + 2;
-        row = Math.max(row, side);
+        row = Math.max(row, tall);
       }
       return true;
     };
@@ -334,20 +428,31 @@ class Stage {
     const gl = this.gl!;
     for (const p of cast) p.slot = undefined;
     this.pack(cast, density);
+    // The gaps too, or the edge of whoever stood here last frame shows beside whoever stands here now
+    gl.scissor(0, 0, this.canvas.width, this.canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
     for (const p of cast) {
       if (!p.slot) continue;
       const { slot, size } = p;
       gl.viewport(slot.x, this.canvas.height - slot.y - slot.h, slot.w, slot.h);
       gl.scissor(slot.x, this.canvas.height - slot.y - slot.h, slot.w, slot.h);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
       this.texture(p.sheet);
-      this.bendMesh(p);
+      if (p.cel) this.layFlat(p, p.cel);
+      else this.bendMesh(p);
       gl.bufferData(gl.ARRAY_BUFFER, this.verts, gl.DYNAMIC_DRAW);
       const tw = p.sheet.naturalWidth;
       const th = p.sheet.naturalHeight;
-      gl.uniform4f(this.at.cell, (p.sx + 1) / tw, (p.sy + 1) / th, (p.sx + size - 1) / tw, (p.sy + size - 1) / th);
+      if (p.cel) gl.uniform4f(this.at.cell, p.cel.x / tw, p.cel.y / th, (p.cel.x + p.cel.w) / tw, (p.cel.y + p.cel.h) / th);
+      else gl.uniform4f(this.at.cell, (p.sx + 1) / tw, (p.sy + 1) / th, (p.sx + size - 1) / tw, (p.sy + size - 1) / th);
       gl.uniform2f(this.at.px, 1 / tw, 1 / th);
+      // The line keeps one width on screen however large its wearer was drawn
+      const pen = p.cel ? EDGE / p.cel.k : 0, room = p.wash.room;
+      gl.uniform2f(this.at.line, pen / tw, pen / th);
+      gl.uniform1f(this.at.mist, room ? MIST : 0);
+      gl.uniform3f(this.at.ink, ...((room?.ink ?? BARE) as [number, number, number]));
+      gl.uniform3f(this.at.amb, ...((room?.amb ?? FULL) as [number, number, number]));
+      gl.uniform3f(this.at.haze, ...((room?.haze ?? BARE) as [number, number, number]));
       gl.uniform1f(this.at.flash, p.wash.flash);
       gl.uniform1f(this.at.amount, p.wash.amount);
       gl.uniform1f(this.at.burn, p.wash.burn);
@@ -357,6 +462,20 @@ class Stage {
       gl.drawElements(gl.TRIANGLES, N * N * 6, gl.UNSIGNED_SHORT, 0);
     }
     gl.flush();
+  }
+
+  /** A drawn frame fills its slot corner to corner. */
+  private layFlat(p: Puppet, cel: Cel) {
+    const tw = p.sheet.naturalWidth;
+    const th = p.sheet.naturalHeight;
+    const lip = LIP / cel.k;
+    for (let r = 0, o = 0; r <= N; r++)
+      for (let q = 0; q <= N; q++) {
+        this.verts[o++] = (q / N) * 2 - 1;
+        this.verts[o++] = 1 - (r / N) * 2;
+        this.verts[o++] = (cel.x - lip + (q / N) * (cel.w + lip * 2)) / tw;
+        this.verts[o++] = (cel.y - lip + (r / N) * (cel.h + lip * 2)) / th;
+      }
   }
 
   private bendMesh(p: Puppet) {
@@ -440,30 +559,39 @@ class Stage {
 
 let stage: Stage | null | undefined;
 
-const decoded = new WeakSet<HTMLImageElement>();
-const waiting = new WeakSet<HTMLImageElement>();
-/** A sheet knows its size long before its pixels arrive, and an early upload is a solid black cel. */
-function whole(img: HTMLImageElement) {
-  if (decoded.has(img)) return true;
-  if (!waiting.has(img) && img.complete && img.naturalWidth) {
-    waiting.add(img);
-    img.decode().then(() => decoded.add(img), () => waiting.delete(img));
-  }
-  return false;
+/** Gets a sheet ready ahead of whoever wears it. */
+export function bringSheet(img: HTMLImageElement) {
+  if (stage?.ready) stage.bring(img);
 }
 
 /** Bends the whole cast in one pass. Call once a frame, then `putPuppet` each in order. */
 export function bendCast(cast: Puppet[], density: number) {
   if (stage === undefined) stage = typeof document === "undefined" ? null : new Stage();
-  const ready = cast.filter((p) => whole(p.sheet));
-  if (stage?.ready && ready.length) stage.render(ready, density);
+  for (const p of cast) p.slot = undefined;
+  if (!stage?.ready) return;
+  stage.feed();
+  const ready = cast.filter((p) => stage!.bring(p.sheet));
+  if (ready.length) stage.render(ready, density);
 }
 
 /** Copies a bent character in with its feet at the origin, facing right. */
 export function putPuppet(c: Pen, p: Puppet) {
   if (!p.sheet.naturalWidth) return;
+  if (p.cel) {
+    const { x, y, w, h, ax, ay, k } = p.cel;
+    const lit = stage?.ready ? p.slot : undefined;
+    if (lit) c.drawImage(stage!.canvas, lit.x, lit.y, lit.w, lit.h, -ax * k - LIP, -ay * k - LIP, w * k + LIP * 2, h * k + LIP * 2);
+    // Still on its way: a blink of nobody is better than a frozen game
+    else if (!stage?.ready) {
+      c.save();
+      c.globalAlpha *= 1 - p.wash.burn;
+      c.drawImage(p.sheet, x, y, w, h, -ax * k, -ay * k, w * k, h * k);
+      c.restore();
+    }
+    return;
+  }
   const k = p.height / p.size;
-  if (stage?.ready && p.slot && decoded.has(p.sheet)) {
+  if (stage?.ready && p.slot) {
     const side = p.height * (1 + PAD * 2);
     const { x, y, w, h } = p.slot;
     c.drawImage(stage.canvas, x, y, w, h, -side / 2, -p.rig.feet * k - p.height * PAD * 1.5, side, side);

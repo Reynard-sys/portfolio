@@ -1,183 +1,145 @@
 "use client";
 import Link from "next/link";
-
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ArrowLeft,
-  CalendarDays,
-  CirclePlay,
-  Download,
-  Flag,
-  Moon,
-  ShipWheel,
-  Sun,
-  Trophy,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
+import dynamic from "next/dynamic";
+import { useEffect, useState } from "react";
+import { ArrowLeft, CalendarDays, CirclePlay, Download, Flag, Moon, ShipWheel, Sun, Trophy } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
-import { games, Voyage } from "./voyage";
-import type { Sound } from "./battle";
 import { downloadPoster } from "./poster";
-import Helm from "./sea/Helm";
-import { Sea, courses } from "./sea/world";
+import { isleById } from "./king/sim/map";
+import { SHIPS } from "./king/sim/story";
+import type { ShipId } from "./king/sim/types";
+import { Sea, type Save } from "./king/sim/sea";
+import { DIFFICULTY, type Difficulty } from "./king/sim/tuning";
+import { best, clearVoyage, loadVoyage, record, verdict } from "./king/store";
 import s from "./arcade.module.css";
+import k from "./king/title.module.css";
 
-const game = { ...games.king, ...courses.world };
-const scoreboard = "sea-world";
-const tones: Record<Sound, number> = {
-  fire: 135,
-  boom: 75,
-  hit: 95,
-  select: 535,
-  coin: 880,
-  skill: 332,
-};
-function best(mode: string, date = "") {
-  try {
-    return Number(localStorage.getItem("grand-line:" + mode + date)) || 0;
-  } catch {
-    return 0;
-  }
-}
-function today() {
-  return new Date().toISOString().slice(0, 10);
-}
+const load = () => import("./king/Game");
+const Game = dynamic(load, { ssr: false, loading: () => <div className={k.wait} role="status">Raising the sails</div> });
+const today = () => new Date().toISOString().slice(0, 10);
+const clock = (t: number) => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+/** The ship on the bounty poster is the one that was sailed. */
+const wanted = (ship: ShipId) => `/arcade/king/wanted-${ship}.webp`;
+type Run = { sea: Sea; daily: string; id: number };
+type Shelf = { date: string; voyage: Save | null; daily: Save | null; best: number; bestDaily: number };
 
 export default function KingOfTheSeas() {
   const { theme, setTheme } = useTheme();
   const dark = theme === "blackbeard";
-  const [run, setRun] = useState<Sea | null>(null);
-  const [sound, setSound] = useState(false);
-  const enabled = useRef(false);
-  const audio = useRef<AudioContext | null>(null);
+  const [run, setRun] = useState<Run | null>(null);
+  const [won, setWon] = useState(false);
+  const [level, setLevel] = useState<Difficulty>("supernova");
+  const [ship, setShip] = useState<ShipId>("merry");
+  // Which new voyage is being set up while a saved one exists
+  const [sure, setSure] = useState<"" | "new" | "daily">("");
   const [name, setName] = useState("");
   const [issue, setIssue] = useState("");
-  const [date, setDate] = useState("");
-  const [, refresh] = useState(0);
-  const update = useCallback(() => refresh((n) => n + 1), []);
-  const v = run?.v;
+  // Storage and today's date only exist in the browser
+  const [shelf, setShelf] = useState<Shelf>({ date: "", voyage: null, daily: null, best: 0, bestDaily: 0 });
   useEffect(() => {
-    setDate(today());
-    const timer = setInterval(() => setDate(today()), 30000);
-    return () => {
-      clearInterval(timer);
-      void audio.current?.close();
+    if (run) return;
+    const look = () => {
+      const date = today();
+      setShelf({ date, voyage: loadVoyage(""), daily: loadVoyage(date), best: best(), bestDaily: best(date) });
     };
-  }, []);
-  const beep = useCallback((key: Sound) => {
-    if (!enabled.current || !window.AudioContext) return;
-    const ctx = (audio.current ??= new AudioContext());
-    if (ctx.state === "suspended") void ctx.resume();
-    const o = ctx.createOscillator(),
-      vol = ctx.createGain(),
-      t = ctx.currentTime;
-    const length = key === "skill" ? 0.43 : key === "boom" ? 0.24 : 0.105;
-    o.type = key === "hit" ? "sawtooth" : "triangle";
-    o.frequency.setValueAtTime(tones[key], t);
-    o.frequency.exponentialRampToValueAtTime(
-      tones[key] * (["coin", "select"].includes(key) ? 1.5 : 0.2),
-      t + length,
-    );
-    vol.gain.setValueAtTime(key === "fire" ? 0.04 : 0.11, t);
-    vol.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    o.connect(vol).connect(ctx.destination);
-    o.start();
-    o.stop(t + length);
-  }, []);
-  function start(day = "") {
-    beep("select");
+    look();
+    const timer = setInterval(look, 30000);
+    const idle = setTimeout(() => void load(), 900);
+    return () => { clearInterval(timer); clearTimeout(idle); };
+  }, [run]);
+
+  function begin(daily: string, save?: Save | null, difficulty = level, boat = ship) {
     setIssue("");
-    setDate(today());
-    const seed = scoreboard + "-" + (day || Math.random());
-    const voyage = new Voyage("king", seed, day, day ? Number(day.slice(-2)) % 2 === 0 : dark);
-    setRun(new Sea(voyage, "world", beep));
+    setSure("");
+    setWon(false);
+    const seed = daily ? "king-" + daily : "king-" + Math.random().toString(36).slice(2);
+    setRun({ sea: save ? new Sea(save.seed, save.difficulty, save) : new Sea(seed, daily ? "supernova" : difficulty, null, boat), daily, id: Date.now() });
   }
   function quit() {
     setRun(null);
-    setDate(today());
+    setWon(false);
   }
-  const finished = v?.phase === "result";
-  useEffect(() => {
-    if (!finished || !v) return;
-    try {
-      const key = "grand-line:" + scoreboard + v.daily;
-      if (v.bounty > best(scoreboard, v.daily)) localStorage.setItem(key, String(v.bounty));
-      update();
-    } catch {
-      setIssue("Storage unavailable. This score won’t be saved.");
-    }
-  }, [v, finished, update]);
-  if (run && !finished)
+  const end = run && won ? verdict(run.sea) : null;
+  function finish() {
+    if (!run) return;
+    if (!record(verdict(run.sea).total, run.daily)) setIssue("This browser blocks storage, so the score was not saved.");
+    clearVoyage(run.daily);
+    setWon(true);
+  }
+
+  if (run && !won)
     return (
       <main id="main-content" className={s.root}>
-        <Helm b={run} update={update} quit={quit} />
+        <Game key={run.id} sea={run.sea} daily={run.daily} night={dark} onQuit={quit} onWon={finish} />
       </main>
     );
   return (
-    <main id="main-content" className={s.root} data-night={v?.dark ?? dark} data-playing={!!v}>
-      <div className={s.scene} />
+    <main id="main-content" className={`${s.root} ${k.root}`} data-night={dark} data-playing={!!end}>
+      <div className={`${s.scene} ${k.scene}`} />
       <header className={s.bar}>
-        <Link prefetch={false} href="/play" className={s.back}>
-          <ArrowLeft size={18} /> Arcade
-        </Link>
-        <div className={s.logo}>
-          <ShipWheel size={28} />
-          <span>Grand Line Arcade</span>
-        </div>
+        <Link prefetch={false} href="/play" className={s.back}><ArrowLeft size={18} /> Arcade</Link>
+        <div className={s.logo}><ShipWheel size={28} /><span>Grand Line Arcade</span></div>
         <div className={s.controls}>
-          {!v && (
-            <button
-              className={s.icon}
-              title={dark ? "Switch to Dawn" : "Switch to Eclipse"}
-              aria-label={dark ? "Switch to Dawn" : "Switch to Eclipse"}
-              onClick={() => setTheme(dark ? "gear5" : "blackbeard", { instant: true })}
-            >
+          {!end && (
+            <button className={s.icon} title={dark ? "Switch to Dawn" : "Switch to Eclipse"} aria-label={dark ? "Switch to Dawn" : "Switch to Eclipse"}
+              onClick={() => setTheme(dark ? "gear5" : "blackbeard", { instant: true })}>
               {dark ? <Sun /> : <Moon />}
             </button>
           )}
-          <button
-            className={s.icon}
-            aria-label={sound ? "Mute sound" : "Enable sound"}
-            onClick={() => {
-              enabled.current = !sound;
-              setSound(!sound);
-              beep("select");
-            }}
-          >
-            {sound ? <Volume2 /> : <VolumeX />}
-          </button>
         </div>
       </header>
-      {!v ? (
+      {!end || !run ? (
         <div className={s.lobby}>
           <section className={s.hero}>
-            <div className={s.ribbon}>
-              <Flag size={16} fill="currentColor" />
-              {game.genre} <i /> {game.title}
-            </div>
-            <h1>
-              {game.lines[0]} <span>{game.lines[1]}</span>
-            </h1>
-            <p>{game.pitch}</p>
-            <div className={s.actions}>
-              <button className={s.primary} onClick={() => start()}>
-                <CirclePlay />
-                Set sail
-              </button>
-              <button
-                className={s.secondary}
-                title="Same voyage for everyone. Resets at midnight UTC."
-                onClick={() => start(today())}
-              >
-                <CalendarDays size={20} />
-                Daily challenge
-              </button>
-            </div>
-            <div className={s.best}>
-              <Trophy size={16} /> Best ฿{date ? best(scoreboard) : 0}M <i /> Daily ฿
-              {date ? best(scoreboard, date) : 0}M
-            </div>
+            <div className={s.ribbon}><Flag size={16} fill="currentColor" />Naval action adventure</div>
+            <h1>King of <span>the Seas</span></h1>
+            <p>Dodge the red, throw back the gold, break three Navy strongholds and take the crown.</p>
+            {shelf.voyage && !sure ? (
+              <>
+                <div className={s.actions}>
+                  <button className={s.primary} onClick={() => begin("", shelf.voyage)}><CirclePlay />Continue</button>
+                  <button className={s.secondary} onClick={() => setSure("new")}>New voyage</button>
+                </div>
+                <p className={k.slot}>{isleById(shelf.voyage.port).name} · {shelf.voyage.captured.length} of 3 forts · {clock(shelf.voyage.seconds)} · {DIFFICULTY[shelf.voyage.difficulty].name}</p>
+              </>
+            ) : (
+              <>
+                <fieldset className={k.ships}>
+                  <legend>Your ship, for the whole voyage</legend>
+                  {(Object.keys(SHIPS) as ShipId[]).map((id) => (
+                    <label key={id} data-on={ship === id}>
+                      <input type="radio" name="ship" checked={ship === id} onChange={() => setShip(id)} />
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={`/arcade/king/ship-${id}.webp`} alt="" width={120} height={90} />
+                      <b>{SHIPS[id]}</b>
+                    </label>
+                  ))}
+                </fieldset>
+                {sure !== "daily" && <fieldset className={k.levels}>
+                  <legend>Difficulty</legend>
+                  {(Object.keys(DIFFICULTY) as Difficulty[]).map((d) => (
+                    <label key={d} data-on={level === d}>
+                      <input type="radio" name="difficulty" checked={level === d} onChange={() => setLevel(d)} />
+                      <b>{DIFFICULTY[d].name}</b><span>{DIFFICULTY[d].detail}</span>
+                    </label>
+                  ))}
+                </fieldset>}
+                <div className={s.actions}>
+                  <button className={s.primary} onClick={() => begin(sure === "daily" ? today() : "")}><CirclePlay />Set sail</button>
+                  {sure && <button className={s.secondary} onClick={() => setSure("")}>{sure === "daily" ? "Back" : "Keep my voyage"}</button>}
+                </div>
+                {sure === "new" && <p className={k.slot}>A new voyage replaces the saved one when you reach a port.</p>}
+              </>
+            )}
+            <button className={k.daily} title="The same voyage for everyone. A new one starts at midnight UTC." onClick={() => {
+              const daily = loadVoyage(today());
+              // The ship is only on show when no saved voyage takes its place
+              if (!daily && shelf.voyage && !sure) setSure("daily");
+              else begin(today(), daily);
+            }}>
+              <CalendarDays size={18} />{shelf.daily ? "Continue today’s voyage" : "Today’s voyage"}
+            </button>
+            <div className={s.best}><Trophy size={16} /> Best ฿{shelf.best}M <i /> Today ฿{shelf.bestDaily}M</div>
           </section>
         </div>
       ) : (
@@ -185,51 +147,33 @@ export default function KingOfTheSeas() {
           <div className={s.results}>
             <div className={s.poster}>
               <strong>Wanted</strong>
-              <div />
+              <div className={k.wanted} style={{ backgroundImage: `url(${wanted(run.sea.hero.ship)})` }} />
               <b>Dead or alive</b>
-              <em>“{v.epithet}”</em>
-              <input
-                aria-label="Captain name"
-                maxLength={18}
-                value={name}
-                placeholder="Captain"
-                onChange={(e) => setName(e.target.value)}
-              />
-              <strong>฿ {(v.bounty * 1e6).toLocaleString("en-US")}</strong>
+              <em>“{end.epithet}”</em>
+              <input aria-label="Captain name" maxLength={18} value={name} placeholder="Captain" onChange={(e) => setName(e.target.value)} />
+              <strong>฿ {(end.total * 1e6).toLocaleString("en-US")}</strong>
             </div>
-            <div className={s.record}>
-              <div className={s.ribbon}>{v.daily ? "Daily · " + v.daily : game.name}</div>
-              <h2>{v.won ? "Victory!" : "Voyage over"}</h2>
-              <p>{v.ending}</p>
-              <p>
-                {v.islands > 0 && v.islands + " islands · "}
-                {v.kills} foes defeated ·{" "}
-                {v.crew.length ? v.crew.length + " crew" : v.collected + " coins"}{" "}
-              </p>
-              <p>
-                <Trophy size={17} /> {v.daily ? "Daily" : "Personal"} best ฿
-                {best(scoreboard, v.daily)}M
-              </p>
-              <small>Tap “Captain” on the poster to sign it.</small>
+            <div className={`${s.record} ${k.sheet}`}>
+              <div className={s.ribbon}>{run.daily ? "Daily · " + run.daily : DIFFICULTY[run.sea.difficulty].name}</div>
+              <h2>The crown is yours</h2>
+              <dl className={k.tally}>
+                <div><dt>Rank</dt><dd>{end.rank}</dd></div>
+                <div><dt>Time</dt><dd>{clock(run.sea.seconds)}<small>+{end.speed}</small></dd></div>
+                <div><dt>Hits taken</dt><dd>{run.sea.hitsTaken}<small>+{end.clean}</small></dd></div>
+                <div><dt>Perfect dodges</dt><dd>{run.sea.perfects}</dd></div>
+                <div><dt>Parries</dt><dd>{run.sea.parries}<small>+{end.skill}</small></dd></div>
+                <div><dt>Ships sunk</dt><dd>{run.sea.sunk}</dd></div>
+                <div><dt>Times sunk</dt><dd>{run.sea.deaths}</dd></div>
+              </dl>
+              <p><Trophy size={17} /> {run.daily ? "Daily" : "Personal"} best ฿{Math.max(best(run.daily), end.total)}M</p>
+              <small>Select “Captain” on the poster to sign it.</small>
               <div className={s.actions}>
-                <button className={s.primary} onClick={() => start(v.daily)}>
-                  Sail again
-                </button>
-                <button
-                  className={s.secondary}
-                  onClick={() =>
-                    downloadPoster(v, name, game.name).catch(() =>
-                      setIssue("Couldn’t load poster art. Try again."),
-                    )
-                  }
-                >
-                  <Download size={18} />
-                  Save PNG
+                <button className={s.primary} onClick={() => begin(run.daily && today(), null, run.sea.difficulty, run.sea.hero.ship)}>Sail again</button>
+                <button className={s.secondary} onClick={() => downloadPoster({ art: wanted(run.sea.hero.ship), epithet: end.epithet, name, bounty: end.total, game: "King of the Seas", file: "king" }).catch(() => setIssue("The poster art did not load. Try again."))}>
+                  <Download size={18} />Save poster
                 </button>
               </div>
-              <button className={s.link} onClick={quit}>
-                Back to title
-              </button>
+              <button className={s.link} onClick={quit}>Back to title</button>
               {issue && <p role="alert">{issue}</p>}
             </div>
           </div>
