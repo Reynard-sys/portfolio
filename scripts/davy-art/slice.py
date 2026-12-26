@@ -6,6 +6,7 @@ Each drawing is found by its own connected ink, not by the grid, because generat
 drift off their cells. Feet are the anchor and the first idle drawing sets the scale.
 """
 import json, os, sys
+from multiprocessing.dummy import Pool
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
@@ -78,8 +79,8 @@ def head(crop):
     top = crop[: max(1, crop.shape[0] // 3), :, 3] > 60
     return np.where(top)[1].mean()
 
-def save(sheet, path, q=90):
-    Image.fromarray(sheet).save(path, "WEBP", quality=q, method=6, alpha_quality=95)
+def save(sheet, path, q=78):
+    Image.fromarray(sheet).save(path, "WEBP", quality=q, method=6, alpha_quality=80)
 
 cast = {}
 def pirate(name):
@@ -107,12 +108,14 @@ def pirate(name):
     save(sheet, OUT + f"cast/{name}.webp")
     return {"stand": int(stand), "frames": {n: [*map(int, at[n]), *anchors[n]] for n in items}}
 
-for name in CAST:
+def attempt(name):
     try:
-        made = pirate(name)
-        if made: cast[name] = made
+        return name, pirate(name)
     except SystemExit as bad:
         print("skipped", bad)
+        return name, None
+# Threads are enough: the slow parts are numpy and libwebp, which release the lock.
+cast = {name: made for name, made in Pool(4).map(attempt, CAST) if made}
 props = {}
 for sheet_name, names in PROPS.items():
     path = f"{RAW}/{sheet_name}.png"
