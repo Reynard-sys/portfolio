@@ -21,7 +21,7 @@ function duel(kind: Kind, flags: string[] = [], gap = 120) {
   g.teleport(a.x + a.w / 2 - gap / 2, a.y + a.h);
   g.startArena(a);
   g.enemies = [];
-  const e = makeFoe("test", kind, g.x + gap, g.y - (kind === "bat" ? 145 : 0), a.id);
+  const e = makeFoe("test", kind, g.x + gap, g.y, a.id);
   e.awake = true;
   g.enemies = [e];
   g.invuln = 0;
@@ -33,7 +33,7 @@ test("every attack is announced for at least a fifth of a second and leaves an o
     for (const [id, m] of Object.entries(movesOf(kind))) {
       assert.ok(m.wind >= 0.2, `${kind} ${id} winds up in ${m.wind}s`);
       assert.ok(m.rest >= 0.1 || m.then, `${kind} ${id} has no recovery`);
-      if (kind !== "bat" && !m.then && !["roar", "howl"].includes(m.clip)) assert.ok(m.rest >= 0.3, `${kind} ${id} recovers in ${m.rest}s`);
+      if (!m.then && !["roar", "howl"].includes(m.clip)) assert.ok(m.rest >= 0.3, `${kind} ${id} recovers in ${m.rest}s`);
     }
 });
 
@@ -151,13 +151,89 @@ test("a heal costs five Haki, gives two hearts, works in the air and breaks when
   g.vy = 0;
   const from = g.y;
   step(g, { heal: true }, 20);
-  // He sinks, but far slower than he would fall
-  assert.ok(g.focus > 0 && !g.onGround && g.vy <= 300);
-  assert.ok(g.y - from > 20 && g.y - from < 90, `sank ${g.y - from}`);
+  // Everything stops: no fall and no drift, whatever he was doing
+  assert.ok(g.focus > 0 && !g.onGround);
+  assert.ok(Math.abs(g.y - from) < 1, `moved ${g.y - from}`);
   g.invuln = 0;
   g.damage(1);
   assert.equal(g.focus, 0);
   assert.equal(g.haki, HEAL_COST);
+});
+
+test("a heal in the air stops him dead, and letting go of it cannot be used to hover", () => {
+  const g = new Run();
+  g.teleport(400, 560);
+  g.enemies = [];
+  g.hp = 2;
+  g.haki = HEAL_COST;
+  Object.assign(g, { y: g.y - 200, onGround: false, vx: 500, vy: 700 });
+  step(g, { heal: true, dir: 1 }, 2);
+  const at = [g.x, g.y];
+  step(g, { heal: true, dir: 1 }, 24);
+  assert.deepEqual([g.x, g.y], at);
+  // Let go before it is done, then try to hang there again for nothing
+  step(g);
+  let ticks = 0;
+  for (; !g.onGround && ticks < 60; ticks++) step(g, { heal: ticks % 8 < 6 });
+  assert.ok(ticks < 40, `hung about for ${ticks} ticks`);
+});
+
+test("nobody lives on a keeper's head: the third bounce is answered, and the answer can be left", () => {
+  for (const kind of keepers)
+    for (const leaves of [false, true]) {
+      const { g, e } = duel(kind, ["Dash"], 1);
+      Object.assign(g, { y: e.y - 260, onGround: false });
+      let since = -1, struck = false, hops = 0;
+      for (let i = 0; i < 60 * 12 && since < 62 && !struck; i++) {
+        if (since < 0) {
+          // Only the bouncing is on trial here
+          Object.assign(g, { hp: 6, invuln: 0 });
+          Object.assign(e, { hp: e.max, poise: 0, wait: 1 });
+          if (moveOf(e) && e.act !== "swat") Object.assign(e, { act: "walk" });
+        }
+        const [hp, vy, off] = [g.hp, g.vy, e.x - g.x];
+        const away = leaves && since > 15;
+        step(g, away
+          ? { dir: Math.sign(-off) || 1, dash: since === 16 || since === 45, jumpHeld: true }
+          : { dir: Math.abs(off) > 10 ? Math.sign(off) : 0, aim: 1, jumpHeld: true, jump: g.onGround, hit: g.vy > 0 && i % 4 < 2 && g.y < e.y - 40 });
+        if (since < 0 && vy > 0 && g.vy < -700) hops++;
+        if (since >= 0 || e.act === "swat") since++;
+        struck = since >= 0 && g.hp < hp;
+      }
+      assert.ok(since >= 0 && hops <= 3, `${kind} let him bounce ${hops} times`);
+      assert.equal(struck, !leaves, `${kind}, ${leaves ? "leaving" : "staying"}`);
+    }
+});
+
+test("a crowded keeper makes room, and stepping back in time costs nothing", () => {
+  for (const [kind, answer] of [["alpha", "whirl"], ["hanny", "whirl"], ["venom", "shed"], ["demon", "shed"]] as [Kind, string][])
+    for (const leaves of [false, true]) {
+      // The dash is Blugori's to give, so his has to be left on foot
+      const { g, e } = duel(kind, kind === "alpha" ? [] : ["Dash"], 90);
+      let since = -1, struck = false, blows = 0;
+      for (let i = 0; i < 60 * 12 && since < 80 && !struck; i++) {
+        if (since < 0) {
+          Object.assign(g, { hp: 6, invuln: 0 });
+          Object.assign(e, { poise: 0, wait: 1 });
+          if (moveOf(e) && e.act !== answer) Object.assign(e, { act: "walk" });
+        }
+        const [hp, foe, off] = [g.hp, e.hp, e.x - g.x];
+        step(g, leaves && since > 15 ? { dir: Math.sign(-off), dash: since === 16 } : { hit: i % 6 < 2, dir: Math.abs(off) > 90 ? Math.sign(off) : 0 });
+        if (since < 0 && e.hp < foe) blows++;
+        if (since >= 0 || e.act === answer) since++;
+        struck = since >= 0 && g.hp < hp;
+      }
+      assert.ok(since >= 0 && blows >= 4 && blows <= 9, `${kind} took ${blows} blows`);
+      assert.equal(struck, !leaves, `${kind}, ${leaves ? "leaving" : "staying"}`);
+    }
+});
+
+test("no ledge hangs in a keeper's room", () => {
+  for (const id of new Set(Object.values(homes))) {
+    const a = world.arenaById[id!];
+    const up = world.platforms.filter((p) => p.x + p.w > a.x && p.x < a.x + a.w && p.y > a.y && p.y < a.y + a.h - 4);
+    assert.equal(up.length, 0, `${id} has a ledge at ${up[0]?.x}, ${up[0]?.y}`);
+  }
 });
 
 test("ice holds a guard on the third touch, and the next heavy blow shatters it", () => {
@@ -270,7 +346,7 @@ test("a keeper braces against techniques", () => {
   assert.ok(e.poise - shaken < shaken * 0.5);
 });
 
-test("the lift carries its bats up, so a slow fight can always be finished", () => {
+test("the lift carries everybody up with it, so a slow fight can always be finished", () => {
   const g = new Run();
   g.mark("Key", "Dash", "Lift");
   g.teleport(8450, 9236);
@@ -279,7 +355,7 @@ test("the lift carries its bats up, so a slow fight can always be finished", () 
   for (let i = 0; i < 60 * 60; i++) {
     g.hp = g.maxHP;
     step(g);
-    for (const e of g.enemies) if (e.kind === "bat" && e.arenaId) assert.ok(Math.abs(e.y - g.liftY) < 420, `a bat is ${Math.round(e.y - g.liftY)} px from the deck`);
+    for (const e of g.enemies) if (e.arenaId) assert.ok(Math.abs(e.y - g.liftY) < 420, `a ${e.kind} is ${Math.round(e.y - g.liftY)} px from the deck`);
   }
   assert.equal(g.wave, wave);
   for (const e of g.enemies) if (e.arenaId) g.hit(e, 999);
@@ -387,9 +463,9 @@ test("a blow cannot be healed through: the breath after it is too short to eat i
 
 test("mashing and healing by turns does not carry a fight", () => {
   const kit = ["Dash", "Climb", "Stretch", "Dive", "Double", "arm1"];
-  for (const [kind, most] of [["alpha", 6], ["bull", 7], ["demon", 7]] as [Kind, number][]) {
+  for (const [kind, most] of [["alpha", 3], ["bull", 4], ["hanny", 5], ["venom", 3], ["demon", 3]] as [Kind, number][]) {
     let won = 0;
-    for (let n = 0; n < 10; n++) {
+    for (let n = 0; n < 20; n++) {
       const { g, e } = duel(kind, kind === "alpha" ? [] : kit);
       for (let i = 0; i < 60 * 90 && g.panel === "play" && e.hp > 0; i++) {
         const heal = g.hp < g.maxHP - 1.5 && g.haki >= HEAL_COST;
@@ -397,7 +473,7 @@ test("mashing and healing by turns does not carry a fight", () => {
       }
       if (e.hp <= 0) won++;
     }
-    assert.ok(won <= most, `${kind} fell to it ${won} times in 10`);
+    assert.ok(won <= most, `${kind} fell to it ${won} times in 20`);
   }
 });
 

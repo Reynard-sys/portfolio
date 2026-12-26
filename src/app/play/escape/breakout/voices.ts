@@ -12,7 +12,7 @@ export type Voice =
   | `wind:${Exclude<Clip, "roar" | "swoop">}`
   | "live:heavy" | "live:light" | "live:charge" | "live:venom" | "live:fire" | "live:shot"
   | "roar:beast" | "roar:man" | "roar:devil"
-  | "yelp:guard" | "yelp:wolf" | "yelp:eye" | "yelp:beast" | "die:small" | "die:boss"
+  | "yelp:guard" | "yelp:wolf" | "yelp:beast" | "die:small" | "die:boss"
   | `strike:${Crest}` | `strong:${Crest}` | `cast:${Crest}`
   | "impact:flesh" | "impact:steel" | "impact:kill" | "parry" | "stagger" | "haki"
   | "heal:charge" | "heal:done" | "hurt" | "lowhealth"
@@ -319,10 +319,6 @@ const recipes: Partial<Record<Voice, Recipe>> = {
     k.tone("triangle", 820, 1350, 0.07, 0.2, { lp: 3000 });
     k.tone("triangle", 1350, 640, 0.13, 0.18, { at: 0.065 });
   },
-  "yelp:eye": (k) => {
-    k.tone("square", 1700, 2400, 0.05, 0.09, { lp: 4200 });
-    k.tone("square", 2400, 1200, 0.09, 0.08, { at: 0.05, lp: 4200, vib: [40, 200] });
-  },
   "yelp:beast": (k) => throat(k, 150, 100, 0.2, [460, 950], 0.22),
   "die:small": (k) => {
     k.tone("triangle", 480, 70, 0.26, 0.22, { at: 0.02 });
@@ -418,7 +414,7 @@ const recipes: Partial<Record<Voice, Recipe>> = {
 /** Level trims, set from offline measurement so swings, hits and wind-ups sit together. */
 function trim(n: Voice) {
   if (n === "wind:sweep") return 2.6;
-  if (n === "wind:slide" || n === "yelp:eye") return 1.9;
+  if (n === "wind:slide") return 1.9;
   if (n === "wind:overhead" || n === "wind:shoot") return 1.4;
   if (n.startsWith("strike:")) return n === "strike:Light" || n === "strike:Gear 5" ? 2.6 : 1.8;
   if (n.startsWith("impact:")) return 1.9;
@@ -623,7 +619,7 @@ const roarOf = (kind: Kind): Voice => (kind === "venom" || kind === "demon" ? "r
 const yelpOf = (kind: Kind): Voice =>
   kind === "guard" || kind === "shield" || kind === "axe" || kind === "hanny"
     ? "yelp:guard"
-    : kind === "wolf" || kind === "white" ? "yelp:wolf" : kind === "bat" || kind === "veil" ? "yelp:eye" : "yelp:beast";
+    : kind === "wolf" || kind === "white" ? "yelp:wolf" : "yelp:beast";
 
 function releaseOf(e: Foe, clip: Clip): Voice | undefined {
   if (clip === "roar" || clip === "howl") return undefined;
@@ -673,7 +669,7 @@ export function combatAudio(play: Play) {
             play("impact:kill", o);
             if (!e.boss) play("die:small", o);
           } else {
-            play(e.kind === "shield" || e.kind === "axe" || e.kind === "toll" || e.kind === "tally" ? "impact:steel" : "impact:flesh", o);
+            play(e.kind === "shield" || e.kind === "axe" ? "impact:steel" : "impact:flesh", o);
             if (Math.random() < (e.boss ? 0.14 : 0.6)) play(yelpOf(e.kind), o);
           }
         }

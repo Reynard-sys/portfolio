@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { leaning } from "./steer";
 import { Tale } from "./TaleView";
-import { chapters, inkMarks } from "./tale";
+import { chapters, inkMarks, recap } from "./tale";
 import { Atlas } from "./Atlas";
 import { BOSS_NAMES, MiniMap } from "./PrisonMap";
 import { draw, loadArt } from "./draw";
@@ -71,7 +71,7 @@ const keys = [
   ["Pass a spring", "Hold ↓", "Hold ↓"],
   ["Interact / Rest", "R", "↑"],
   ["Strike · hold to charge Rubber", "J", "X"],
-  ["Pogo (Foes / Saws / Wingmoulds)", "↓ + J", "↓ + X"],
+  ["Pogo (Foes / Saws / Watch snails)", "↓ + J", "↓ + X"],
   ["Parry", "E", "LB"],
   ["Heal · hold", "F", "B"],
   ["Crest skill", "K", "RB"],
@@ -341,7 +341,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
       )}
       {g.learning && !prompt && !g.notice && boonOf(g.learning) && (
         <div className={s.prompt}>
-          <kbd>{boonOf(g.learning)!.how[gamepad ? 1 : compact ? 2 : 0]}</kbd> {boonOf(g.learning)!.name}
+          New move · {boonOf(g.learning)!.name} <kbd>{boonOf(g.learning)!.how[gamepad ? 1 : compact ? 2 : 0]}</kbd>
         </div>
       )}
       {!g.learning && !prompt && !g.notice && g.time < g.crestTill && <div className={s.prompt}>Equip your new crest at a snail</div>}
@@ -537,7 +537,7 @@ export default function Campaign() {
       }
       if (ev.metaKey || ev.altKey || ev.ctrlKey) return;
       if (code === "Escape" && current.current === "play" && game.current?.tale) {
-        if (!ev.repeat) keys.add("jump");
+        if (!ev.repeat) { keys.add("jump"); pressed.add("jump"); }
         ev.preventDefault();
         return;
       }
@@ -611,6 +611,7 @@ export default function Campaign() {
       while (acc >= 1 / 60) {
         acc -= 1 / 60;
         const pad = tracker.consumeGameplayInput();
+        g.taleCalm = reduce.matches;
         const on = (key: string) => keys.has(key) || pressed.has(key);
         g.step({
           dir: Number(on("right")) - Number(on("left")) || pad.dir,
@@ -642,7 +643,7 @@ export default function Campaign() {
         frame++;
       }
       paint(g, elapsed);
-      if (frame >= stamp + 4) {
+      if (frame >= stamp + (g.tale ? 2 : 4)) {
         stamp = frame;
         music();
         refresh(frame);
@@ -699,7 +700,7 @@ export default function Campaign() {
     </button>
   );
   return (
-    <main id="main-content" ref={root} className={s.root} data-title={title}>
+    <main id="main-content" ref={root} className={s.root} data-title={title} data-cinema={Boolean(g?.tale && g.tale.scene.kind !== "mark")}>
       <canvas ref={canvas} aria-label="The Great Escape, action platformer" />
       {title && (
         <div className={s.title} inert={screen !== "title"}>
@@ -713,8 +714,7 @@ export default function Campaign() {
             <h1>The Great Escape</h1>
             <b className={s.ribbon}>Impel Down</b>
             <p>
-              Follow Ace’s Vivre Card into the depths of the prison. Bring your allies back to the
-              surface.
+              Your brother Ace faces execution at Marineford. Follow his Vivre Card to Level 6 before the Navy takes him away.
             </p>
             <div data-actions className={s.actions}>
               {saved && (
@@ -934,9 +934,9 @@ export default function Campaign() {
             )}
             {g && screen === "notes" && (
               <>
-                <b>Orsa’s ink</b>
+                <b>Impel Down</b>
                 <h2>Notebook</h2>
-                <p>Everything she has told you, and the notes you’ve found on the walls.</p>
+                <p>{recap(g)}</p>
                 <div className={s.notebook}>
                   {[
                     ...chapters.filter(([id]) => g.has("tale:" + id)),
@@ -959,18 +959,18 @@ export default function Campaign() {
                   {g.trueEnding ? "True ending" : "The escape"}　 ·　{" "}
                   {clock(g.seconds)}
                 </b>
-                <h2>{g.trueEnding ? "Nobody left behind" : "Through the gates"}</h2>
+                <h2>{g.trueEnding ? "Six allies, one farewell" : "Through the gates"}</h2>
                 <ul className={s.roll}>
                   {captives.map(([name, floor]) => (
                     <li key={name} data-free={g.has(name)}>
                       {g.has(name) ? <Heart size={15} fill="currentColor" /> : <LockKeyhole size={15} />}
                       <strong>{name}</strong>
-                      <small>{g.has(name) ? "Free" : `Still in ${floors[floor]}`}</small>
+                      <small>{name === "Bon Clay" ? "Stayed at the gate" : g.has(name) ? "Aboard" : `Missed · ${floors[floor]}`}</small>
                     </li>
                   ))}
                 </ul>
                 <p>
-                  {g.crew.length} of 6 freed · {g.deaths} {g.deaths === 1 ? "defeat" : "defeats"}
+                  {g.crew.length} of 6 allies recruited · {g.deaths} {g.deaths === 1 ? "defeat" : "defeats"}
                 </p>
                 <button
                   className={s.primary}

@@ -1,3 +1,4 @@
+import { asOne } from "./ink";
 import { pool, sprite, type PrisonArt } from "../prisonArt";
 import { drawBoarding } from "./allyArt";
 import { FAR, FLIGHT, heroGo, sceneTime, seat } from "./shipArt";
@@ -6,7 +7,7 @@ import { heroCels } from "../heroCels";
 import type { Pen } from "../cel";
 import { crests, SOAR_CHARGE, world, type Crest } from "./world";
 import { bodies } from "./foes";
-import { clamp, SPARK, type Run } from "./run";
+import { clamp, GRACE, SPARK, type Run } from "./run";
 import {
   cel, cloud, crescent, crystal, drawEndings, drawnFist, fire, fires, fork, lendHero, lick, murk, paint, path, poly, puff,
   rnd, rubble, smooth, stamp, star, stretchArm, swirl, TAU, tone, unit, wisp, type Tongue, type V,
@@ -364,6 +365,8 @@ function lungePose(g: Run, age: number, pose: Make) {
   }
 }
 /** Blows that are kicks: the Stamp that ends the rubber string, Dawn Whip, and the kick of light. */
+/** He is what the eye should find first, so he takes less of the room than anyone. */
+const HERO = 0.5;
 const kicking = (g: Run) => g.swing > 0 && !g.aim && !g.dash && (g.strong ? g.crest === "Gear 5" || g.crest === "Light" : g.lunge ? g.crest === "Gear 5" : g.combo === 2 && (g.crest === "Rubber" || g.crest === "Gear 5"));
 
 // ---------------------------------------------------------------- pieces of the body
@@ -740,7 +743,8 @@ function drawStrike(c: Pen, g: Run, a: PrisonArt, age: number, reduce: boolean) 
   if (kicking(g)) {
     if (g.strong && g.crest === "Gear 5") return dawnWhip(c, g, a, age);
     const out = g.strong ? Math.min(reach, 96) : reach * 1.12;
-    drawKick(c, a, out, g.crest === "Light" ? "#fff3a0cc" : undefined);
+    asOne(c, [-80, -130, out + 60, 40], HERO, (q) => drawKick(q, a, out), 1);
+    if (g.crest === "Light") pool(c, out, -36, 34, 34, "#fff3a0cc");
     if (i < SWEEP) {
       c.translate(out + 4, -36);
       stamp(c, g.strong ? sweep("Light", 58, 40, i) : pressure(g.crest, g.reach, 1.25, i));
@@ -1142,7 +1146,7 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boole
   lendHero(a.hero);
   const m = recall(g);
   const leap = g.ending ? clamp((sceneTime(g) - heroGo) / FLIGHT, 0, 1) : 0;
-  if (g.ending && g.trueEnding) {
+  if (g.ending) {
     const w = world.metrics;
     const from = clamp(g.x, w.gatesPierX1 + 250, w.gatesPierX2 - 250);
     drawBoarding(c, g, [-238, -160, -82, 78, 160, 246].map((d) => {
@@ -1218,7 +1222,7 @@ function drawBody(c: Pen, g: Run, a: PrisonArt, m: Mem, pose: Pose, age: number,
     // In with a gulp, out with a wobble
     const u = g.time - m.parryAt;
     const swell = u < 0.05 ? 0.35 + (u / 0.05) * 0.8 : g.parry < 0.04 ? 0.5 : 1 + 0.12 * Math.sin((u - 0.05) * 58) * Math.exp(-u * 11);
-    drawBalloon(c, a, swell);
+    asOne(c, [-90, -124, 90, 20], HERO, (q) => drawBalloon(q, a, swell), 1);
     return;
   }
   // Fresh from a blow he flickers between two flat tones, never through
@@ -1234,11 +1238,24 @@ function drawBody(c: Pen, g: Run, a: PrisonArt, m: Mem, pose: Pose, age: number,
     } else {
       const image = sheetOf(a, pose.sheet);
       c.save();
-      if (image.naturalWidth) paintCel(c, steady(image), 1, pose, reachNow(g, age));
+      if (image.naturalWidth) {
+        if (plain(pose)) {
+          // Breathing changes his height by a hair every frame. The drawing is inked once and resized
+          const k = pose.height / 74, half = (heroCels[pose.sheet][pose.index][2] * 74) / heroCels[pose.sheet][pose.index][3] / 2 + 3;
+          c.translate(0, -pose.lift);
+          if (pose.angle) c.translate(0, -pose.height / 2), c.rotate(pose.angle), c.translate(0, pose.height / 2);
+          c.translate(pose.shift, 0);
+          c.scale(k, k);
+          asOne(c, [-half, -77, half, 3], HERO, (q) => paintCel(q, steady(image), 1, { ...pose, height: 74, lift: 0, shift: 0, angle: 0 }, 0), 1, `hero:${pose.sheet}:${pose.index}`);
+        } else {
+          const reach = reachNow(g, age), up = pose.sheet === "vertical", tall = up ? Math.max(100, reach + 50) : 112;
+          asOne(c, up ? [-60, -tall, 60, tall] : [-80, -tall, Math.max(90, reach + 30), 12], HERO, (q) => paintCel(q, steady(image), 1, pose, reach), 1);
+        }
+      }
       c.restore();
     }
   }
-  const safe = free && hit < 1.3 && hit > 0.22 && g.invuln > 0 && (reduce || Math.floor(hit * 9) % 2 > 0);
+  const safe = free && hit > 0.22 && ((hit < 1.3 && g.invuln > 0) || (g.grace > 0 && g.grace < GRACE)) && (reduce || Math.floor(hit * 9) % 2 > 0);
   if ((g.dash && g.untouchable) || safe) {
     c.save();
     c.globalAlpha = safe ? 0.32 : 0.5;

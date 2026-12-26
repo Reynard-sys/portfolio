@@ -1,7 +1,6 @@
 import { world, type Kind } from "./world";
 import type { Run } from "./run";
-import { clamp, leap, roll, setAct, stagger, stepHeads, useMove, wave, type Foe, type Head, type Move } from "./foes";
-import { tally, tallyRule } from "./tide";
+import { clamp, helpless, leap, roll, setAct, stagger, stepHeads, useMove, wave, type Box, type Foe, type Head, type Move } from "./foes";
 
 /**
  * The keepers of Impel Down, fighting the way they do in the story.
@@ -24,6 +23,8 @@ type Rule = {
 
 const purple = "#a951e8";
 const red = "#ff3048";
+/** In his last form everything that runs off him is crimson. */
+const venomOf = (e: Foe) => (e.kind === "demon" && e.phase > 2 ? red : purple);
 const floorAt = (e: Foe) => e.base.y;
 const middle = (e: Foe) => {
   const a = world.arenaById[e.arenaId ?? ""];
@@ -81,11 +82,32 @@ function rearHeads(e: Foe, g: Run, lanes: Head["lane"][], opts: { rear?: number;
   });
 }
 
+/** The answer to anyone living on a keeper's head: it comes up to meet them. Steer or dash off to the side. */
+const swat = (clip: Move["clip"], up: number, box: Box, rest: number, wind = 0.4): Move => ({
+  clip, wind, live: 0.3, rest, weight: 0, track: 1,
+  boxes: (e) => (e.vy <= 60 ? [box] : []),
+  onLive: (e, g) => {
+    e.vx = clamp((g.x - e.x) * 1.6, -160, 160);
+    e.vy = -up;
+    g.spawnBurst(e.x, e.y, 12, "#e4d3b4", { speed: 240, up: 60, kind: "dust" });
+  },
+  onRest: (e, g) => void (e.vx *= 0.3, e.y >= e.base.y - 1 && g.thud(e.x, floorAt(e), 14)),
+});
+
 // ---------------------------------------------------------------------------
 // Blugori Alpha · the first real fight. Three honest moves and a long rest after each.
 // ---------------------------------------------------------------------------
 const alpha: Record<string, Move> = {
   roar,
+  swat: swat("leap", 1080, [-66, -214, 78, -40], 0.7),
+  // Crowded, it whirls the axe right round. There is no dash yet when you meet it, so there is time to walk out.
+  whirl: {
+    clip: "spin", wind: 0.64, live: 0.5, rest: 0.8, weight: 0, track: 0.3, parry: true, guard: true,
+    boxes: () => [[-102, -96, 102, -14]],
+    during: (e) => void (e.beat === "live" && (e.vx = e.face * 110)),
+    onWind: (e) => void (e.vx = 0),
+    onLive: (e, g) => void ((e.crowded = 0), g.thud(e.x, floorAt(e), 14)),
+  },
   chop: {
     clip: "overhead", wind: 0.72, live: 0.14, rest: 0.86, near: [0, 190], weight: 3, parry: true, track: 0.62,
     boxes: () => [[-6, -160, 132, 0]],
@@ -137,6 +159,7 @@ const alpha: Record<string, Move> = {
 // ---------------------------------------------------------------------------
 const bull: Record<string, Move> = {
   roar,
+  swat: swat("rise", 760, [-64, -232, 104, -60], 0.7, 0.36),
   blink: {
     clip: "charge", wind: 0.34, live: 0.3, rest: 0.1, near: [130, 1200], weight: 3, track: 0.9,
     onLive: (e, g) => {
@@ -196,6 +219,7 @@ const bull: Record<string, Move> = {
 // ---------------------------------------------------------------------------
 const rhino: Record<string, Move> = {
   roar,
+  swat: swat("rise", 700, [-50, -226, 96, -60], 0.75),
   windmill: {
     clip: "drum", wind: 0.52, live: 1.0, rest: 0.85, near: [0, 260], weight: 3, parry: true, track: 0.9,
     boxes: (_e, u) => (Math.sin(u * Math.PI * 6) > -0.2 ? [[6, -112, 96, 0]] : []),
@@ -243,6 +267,14 @@ const rhino: Record<string, Move> = {
 // ---------------------------------------------------------------------------
 const hanny: Record<string, Move> = {
   roar,
+  swat: swat("rise", 820, [-50, -226, 84, -60], 0.7, 0.36),
+  // Both blades at once, for anyone who will not give him room
+  whirl: {
+    clip: "spin", wind: 0.5, live: 0.45, rest: 0.8, weight: 0, track: 0.3, parry: true, guard: true, call: "Back! Get back!",
+    boxes: () => [[-76, -106, 76, -6]],
+    during: (e) => void (e.beat === "live" && (e.vx = e.face * 230)),
+    onLive: (e, g) => void ((e.crowded = 0), g.thud(e.x, floorAt(e), 12)),
+  },
   thrust: {
     clip: "thrust", wind: 0.42, live: 0.16, rest: 0.4, near: [60, 330], weight: 3, parry: true, track: 0.7,
     boxes: () => [[10, -74, 146, -30]],
@@ -312,6 +344,37 @@ const hanny: Record<string, Move> = {
 // ---------------------------------------------------------------------------
 const magellan: Record<string, Move> = {
   roar,
+  // He does not look up. The dragons do: one where you are, one where you will run to.
+  swat: {
+    clip: "cast", wind: 0.24, live: 0.95, rest: 0.6, weight: 0, track: 1,
+    onLive: (e, g) => {
+      const aim = clamp(g.x + g.vx * 0.12, e.x - 120, e.x + 120);
+      const side = Math.sign(g.vx) || -e.face;
+      [aim, clamp(aim + side * 130, e.x - 190, e.x + 190)].forEach((x, i) =>
+        e.heads.push({
+          i, lane: "high", age: -i * 0.24, rear: 0.3, lunge: 0.16, hold: 0.16, x: e.x - e.face * 14, y: e.y - 128, fromX: e.x - e.face * 14, fromY: e.y - 128,
+          toX: x, toY: Math.min(e.y - 236, Math.max(e.y - 330, g.y - 60)), bitten: false, red: e.kind === "demon" && e.phase > 2,
+        }));
+    },
+  },
+  // Venom sweats out of him when he is crowded. Blows slide off it, and then it bursts both ways.
+  shed: {
+    clip: "command", wind: 0.5, live: 0.3, rest: 0.95, weight: 0, track: 0.3, guard: true, element: true, call: "Keep your distance.",
+    boxes: () => [[-132, -128, 132, 0]],
+    during: (e, g) => {
+      if (e.beat === "wind" && g.tickCount % 3 === 0)
+        g.spawnBurst(e.x + (roll() - 0.5) * 70, e.y - 20 - roll() * 90, 2, venomOf(e), { speed: 90, up: 40, size: 5, life: 0.4, kind: "silk", gravity: 500 });
+    },
+    onLive: (e, g) => {
+      e.crowded = 0;
+      g.thud(e.x, floorAt(e), 22, 0.5);
+      for (const d of [-1, 1]) {
+        g.shoot({ kind: "gas", x: e.x + d * 66, y: e.y - 58, dx: d * 90, dy: -6, r: 78, color: venomOf(e), life: 0.8, parry: false, element: true });
+        for (let i = 0; i < 2; i++)
+          g.shoot({ kind: "pool", x: e.x + d * (62 + i * 78), y: floorAt(e) - 6, dx: 0, dy: 0, r: 44, color: venomOf(e), life: 1.7 - i * 0.4, delay: i * 0.1, parry: false, element: true });
+      }
+    },
+  },
   hydra: {
     clip: "cast", wind: 0.36, live: 2.1, rest: 1.2, near: [120, 1200], weight: 3.2, track: 1, call: "Hydra!",
     onLive: (e, g) => {
@@ -339,7 +402,7 @@ const magellan: Record<string, Move> = {
       if (n === e.count) return;
       e.count = n;
       const speed = 250 + n * 105;
-      g.shoot({ kind: "blob", owner: e, part: "jaw", x: e.x + e.face * 34, y: e.y - 116, dx: e.face * speed, dy: -560 + n * 34, r: 15, color: purple, life: 3, grav: 1150, parry: true, element: true, floor: floorAt(e) });
+      g.shoot({ kind: "blob", owner: e, part: "jaw", x: e.x + e.face * 34, y: e.y - 116, dx: e.face * speed, dy: -560 + n * 34, r: 15, color: venomOf(e), life: 3, grav: 1150, parry: true, element: true, floor: floorAt(e) });
       g.cue("guard");
     },
   },
@@ -354,7 +417,7 @@ const magellan: Record<string, Move> = {
     },
     during: (e, g) => {
       if (e.beat === "live" && g.tickCount % 10 === 0)
-        g.shoot({ kind: "pool", x: e.x - e.face * 30, y: floorAt(e) - 6, dx: 0, dy: 0, r: 28, color: e.kind === "demon" && e.phase > 2 ? red : purple, life: 1.7, parry: false, element: true });
+        g.shoot({ kind: "pool", x: e.x - e.face * 30, y: floorAt(e) - 6, dx: 0, dy: 0, r: 28, color: venomOf(e), life: 1.7, parry: false, element: true });
     },
     then: (e, g) => (Math.abs(g.x - e.x) < 190 ? "horns" : undefined),
   },
@@ -371,7 +434,7 @@ const magellan: Record<string, Move> = {
     boxes: () => [[-6, -150, 104, 0]],
     onLive: (e, g) => {
       g.thud(e.x + e.face * 78, floorAt(e), 20);
-      g.shoot({ kind: "pool", x: e.x + e.face * 84, y: floorAt(e) - 6, dx: 0, dy: 0, r: 62, color: purple, life: 3, parry: false, element: true });
+      g.shoot({ kind: "pool", x: e.x + e.face * 84, y: floorAt(e) - 6, dx: 0, dy: 0, r: 62, color: venomOf(e), life: 3, parry: false, element: true });
     },
   },
   // A sigh. Mashing at his knees is a bad idea.
@@ -438,7 +501,7 @@ const judge: Record<string, Move> = {
 };
 
 export const keeperMoves: Partial<Record<Kind, Record<string, Move>>> = {
-  alpha, bull, rhino, hanny, venom: magellan, demon: judge, tally,
+  alpha, bull, rhino, hanny, venom: magellan, demon: judge,
 };
 
 const crashed = (e: Foe, g: Run, act: string, time: number) => {
@@ -449,12 +512,25 @@ const crashed = (e: Foe, g: Run, act: string, time: number) => {
   stagger(e, g, time);
 };
 
+/** Blows a keeper takes at arm's length before it makes room, and how it does it. */
+const PATIENCE = 5;
+function crowding(e: Foe, g: Run, t: number, answer = "shed") {
+  const near = Math.abs(g.x - e.x) < 175;
+  e.crowded = Math.max(0, e.crowded - t * (near ? 0.5 : 2.4));
+  if (e.crowded < PATIENCE || helpless(e) || !near || e.act === "swat" || e.act === answer) return;
+  const m = keeperMoves[e.kind]?.[e.act];
+  if (m && (e.beat === "live" || m.clip === "roar")) return;
+  useMove(e, g, answer);
+}
+
 export const keeperRules: Partial<Record<Kind, Rule>> = {
-  tally: tallyRule,
   alpha: {
     keep: () => 145,
     pause: (e) => (e.phase > 1 ? 0.36 : 0.62) + roll() * 0.16,
-    tick: (e, g) => phase(e, g, 2, 0.52, "HOOOOAAARGH!"),
+    tick: (e, g, t) => {
+      phase(e, g, 2, 0.52, "HOOOOAAARGH!");
+      crowding(e, g, t, "whirl");
+    },
     // Run it into a wall and it is yours
     wall: (e, g) => crashed(e, g, "stampede", 1.25),
   },
@@ -495,7 +571,8 @@ export const keeperRules: Partial<Record<Kind, Rule>> = {
   hanny: {
     keep: () => 150,
     pause: (e) => (e.phase > 1 ? 0.2 : 0.3) + roll() * 0.12,
-    tick: (e, g) => {
+    tick: (e, g, t) => {
+      crowding(e, g, t, "whirl");
       const before = e.phase;
       phase(e, g, 2, 0.5, "None shall pass this gate!");
       if (e.phase !== before) {
@@ -520,9 +597,10 @@ export const keeperRules: Partial<Record<Kind, Rule>> = {
   venom: {
     keep: () => 260,
     pause: (e) => (e.phase > 1 ? 0.42 : 0.62) + roll() * 0.18,
-    tick: (e, g) => {
+    tick: (e, g, t) => {
       stepHeads(e, g);
       phase(e, g, 2, 0.5, "This is hell. Behave like it.");
+      crowding(e, g, t);
     },
   },
   demon: {
@@ -530,6 +608,7 @@ export const keeperRules: Partial<Record<Kind, Rule>> = {
     pause: (e) => [0.5, 0.34, 0.24][e.phase - 1] + roll() * 0.14,
     tick: (e, g, t) => {
       stepHeads(e, g);
+      crowding(e, g, t);
       phase(e, g, 2, 0.68, "Nobody leaves Impel Down!");
       const before = e.phase;
       phase(e, g, 3, 0.34, "Forbidden… Hell’s Judgment!");

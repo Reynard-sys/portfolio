@@ -16,7 +16,7 @@ import { lick, path, poly, puff, rnd, smooth, TAU, unit, type V } from "./shotAr
 const S = Math.sin, C = Math.cos, PI = Math.PI;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const ease = (u: number) => u * u * (3 - 2 * u);
-const INK = "#16020b", DEEP = "#35061a", BODY = "#6b0c23", FLESH = "#8f1229", LIT = "#d8344a", HOT = "#ff8a5c";
+const INK = "#16020b", DEEP = "#35061a", BODY = "#5a1826", FLESH = "#7c2838", LIT = "#b93849", HOT = "#ff8a5c";
 const IRON = "#2d2833", IRON_LIT = "#766d83", BONE = "#e7d9c4", BONE_DIM = "#a8927f", EMBER = "#ffc45a";
 
 const RISE = 1.35, FALL = 1.15;
@@ -67,7 +67,7 @@ function form(c: Pen, p: Path2D, fill: string | CanvasGradient, dark: string, li
   c.stroke(p);
   c.translate(0, rim * 3);
   c.strokeStyle = lit;
-  c.lineWidth = rim * 0.9;
+  c.lineWidth = rim * 0.7;
   c.stroke(p);
   c.restore();
 }
@@ -153,23 +153,23 @@ function torso(c: Pen, b: Giant, t: number, up: number, lean: number, breath: nu
   ]));
   const g = c.createLinearGradient(0, -262 * up, 0, 0);
   // Kept dark, so the man standing in front of it stays easy to read
-  g.addColorStop(0, "#6a0d24");
-  g.addColorStop(0.3, "#47081c");
+  g.addColorStop(0, "#5a1826");
+  g.addColorStop(0.3, "#3d101c");
   g.addColorStop(0.62, "#2a0513");
   g.addColorStop(1, "#22040f");
-  form(c, shape, g, "#1b030c", "#b3283e", 4, 6);
+  form(c, shape, g, "#1b030c", "#98303f", 4, 6);
   c.save();
   c.clip(shape);
   // Ooze runs down it in ropes, always
   for (let i = 0; i < 13; i++) {
     const x = -108 + i * 18, w = 6 + (i % 3) * 3, run = (t * (0.16 + rnd(i) * 0.12) + rnd(i + 9)) % 1;
     const at = bend(top(x * 0.86, -250), top(x * (0.92 + 0.1 * S(t + i)), -120), [x * 1.42, 8]);
-    c.fillStyle = i % 2 ? "#1f030d" : "#6d1026";
+    c.fillStyle = i % 2 ? "#1f030d" : "#5e1b2a";
     c.globalAlpha = 0.55;
     c.fill(ribbon(at, () => w, 0.02, 0.98, 0, 0.8));
     const [bx, by] = at(run);
     c.globalAlpha = 0.7 * S(run * PI);
-    c.fillStyle = "#b3283e";
+    c.fillStyle = "#98303f";
     c.beginPath();
     c.ellipse(bx, by, w * 0.42, w * 1.25, 0, 0, TAU);
     c.fill();
@@ -249,7 +249,7 @@ function arm(c: Pen, b: Giant, side: number, ox: number, shoulder: V, x: number,
   const tone = c.createLinearGradient(shoulder[0], shoulder[1], wrist[0], wrist[1]);
   tone.addColorStop(0, BODY);
   tone.addColorStop(0.6, FLESH);
-  tone.addColorStop(1, "#a3182f");
+  tone.addColorStop(1, "#8b2f3f");
   c.lineJoin = "round";
   c.strokeStyle = INK;
   c.lineWidth = 7.6;
@@ -261,7 +261,7 @@ function arm(c: Pen, b: Giant, side: number, ox: number, shoulder: V, x: number,
     const under = (at(0.5)[0] < at(0.2)[0] ? 1 : -1);
     c.fillStyle = "#3c0719aa";
     c.fill(ribbon(at, wide, 0, 1, -under * 0.6, 0.34));
-    c.fillStyle = "#e0405499";
+    c.fillStyle = "#c04a5a99";
     c.fill(ribbon(at, wide, 0.06, 0.96, under * 0.66, 0.11));
   }
   // Cords under the skin, and beads of venom running down them to the hand

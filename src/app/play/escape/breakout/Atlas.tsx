@@ -158,10 +158,10 @@ function survey(g: Run) {
     .map((d) => ({ x: d.x, y: d.y, w: d.w, h: d.h, label: d.label! }))
     // A door is on the chart once you have stood on either side of it
     .filter((d) => [[-60, d.h / 2], [d.w + 60, d.h / 2], [d.w / 2, -60], [d.w / 2, d.h + 60]].some(([dx, dy]) => known(d.x + dx, d.y + dy)));
-  const ledges = new Path2D(), rests = new Path2D(), ropes = new Path2D();
+  const ledges = new Path2D(), ropes = new Path2D();
   for (const p of world.platforms) {
     if ((p.unlock && !g.has(p.unlock)) || !known(p.x + p.w / 2, p.y - 20)) continue;
-    const path = p.kind === "rest" ? rests : ledges;
+    const path = ledges;
     path.moveTo(p.x, p.y + noise(p.x, p.y) * 8);
     path.quadraticCurveTo(p.x + p.w / 2, p.y + 6 - noise(p.y, p.x) * 12, p.x + p.w, p.y + noise(p.w, p.y) * 8);
     for (let x = p.x + 22; x < p.x + p.w - 8; x += 30) {
@@ -172,7 +172,7 @@ function survey(g: Run) {
   for (const h of world.hazards) {
     if (h.need && !g.has(h.need)) continue;
     if (!known(h.x, h.y - 20)) continue;
-    if (h.type === "ring" || h.type === "orb" || h.type === "wingmould") {
+    if (h.type === "ring" || h.type === "orb" || h.type === "watchSnail") {
       const r = h.type === "ring" ? 26 : 17;
       ropes.moveTo(h.x + r, h.y);
       ropes.arc(h.x, h.y, r, 0, 6.29);
@@ -203,7 +203,7 @@ function survey(g: Run) {
     }
     return { ...d, x: x / area, y: y / area, w: x2 - x1 };
   }).filter((d) => d !== undefined);
-  return { seen, inks, objective, items, keepers, locks, ledges, rests, ropes, rooms, districts, rumour: rumours(seen), way: route(g, objective.x, objective.y, seen), knownTarget: known(objective.x, objective.y - 20) };
+  return { seen, inks, objective, items, keepers, locks, ledges, ropes, rooms, districts, rumour: rumours(seen), way: route(g, objective.x, objective.y, seen), knownTarget: known(objective.x, objective.y - 20) };
 }
 type Survey = ReturnType<typeof survey>;
 
@@ -434,7 +434,7 @@ export function Atlas({ g, actions }: { g: Run; actions: ReactNode }) {
         data-pinning={pinning}
         data-grabbing={grabbing}
         role="img"
-        aria-label={`Orsa Vell’s chart. You are in ${g.zone.name}. The ember points to ${chart.objective.label}.`}
+        aria-label={`Impel Down · Prison chart. You are in ${g.zone.name}. The ember points to ${chart.objective.label}.`}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
@@ -442,7 +442,7 @@ export function Atlas({ g, actions }: { g: Run; actions: ReactNode }) {
       />
       <header className={s.title}>
         <div>
-          <small>Orsa Vell’s chart</small>
+          <small>Impel Down · Prison chart</small>
           <h2>{g.zone.name}</h2>
           <p>
             {percent}% charted<i />
@@ -622,8 +622,6 @@ function paintChart(
     c.lineWidth = Math.max(5, 1.2 * px);
     c.strokeStyle = "#d9cfae";
     c.stroke(m.ledges);
-    c.strokeStyle = "#7ef0cd";
-    c.stroke(m.rests);
     c.globalAlpha *= 0.55;
     c.lineWidth = Math.max(4, px);
     c.strokeStyle = "#e5c98d";
@@ -876,7 +874,7 @@ function soundings(c: CanvasRenderingContext2D, w: number, h: number, sy: (y: nu
   }
 }
 
-/** Orsa's own mark: a rope ring with a bell hung in it, always pointing up and out. */
+/** The chart's compass: a rope ring with a bell hung in it, always pointing up and out. */
 function knot(c: CanvasRenderingContext2D, x: number, y: number) {
   c.save();
   c.translate(x, y);

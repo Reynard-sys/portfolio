@@ -221,6 +221,12 @@ function sideEdge(c: Pen, col: number, r: number, dir: -1 | 1, biome: Biome) {
   c.stroke();
 }
 
+/** Ceilings that carry thorns stay bare, so nothing covers the points. */
+const armed = new Set<string>();
+for (const h of world.hazards)
+  if (h.type === "spikes" && h.dir === "down")
+    for (let x = h.x; x < h.x + (h.w ?? 0); x += 10) armed.add(Math.floor(x / TILE) + ":" + Math.round(h.y / TILE));
+
 function ceiling(c: Pen, col: number, r: number, biome: Biome) {
   const th = BIOME_THEME[biome];
   const x = col * TILE;
@@ -231,9 +237,11 @@ function ceiling(c: Pen, col: number, r: number, biome: Biome) {
   shade.addColorStop(1, rgba(th.stone, 0));
   c.fillStyle = shade;
   c.fillRect(x, y - 26, TILE, 26);
+  const bare = armed.has(col + ":" + (r + 1));
+  if (bare && kind !== "rock") return;
   if (kind === "rock") {
     // A ragged hem that swells into clusters of hanging stone
-    const hem = (px: number) => 3 + wave(px / 13, 5) * 7 + Math.max(0, wave(px / 150, 8) - 0.5) * (18 + 72 * hash(Math.floor(px / 17), 3)) * Math.abs(Math.sin((px / 17) * Math.PI));
+    const hem = (px: number) => bare ? 2 + wave(px / 13, 5) * 2 : 3 + wave(px / 13, 5) * 7 + Math.max(0, wave(px / 150, 8) - 0.5) * (18 + 72 * hash(Math.floor(px / 17), 3)) * Math.abs(Math.sin((px / 17) * Math.PI));
     const end = (px: number) => {
       const left = !at(col - 1, r) || !at(col - 1, r + 1) ? 1 : 0;
       return left && px - x < 10 ? (px - x) / 10 : !at(col + 1, r) && x + TILE - px < 10 ? (x + TILE - px) / 10 : 1;

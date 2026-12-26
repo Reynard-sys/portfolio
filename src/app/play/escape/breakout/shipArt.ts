@@ -4,7 +4,7 @@ import { clamp, type Run } from "./run";
 import { cloud, lick, paint, path, poly, puff, smooth, unit, type V } from "./shotArt";
 
 /*
- * The Sunny: at anchor behind the pier through the last fight, alongside once the gates are won,
+ * The seized Navy cutter: at anchor behind the pier through the last fight, alongside once the gates are won,
  * and away with everybody on deck. The whole ending is timed from here, in seconds since it began,
  * so the leaps and the landings can never disagree about where the ship is.
  */
@@ -55,7 +55,7 @@ export function swell(c: Pen, x: number, w: number, floor: number, t: number) {
 }
 /** The top of the rail, in the ship's own units. */
 const rail = (x: number) => (x < 56 ? -13 - 8 * ((x + 24) / 80) ** 2 * (x < -24 ? 1 : 0.2) : -13.2 - ((x - 56) / 56) ** 1.4 * 17);
-/** Six places from the stern forward, and his own on top of the figurehead. World units, soles on the deck. */
+/** Six places from the stern forward, and his own on top of the bowsprit. World units, soles on the deck. */
 export function seat(g: Run, i: number): V {
   const b = berths.get(g) ?? moor(g, 960, g.time), lx = i > 5 ? 115 : -84 + i * 34, ly = i > 5 ? -46 : rail(lx) + 3;
   return [b.x + (lx * Math.cos(b.tilt) - ly * Math.sin(b.tilt)) * SIZE, b.y + (lx * Math.sin(b.tilt) + ly * Math.cos(b.tilt)) * SIZE];
@@ -96,22 +96,25 @@ function sail(c: Pen, x: number, top: number, w: number, h: number, fat: number)
   c.restore();
   live(c, (p) => p.roundRect(x - w - 4, top - 2, w * 2 + 8, 3, 1.4), "#6b4128", 0.7);
 }
-/** The skull in the straw hat. */
-function jolly(c: Pen, x: number, y: number, k: number) {
+/** A naval ensign on the wind-filled mainsail. */
+function ensign(c: Pen, x: number, y: number) {
   c.save();
   c.translate(x, y);
-  c.scale(k, k);
-  for (const s of [-1, 1]) live(c, (p) => { poly(p, [[-15 * s, -9], [-13 * s, -12], [15 * s, 10], [13 * s, 13]]); puff(p, -15 * s, -11, 2.6); puff(p, 15 * s, 12, 2.6); }, "#fffaf0", 0.7);
-  live(c, (p) => smooth(p, [[-9, -4], [0, -10], [9, -4], [8, 4], [4, 6], [4, 10], [-4, 10], [-4, 6], [-8, 4]]), "#fffaf0", 0.8);
-  c.fillStyle = air(INK);
-  c.fill(path((p) => { p.ellipse(-3.8, 0.6, 2.2, 2.6, 0, 0, 7); p.ellipse(3.8, 0.6, 2.2, 2.6, 0, 0, 7); }));
-  live(c, (p) => smooth(p, [[-8, -5], [-7, -12], [0, -14], [7, -12], [8, -5]]), "#e8b13a", 0.8);
-  c.fillStyle = air("#c22f2c");
-  c.fillRect(-7.8, -8, 15.6, 3);
-  live(c, (p) => p.ellipse(0, -4.6, 14, 2.4, 0, 0, 7), "#e8b13a", 0.8);
+  c.fillStyle = c.strokeStyle = air("#183a61");
+  c.lineWidth = 2;
+  c.beginPath();
+  for (const side of [-1, 1]) {
+    c.moveTo(0, 0);
+    c.quadraticCurveTo(side * 7, -14, side * 20, -7);
+    c.quadraticCurveTo(side * 6, -10, 0, 3);
+  }
+  c.fill();
+  c.font = "900 8px Georgia, serif";
+  c.textAlign = "center";
+  c.fillText("MARINE", 0, 12);
   c.restore();
 }
-/** Draws the ship, with `aboard` painting whoever is on deck behind its rail and `atBow` whoever sits on the lion. The pen is in world units. */
+/** Draws the ship, with `aboard` painting whoever is on deck behind its rail and `atBow` whoever sits on the bow. The pen is in world units. */
 export function drawShip(c: Pen, b: Berth, t: number, aboard: () => void, atBow: () => void) {
   haze = b.far;
   const place = (draw: () => void) => {
@@ -129,15 +132,14 @@ export function drawShip(c: Pen, b: Berth, t: number, aboard: () => void, atBow:
     live(c, (p) => lick(p, 22, -129, Math.PI + Math.sin(t * 3) * 0.12, 24 + b.pace * 6, 4.4, Math.sin(t * 5) * 4, 0.3), "#c22f2c", 0.7);
     sail(c, -52, -108, 21, 44, fat * 0.8);
     sail(c, 22, -120, 32, 62, fat);
-    jolly(c, 22 + fat * 0.75, -90, 1.15);
+    ensign(c, 22 + fat * 0.75, -94);
     live(c, (p) => { p.moveTo(50, -116); p.quadraticCurveTo(74 + fat, -72, 104, -38); p.quadraticCurveTo(72, -52, 62, -54); p.closePath(); }, "#cfc2a8", 0.8);
-    // The cabin, with the tangerine trees on its roof
-    live(c, (p) => { puff(p, -98, -44, 7); puff(p, -88, -47, 8); puff(p, -78, -43, 6.4); }, "#3f7a46", 0.8);
-    c.fillStyle = air("#f08a2c");
-    c.fill(path((p) => { puff(p, -96, -44, 1.6); puff(p, -87, -49, 1.6); puff(p, -80, -43, 1.6); }));
-    live(c, (p) => poly(p, [[-108, -39], [-70, -37], [-71, -12], [-106, -14]]), "#8a5a34", 0.9);
-    pool(c, -88, -26, 15, 12, "#ffc96a99");
-    live(c, (p) => p.ellipse(-88, -26, 4, 4, 0, 0, 7), "#ffd98a", 0.8);
+    // Elevated quarterdeck and signal mast
+    live(c, (p) => poly(p, [[-109, -41], [-70, -41], [-71, -12], [-106, -14]]), "#ddd9cc");
+    for (let i = 0; i < 4; i++) live(c, (p) => p.rect(-104 + i * 8, -37, 6, 7), "#254770");
+    live(c, (p) => p.rect(-112, -44, 44, 4), "#274974");
+    for (const x of [-106, -95, -84, -73]) live(c, (p) => p.rect(x, -51, 1, 7), "#ddd9cc");
+    live(c, (p) => p.rect(-107, -52, 36, 1), "#ddd9cc");
   });
   aboard();
   place(() => {
@@ -150,17 +152,17 @@ export function drawShip(c: Pen, b: Berth, t: number, aboard: () => void, atBow:
       p.quadraticCurveTo(-104, 8, -112, -24);
       p.closePath();
     });
-    paint(c, hull, air("#7a4a2c"), 1, "", air(INK));
+    paint(c, hull, air("#e3dccf"), 1, "", air(INK));
     c.save();
     c.clip(hull);
-    c.fillStyle = air("#4a2a20");
+    c.fillStyle = air("#24456e");
     c.fill(path((p) => { p.moveTo(-120, 2); p.quadraticCurveTo(0, 14, 112, -4); p.lineTo(112, 40); p.lineTo(-120, 40); }));
     c.strokeStyle = air("#2c1716");
     c.lineWidth = 0.7;
     c.beginPath();
     for (const y of [-3, 5, 13, 21]) { c.moveTo(-116, y - 8); c.quadraticCurveTo(0, y + 6, 112, y - 14); }
     c.stroke();
-    c.strokeStyle = air("#e0a33e");
+    c.strokeStyle = air("#5080a0");
     c.lineWidth = 3.4;
     c.beginPath();
     c.moveTo(-112, -22);
@@ -169,22 +171,16 @@ export function drawShip(c: Pen, b: Berth, t: number, aboard: () => void, atBow:
     c.stroke();
     c.restore();
     for (const x of [-60, -24, 12, 46]) {
-      live(c, (p) => p.ellipse(x, 1, 4.2, 4.2, 0, 0, 7), "#e0a33e", 0.7);
+      live(c, (p) => p.ellipse(x, 1, 4.2, 4.2, 0, 0, 7), "#5080a0", 0.7);
       c.fillStyle = air("#26121a");
       c.fill(path((p) => p.ellipse(x, 1, 2.6, 2.6, 0, 0, 7)));
     }
-    // The figurehead: a lion, or a sunflower, depending on who you ask
-    pool(c, 116, -36, 30, 30, "#ffd36a88");
-    live(c, (p) => { for (let k = 0; k < 11; k++) { const a = (k / 11) * Math.PI * 2; lick(p, 116 + Math.cos(a) * 7, -36 + Math.sin(a) * 7, a, 13, 5, 0, 0.45); } }, "#e8792a", 0.9);
-    live(c, (p) => puff(p, 116, -36, 9.4), "#f7d070", 0.9);
-    c.fillStyle = air(INK);
-    c.fill(path((p) => { p.ellipse(115, -38.4, 1.3, 1.9, 0, 0, 7); p.ellipse(121, -38.4, 1.2, 1.9, 0, 0, 7); poly(p, [[117, -35.4], [120.6, -35.4], [118.8, -33.4]]); }));
-    c.strokeStyle = air(INK);
-    c.lineWidth = 0.9;
-    c.beginPath();
-    c.moveTo(113, -32.4);
-    c.quadraticCurveTo(118, -28.6, 122.4, -32.6);
-    c.stroke();
+    live(c, (p) => poly(p, [[88,-22],[101,-46],[127,-46],[126,-39],[115,-38],[104,-10]]), "#315980");
+    live(c, (p) => p.rect(100, -48, 28, 4), "#ffe4a1");
+    for (const x of [-75, -39, -3, 31, 65]) {
+      live(c, (p) => p.rect(x, -9, 13, 7), "#172237");
+      live(c, (p) => p.ellipse(x + 7, -4, 4, 4, 0, 0, 7), "#5b6176");
+    }
     if (b.pace > 0.02) {
       const k = b.pace;
       cloud(c, [0, 1, 2, 3, 4].map((i) => [-84 - i * 17 * k, 6 - (i % 2) * 3, (9 - i * 1.3) * k] as const), 0.9);

@@ -1377,3 +1377,10 @@
     margin-top: 6px;
   }
 }
+
+/* The story needs no space reserved for the movement and attack controls. */
+.root[data-cinema="true"] > canvas {
+  height: 100%;
+  top: 0;
+  transform: none;
+}

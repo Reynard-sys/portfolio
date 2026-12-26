@@ -1,3 +1,5 @@
+import { drawWatchSnail } from "./snailArt";
+import { enterRoom } from "./ink";
 import { loadPrisonArt, pool, sprite } from "../prisonArt";
 import { drawCaptive, drawCrewAboard, drawCamps, drawFreed, type Ally } from "./allyArt";
 import { drawShip, moor, sceneTime, swell } from "./shipArt";
@@ -15,18 +17,23 @@ import {
   drawSculptedPlatform,
 } from "./architecture";
 import { COLS, depthAtY, hazardPos, roster, ROWS, SEA_Y, springs, TILE, world, WORLD_H, WORLD_W } from "./world";
-import { drawBackdrop, drawGlint, drawHeroLight, drawVignette } from "./atmosphere";
+import { drawBackdrop, drawGlint, drawAir, drawHeroLight, drawVignette } from "./atmosphere";
 import { drawArenaGate, drawBarrier } from "./barriers";
-import { drawInkMark, drawInkOrsa, drawPainting } from "./taleArt";
+import { drawInkMark } from "./taleArt";
+import { drawPainting, drawConversation, preparePlate } from "./cinema";
 import { inkMarks } from "./tale";
 import { drawForeground, drawLife, drawLifeBehind } from "./life";
-import { drawFoes, drawJudgment, drawSphinx, stageFoes } from "./foeArt";
+import { loadFrames } from "./frameArt";
+import { ABYSS_FLOOR, trailAt } from "./escapes";
+import { drawFoes, drawJudgment, drawSphinx, drawSurge, stageFoes } from "./foeArt";
 import { drawHero, drawHeroAboard, drawRings, drawSparks, drawBoon } from "./heroArt";
 import { drawShot } from "./shotArt";
 import { drawRock, drawSupport, syncWalls } from "./rock";
 import { Run, clamp, HIT_KEY, JOLT, SPARK, DYING } from "./run";
 
 export function loadArt() {
+  preparePlate("prison");
+  loadFrames();
   const depths = new Image();
   depths.src = "/arcade/escape/depths.webp";
   return { ...loadPrisonArt(true), depths };
@@ -85,20 +92,20 @@ function drawSiren(c: Pen, x: number, y: number, t: number, reduce: boolean) {
 }
 
 /** The ship and whoever is aboard, in world units. */
-function sunny(c: Pen, g: Run, a: Art, w: number, t: number, reduce: boolean) {
+function navyShip(c: Pen, g: Run, a: Art, w: number, t: number, reduce: boolean) {
   drawShip(c, moor(g, w, t), t + Math.max(0, sceneTime(g)), () => {
-    if (g.ending && g.trueEnding) drawCrewAboard(c, g, reduce);
+    if (g.ending) drawCrewAboard(c, g, reduce);
   }, () => drawHeroAboard(c, g, a, reduce));
 }
 /** Coming alongside it passes in front of the raised landings, but never of the pier itself. */
-function sunnyAlongside(c: Pen, g: Run, a: Art, w: number, t: number, reduce: boolean) {
+function shipAlongside(c: Pen, g: Run, a: Art, w: number, t: number, reduce: boolean) {
   if (!g.ending || g.zone.id !== "gates") return;
   c.save();
   c.beginPath();
   c.rect(g.camX - 200, g.camY - 200, w + 400, world.metrics.gatesFloorY - g.camY + 200);
   c.clip();
   c.globalAlpha = clamp(sceneTime(g) / 0.7, 0, 1);
-  sunny(c, g, a, w, t, reduce);
+  navyShip(c, g, a, w, t, reduce);
   swell(c, g.camX - 20, w + 40, world.metrics.gatesFloorY, reduce ? 0 : t);
   c.restore();
 }
@@ -114,7 +121,7 @@ function landscape(c: Pen, g: Run, a: Art, w: number, h: number, t: number, elap
     box(c, 0, 0, w, h, "rgba(153,10,30," + (0.07 + 0.05 * Math.sin(t * 3)) + ")");
     if (g.zone.id === "gates") {
       const progress =
-        g.ending && g.trueEnding ? clamp((g.ending - 2) * 0.42, 0, 0.83) : clamp(0.12 + (g.activeArena ? (g.time - g.arenaAt) / 110 : 0), 0, 0.7);
+        g.ending ? clamp((g.ending - 2) * 0.42, 0, 0.83) : clamp(0.12 + (g.activeArena ? (g.time - g.arenaAt) / 110 : 0), 0, 0.7);
       for (const side of [1, -1]) {
         c.save();
         c.translate(w / 2 + ((side * w) / 2) * (1 - progress), 0);
@@ -127,7 +134,7 @@ function landscape(c: Pen, g: Run, a: Art, w: number, h: number, t: number, elap
       // The Sunny lies just past the pier, and takes everyone away at the end
       c.save();
       c.translate(-g.camX, -g.camY);
-      if (sceneTime(g) < 0.7) sunny(c, g, a, w, t, reduce);
+      if (sceneTime(g) < 0.7) navyShip(c, g, a, w, t, reduce);
       c.restore();
     }
   }
@@ -387,7 +394,7 @@ function snail(c: Pen, a: Art, x: number, y: number, t: number, saved: boolean) 
   c.translate(x, y);
   const glow = saved ? mint : gold;
   pool(c, 0, -54, 138, 120, saved ? "#67ffd444" : "#ffba5358");
-  // Carved dark stone sanctuary plinth matching the world's Hollow Knight stone palette
+  // Carved dark stone plinth matching the world's Hollow Knight stone palette
   box(c, -56, -12, 112, 12, "#09070f");
   box(c, -48, -40, 96, 28, "#1b1624");
   box(c, -54, -44, 108, 6, "#322a40");
@@ -477,7 +484,7 @@ function drawClawline(c: Pen, g: Run, t: number, reduce: boolean) {
         ? "#ffe28a"
         : tg.kind === "orb"
           ? "#e2a8ff"
-          : tg.kind === "wingmould"
+          : tg.kind === "watchSnail"
             ? "#fff2c6"
             : "#ff8070";
     const originY = g.y - 34;
@@ -556,12 +563,12 @@ function drawClawline(c: Pen, g: Run, t: number, reduce: boolean) {
 
   tracePlucked();
   c.strokeStyle =
-    cl.kind === "orb" ? "#cf7eff" : cl.kind === "wingmould" ? "#fff2c6" : "#ff4b58";
+    cl.kind === "orb" ? "#cf7eff" : cl.kind === "watchSnail" ? "#fff2c6" : "#ff4b58";
   c.lineWidth = 4.6;
   c.stroke();
 
   tracePlucked();
-  c.strokeStyle = cl.kind === "wingmould" ? "#ffdf85" : "#ffe594";
+  c.strokeStyle = cl.kind === "watchSnail" ? "#ffdf85" : "#ffe594";
   c.lineWidth = 2.2;
   c.stroke();
 
@@ -570,10 +577,10 @@ function drawClawline(c: Pen, g: Run, t: number, reduce: boolean) {
   c.lineWidth = 1;
   c.stroke();
 
-  // Gleaming crimson-gold (or ivory-gold for Wingmould!) harpoon needle head oriented strictly along `cl.dir`
+  // Gleaming crimson-gold (or ivory-gold for Watch snail!) harpoon needle head oriented strictly along `cl.dir`
   c.translate(cl.tipX, tipY);
   c.scale(cl.dir, 1);
-  pool(c, 0, 0, cl.kind === "wingmould" ? 48 : 38, cl.kind === "wingmould" ? 36 : 28, cl.kind === "wingmould" ? "#fff2c688" : "#ff904458");
+  pool(c, 0, 0, cl.kind === "watchSnail" ? 48 : 38, cl.kind === "watchSnail" ? 36 : 28, cl.kind === "watchSnail" ? "#fff2c688" : "#ff904458");
   c.fillStyle = ink;
   c.beginPath();
   c.moveTo(18, 0);
@@ -587,7 +594,7 @@ function drawClawline(c: Pen, g: Run, t: number, reduce: boolean) {
   c.closePath();
   c.fill();
 
-  c.fillStyle = cl.kind === "wingmould" ? "#fff2c6" : "#ff4e52";
+  c.fillStyle = cl.kind === "watchSnail" ? "#fff2c6" : "#ff4e52";
   c.beginPath();
   c.moveTo(14, 0);
   c.lineTo(-4, -6);
@@ -623,13 +630,20 @@ function drawAbyssRise(c: Pen, g: Run, w: number, t: number, reduce: boolean) {
   if (!g.abyssActive) return;
   const m = world.metrics;
   // Inside the Throat it fills the shaft and nothing beyond
-  const leftX = g.abyssY > 2300 ? 9120 : m.abyssLeftX;
+  const leftX = g.abyssY > 9240 ? 9680 : g.abyssY > 7960 ? 8940 : g.abyssY > 2300 ? 9120 : m.abyssLeftX;
   const rightX = m.abyssRightX;
   const spanW = rightX - leftX;
   const y = g.abyssY;
   const depth = 1100;
 
   c.save();
+  if (y > 9240 && y < ABYSS_FLOOR - 240) {
+    // The drop and the well fill side by side, and the wall between them stays dry
+    c.beginPath();
+    c.rect(9680, y - 400, 120, depth + 400);
+    c.rect(9880, y - 400, 440, depth + 400);
+    c.clip();
+  }
   // Atmospheric scorching dread glow rising above the magma crest
   const mist = c.createLinearGradient(0, y - 165, 0, y + 12);
   mist.addColorStop(0, "rgba(110, 20, 88, 0)");
@@ -837,8 +851,9 @@ export function draw(
 }
 
 function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number, alpha: number) {
-  if (g.tale?.scene.kind === "paint") return drawPainting(c, g.tale, w, h, reduce);
-  // Scenery keeps moving while somebody talks
+  enterRoom(g.tale?.scene.kind === "paint" ? undefined : g.zone.biome);
+  if (g.tale?.scene.kind === "paint") return drawPainting(c, g, a, g.tale, w, h, reduce);
+  if (g.tale?.scene.kind === "talk") return drawConversation(c, g, a, g.tale, w, h, reduce);
   const t = reduce ? 0 : g.time + g.taleTime;
   const x = g.previousX + (g.x - g.previousX) * alpha;
   const y = g.previousY + (g.y - g.previousY) * alpha;
@@ -879,9 +894,10 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     drawSupport(c, s);
   }
   drawLifeBehind(c, g, w, h, t, elapsed, reduce);
+  if (!g.zone.openSky) drawAir(c, g.camX, g.camY, w, h, g.zone.biome);
   drawHeroLight(c, x, y, g.zone.biome);
 
-  // 2. Hand-Inked Hazards (Thorny Brambles, Molten Magma, Glacial Spears, Brass Vents, Prism Lasers, Clawline Rings, Void Orbs, Updrafts, Silk-Soar, Boulders, Sawblades, Retracting Spikes, Wingmoulds & Springs)
+  // 2. Hand-Inked Hazards (Thorny Brambles, Molten Magma, Glacial Spears, Clawline Rings, Void Orbs, Updrafts, Silk-Soar, Boulders, Sawblades, Retracting Spikes, Watch snails & Springs)
   for (const hz of world.hazards) {
     if (hz.type === "spring") continue;
     const minX = Math.min(hz.x, hz.x2 ?? hz.x);
@@ -894,7 +910,7 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     const leftX = isSpan ? minX - 40 : hz.type === "retract" ? hz.x - 24 : minX - padX;
     const rightX = isSpan ? maxX + 40 : hz.type === "retract" ? hz.x + (hz.w ?? 80) + 24 : maxX + padX;
     const topY =
-      hz.type === "updraft" || hz.type === "soar" || hz.type === "vent" || hz.type === "laser"
+      hz.type === "updraft" || hz.type === "soar"
         ? minY - hz.h - 40
         : hz.type === "icicle"
           ? minY - 420
@@ -902,7 +918,7 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
             ? minY - (hz.r ?? 28) - 40
             : minY - 160;
     const botY =
-      hz.type === "updraft" || hz.type === "soar" || hz.type === "vent" || hz.type === "laser"
+      hz.type === "updraft" || hz.type === "soar"
         ? maxY + 40
         : hz.type === "saw"
           ? maxY + (hz.r ?? 28) + 40
@@ -912,9 +928,10 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     const pulse =
       hz.type === "orb"
         ? (g.orbPulses.get(`orb:${hz.x}:${hz.y}`) ?? 0)
-        : hz.type === "wingmould"
-          ? (g.wingPulses.get(`wm:${hz.x}:${hz.y}`) ?? 0)
+        : hz.type === "watchSnail"
+          ? (g.snailPulses.get(`wm:${hz.x}:${hz.y}`) ?? 0)
           : 0;
+    const paintHazard = () => (hz.type === "watchSnail" ? drawWatchSnail(c, hz, g.time, reduce, pulse) : drawHazard(c, hz, g.time, reduce, phase, pulse));
     const jolt = g.jolts.get(`${HIT_KEY[hz.type] ?? ""}:${hz.x}:${hz.y}`);
     if (jolt) {
       // Struck things are knocked the way they were hit, then swing to rest
@@ -923,8 +940,8 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
       const at = hazardPos(hz, g.time);
       c.save();
       if (hz.type !== "spikes" && hz.type !== "ice-pit") c.translate(jolt.dx * swing, jolt.dy * swing);
-      drawHazard(c, hz, g.time, reduce, phase, pulse);
-      if (hz.type === "ring" || hz.type === "wingmould" || hz.type === "saw" || hz.type === "orb") {
+      paintHazard();
+      if (hz.type === "ring" || hz.type === "watchSnail" || hz.type === "saw" || hz.type === "orb") {
         c.globalCompositeOperation = "lighter";
         c.globalAlpha = u * u;
         pool(c, at.x, at.y, 58, 58, "#fff2c8");
@@ -936,13 +953,12 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
         c.stroke();
       }
       c.restore();
-    } else drawHazard(c, hz, g.time, reduce, phase, pulse);
+    } else paintHazard();
     // The source glints just before it fires
-    const lead = hz.type === "icicle" ? 0.48 - phase : hz.type === "boulder" ? 0.42 - phase
-      : hz.type === "vent" || hz.type === "laser" ? 0.61 - phase : -1;
+    const lead = hz.type === "icicle" ? 0.48 - phase : hz.type === "boulder" ? 0.42 - phase : -1;
     if (lead > 0 && lead < 0.25) {
-      const gy = hz.type === "icicle" ? hz.y - 300 : hz.type === "boulder" ? hz.y + 12 : hz.y - 16;
-      drawGlint(c, hz.x, gy, 6 + (1 - lead / 0.25) * 13, hz.type === "laser" ? "#ff4472" : "#ff8a39");
+      const gy = hz.type === "icicle" ? hz.y - 300 : hz.y + 12;
+      drawGlint(c, hz.x, gy, 6 + (1 - lead / 0.25) * 13, "#ff8a39");
     }
   }
 
@@ -993,7 +1009,7 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
 
   // 4. Sculpted Cohesive Solid Platforms (Arch Bridges, Cantilevers, Rock Outcrops, Trusses, Crystal Shelves, Shrines, Moving Ferries & Flip-Platforms)
   for (const p of g.platforms) {
-    if (p.unlock && !g.has(p.unlock)) continue;
+    if ((p.unlock && !g.has(p.unlock))) continue;
     const pLeft = p.motionX ? Math.min(p.x, p.motionX.base - p.motionX.range - 24) : p.x;
     const pRight = p.motionX ? Math.max(p.x + p.w, p.motionX.base + p.motionX.range + p.w + 24) : p.x + p.w;
     if (pRight < vx1 || pLeft > vx2 || p.y + 80 < vy1 || p.y - 280 > vy2) continue;
@@ -1008,7 +1024,7 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     drawLandmark(c, lm, t, reduce);
   }
 
-  // A sanctuary arch must never hide its spring or the launch chevrons.
+  // Springs stand in front of whatever is behind them.
   for (const hz of springs) {
     if (hz.x < vx1 || hz.x > vx2 || hz.y < vy1 || hz.y > vy2) continue;
     drawHazard(c, hz, g.time, reduce, 0, g.springPulses.get(`sp:${hz.x}:${hz.y}`));
@@ -1130,20 +1146,22 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     drawSphinx(c, rs.x, rs.y);
   }
   if (g.sphinxActive) {
-    // Loose stones of the old viaduct bear the beast and drop away behind it
-    const fy = world.metrics.sphinxFloorY;
-    for (let bx = Math.floor((g.sphinxX - 150) / 60) * 60; bx < Math.min(g.sphinxX + 170, 5240); bx += 60) {
-      if (bx < 1520) continue;
-      const near = clamp((bx - g.sphinxX) / 110, 0, 1) ** 2 * 7;
-      box(c, bx + 2, fy + near * 9, 56, 20, "#0a1416");
-      box(c, bx + 2, fy + near * 9, 56, 3, "#24474a");
-    }
+    // Where the floor is gone, loose stones bear the beast and drop away behind it
+    const fy = g.sphinxY, ground = trailAt(g.sphinxS);
+    if (!ground.falls && !ground.leaps)
+      for (let bx = Math.floor((g.sphinxX - 150) / 60) * 60; bx < g.sphinxX + 170; bx += 60) {
+        if (rockAt(Math.floor((bx + 30) / TILE), Math.floor((fy + 10) / TILE))) continue;
+        const near = clamp(((bx - g.sphinxX) * -ground.dir) / -110, 0, 1) ** 2 * 7;
+        box(c, bx + 2, fy + near * 9, 56, 20, "#0a1416");
+        box(c, bx + 2, fy + near * 9, 56, 3, "#24474a");
+      }
     drawSphinx(c, g.sphinxX, fy);
   }
   for (const b of g.bolts) drawShot(c, g, b, t, reduce);
   drawJudgment(c, g, t, reduce);
   drawClawline(c, g, t, reduce);
   // The rising magma stays behind the hero, so the next ledge is never hidden
+  if (g.abyssActive) for (const q of g.surges) drawSurge(c, q, g.abyssY, g.time, true);
   drawAbyssRise(c, g, w, t, reduce);
   c.save();
   c.translate(x - g.x, y - g.y);
@@ -1152,14 +1170,15 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     const u = g.fresh / 0.3;
     pool(c, g.x, g.y - 34, 62, 66, "#fff0c0" + Math.round(u * 120).toString(16).padStart(2, "0"));
   }
-  sunnyAlongside(c, g, a, w, t, reduce);
+  shipAlongside(c, g, a, w, t, reduce);
   drawHero(c, g, a, t, reduce);
   c.restore();
-  if (g.tale?.scene.kind === "talk") drawInkOrsa(c, g, reduce);
+
 
   // Rising Purple Venom Mist inside Lockdown Shaft!
   if (g.venomActive) {
     const m = world.metrics;
+    for (const q of g.surges) drawSurge(c, q, g.venomY, g.time, false);
     box(c, m.shaftLeftX, g.venomY, m.shaftWidth, 960, "#9622bde0");
     for (let vx = m.shaftLeftX + 20; vx <= m.shaftLeftX + m.shaftWidth - 20; vx += 36)
       pool(c, vx, g.venomY + Math.sin(t * 4 + vx) * 10, 68, 72, "#ec80ff99");
