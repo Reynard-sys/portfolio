@@ -12,7 +12,10 @@ export function loadStoryProps() {
     image.src = "/arcade/escape/story/" + name + ".webp";
     return image;
   };
-  return { restSnail: sheet("den-den-rest"), phone: sheet("den-den-call"), vivre: sheet("vivre"), treasure: sheet("treasure"), fruits: sheet("fruits") };
+  return {
+    restSnail: sheet("den-den-rest"), phone: sheet("den-den-call"), vivre: sheet("vivre"), treasure: sheet("treasure"), fruits: sheet("fruits"),
+    sea: sheet("flow-sea"), venom: sheet("flow-venom"), lava: sheet("flow-lava"), lever: sheet("gate-lever"), iron: sheet("../hardware"),
+  };
 }
 export type StoryProps = ReturnType<typeof loadStoryProps>;
 

@@ -9,6 +9,7 @@ import { drawExchange, chain, disc, ease, fill, glow, line, mix, rnd, S, seg, TA
 import * as film from "./filmArt";
 import { action, flank, onDeck } from "./filmArt";
 import { floors } from "./world";
+import { sheetOf, stamp } from "./frameArt";
 
 type Plate = "prison" | "cell" | "ice" | "shaft";
 type Art = PrisonArt & StoryProps & { depths: HTMLImageElement; navy: ShipArt };
@@ -87,41 +88,71 @@ function sparks({ c, t, w, h }: Frame, snow = false, x = w / 2, y = 0) {
   c.restore();
 }
 
-/** Three wave fronts pass at different speeds. Foam and the broken reflection travel with each crest. */
-function surge(f: Frame, level: number, kind: "sea" | "venom" | "fire") {
+/**
+ * Eight drawings of each liquid, stacked in one column and tileable sideways. `surf` is where the
+ * surface lies in a drawing, `order` the run of drawings that follow on from each other, and `at`
+ * where the big swell stands in each, so it travels at one speed while its shape changes.
+ */
+const liquids = {
+  sea: { sheet: "sea", surf: 112, rate: 5, order: [0, 1, 2, 1], at: [0, 24, 26, 24], deep: "#13294b", dim: "#0b1836" },
+  venom: { sheet: "venom", surf: 94, rate: 8, order: [0, 1, 2, 3, 4, 5, 6, 7], at: [0, 0, 0, 0, 0, 0, 0, 0], deep: "#5a2b7c", dim: "#260b3a" },
+  fire: { sheet: "lava", surf: 116, rate: 8, order: [1, 2, 3, 4, 5, 6], at: [0, 58, 80, 10, 8, 62], deep: "#6e1a12", dim: "#3a0b12" },
+} as const;
+const dimmed = new Map<string, HTMLCanvasElement>();
+function inShade(img: HTMLImageElement, color: string) {
+  let copy = dimmed.get(img.src);
+  if (!copy) {
+    copy = document.createElement("canvas");
+    copy.width = img.naturalWidth;
+    copy.height = img.naturalHeight;
+    const g = copy.getContext("2d")!;
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = "source-atop";
+    g.globalAlpha = 0.5;
+    g.fillStyle = color;
+    g.fillRect(0, 0, copy.width, copy.height);
+    dimmed.set(img.src, copy);
+  }
+  return copy;
+}
+
+/** A far row in shadow, the main swell, and a near row. The drawings change on their own beat while the surface rolls under them. */
+function surge(f: Frame, level: number, kind: keyof typeof liquids) {
   const { c, w, h, t } = f;
-  const colors = {
-    sea: ["#244e7d", "#102e5a", "#091c3b", "#bce6ff"],
-    venom: ["#e573f9", "#9b42cf", "#391267", "#ffd7ff"],
-    fire: ["#ffda66", "#ff8130", "#9d2030", "#fff4ab"],
-  }[kind];
-  for (let l = 0; l < 3; l++) {
-    const top = level + 18 * l;
-    const wave = (x: number) => top + S(x * 0.016 + t * (1.4 + l * 0.4) + l * 2) * 8 + S(x * 0.045 - t * 2.1 + l) * 4;
-    const band = c.createLinearGradient(0, top, 0, top + 130);
-    band.addColorStop(0, colors[l]);
-    band.addColorStop(1, "#0a0b20");
-    c.fillStyle = band;
-    c.beginPath();
-    c.moveTo(-8, h + 150);
-    for (let x = -8; x <= w + 8; x += 6) c.lineTo(x, wave(x));
-    c.lineTo(w + 8, h + 150);
-    c.fill();
-    for (let i = 0; i < 45; i++) {
-      const x = ((rnd(i + 53) * w + t * (22 + l * 21)) % (w + 40)) - 40;
-      const d = 4 + rnd(i) * 19;
-      seg(c, x, wave(x), x + d, wave(x + d), colors[3] + "bb", 0.5 + rnd(i + 99) * 1.7);
+  const { sheet, surf, rate, order, at, deep, dim } = liquids[kind];
+  const img = f.a[sheet];
+  c.fillStyle = deep;
+  if (!img.naturalWidth) {
+    c.fillRect(-20, level, w + 40, h + 150 - level);
+    return;
+  }
+  const tw = img.naturalWidth, th = img.naturalHeight / 8;
+  const rows = [
+    { y: level - 15, size: 0.74, speed: 16, beat: 3, from: inShade(img, dim) },
+    { y: level + 8, size: 1, speed: 34, beat: 0, from: img },
+    { y: level + 92, size: 1.36, speed: 62, beat: 2, from: img },
+  ];
+  rows.forEach(({ y, size, speed, beat, from }, l) => {
+    const i = (Math.floor(t * rate) + beat) % order.length, cel = order[i];
+    const roll = t * speed - at[i] * size + l * 211;
+    c.fillStyle = l ? deep : dim;
+    c.fillRect(-20, y + (th - surf) * size - 10, w + 40, h + 170 - y);
+    const strip = 6;
+    for (let x = -18; x < w + 18; x += strip) {
+      // Crests bunch up and stretch as each long wave passes through.
+      const u = (x - roll + S(x * 0.017 - t * 1.9 + l * 2) * 7) / size;
+      const from0 = ((u % tw) + tw) % tw, wide = Math.min((strip + 1) / size, tw - from0);
+      const lift = (S(x * 0.011 - t * 1.5 + l * 2.2) * 7 + S(x * 0.027 - t * 2.3 + l) * 3) * size;
+      c.drawImage(from, from0, cel * th + 1, wide, th - 2, x, y - surf * size + lift, wide * size, th * size + 12);
+      if (wide * size < strip)
+        c.drawImage(from, 0, cel * th + 1, strip / size - wide + 1, th - 2, x + wide * size - 0.5, y - surf * size + lift, strip - wide * size + 1.5, th * size + 12);
     }
-  }
-  if (kind === "sea") return;
-  for (let i = 0; i < 33; i++) {
-    const p = (rnd(i + 2) + t * (0.3 + rnd(i) * 0.4)) % 1;
-    const r = S(p * Math.PI) * (2 + rnd(i + 101) * 9);
-    const x = w * rnd(i + 50),
-      y = level + 30 - p * (60 + rnd(i + 80) * 144);
-    disc(c, x, y, r, r, colors[0] + "aa");
-    disc(c, x - r * 0.3, y - r * 0.3, r * 0.3, r * 0.18, colors[3]);
-  }
+  });
+  const depth = c.createLinearGradient(0, level + 60, 0, level + 330);
+  depth.addColorStop(0, dim + "00");
+  depth.addColorStop(1, dim);
+  c.fillStyle = depth;
+  c.fillRect(-20, level + 60, w + 40, h + 120);
 }
 
 function searchlight(c: Pen, x: number, y: number, angle: number, length: number) {
@@ -220,7 +251,7 @@ function ship(f: Frame, x: number, y: number, k: number, aboard: boolean) {
 
 function blizzard(f: Frame, close: boolean) {
   const { c, cx, u, t, k, w, h } = f;
-  backdrop(f, "ice", close ? 1.1 + u * 0.94 : 1.25, close ? 0 : -0.32 + u * 0.38, close ? 0.17 : 0.08);
+  backdrop(f, "ice", close ? 1.1 + u * 0.94 : 1.25, close ? 0 : -0.06, close ? 0.17 : 0.56);
   if (close) {
     // The entrance opens onto a sliver of Newkama Land.
     const open = ease((u - 0.24) / 0.66);
@@ -240,35 +271,45 @@ function blizzard(f: Frame, close: boolean) {
       reaction(f, "inazuma", (u - 0.52) * 2.9, cx + mix(w * 0.62, w * 0.19, entry), 526, 438 + 71 * entry, -1);
     }
   } else {
-    const run = unit(u / 0.56);
-    const x = cx + k * mix(-Math.min(490, w * 0.64), -56, run);
-    const stride = t * 12;
-    const step = Math.floor(stride) % 8;
-    const jump = run < 1 ? Math.sin(((stride % 4) * Math.PI) / 4) : 0;
-    // The far wolf passes behind the rescue. The near one crosses the lens.
+    // Everyone stands on the snow in front of the steps.
+    const ground = 424;
+    const start = -cx - 120 * k, rest = -78 * k, far = rest - start;
+    const run = unit((u - 0.12) / 0.27), skid = unit((u - 0.39) / 0.09);
+    const gone = far * (0.88 * run + 0.12 * ease(skid));
+    const x = cx + start + gone;
+    // One drawing for every quarter of a stride covered, so a planted foot stays planted.
+    const pace = 152 * k, step = Math.floor((gone / pace) * 4) % 8;
     const chase = (t * 14) % 8;
-    action(
-      c,
-      "pack",
-      Math.floor(chase),
-      mix(w + 92, -112, ease(u / 0.68)),
-      321 - 14 * S((chase * Math.PI) / 4),
-      149 * k,
-      -1,
-    );
-    disc(c, x, 369, 65 * k, 8, "#15234980");
-    disc(c, cx + 73 * k, 371, 84 * k, 10, "#15234980");
-    action(c, "rescue", run < 1 ? step : 8 + Math.floor(3.99 * unit((u - 0.56) / 0.14)), x, 369 - jump * 14, 214 * k);
-    action(c, "rise", u < 0.88 ? 7 : 8, cx + k * 83, 372, 166 * k, -1);
+    action(c, "pack", Math.floor(chase), mix(w + 92, -112, ease(u / 0.68)), 386 - 5 * S((chase * Math.PI) / 4), 122 * k, -1);
+    // Prints stay in the snow behind each landing, and every landing kicks some up.
+    const lead = 62 * k;
+    for (let i = 0; i < Math.floor(gone / pace) + 1; i++) {
+      const px = cx + start + i * pace + lead, since = (gone - i * pace) / pace;
+      if (px > cx + rest + lead) break;
+      disc(c, px, ground + (i % 2 ? 1 : -3), 17 * k, 3.6 * k, "#2f6fae");
+      disc(c, px + 2 * k, ground + (i % 2 ? 2.4 : -1.6), 13 * k, 2 * k, "#1f5190");
+      if (since < 0.85 && !f.calm)
+        for (let j = 0; j < 7; j++) {
+          const out = (rnd(i * 9 + j) - 0.72) * 88 * k * since, up = (18 + 26 * rnd(i + j * 5)) * k * S(Math.PI * unit(since / 0.85));
+          const r = (3 + 5 * rnd(j + 31)) * k * (1 - since / 0.85);
+          disc(c, px + out, ground - up, r + 1.2, r + 1.2, "#3f86bd");
+          disc(c, px + out, ground - up, r, r, "#e6f7ff");
+        }
+    }
+    disc(c, x + 4 * k, ground, 66 * k, 7, "#173f7cb0");
+    disc(c, cx + 86 * k, ground + 1, 80 * k, 8, "#173f7cb0");
+    action(c, "rise", u < 0.88 ? 7 : 8, cx + k * 90, ground + 2, 172 * k, -1);
+    action(c, "rescue", run < 1 ? step : 8 + Math.floor(3.99 * unit((u - 0.39) / 0.13)), x, ground + 2, 224 * k);
+    if (skid > 0 && skid < 1)
+      for (let j = 0; j < 12; j++) {
+        const r = (4 + 8 * rnd(j)) * k * (1 - skid);
+        disc(c, x + (50 + 74 * skid * rnd(j + 7)) * k, ground - 46 * k * rnd(j + 3) * S(Math.PI * skid), r, r, "#e6f7ff");
+      }
+    // Loose snow lies over the soles, so they stand in it.
+    for (const [sx, wide] of [[x, 78], [cx + 86 * k, 84]])
+      for (let j = -3; j <= 3; j++) disc(c, sx + (j * wide * k) / 3.4, ground + 5, 17 * k, 3.4, j % 2 ? "#5aa6dc" : "#6fb9e8");
     if (u < 0.68)
-      action(
-        c,
-        "pack",
-        Math.floor(chase),
-        mix(-180, w + 180, unit(u / 0.68)),
-        472 - 18 * S((chase * Math.PI) / 4),
-        278 * k,
-      );
+      action(c, "pack", Math.floor(chase), mix(-180, w + 180, unit(u / 0.6)), 492 - 8 * S((chase * Math.PI) / 4), 270 * k);
     if (u > 0.78) {
       backdrop(f, "ice", 1.56, 0.18);
       shade(c, w, h, "#1420447d");
@@ -279,54 +320,31 @@ function blizzard(f: Frame, close: boolean) {
   sparks(f, true);
 }
 
-/** Track a series of wall kicks. The landing that arrests the flood is held for a beat. */
+const truss = [838, 968, 402, 156] as const;
+/** The camera climbs the shaft with the flood behind it. Each ledge it leaves is tipped over and swallowed. */
 function climb(f: Frame, kind: "venom" | "fire", drop = false) {
   const { c, w, h, u, t, cx, k } = f;
   const fall = drop ? unit(u / 0.46) ** 2 : 1;
-  // Evenly spaced takeoffs, then a short compression before each change of direction.
-  const climb = drop ? unit((u - 0.49) / 0.51) * 2 : u * 3.96;
-  backdrop(f, kind === "fire" ? "shaft" : 7, 1.4, 0, mix(-0.38, 0.42, fall) - climb * 0.18);
-  const stride = Math.floor(climb),
-    phase = climb - stride,
-    leap = unit(phase / 0.76);
-  const side = stride % 2 ? -1 : 1;
-  const floor = 323 + 8 * S(t * 2);
-  const scroll = climb * 128;
-  for (const sign of [-1, 1]) {
-    chain(c, cx + sign * 178 * k, -60, 590 + (scroll % 21), 1.1, S(t + sign) * 8, "#110b1d");
-  }
-  for (let i = -2; i <= 5; i++) {
-    const x = cx + (i % 2 ? 1 : -1) * 92 * k,
-      y = floor - 128 * i + scroll;
-    if (y < -50 || y > h + 40) continue;
+  const rise = drop ? unit((u - 0.5) / 0.5) ** 1.4 * 1.9 : u * 3.7;
+  backdrop(f, kind === "fire" ? "shaft" : 7, 1.4, 0, mix(-0.38, 0.42, fall) - rise * 0.19);
+  const scroll = rise * 128 - (1 - fall) * 1500;
+  for (const sign of [-1, 1]) chain(c, cx + sign * 206 * k, -60, 590 + (((scroll % 21) + 21) % 21), 1.1, S(t + sign) * 8, "#110b1d");
+  const level = drop ? mix(640, 318, ease((u - 0.44) / 0.22)) : 372 - 26 * S(u * Math.PI) + 9 * S(t * 1.3);
+  if (!drop && kind === "fire") glow(c, cx, 30, 250, "#ffd36b", 0.75 * ease((u - 0.55) / 0.4));
+  glow(c, cx, level + 40, 330, kind === "fire" ? "#ff5823" : "#8a35c4", 0.42);
+  const iron = f.a.iron;
+  for (let i = -14; i <= 8; i++) {
+    const side = i % 2 ? 1 : -1, base = 330 - 128 * i + scroll;
+    if (base < -90 || base > h + 160) continue;
+    const under = unit((base + 26 - level) / 120);
     c.save();
-    c.translate(x, y);
+    c.translate(cx + side * 98 * k, base + S(t * 2 + i) * 2 + under * 20);
+    c.rotate(side * under * 0.42);
     c.scale(k, k);
-    const land = i === stride ? 1 - ease(phase / 0.36) : 0;
-    glow(c, 0, 0, 90 + 58 * land, "#58eaff", 0.5 + land * 0.49);
-    fill(c, "M-53,0 H53 L45,17 L18,22 L4,32 L-36,20Z", "#162640");
-    line(c, "M-53,1 H53 M-35,8 H15", "#7cfaff", 4);
-    if (land && phase > 0) {
-      c.strokeStyle = "#95fcff";
-      c.lineWidth = land * 5;
-      c.beginPath();
-      c.ellipse(0, 0, 20 + 140 * (1 - land), 8 + 42 * (1 - land), 0, 0, TAU);
-      c.stroke();
-    }
+    if (iron.naturalWidth) c.drawImage(iron, ...truss, -76, -4, 152, 59);
+    if (kind === "fire" && ((i % 3) + 3) % 3 === 1) stamp(c, "snail", Math.floor(t * 9 + i * 3 + 90) % 8, 1.25);
     c.restore();
   }
-  const x = cx + side * 92 * k * (leap * 2 - 1);
-  const y = floor - (1 - fall) * 280 - 510 * leap * (1 - leap) + (phase - leap) * 128;
-  const pose = fall < 1 ? Math.floor(10 + fall * 3) : leap < 1 ? Math.floor(4 + 9 * leap) : phase < 0.9 ? 14 : 3;
-  if (!f.calm && leap < 0.55 && fall === 1) {
-    for (let i = 0; i < 8; i++) {
-      const d = (i - 3) * 6, start = x - side * k * leap * 175;
-      seg(c, start + d * k, y + 42, start + d * k - side * (12 + 38 * leap), y + 69 + rnd(i) * 45, "#ffe6c666", 1.4);
-    }
-  }
-  action(c, "vault", pose, x, y, 110 * k, side);
-  const level = drop ? mix(535, 304, ease((u - 0.45) / 0.48)) : 375 - 50 * phase + 18 * S(t);
-  glow(c, cx, level + 90, 370, kind === "fire" ? "#ff5823" : "#b345ea", 0.72);
   surge(f, level, kind);
   if (kind === "fire") sparks(f);
 }
@@ -640,43 +658,38 @@ const paintings: Record<Shot, (f: Frame) => void> = {
       const x = cx + (i % 2 ? -1 : 1) * (95 * k + rnd(i + 3) * 0.44 * w);
       seg(c, x, y, x, y - 97 * air * rnd(i + 1), "#b4daf552", i % 3 ? 1 : 2);
     }
-    action(c, "vault", Math.floor(5 + ease(u) * 7.99), cx + 34 * k * S(u * TAU), 327 + air * 31, (166 + 39 * air) * k);
-    vivre(f, cx + 45 * k, 338 + air * 14, 0.23 * k, 0.25);
+    // Ace’s card burns its way down, always toward him.
+    vivre(f, cx + 16 * k * S(u * TAU), 300 + air * 26, 1.05 * k, 0.16 * S(u * TAU));
   },
   venom(f) {
     const { c, w, h, cx, k, t, u } = f;
     backdrop(f, 4, 1.05 + u * 0.24);
     shade(c, w, h, "#1b003669");
-    const rise = ease(u / 0.3),
-      hit = ease((u - 0.43) / 0.15);
-    const high = 209 + rise * 65;
+    sheetOf("hydra");
     if (u < 0.27) {
       closeup(f, "rage", Math.floor(7.99 * ease((u - 0.065) / 0.162)), cx + w * 0.15, 539, 504 + 255 * u, -1);
       sparks(f);
       return;
     }
-    stage(f, 364, "#b873fa");
-    const strike = unit((u - 0.35) / 0.16);
-    action(c, "duel", Math.floor(7.99 * strike), cx + (136 - strike * 52) * k, 362, high * k, -1);
-    action(c, "rise", Math.floor(7.99 * unit((u - 0.5) / 0.17)), cx - (83 + hit * 48) * k, 368, 185 * k);
-    if (!f.calm && hit > 0.49 && hit < 0.78) shade(c, w, h, "#ffe1ff50");
-    const front = mix(cx + 78 * k, cx - 177 * k, hit);
-    if (hit) {
-      c.save();
-      c.globalAlpha *= 1 - ease((u - 0.58) / 0.16);
-      for (let i = 0; i < 3; i++) {
-        const y = 233 + i * 30;
-        c.beginPath();
-        c.moveTo(cx - 14 * k, 202);
-        c.quadraticCurveTo(cx, 75 + i * 44, front, y + S(8 * t + i) * 16);
-        c.strokeStyle = i === 1 ? "#ee94ff" : "#ac39dc";
-        c.lineWidth = (20 - i * 3) * k;
-        c.stroke();
-      }
-      c.restore();
-    }
-    glow(c, front, 224, 165, "#ed63ff", hit * 0.8);
-    surge(f, 447 - 224 * ease((u - 0.51) / 0.49), "venom");
+    stage(f, 372, "#8d5bc4");
+    // His own drawings carry the venom: the tail comes down, then the lance goes through.
+    const whip = [36, 37, 38, 39, 40, 41, 42, 43, 43, 44], lance = [24, 26, 27, 28, 29, 30, 31, 31, 31, 32, 33, 34, 35];
+    const cel = u < 0.445 ? whip[Math.floor(9.99 * unit((u - 0.27) / 0.175))]
+      : u < 0.7 ? lance[Math.floor(12.99 * unit((u - 0.445) / 0.255))]
+      : Math.floor(t * 9) % 12;
+    const step = ease((u - 0.445) / 0.08) * 34 - ease((u - 0.62) / 0.12) * 10;
+    const hit = ease((u - 0.53) / 0.13);
+    const luffy = u < 0.39 ? 0 : u < 0.53 ? 1 : Math.floor(7.99 * unit((u - 0.53) / 0.17));
+    disc(c, cx + (118 - step) * k, 373, 92 * k, 9, "#12071cb8");
+    disc(c, cx - (84 + hit * 52) * k, 373, 52 * k, 7, "#12071cb8");
+    action(c, "rise", luffy, cx - (84 + hit * 52) * k, 374, 188 * k);
+    c.save();
+    c.translate(cx + (118 - step) * k, 373);
+    c.scale(-1, 1);
+    const ready = stamp(c, "hydra", cel, 1.3 * k);
+    c.restore();
+    if (!ready) action(c, "duel", 7, cx + 104 * k, 372, 274 * k, -1);
+    surge(f, 520 - 118 * ease((u - 0.55) / 0.4), "venom");
   },
   ice: (f) => blizzard(f, false),
   shelter: (f) => blizzard(f, true),
@@ -803,15 +816,6 @@ const paintings: Record<Shot, (f: Frame) => void> = {
       line(f.c, "M-9,-8 L8,-7 L12,3", "#e2b568", 1.4);
       f.c.restore();
     }
-    const jump = unit((f.u - 0.34) / 0.48);
-    action(
-      f.c,
-      "vault",
-      Math.floor(2 + 6.99 * jump),
-      f.cx + (jump - 0.5) * 125 * f.k,
-      478 - jump * 569,
-      (237 - 85 * jump) * f.k,
-    );
     surge(f, 433 - ease(f.u) * 305, "venom");
   },
   upward: (f) => climb(f, "venom"),
@@ -867,28 +871,22 @@ const paintings: Record<Shot, (f: Frame) => void> = {
       }
       glow(c, cx - 67 * k, 225, 160 * k, "#ffecfa", S(flick * Math.PI));
     }
-    action(c, "duel", Math.floor(3.99 * reveal), cx + mix(0.5 * w + 168, 127 * k, reveal), 372 - 6 * Math.abs(S(reveal * TAU)), 312 * k, -1);
-    const x = cx - 34 * k,
-      end = ease((u - 0.31) / 0.15);
-    shadePanel(c, cx, 359, k);
-    seg(c, x, 355, x + (-34 + 68 * end) * k, 302, "#7e8b9d", 8);
-    disc(c, x + (-34 + 68 * end) * k, 302, 12, 12, "#ff5041");
-    glow(c, cx + 65 * k, 365, 115, end ? "#3affcf" : "#ff6729", 0.8);
+    action(c, "duel", Math.floor(3.99 * reveal), cx + mix(0.5 * w + 168, 186 * k, reveal), 372 - 6 * Math.abs(S(reveal * TAU)), 306 * k, -1);
+    gateLever(c, f.a.lever, cx + 14 * k, 384, 0.62 * k, Math.floor(7.99 * unit((u - 0.31) / 0.17)));
   },
   gates: gate,
 };
 
-function shadePanel(c: Pen, x: number, y: number, k: number) {
-  c.save();
-  c.translate(x, y);
-  c.scale(k, k);
-  fill(c, "M-109,-6 L102,-6 L129,74 H-120Z", "#202441");
-  for (let i = 0; i < 6; i++) disc(c, 12 + i * 14, 6, 4, 4, i < 3 ? "#53f4c2" : "#ffd286");
-  c.restore();
+/** The master gate lever, thrown over eight drawings. Its base never moves. */
+function gateLever(c: Pen, img: HTMLImageElement, x: number, y: number, size: number, frame: number) {
+  if (!img.naturalWidth) return;
+  const sw = img.naturalWidth / 4, sh = img.naturalHeight / 2;
+  disc(c, x, y - 1, 150 * size, 9, "#0a0712b8");
+  c.drawImage(img, frame % 4 * sw, Math.floor(frame / 4) * sh, sw, sh, x - 167 * size, y - 362 * size, sw * size, sh * size);
 }
 
 const contacts: Partial<Record<Shot, number>> = {
-  venom: 0.51, ice: 0.63, treatment: 0.42, recovery: 0.73, climbing: 0.26,
+  venom: 0.51, ice: 0.41, treatment: 0.42, recovery: 0.73, climbing: 0.26,
   arrival: 0.43, accusation: 0.37, grasp: 0.61, breakaway: 0.72, wake: 0.46, switch: 0.43,
 };
 
