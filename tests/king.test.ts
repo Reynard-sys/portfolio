@@ -126,6 +126,25 @@ test("a saved voyage continues with everything it had", () => {
   assert.equal(next.gates[0], true);
   assert.equal(next.hero.hp, next.hero.maxHp);
 });
+test("Thousand Sunny stays selected after sinking and reloading, with the same handling as Merry", () => {
+  const sunny = new Sea("ships", "supernova", null, "sunny");
+  const merry = new Sea("ships");
+  const bot = new Bot(SKILLS.regular, "ships");
+  for (let i = 0; i < 180; i++) {
+    const input = bot.controls(sunny);
+    sunny.step(input);
+    merry.step(input);
+  }
+  assert.deepEqual(sunny.hero, { ...merry.hero, ship: "sunny" });
+  sunny.hurt(99, { x: 0, y: 0 });
+  assert.equal(sunny.phase, "sunk");
+  sunny.retry();
+  const save = JSON.parse(JSON.stringify(sunny.save()));
+  assert.equal(save.ship, "sunny");
+  assert.equal(new Sea(save.seed, save.difficulty, save).hero.ship, "sunny");
+  delete save.ship;
+  assert.equal(new Sea(save.seed, save.difficulty, save).hero.ship, "merry");
+});
 test("losing costs gold but never progress", () => {
   const sea = calm();
   sea.coins = 100;

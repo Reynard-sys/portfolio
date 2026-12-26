@@ -6,10 +6,10 @@ import type { RenderTracker } from "./tracker";
 import { dark, detail, gold, lawn, line, red, sides } from "./sunnyHull";
 
 const { cos, sin, PI } = Math;
-const fore = 0.83,
+export const fore = 0.83,
   aft = -3.34;
 
-function masts(f: Fittings) {
+export function sunnyMasts(f: Fittings) {
   for (const [x, foot, top, r] of [
     [fore, lawn, 9.41, 0.245],
     [aft, 3.92, 11.27, 0.214],
@@ -55,7 +55,7 @@ function masts(f: Fittings) {
 }
 
 export function buildSunnyRig(tracker: RenderTracker, group: THREE.Group, f: Fittings) {
-  masts(f);
+  sunnyMasts(f);
   const cloth = (map: THREE.Texture | null = null, vertexColors = false) =>
     createSurface(tracker, "cloth", {
       map,
@@ -94,6 +94,16 @@ export function buildSunnyRig(tracker: RenderTracker, group: THREE.Group, f: Fit
 
   const plain = cloth(null, true);
   const panels = new Fittings();
+  const { main: canvas, top, stripes } = sunnySails(f);
+  const main = add("Straw Hat mainsail", canvas, cloth(merryCanvas(tracker, "main")));
+  panels.add(top, 0xfff7e2);
+  stripes.forEach((g, i) => panels.add(g, i % 2 ? 0x432331 : red));
+  add("Topsail and spanker", panels.bake(), plain);
+  return main;
+}
+
+/** The arcade and portfolio share the same cuts of cloth and spar positions. */
+export function sunnySails(f: Fittings) {
   // A single sheet per square sail. The boltrope and loops use the
   // same coordinates as the canvas so its corners stay on the spars.
   function square(main: boolean) {
@@ -131,9 +141,6 @@ export function buildSunnyRig(tracker: RenderTracker, group: THREE.Group, f: Fit
     }
     return facing(patch(count * detail(7), detail(36), sail), () => V(1, 0));
   }
-  const main = add("Straw Hat mainsail", square(true), cloth(merryCanvas(tracker, "main")));
-  panels.add(square(false), 0xfff7e2);
-
   // Red and charcoal spanker on its own pair of booms.
   const boom = (u: number, v: number) =>
     V(aft - 2.545 * u, 8.311 + 0.77 * u - v * (2.77 + 0.777 * u), 0.158 + 2.358 * u);
@@ -152,12 +159,8 @@ export function buildSunnyRig(tracker: RenderTracker, group: THREE.Group, f: Fit
       f.rod(boom(i / 7, h), spanker(i / 7, h), rope, 0.024);
     }
   }
-  for (let i = 0; i < 7; i++) {
-    panels.add(
-      patch(detail(8), detail(24), (u, v) => spanker((i + u) / 7, v)),
-      i % 2 ? 0x432331 : red,
-    );
-  }
-  add("Topsail and spanker", panels.bake(), plain);
-  return main;
+  const stripes = Array.from({ length: 7 }, (_, i) =>
+    patch(detail(8), detail(24), (u, v) => spanker((i + u) / 7, v)),
+  );
+  return { main: square(true), top: square(false), stripes };
 }

@@ -41,6 +41,19 @@ export type HullShape = {
   heatBand?: number;
 };
 
+/** The same sheet of cloth with fewer rows and columns. */
+export function resample(source: THREE.BufferGeometry, cols: number, rows: number) {
+  const { widthSegments: w, heightSegments: h } = (source as THREE.PlaneGeometry).parameters;
+  const g = new THREE.PlaneGeometry(1, 1, cols, rows);
+  const p = g.attributes.position, from = source.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const c = Math.round(((i % (cols + 1)) / cols) * w), r = Math.round((Math.floor(i / (cols + 1)) / rows) * h);
+    const j = r * (w + 1) + c;
+    p.setXYZ(i, from.getX(j), from.getY(j), from.getZ(j));
+  }
+  return g;
+}
+
 /** Collects painted parts and merges them into the one geometry of a ship. Bow +X, ten units long. */
 export class Kit {
   private parts: THREE.BufferGeometry[] = [];
@@ -252,7 +265,7 @@ export class Kit {
   }
 
   /** A single sheet with its own uv, doubled so it has an ink line and shows from both sides. */
-  sheet(g: THREE.BufferGeometry, cell: Cell, mast?: number) {
+  sheet(g: THREE.BufferGeometry, cell: Cell, mast?: number, tint = 0xffffff) {
     const { position: p, normal: q, uv } = g.attributes, n = p.count, index = g.index!, tris: number[] = [];
     const pos = new Float32Array(n * 6);
     for (let i = 0; i < n * 2; i++) {
@@ -266,7 +279,7 @@ export class Kit {
     const out = new THREE.BufferGeometry();
     out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     out.setIndex(tris);
-    return this.add(out, 0xffffff, { mast }, undefined, (i) => cellUv(cell, uv.getX(i % n), 1 - uv.getY(i % n)));
+    return this.add(out, tint, { mast }, undefined, (i) => cellUv(cell, uv.getX(i % n), 1 - uv.getY(i % n)));
   }
 
   /** Square sail on a yard, bellied towards the bow. `rag` tears the foot. */

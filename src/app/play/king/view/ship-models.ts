@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { FoeKind, ShipId } from "../sim/types";
 import { CELL } from "./ship-atlas";
 import { Kit, V, wave, cos, sin, PI } from "./ship-kit";
+import { addSunny } from "./ship-sunny";
 import { addMerry, type MerryParts } from "./ship-merry";
 
 /** Models face +X, are ten units long and float with the waterline at y = 0. */
@@ -360,7 +361,7 @@ function trader(kit: Kit) {
 }
 
 const makers: Record<Exclude<ShipKind, "merry">, (kit: Kit) => void> = {
-  heron: (k) => jadeHeron(k, false), night: (k) => jadeHeron(k, true),
+  sunny: addSunny, heron: (k) => jadeHeron(k, false), night: (k) => jadeHeron(k, true),
   cutter, brig, mortar, rammer, powder, warship, seaking, turret, axehand, gatekeeper, admiral, reynard, trader,
 };
 
