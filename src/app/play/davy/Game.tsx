@@ -18,7 +18,8 @@ import {
   Anchor,
 } from "lucide-react";
 import { Cup, pirates, stats, crews, trials, colors, pairs, Trial } from "./tournament";
-import Contest from "./Contest";
+import dynamic from "next/dynamic";
+const Lab = process.env.NODE_ENV === "production" ? null : dynamic(() => import("./Lab"), { ssr: false });
 import s from "./davy.module.css";
 
 function Portrait({ id }: { id: number }) {
@@ -116,6 +117,11 @@ function Intro({ start, quick, best }: { start: () => void; quick: () => void; b
 }
 export default function Davy() {
   const [cup, set] = useState<Cup | null>(null);
+  const [lab, openLab] = useState<URLSearchParams | null>(null);
+  useEffect(() => {
+    const query = new URLSearchParams(location.search);
+    if (Lab && query.has("lab")) openLab(query);
+  }, []);
   const [best, record] = useState(0);
   const [, render] = useState(0);
   const [menu, show] = useState(false);
@@ -165,6 +171,7 @@ export default function Davy() {
   const results = screen === "won" || screen === "lost";
   const active = cup && !cup.quick && screen !== "draft" && !results;
   const captain = cup && cup.round < 6 ? crews[cup.round] + " Pirates" : "Grandmaster Goldjaw";
+  if (lab && Lab) return <Lab query={lab} />;
   return (
     <main
       id="main-content"
@@ -343,7 +350,7 @@ export default function Davy() {
                   </small>
                 </div>
                 {screen === "play" ? (
-                  <Contest cup={cup} done={done} />
+                  <button onClick={() => done(true, "")}>Win</button>
                 ) : (
                   <div className={s.contest}>
                     <p>{cup.summary}</p>
