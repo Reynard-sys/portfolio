@@ -1,4 +1,4 @@
-import { swirl } from "./shotArt";
+import { murk, rubble, swirl, type Tongue } from "./shotArt";
 import { roomOf } from "./ink";
 import { drawBeast } from "./sphinxArt";
 import type { Pen } from "../cel";
@@ -383,7 +383,7 @@ function stageFoe(e: Foe, g: Run, sheet: HTMLImageElement, t: number, reduce: bo
   wash.rim = rimOf(g);
   wash.room = roomOf(g.zone.biome);
   // Small dark coats get lost in a dark hall, so the common keepers catch a little more light
-  wash.shade = e.boss ? 0.96 : 1.12;
+  wash.shade = e.kind === "teach" ? 1.06 : e.boss ? 0.96 : 1.12;
   wash.burn = burn || (e.act === "dying" && e.kind !== "venom" && e.kind !== "demon" ? clamp01((e.clock / e.span - 0.82) / 0.18) * 0.9 : 0);
   if (e.act === "dying") wash.flash = Math.max(wash.flash, (e.clock / e.span) * 0.5 * (reduce ? 0.5 : 0.5 + 0.5 * S(t * 40)));
   if (e.slow > 0) {
@@ -1079,6 +1079,81 @@ function iceBlock(c: Pen, e: Foe, t: number) {
 }
 
 /** A star at the tip as the aim locks. Gold can be parried. Red means get out of the way. */
+/** Local to the planted feet. The near end follows the palm on each drawing. */
+function drawDarkness(c: Pen, e: Foe, [x, y]: Spot, t: number) {
+  if (!e.span || e.beat === "rest") return;
+  const u = clamp01(e.clock / e.span), winding = e.beat === "wind";
+  if (e.act === "blackHole") {
+    const target = (e.mark - e.x) * e.face, floor = e.base.y - e.y;
+    if (winding) {
+      // Hairline cracks mark the reach immediately, before the palm hits the floor.
+      c.strokeStyle = "#dca2ff";
+      c.lineWidth = 1.6;
+      c.beginPath();
+      for (const side of [-1, 1]) {
+        c.moveTo(target + side * 112, floor - 12);
+        c.lineTo(target + side * 105, floor - 3);
+        c.lineTo(target + side * 57, floor - 1);
+        c.lineTo(target + side * 38, floor - 5);
+        c.lineTo(target, floor - 2);
+      }
+      c.stroke();
+      if (u < 6 / 13) return;
+    }
+    const spread = winding ? clamp01((u - 6 / 13) * 2.7) : 1;
+    const end = x + (target - x) * spread;
+    const start = winding ? x : x + (target - x) * u ** 2;
+    const waves: Tongue[] = [];
+    const n = Math.ceil(Math.abs(end - start) / 22);
+    for (let j = 0; j <= n; j++) {
+      const d = j / Math.max(1, n), at = start + d * (end - start);
+      const h = 1 + 0.35 * S(at * 0.07 - t * 16);
+      waves.push([at, floor + 2, -1.9, (13 + 19 * d) * h, 10, 3 + S(t * 7 + j)]);
+    }
+    c.globalAlpha *= winding ? 1 : 1 - u;
+    c.fillStyle = "#11091e";
+    c.beginPath();
+    c.moveTo(start, winding ? y : floor - 6);
+    c.lineTo(end, floor - 9);
+    c.lineTo(end, floor + 1);
+    c.lineTo(start, floor + 1);
+    c.fill();
+    murk(c, waves, 1.2);
+    c.translate(end, floor - 3);
+    swirl(c, 12 + 80 * clamp01((spread - 0.57) / 0.43), 0.16, -t * 5);
+    return;
+  }
+  if (!winding) return;
+  if (e.act === "pullSlam" && u > 0.25 && u < 0.72) {
+    // Grit curves up off the floor and disappears between the closing fingers.
+    const pull = S(PI * (u - 0.25) / 0.47);
+    for (let j = 0; j < 13; j++) {
+      const d = 1 - (t * 2.55 + j * 0.618) % 1;
+      const px = x + d * (330 + 42 * S(j * 8)), py = y * (1 - d) ** 2 - 5 - S(d * PI) * (36 + 48 * S(j * 3.7));
+      const size = pull * S(d * PI);
+      c.strokeStyle = j % 3 ? "#c08ee4" : "#f7daff";
+      c.lineWidth = 2.6 * size;
+      c.beginPath();
+      c.moveTo(px, py);
+      c.quadraticCurveTo(px + 24 * size, py + 10 * size, px + 65 * size, py + 8 * size);
+      c.stroke();
+      if (j % 2) rubble(c, px, py, 6 * size, j, "#847698");
+    }
+  } else if (e.act === "darkShot" && u > 0.14) {
+    const grow = clamp01((u - 0.14) * 1.25);
+    c.translate(x, y);
+    murk(c, [-1, 0, 1].map(n => [0, n * 5, PI + n * 0.55, grow * (52 + S(t * 15 + n) * 12), grow * 12, n * 3]), 1.3);
+    swirl(c, 22 * grow, 1, -t * 6);
+  } else if (e.act === "liberation" && u > 0.2) {
+    for (let j = 0; j < 3; j++) {
+      const d = clamp01((u - 0.2 - j * 0.09) * 1.6);
+      if (!d) continue;
+      const px = x + 38 * S(PI * d) - j * 7, py = y * d - 16;
+      rubble(c, px, py, d * (14 - j), j * 11, "#958097", "#bf7ee7");
+    }
+  }
+}
+
 function tell(c: Pen, e: Foe, a: Actor) {
   const m = moveOf(e);
   if (!m || e.beat !== "wind" || m.clip === "roar" || m.clip === "howl") return;
@@ -1199,14 +1274,6 @@ export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, re
     if (hoop) fireHoop(c, e, a, false);
     const [offX, offY] = offstage(e);
     const sinking = isWarden(e) && (e.act === "dying" || (e.act === "intro" && !!a.puppet.sunk));
-    if (e.kind === "teach" && e.beat === "wind" && e.act === "blackHole") {
-      // Mark the locked landing spot at its actual radius for the whole windup.
-      c.save();
-      c.translate(e.mark, e.base.y);
-      c.globalAlpha *= 0.5 + 0.5 * clamp01(e.clock / e.span);
-      swirl(c, 92, 0.18, reduce ? 0 : -t * 4);
-      c.restore();
-    }
     if (sinking) bog(c, e, t, "back");
     c.save();
     if (sinking) {
@@ -1217,14 +1284,12 @@ export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, re
     c.translate(e.x + offX, e.y + offY);
     c.scale(e.face, 1);
     if (a.puppet.sunk) c.translate(0, a.puppet.sunk);
-    putPuppet(c, a.puppet);
-    if (e.kind === "teach" && e.act === "pullSlam" && e.beat === "wind") {
-      const u = e.clock / e.span;
-      if (u > 0.32 && u < 0.82) {
-        c.translate(...a.puppet.tip);
-        swirl(c, 32 * Math.sin((u - 0.32) * PI * 2), 1, reduce ? 0 : -t * 6);
-      }
+    if (e.kind === "teach") {
+      c.save();
+      drawDarkness(c, e, a.puppet.tip, reduce ? 0 : t);
+      c.restore();
     }
+    putPuppet(c, a.puppet);
     c.restore();
     if (sinking) bog(c, e, t, "front");
     if (e.frozen > 0) iceBlock(c, e, t);

@@ -110,8 +110,8 @@ function poseMove(r: Reel, e: Foe, clip: Clip, u: number, t: number): number | u
   if (!s) return undefined;
   if (e.beat === "wind") {
     if (!s.wind) return undefined;
-    // Keep the fists moving all the way to impact on the two ground slams.
-    if (e.kind === "teach" && clip === "overhead") return at(s.wind, u);
+    // These drawings carry the attack from the arm to the release pose.
+    if (e.kind === "teach" && (clip === "overhead" || clip === "cast")) return at(s.wind, u);
     // Quick into the coil, then held there: the still moment is the warning
     return at(s.wind, clamp01(u / 0.62) ** 0.85 * 0.999);
   }

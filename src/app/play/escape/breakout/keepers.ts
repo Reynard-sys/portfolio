@@ -1,3 +1,4 @@
+import { reels } from "./frames";
 import { world, type Kind } from "./world";
 import type { Run } from "./run";
 import { clamp, helpless, leap, roll, setAct, stagger, stepHeads, useMove, wave, type Box, type Foe, type Head, type Move } from "./foes";
@@ -67,11 +68,6 @@ const pullSlam: Move = {
   during: (e, g, u) => {
     if (e.beat !== "wind" || u < 0.32) return;
     const gap = (g.x - e.x) * e.face;
-    if (g.tickCount % 3 === 0) {
-      g.spawnBurst(e.x + e.face * (135 + roll() * 255), floorAt(e) - 12, 2, "#b59ee9", {
-        angle: e.face > 0 ? Math.PI : 0, spread: 0.12, speed: 490, up: 10, gravity: 0, life: 0.32, kind: "silk",
-      });
-    }
     // Use normal player movement and wall collision. Ease off before body contact.
     if (gap <= 94 || gap > 410 || !g.onGround || g.dash || g.claw || g.soar > 0 || g.invuln > 0) return;
     g.vx = -e.face * Math.min(660, (gap - 94) * 14);
@@ -525,6 +521,28 @@ const judge: Record<string, Move> = {
   },
 };
 
+// Sample the same hand as the renderer, even when the fight is off screen.
+// Lock aim before release. Crossing his back beats the shot.
+function castDarkness(e: Foe, g: Run, shard?: number) {
+  const reel = reels.teach!;
+  const live = (shard === undefined ? reel.clips.cast : reel.clips.liberation)!.live!;
+  const frame = live[Math.min(live.length - 1, Math.floor(e.clock / e.span * live.length))];
+  const [, , , , , , hx, hy] = reel.cels[frame];
+  const x = e.x + hx * e.face, y = e.y + hy, floor = floorAt(e);
+  const range = Math.max(85, (e.mark - x) * e.face);
+  const source = { x, y, owner: e, part: "hand", color: "#b59ee9", floor } as const;
+  if (shard === undefined) {
+    const flight = clamp(range / 535, 0.34, 1.4);
+    g.shoot({ ...source, kind: "shade", dx: e.face * range / flight, dy: (floor - 30 - y) / flight, r: 22, life: flight + 0.45 });
+    return;
+  }
+  // Successive chunks fly higher and land farther away. Integrator adds gravity before moving.
+  const flight = clamp(range / 540, 0.54, 1.05) + shard * 0.085, grav = 1450;
+  g.shoot({ ...source, kind: "wreckage", r: shard === 1 ? 20 : 15, life: flight + 0.35, grav,
+    dx: e.face * (range + (shard - 1) * 64) / flight,
+    dy: (floor - 24 - y) / flight - grav * (flight + 1 / 60) / 2 });
+}
+
 // Blackbeard · a raised palm pulls you in. A shadow on the floor is where
 // the darkness will open. Once his shoulder drops he cannot turn around.
 const teach: Record<string, Move> = {
@@ -553,6 +571,22 @@ const teach: Record<string, Move> = {
       if (e.beat === "live" && g.tickCount % 6 === 0) g.thud(e.x - e.face * 36, floorAt(e), 4, 0.05);
     },
     onRest: (e) => { e.vx *= 0.2; },
+  },
+  darkShot: {
+    clip: "cast", wind: 0.61, live: 0.29, rest: 0.56, near: [180, 850], weight: 3, track: 0.58,
+    onWind: (e, g) => { e.mark = g.x; },
+    during: (e, g, u) => { if (e.beat === "wind" && u < 0.58) e.mark = g.x; },
+    onLive: (e, g) => castDarkness(e, g),
+  },
+  liberation: {
+    clip: "cast", wind: 0.72, live: 0.42, rest: 0.8, near: [185, 850], weight: 4, from: 2, track: 0.48,
+    call: "Liberation!",
+    onWind: (e, g) => { e.mark = g.x; },
+    onLive: (e, g) => { e.count = 1; castDarkness(e, g, 0); },
+    during: (e, g, u) => {
+      if (e.beat === "wind" && u < 0.48) e.mark = g.x;
+      if (e.beat === "live" && e.count < 3 && u >= e.count / 3) castDarkness(e, g, e.count++);
+    },
   },
   blackHole: {
     clip: "cast", wind: 0.92, live: 0.46, rest: 0.74, near: [0, 1000], weight: 3, from: 2, track: 0.1,

@@ -67,9 +67,9 @@ test("no foe walks into a cracked wall or a closed door, and a broken wall lets 
   assert.ok(through > 0, "a broken wall is a way through");
 });
 
-test("Blackbeard has a full 112-cel reel and a drawing for every beat of each move", () => {
+test("Blackbeard has 112 base cels, three additional 12-cel darkness sequences and a drawing for every beat of each move", () => {
   const { clips, cels } = reels.teach!;
-  assert.equal(cels.length, 112);
+  assert.equal(cels.length, 112 + 3 * 12);
   assert.equal(new Set(cels.map(c => c.slice(0, 2).join(","))).size, cels.length);
   for (const name of ["idle", "run", "hurt", "dazed", "getup", "fall"])
     assert.equal(clips[name]?.f?.length, reels.venom!.clips[name]?.f?.length);

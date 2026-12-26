@@ -1,4 +1,4 @@
-import { drawCardPickup, drawRestSnail, loadStoryProps } from "./storyProps";
+import { drawCardPickup, drawTreasure, drawRestSnail, loadStoryProps } from "./storyProps";
 import { drawWatchSnail } from "./snailArt";
 import { enterRoom } from "./ink";
 import { loadPrisonArt, pool, sprite } from "../prisonArt";
@@ -1050,7 +1050,7 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     if (!g.activeItem(it)) continue;
     if (it.x + 100 < vx1 || it.x - 100 > vx2 || it.y + 60 < vy1 || it.y - 160 > vy2) continue;
     const { x: ix, y: iy, type } = it;
-    if (type !== "crate" && type !== "cell" && it.id !== "Flame") pool(c, ix, iy - 34, 80, 78, "#ffb53755");
+    if (type !== "crate" && type !== "cell" && type !== "chest" && it.id !== "Flame") pool(c, ix, iy - 34, 80, 78, "#ffb53755");
     if (type === "cell") {
       drawRestSnail(c, a.restSnail, ix, iy, t, Math.hypot(x - ix, y - iy), g.cell === it.id, reduce);
     } else if (it.id === "Flame") {
@@ -1081,12 +1081,8 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
       drawBoon(c, ix, hy, 18, t, reduce);
       label(it.label, ix, iy - 92, gold, 15);
     } else if (type === "chest") {
-      box(c, ix - 32, iy - 44, 64, 42, ink);
-      box(c, ix - 29, iy - 41, 58, 36, "#7a3f22");
-      for (const dx of [-23, 19]) box(c, ix + dx, iy - 42, 5, 39, gold);
-      box(c, ix - 29, iy - 24, 58, 4, gold);
-      dot(c, ix, iy - 20, 6, gold);
-      label(it.label, ix, iy - 58);
+      drawTreasure(c, a.treasure, ix, iy, 0, t);
+      label(it.label, ix, iy - 58, gold, 13);
     } else if (type === "crate") {
       sprite(c, a, "dockCrates", ix - 44, iy - 68, 88, 69);
     } else if (type === "switch") {
@@ -1108,7 +1104,7 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
         48,
         46,
       );
-      label(it.label, ix, iy - 68);
+      label(it.label, ix, iy - 58, gold, 13);
     }
   }
   if (g.tales) for (const m of inkMarks) if (m.x > vx1 && m.x < vx2 && m.y > vy1 && m.y - 90 < vy2) drawInkMark(c, m.x, m.y, t, g.has("ink:" + m.id));

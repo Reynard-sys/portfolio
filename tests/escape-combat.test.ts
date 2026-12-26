@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bodies, makeFoe, moveOf, movesOf, stagger, steady } from "../src/app/play/escape/breakout/foes";
 import { keeperMoves, useMove } from "../src/app/play/escape/breakout/keepers";
+import { reels } from "../src/app/play/escape/breakout/frames";
 import { HEAL_COST, Run } from "../src/app/play/escape/breakout/run";
 import { crests, roster, world, type Crest, type Kind } from "../src/app/play/escape/breakout/world";
 
@@ -529,6 +530,35 @@ test("Blackbeard locks the Black Hole warning to the floor and leaves room to es
   assert.equal(hole.x, target);
   assert.ok(Math.abs(g.x - target) > hole.r);
   assert.equal(g.hp, g.maxHP);
+});
+
+test("Blackbeard releases darkness and three pieces of wreckage from his palm on either side", () => {
+  for (const face of [-1, 1]) for (const act of ["darkShot", "liberation"]) {
+    const { g, e } = duel("teach", ["clear:lift"], 330);
+    if (face > 0) [e.x, g.x] = [g.x, e.x];
+    e.phase = 2;
+    g.grace = 0;
+    useMove(e, g, act);
+    const reel = reels.teach!, clip = act === "darkShot" ? "cast" : "liberation";
+    const frames = reel.clips[clip]!.live!;
+    const seen = new Set();
+    for (let i = 0; i < 95; i++) {
+      step(g);
+      for (const b of g.bolts) {
+        if (b.owner !== e || seen.has(b)) continue;
+        seen.add(b);
+        assert.equal(e.beat, "live");
+        assert.equal(b.part, "hand");
+        assert.equal(b.kind, act === "darkShot" ? "shade" : "wreckage");
+        assert.equal(Math.sign(b.dx), face);
+        const [, , , , , , x, y] = reel.cels[frames[Math.floor(e.clock / e.span * frames.length)]];
+        assert.ok(Math.abs(b.x - b.dx * b.age - (e.x + face * x)) < 0.01);
+        assert.ok(Math.abs(b.y - b.dy * b.age - (e.y + y)) < 0.01);
+      }
+    }
+    assert.equal(seen.size, act === "darkShot" ? 1 : 3);
+    assert.equal(g.hp, g.maxHP - 1);
+  }
 });
 
 test("missing a charge into the wall knocks Blackbeard down before he gets back up", () => {

@@ -851,6 +851,23 @@ test("whoever steps off the last bench reaches the pit alive", () => {
   }
 });
 
+test("Leopard opens from the original chest and stays equipped in older Zoan saves", () => {
+  const g = new Run();
+  g.tales = true;
+  g.mark("clear:lock");
+  const chest = world.items.find(it => it.id === "Leopard" && it.type === "chest")!;
+  assert.ok(g.activeItem(chest));
+  g.take(chest);
+  assert.equal(g.claiming?.chest, chest);
+  assert.equal(g.activeItem(chest), false);
+  const old = { ...g.save(), flags: ["Rubber", "clear:lock", "Zoan"], crest: "Zoan" };
+  const back = new Run(readSave(JSON.stringify(old)));
+  assert.equal(back.crest, "Leopard");
+  assert.ok(back.has("Leopard") && !back.has("Zoan"));
+  assert.equal(back.activeItem(chest), false);
+  assert.equal(back.save().crest, "Leopard");
+});
+
 test("a save from an older map loses the rooms that are gone and nothing else", () => {
   const g = new Run();
   g.mark("Dash", "Buggy");

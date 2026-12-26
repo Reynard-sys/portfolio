@@ -8,8 +8,8 @@ export const crests = {
     art: "Gear Shift",
     hint: "Pistol, Pistol, Stamp. Hold for a Gigant Pistol. Cast: Gatling.",
   },
-  Zoan: {
-    color: "#ffb163",
+  Leopard: {
+    color: "#ffca42",
     reach: 87,
     delay: 0.27,
     bounce: 750,
@@ -58,6 +58,8 @@ export const crests = {
   },
 } as const;
 export type Crest = keyof typeof crests;
+/** Reading order on the two-by-two sheet shared by the pickup and crest menu. */
+export const fruitFrames: readonly string[] = ["Dark", "Light", "Ice", "Leopard"];
 
 export const allies = {
   Buggy: "Reveals cracked walls and hidden treasure",
@@ -1140,7 +1142,7 @@ function buildWorld(): WorldData {
   });
   plat(3880, 6825, 180, "ledge", { style: "cantilever" });
   plat(4440, 6825, 180, "ledge", { style: "cantilever" });
-  item("chest", "Zoan", 4560, 6960, "Zoan", ["clear:lock"]);
+  item("chest", "Leopard", 4560, 6960, "Leopard", ["clear:lock"]);
   doorway(4760, 6400, 6960, "starvation", { openWhen: ["clear:lock"], look: "portcullis", label: "Lockdown Gate" });
   walls.push([3680, 6360, 80, 400, "starvation"]);
   arenas.push({
@@ -1626,7 +1628,7 @@ function buildWorld(): WorldData {
       ["axe", "white", "shield", "axe"],
     ],
     doors: grille(3080, 17160, 360),
-    clearMsg: "The Level 6 watch is down · Dark-Dark Crest unlocked!",
+    clearMsg: "The Level 6 watch is down!",
   });
 
   // 33. The Deepest Cells (Dark-Space Horizontal Clawline/Watch snail Chasm + SILK SOAR UNLOCK!)

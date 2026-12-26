@@ -967,7 +967,7 @@ const fed = (power: number) => 1 + Math.max(0, power - 2.9) * 0.09;
 const blackHole: Art = (c, b, o, f, g, reduce) => {
   const r = b.r, i = reduce ? 0 : (f + o.seed) % 6, u = 1 - b.life / b.span;
   const open = 1 - (1 - unit(u / 0.2)) ** 3, shut = unit((u - 0.86) / 0.14);
-  const more = fed(g.bolts.find((d) => d.kind === "debris" && d.friendly)?.power ?? 0);
+  const more = b.friendly ? fed(g.bolts.find((d) => d.kind === "debris" && d.friendly)?.power ?? 0) : 1;
   c.translate(0, 4);
   c.scale(more, more);
   c.scale(open * (1 - shut * 0.8), (0.4 + 0.6 * open) * (1 + shut * 0.3));
@@ -984,6 +984,21 @@ const blackHole: Art = (c, b, o, f, g, reduce) => {
     g.fill(path((p) => { for (let k = 0; k < 7; k++) { const a = k * 0.9 + 0.3, d = r * (1 - ((i + k * 2) % 6) / 8); lick(p, Math.cos(a) * d, Math.sin(a) * d * 0.26, Math.atan2(Math.sin(a) * 0.26, Math.cos(a)), 17, 1.7, 0, 0.1); } }));
   }, 1.5));
 };
+// The shadows stretch back along the flight path while the stone turns independently.
+const darkness: Art = (c, b, o, f) => {
+  const r = b.r, stone = b.kind === "wreckage", i = (f + o.seed) % 6;
+  c.rotate(Math.atan2(b.dy, b.dx));
+  const trail = unit(b.age / 0.14);
+  murk(c, [-1, 0, 1].map(n => [
+    0, n * r * 0.45, Math.PI - n * 0.16,
+    r * (1 + trail * (2.7 - Math.abs(n) + 0.3 * Math.sin(i + n))), r * 0.57, n * 3 + Math.sin(i),
+  ]), 1.4);
+  if (stone) {
+    c.rotate(o.seed + o.side * b.age * 8);
+    rubble(c, 0, 0, r, o.seed, "#958097", rimOf(b));
+  } else swirl(c, r, 1, -i * TAU / 30);
+};
+
 const vortex: Art = (c, b, o, f, g, reduce) => (b.r < 100 ? kurouzu : blackHole)(c, b, o, f, g, reduce);
 
 /** Liberation: everything swallowed comes back up. */
@@ -1026,7 +1041,7 @@ function erupt(c: Pen, b: Bolt, i: number) {
 }
 
 const arts: Record<Bolt["kind"], Art> = {
-  shot, blob, pool: spill, chloro, gas, wave, wheel, axe, rock,
+  shot, shade: darkness, wreckage: darkness, blob, pool: spill, chloro, gas, wave, wheel, axe, rock,
   fist, gatling, hiken, firefly, pillar, crescent: blade, beam, magatama, bird, partisan, vortex, debris,
 };
 /** These show themselves before they bite. */
@@ -1040,7 +1055,7 @@ export function drawShot(c: Pen, g: Run, b: Bolt, _t: number, reduce: boolean) {
   if (b.x < g.camX - 500 || b.x > g.camX + 1700) return;
   c.save();
   // Out of the mouth or the hand, and onto its own path within a few frames
-  const near = o.from ? Math.max(0, 1 - b.age / 0.32) ** 1.5 : 0;
+  const near = o.from ? Math.max(0, 1 - b.age / (b.owner?.kind === "teach" ? 0.07 : 0.32)) ** 1.5 : 0;
   const mouth = near ? jointOf(b.owner, b.part!) : undefined;
   c.translate(b.x + (mouth ? mouth[0] - b.x : 0) * near, b.y + (mouth ? mouth[1] - b.y : 0) * near);
   if (near) c.scale(1 - near * 0.62, 1 - near * 0.62);
@@ -1074,7 +1089,7 @@ export function drawEndings(c: Pen, g: Run) {
 }
 type Break = "splash" | "ice" | "fire" | "bug" | "light" | "rubble" | "bubble" | "wind" | "cloud";
 const breaks: Partial<Record<Bolt["kind"], Break>> = {
-  shot: "light", blob: "splash", chloro: "bubble", wave: "wind", wheel: "fire", rock: "rubble", gatling: "cloud",
+  shade: "wind", wreckage: "rubble", shot: "light", blob: "splash", chloro: "bubble", wave: "wind", wheel: "fire", rock: "rubble", gatling: "cloud",
   hiken: "fire", firefly: "bug", crescent: "wind", magatama: "light", bird: "ice", partisan: "ice",
 };
 function ending(c: Pen, b: Bolt, i: number) {

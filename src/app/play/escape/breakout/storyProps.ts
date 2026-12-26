@@ -1,4 +1,7 @@
 import type { Pen } from "../cel";
+import { drawGlint } from "./atmosphere";
+import { asOne } from "./ink";
+import { fruitFrames } from "./world";
 import { pool } from "../prisonArt";
 import { disc, fill, seg, S, TAU } from "./taleArt";
 
@@ -9,7 +12,7 @@ export function loadStoryProps() {
     image.src = "/arcade/escape/story/" + name + ".webp";
     return image;
   };
-  return { restSnail: sheet("den-den-rest"), phone: sheet("den-den-call"), vivre: sheet("vivre") };
+  return { restSnail: sheet("den-den-rest"), phone: sheet("den-den-call"), vivre: sheet("vivre"), treasure: sheet("treasure"), fruits: sheet("fruits") };
 }
 export type StoryProps = ReturnType<typeof loadStoryProps>;
 
@@ -21,6 +24,35 @@ function frame(c: Pen, image: HTMLImageElement, cols: number, i: number, width: 
     sh = image.naturalHeight / 2;
   const height = (width * sh) / sw;
   c.drawImage(image, (i % cols) * sw, Math.floor(i / cols) * sh, sw, sh, -width / 2, bottom - height, width, height);
+}
+
+// The boards and bottom edge stay planted as the curved lid swings back.
+export function drawTreasure(c: Pen, image: HTMLImageElement, x: number, y: number, u = 0, time = 0) {
+  if (!image.naturalWidth) return;
+  const pose = Math.min(5, Math.floor(u * 20));
+  c.save();
+  c.translate(x, y);
+  c.globalAlpha *= Math.max(0, Math.min(1, (1 - u) * 4));
+  // Match the flat walkable edge and take the room's ink and ambient colour.
+  c.fillStyle = "#080613a8";
+  c.fillRect(-32, -1.5, 64, 2.5);
+  asOne(c, [-34, -62, 34, 4], 1, (p) => {
+    frame(p, image, 3, pose, 62, 0);
+  }, 1.25, `treasure-${pose}`);
+  if (pose >= 2) {
+    pool(c, 0, -29, 38, 18, "#ffd37b70");
+  } else {
+    const glint = Math.max(0, Math.sin(time * 2.8)) ** 12;
+    if (glint > 0.01) drawGlint(c, -4, -21, 6 * glint, "#ffcd68");
+  }
+  c.restore();
+}
+
+export function drawFruit(c: Pen, image: HTMLImageElement, id: string, size: number) {
+  const i = fruitFrames.indexOf(id);
+  if (i < 0 || !image.naturalWidth) return false;
+  frame(c, image, 2, i, size, size / 2);
+  return true;
 }
 
 /** Approach wakes the snail before the player crosses the save radius. */
