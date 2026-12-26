@@ -48,8 +48,8 @@ export class TrapsScene extends Scene<Traps> {
     const portrait = this.stage.h > this.stage.w,
       shortLand = !portrait && this.stage.h < 460;
     // Short landscape phones overlay two buttons on the bottom-right and a stick on the bottom-left: keep the deck completely clear of both.
-    const w = shortLand ? 1380 : portrait ? wide + 48 : wide + 96;
-    const shiftX = shortLand ? 24 : 0;
+    const w = shortLand ? wide + 60 : portrait ? wide + 48 : wide + 96;
+    const shiftX = 0;
     const top = portrait ? -148 : -156;
     return {
       x: -w / 2 + shiftX,

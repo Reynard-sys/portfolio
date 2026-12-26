@@ -76,7 +76,7 @@ export class StarsScene extends Scene<Stars> {
 
   focus() {
     if (this.isPortrait()) return { x: -228, y: -336, w: 456, h: 636 };
-    return { x: -404, y: -272, w: 808, h: 530 };
+    return { x: -404, y: -280, w: 808, h: 556 };
   }
 
   /** Responsive world geometry shared between draw, cursors, and particle origins. */

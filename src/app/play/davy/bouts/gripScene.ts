@@ -100,7 +100,7 @@ export class GripScene extends Scene<Grip> {
       case "curl": sound.play("row", 0.6, 1.4); break;
       case "twist": sound.play("swing", 0.5, 1.3); break;
       case "lock": sound.play("clash", 0.15, 0.6); this.ring = 1; break;
-      case "winded": sound.play("gasp"); fx.word("out of breath", x, y - 6, 26, "#a9d8ff"); break;
+      case "winded": sound.play("gasp"); fx.word("out of breath", x, y + 58, 26, "#a9d8ff"); break;
       case "clash":
         sound.play("slam", 0.5);
         this.impact("heavy", h.x, h.y);
@@ -135,7 +135,7 @@ export class GripScene extends Scene<Grip> {
         this.flash[other(s)] = big ? 0.07 : 0;
         break;
       }
-      case "tiring": sound.play("warn"); fx.word("ARMS ARE BURNING", cx, 216, 38, gold, 1.2); break;
+      case "tiring": sound.play("warn"); fx.word("ARMS ARE BURNING", cx, 176, 38, gold, 1.2); break;
       case "brink":
         sound.play("gasp");
         sound.play("warn");

@@ -27,7 +27,9 @@ export class ShellsScene extends Scene<Shells> {
   }
   focus() {
     const { w } = this.g;
-    return { x: 480 - w / 2, y: 38, w, h: 486 };
+    // Sideways phones: a wide stick sits over the lower left, so leave it some room.
+    const thumb = this.stage.inset.left && this.stage.h < 460 ? 130 : 0;
+    return { x: 480 - w / 2 - thumb, y: 38, w: w + thumb, h: 486 };
   }
   spot(side: Side) {
     return { x: this.g.x[side], y: ground - 130 };

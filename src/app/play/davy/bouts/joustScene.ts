@@ -55,7 +55,7 @@ export class JoustScene extends Scene<Joust> {
     const w = Math.min(this.start + 330, Math.max(this.stage.h > this.stage.w ? 560 : 640, Math.abs(this.gap) + 340)),
       free = (this.stage.h - this.stage.inset.top - this.stage.inset.bottom) / this.stage.w,
       h = Math.max(330, Math.min(w * 0.5, w * free));
-    return { x: 480 - w / 2, y: 522 - h, w, h };
+    return { x: 480 - w / 2, y: 538 - h, w, h };
   }
   spot(side: Side) {
     return { x: this.x(side), y: 360 };

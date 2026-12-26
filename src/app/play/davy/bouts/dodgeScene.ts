@@ -29,7 +29,7 @@ export class DodgeScene extends Scene<Dodge> {
   private fallen = 0;
 
   focus() {
-    return { x: 6, y: 72, w: 708, h: 390 };
+    return { x: 6, y: 58, w: 708, h: 404 };
   }
   spot(side: Side) {
     const p = at(this.bout.men[side].at, top.radius, 80);

@@ -3,7 +3,7 @@ import { other } from "../core/bout";
 import { backdrop } from "../core/backdrop";
 import { CelName, runLoop } from "../core/cast";
 import { Hud, Scene } from "../core/scene";
-import { blue, ease, gold, ink, lettering, paper, poly, red, sat, shape } from "../core/stage";
+import { blue, ease, gold, ink, lettering, mix, paper, poly, red, sat, shape } from "../core/stage";
 import { celFor, limb } from "./limbs";
 import { kit } from "./roster";
 import { Puller, Tug, TugMind, rope } from "./tug";
@@ -325,7 +325,10 @@ export class TugScene extends Scene<Tug> {
       mid = { x: 480 + this.at * span, y: grip + this.slack * 34 + 2 };
     if (bout.phase === "over") {
       const loser: Side = bout.men[0].act === "fall" ? 0 : 1;
-      for (const h of loser ? [r] : [l]) (h.y = floor - 6), (h.x += this.face(loser) * 60);
+      const drop = sat((this.now - this.verdictAt) * 3);
+      // Both ends fall to the sand: one pirate is down and the other has let go to cheer.
+      for (const h of [l, mid, r]) h.y = mix(h.y, floor - 6, drop);
+      (loser ? r : l).x += this.face(loser) * 60;
     }
     this.tail(0);
     this.tail(1);

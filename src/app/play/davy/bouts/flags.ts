@@ -149,6 +149,7 @@ export class Flags extends Bout {
     this.chain = 0;
     this.taken[s]++;
     this.cue("knock", { side: s, x: col, power: out.side });
+    this.stop(0.05);
     this.go("knock");
   }
   private resolve() {
@@ -158,6 +159,7 @@ export class Flags extends Bout {
     if (this.lines.length) {
       this.chain++;
       this.cue("line", { side: this.lines[0].side, power: sat(this.lines.length / 3 + this.chain / 4), x: this.lines.length });
+      this.stop(0.08);
       return this.go("show");
     }
     // A packed rack loses its bottom row, and the pile comes down.

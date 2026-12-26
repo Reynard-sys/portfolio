@@ -273,6 +273,7 @@ export class KnivesScene extends Scene<Knives> {
     const ammo = (m: Thrower) => [{ label: "Knives", value: m.knives / hold.most, tone: m.knives >= hold.fan.cost ? gold : m.knives === 0 ? red : "#9beaff", hot: m.knives >= hold.fan.cost }];
     const hint =
       foe.act === "fan" ? "All three! Press {B} to snatch."
+      : me.knives === 0 && me.stuck.some(Boolean) ? "Out of knives! Grab a gold one from your wall."
       : me.knives === 0 ? "Out of knives! Snatch ({B}) or wait."
       : bout.time < 5 ? "Press {A} to throw along your shelf."
       : bout.time < 12 && me.stuck.some(Boolean) ? "Hop to a gold knife in your wall to grab it."

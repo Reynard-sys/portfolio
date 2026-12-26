@@ -125,7 +125,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: #fff;
+  background: #8d95c9;
   transform: scaleX(var(--v));
   transform-origin: left;
   transition: transform 0.45s 0.12s cubic-bezier(0.2, 0.7, 0.2, 1);

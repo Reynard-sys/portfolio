@@ -25,7 +25,7 @@ export class LootScene extends Scene<Loot> {
 
   focus() {
     const portrait = this.stage.h > this.stage.w;
-    return portrait ? { x: 116, y: 112, w: 728, h: 444 } : { x: 90, y: 128, w: 780, h: 424 };
+    return portrait ? { x: 116, y: 112, w: 728, h: 444 } : { x: 90, y: 104, w: 780, h: 448 };
   }
   spot(side: Side) {
     const m = this.bout.men[side];
@@ -73,7 +73,7 @@ export class LootScene extends Scene<Loot> {
       case "crash":
         sound.play("crack", 0.6);
         fx.star(x + m.dx * 26, y - 30, 40);
-        fx.word("bonk", x, y - tall - 6, 26, paper);
+        fx.word("BONK!", x, y - tall - 6, 38, paper);
         stage.shake(0.25);
         break;
       case "clash":
@@ -87,7 +87,7 @@ export class LootScene extends Scene<Loot> {
         if ((c.power ?? 0) > 0.4) sound.play("coin", 0.5, 0.7);
         this.impact(big ? "heavy" : "light", x, y - 50);
         fx.shards(x, y - 60, 4 + 12 * (c.power ?? 0), 380, gold);
-        fx.word(big ? "ROBBED!" : "TACKLE!", x, y - tall - 18, big ? 42 : 30, gold);
+        fx.word(big ? "ROBBED!" : "TACKLE!", x, y - tall - 18, big ? 46 : 40, gold);
         if (big) sound.play("gasp");
         this.flash[s] = 0.07;
         this.squash[s] = 0.8;

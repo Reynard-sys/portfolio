@@ -132,7 +132,9 @@ export class FlagsScene extends Scene<Flags> {
   }
   focus() {
     const w = 756;
-    return { x: -w / 2, y: -440, w, h: 470 };
+    // Sideways phones: a wide stick sits over the lower left, so leave it some room.
+    const thumb = this.stage.inset.left && this.stage.h < 460 ? 130 : 0;
+    return { x: -w / 2 - thumb, y: -440, w: w + thumb, h: 470 };
   }
   spot(side: Side) {
     return { x: this.home(side), y: -120 };

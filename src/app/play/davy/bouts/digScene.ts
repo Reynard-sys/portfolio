@@ -145,9 +145,9 @@ export class DigScene extends Scene<Dig> {
       dy = m1.y - m0.y;
     let push0 = 0,
       push1 = 0;
-    if (Math.abs(dy) < 56 && Math.abs(dx) < 68) {
+    if (Math.abs(dy) < 56 && Math.abs(dx) < 92) {
       const side = dx === 0 ? 1 : Math.sign(dx),
-        need = (68 - Math.abs(dx)) * sat(1 - Math.abs(dy) / 68);
+        need = (92 - Math.abs(dx)) * sat(1 - Math.abs(dy) / 68);
       if (m0.act === "haul" && m1.act !== "haul") push1 = side * need;
       else if (m1.act === "haul" && m0.act !== "haul") push0 = -side * need;
       else {

@@ -106,11 +106,13 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
         tall = box.height > box.width,
         // Sideways phones: thumbs cover the lower corners, so the action stays between them.
         thumbs = !tall && holder.dataset.touch === "true" && box.height < 560;
+      // Duels without steering have no stick to keep clear of.
+      const still = info.move === "none";
       stage.inset = {
         top: (bar.current?.offsetHeight ?? 60) + 6,
-        right: thumbs ? 128 : 0,
+        right: thumbs ? (holder.dataset.swap === "true" && still ? 0 : 176) : 0,
         bottom: tall ? (deck.current?.offsetHeight ?? 0) : 0,
-        left: thumbs ? (holder.dataset.swap === "true" ? 128 : 96) : 0,
+        left: thumbs ? (holder.dataset.swap === "true" ? 176 : still ? 0 : 96) : 0,
       };
       stage.resize(box.width, box.height, Math.min(devicePixelRatio || 1, 2));
     };
