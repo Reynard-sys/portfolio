@@ -98,12 +98,6 @@ export const SeaChartPort = memo(function SeaChartPort({
             </div>
           </div>
           <p className={`gear-scalable-copy ${styles.summary}`}>{port.summary}</p>
-          {observationOn && (
-            <p className={styles.xray}>
-              {port.coords.replace(" · ", ", ")}. Synced from{" "}
-              {port.source === "luma" ? "Luma" : "Google Calendar"}.
-            </p>
-          )}
           <div className={styles.cardFoot}>
             <button
               type="button"

@@ -54,8 +54,11 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const mod = (n: number, m: number) => ((n % m) + m) % m;
 
+/** Space over a sail for its yard, its ring and the end of the line it hangs from. */
+const RIGGING = 40;
+
 /** `frame` is where the front sail docks, `panel` the card around it, `title` the heading. */
-export function layoutRing(width: number, height: number, frame: Box, panel: Box, title: Box): RingView {
+export function layoutRing(width: number, height: number, frame: Box, panel: Box, title: Box, count = 9): RingView {
   const w = Math.round(frame.width);
   const h = Math.round(frame.height);
   const front: Slot = { x: frame.left + frame.width / 2, y: frame.top + frame.height / 2, scale: 1, yaw: 0 };
@@ -63,6 +66,8 @@ export function layoutRing(width: number, height: number, frame: Box, panel: Box
   const cx = panel.left + panel.width / 2;
   const slot = (x: number, y: number, sailW: number, yaw: number): Slot => ({ x, y, scale: sailW / w, yaw });
   const slots = [front];
+  const words = title.top + title.height;
+  const tall = h / w;
 
   if (width >= 1200) {
     // Two columns a side, clear of the voyage dock, which opens to full width at 111.25rem
@@ -70,21 +75,35 @@ export function layoutRing(width: number, height: number, frame: Box, panel: Box
     const inner = panel.left + panel.width + 22;
     const outer = Math.min(width - dock, cx + 860);
     const gap = 18;
-    const size = Math.min((outer - inner - gap) / 2, 236);
-    const rise = size * 1.12 + 22;
-    const low = Math.min(panel.top + panel.height / 2 - size * 0.12, height - size * 0.66 - 44);
-    const x1 = inner + size / 2;
-    const x2 = x1 + size + gap;
-    slots.push(
-      slot(x1, low, size, -10),
-      slot(x2, low - rise * 0.12, size, -20),
-      slot(x2, low - rise * 1.12, size, -20),
-      slot(x1, low - rise, size, -10)
-    );
+    if (count <= 3) {
+      // One friend a side has the whole wing, level with the card and under the heading
+      const size = Math.min((outer - inner) * 0.82, 320, ((height - words - RIGGING - 90) / tall) * 0.94);
+      const x = inner + (outer - inner) * 0.46;
+      const y = Math.max(panel.top + panel.height * 0.24, words + RIGGING + (size * tall) / 2);
+      slots.push(slot(x, y, size, -12));
+    } else {
+      const stack = (size: number) => ({
+        rise: size * 1.12 + 22,
+        low: Math.min(panel.top + panel.height / 2 - size * 0.12, height - size * 0.66 - 44),
+      });
+      // The left-hand sails hang under the heading, so on a short window they all get smaller
+      let size = Math.min((outer - inner - gap) / 2, 236);
+      const top = () => stack(size).low - stack(size).rise * 1.12 - (size * tall) / 2 - RIGGING;
+      while (size > 120 && top() < words) size -= 4;
+      const { rise, low } = stack(size);
+      const x1 = inner + size / 2;
+      const x2 = x1 + size + gap;
+      slots.push(
+        slot(x1, low, size, -10),
+        slot(x2, low - rise * 0.12, size, -20),
+        slot(x2, low - rise * 1.12, size, -20),
+        slot(x1, low - rise, size, -10)
+      );
+    }
   } else if (width >= 960 && !short) {
     const inner = panel.left + panel.width + 20;
     const size = Math.min(width - 20 - inner, 200);
-    const low = panel.top + panel.height / 2;
+    const low = Math.max(panel.top + panel.height / 2, words + RIGGING + (size * tall) / 2);
     slots.push(slot(inner + size / 2, low, size, -14), slot(inner + size / 2, low - size * 1.2, size * 0.94, -18));
   } else if (!short) {
     // Phones: a small sail off each quarter, beside the narrow foot of the mainsail
@@ -92,7 +111,6 @@ export function layoutRing(width: number, height: number, frame: Box, panel: Box
     slots.push(slot(width - size * 0.6, panel.top - size * 0.62, size, -20));
   }
 
-  const words = title.top + title.height;
   // The masthead stands about half a sail's height above the yard, and stays below the words
   const under = (bottom: number) => words + (bottom - words) * 0.33;
   // Held sideways the card takes the right, so the mast stands in the open water on the left

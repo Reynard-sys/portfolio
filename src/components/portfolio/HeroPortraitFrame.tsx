@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Flame, Shield, Zap } from "lucide-react";
+import { Flame, Zap } from "lucide-react";
 import { ArmamentShineOverlay, ConquerorLightningOverlay } from "./HakiEffects";
 
 interface HeroPortraitProps {
@@ -410,12 +410,7 @@ export const HeroPortraitFrame = React.memo(function HeroPortraitFrame({
           : "border-border-ink bg-surface-alt text-ink shadow-[2px_2px_0_var(--color-shadow-cel)]"
         }`}
     >
-      {armamentOn ? (
-        <>
-          <Shield className="h-3 w-3 text-[#FBBF24]" />
-          KOKA ACTIVE
-        </>
-      ) : drumsOn ? (
+      {drumsOn ? (
         <>
           <Flame className="h-3 w-3" />
           GEAR 5 LIVE
@@ -464,10 +459,7 @@ export const HeroPortraitFrame = React.memo(function HeroPortraitFrame({
             className={`inline-flex items-center gap-1 font-mono text-[10px] font-extrabold landscape-phone:hidden ${armamentOn ? "text-[#FDE047]" : "text-muted"
               }`}
           >
-            {armamentOn && <Shield className="h-3 w-3 text-[#FBBF24]" />}
-            {armamentOn
-              ? "BUSOSHOKU · KOKA ARMOR"
-              : "SHONEN ISSUE · NO. 1044"}
+            SHONEN ISSUE · NO. 1044
           </span>
           {statusPill}
         </div>
@@ -517,7 +509,7 @@ export const HeroPortraitFrame = React.memo(function HeroPortraitFrame({
                   : "border-border-ink bg-surface/92"
                 }`}
             >
-              {armamentOn ? "KOKA!!" : conqSurgeActive ? "HAOSHOKU!!" : drumsOn
+              {conqSurgeActive ? "HAOSHOKU!!" : drumsOn
                 ? "GEAR 5!!" : isDark ? "ZEHAHAHA!" : "SHI SHI SHI!"}
             </span>
           )}
@@ -527,11 +519,7 @@ export const HeroPortraitFrame = React.memo(function HeroPortraitFrame({
           className={`relative z-10 mt-3 font-mono text-xs font-extrabold tracking-[0.26em] ${armamentOn ? "text-[#E9DFFC]" : "text-muted"
             }`}
         >
-          {armamentOn
-            ? "HARDENED · UNBREAKABLE"
-            : drumsOn
-              ? "AWAKENED · SUN GOD NIKA"
-              : "DEAD OR ALIVE"}
+          {drumsOn ? "AWAKENED · SUN GOD NIKA" : "DEAD OR ALIVE"}
         </div>
 
         <div

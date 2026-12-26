@@ -10,7 +10,7 @@ import { DURATION, pace, paintCut, paintSky, SNATCH, WIPE } from "./introCut";
 import { createGlStage, type GlStage } from "@/lib/fx/glStage";
 import { SKY_ROAD_FRAG } from "@/lib/fx/skyRoad";
 import type { Scene } from "./rubberRunwayHelper";
-import { beginIntroPerfGuard, endIntroPerfGuard, releaseIntroOpaqueGuard } from "@/lib/theme";
+import { beginIntroPerfGuard, endIntroPerfGuard, freezeBehindIntro, releaseIntroOpaqueGuard } from "@/lib/theme";
 import { getCanvasDpr } from "@/lib/perfProfile";
 
 export interface IntroStageProps {
@@ -26,8 +26,9 @@ export interface IntroStageProps {
   onSkip: () => void;
 }
 
-const CLIMAX_TRIGGER_PROGRESS = 0.48;
 const MAX_PRE_IMPACT_PROGRESS = 0.65;
+/** Matches the CSS spin on [data-intro-wheel] in globals.css. */
+const SPIN_MS = 2600;
 
 export function GrandSlamIntro({
   progress,
@@ -97,6 +98,7 @@ export function GrandSlamIntro({
   // Engage the same off-screen content-visibility & CSS transition perf guard used by ThemeTransitionOverlay
   useEffect(() => {
     perfGuardReleasedRef.current = false;
+    document.documentElement.dataset.introLive = "";
     beginIntroPerfGuard();
     return () => {
       if (!perfGuardReleasedRef.current) {
@@ -110,30 +112,27 @@ export function GrandSlamIntro({
     ? progress
     : frozenProgressRef.current !== null
       ? frozenProgressRef.current
-      : Math.min(progress, MAX_PRE_IMPACT_PROGRESS);
+      : progress * MAX_PRE_IMPACT_PROGRESS;
   const visualProgressRef = useRef(visualProgress);
   visualProgressRef.current = visualProgress;
-  const reachedClimaxThreshold = progress >= CLIMAX_TRIGGER_PROGRESS;
 
-  // Spin ship wheel smoothly during pre-load phase
+  // Spin the ship's wheel while the page loads
   useEffect(() => {
-    if (climaxStarted || reducedMotion) return;
-    let raf = 0;
-    let last = performance.now();
-    const spin = (now: number) => {
-      const dt = Math.min(0.04, (now - last) / 1000);
-      last = now;
-      if (!document.hidden) {
-        const degPerSec = 95 + Math.pow(visualProgressRef.current, 1.2) * 145;
-        wheelAngleRef.current = (wheelAngleRef.current + degPerSec * dt) % 360;
-        if (wheelWrapRef.current) {
-          wheelWrapRef.current.style.transform = `rotate(${wheelAngleRef.current.toFixed(1)}deg)`;
-        }
-      }
-      raf = requestAnimationFrame(spin);
+    const wheel = wheelWrapRef.current;
+    if (climaxStarted || reducedMotion || !wheel) return;
+    // The server's markup is already turning; carry on from its angle.
+    const began = new DOMMatrix(getComputedStyle(wheel).transform);
+    const from = (Math.atan2(began.b, began.a) * 180) / Math.PI;
+    // Runs on the compositor, so it stays smooth while the page behind is being built.
+    const spin = wheel.animate([{ transform: `rotate(${from}deg)` }, { transform: `rotate(${from + 360}deg)` }], {
+      duration: SPIN_MS,
+      iterations: Infinity,
+    });
+    return () => {
+      wheelAngleRef.current = (from + ((Number(spin.currentTime ?? 0) % SPIN_MS) / SPIN_MS) * 360 + 360) % 360;
+      wheel.style.transform = `rotate(${wheelAngleRef.current.toFixed(1)}deg)`;
+      spin.cancel();
     };
-    raf = requestAnimationFrame(spin);
-    return () => cancelAnimationFrame(raf);
   }, [climaxStarted, reducedMotion]);
 
   // Trigger climax once preload reaches threshold (or finish cleanly under reducedMotion)
@@ -148,14 +147,16 @@ export function GrandSlamIntro({
       return () => window.clearTimeout(id);
     }
 
-    if (!reachedClimaxThreshold || sheets === undefined) return;
+    // Everything behind the curtain has to be standing before Luffy pulls it away.
+    if (!complete || sheets === undefined) return;
     if (!sheets) {
-      if (complete) completeIntro();
+      completeIntro();
       return;
     }
-    frozenProgressRef.current = Math.max(CLIMAX_TRIGGER_PROGRESS, visualProgressRef.current);
+    frozenProgressRef.current = visualProgressRef.current;
+    freezeBehindIntro();
     setClimaxStarted(true);
-  }, [complete, climaxStarted, reachedClimaxThreshold, reducedMotion, sheets]);
+  }, [complete, climaxStarted, reducedMotion, sheets]);
 
   // One sky for the whole intro: paper while loading, then the real thing.
   useEffect(() => {
@@ -290,7 +291,7 @@ export function GrandSlamIntro({
       <div ref={cameraRef} className="absolute inset-0 flex flex-col items-center justify-center will-change-transform">
       <canvas
         ref={bgCanvasRef}
-        className={`pointer-events-none absolute inset-0 z-[1] h-full w-full ${climaxStarted ? "" : isDark ? "bg-[#08050E]" : "bg-[#FCFBF8]"}`}
+        className={`pointer-events-none absolute inset-0 z-[1] h-full w-full ${climaxStarted ? "" : "bg-[var(--intro-paper)]"}`}
         aria-hidden="true"
       />
 
@@ -300,7 +301,7 @@ export function GrandSlamIntro({
           ref={emblemGroupRef}
           className="relative grid h-[270px] w-[270px] place-items-center will-change-transform sm:h-[320px] sm:w-[320px]"
         >
-          <div ref={wheelWrapRef} className="absolute inset-0 grid place-items-center will-change-transform">
+          <div ref={wheelWrapRef} data-intro-wheel="" className="absolute inset-0 grid place-items-center will-change-transform">
             <SunnyShipWheel className="h-[256px] w-[256px] sm:h-[310px] sm:w-[310px]" isDark={isDark} />
           </div>
           <div className="relative z-10">
@@ -321,20 +322,20 @@ export function GrandSlamIntro({
             aria-label="Loading portfolio assets"
             className="relative h-10 w-full overflow-hidden rounded-full border-4 border-[#1B1136]"
             style={{
-              backgroundColor: isDark ? "#F5F2FF" : "#FFFFFF",
-              boxShadow: isDark ? "6px 6px 0 #4C1D95" : "6px 6px 0 #C4B5FD",
+              backgroundColor: "var(--intro-track)",
+              boxShadow: "6px 6px 0 var(--intro-shadow)",
             }}
           >
             <div
               className="relative h-full border-r-[3.5px] border-[#1B1136]"
               style={{
                 width: `${(clamp(visualProgress) * 100).toFixed(1)}%`,
-                backgroundColor: isDark ? "#F59E0B" : "#D91B7A",
+                backgroundColor: "var(--intro-fill)",
               }}
             >
               <div
                 className="h-2.5 w-full border-b-2 border-[#1B1136]"
-                style={{ backgroundColor: isDark ? "#A855F7" : "#FBBF24" }}
+                style={{ backgroundColor: "var(--intro-shine)" }}
               />
             </div>
           </div>
@@ -342,7 +343,7 @@ export function GrandSlamIntro({
             ref={barPctRef}
             className="mt-3 inline-block -skew-x-10 rounded-lg border-[3px] border-[#1B1136] bg-white px-3.5 py-0.5 font-display text-base font-black text-[#1B1136] will-change-transform"
             style={{
-              boxShadow: isDark ? "4px 4px 0 #4C1D95" : "4px 4px 0 #C4B5FD",
+              boxShadow: "4px 4px 0 var(--intro-shadow)",
             }}
           >
             {pct}%

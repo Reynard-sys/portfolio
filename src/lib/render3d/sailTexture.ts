@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getPerfTier } from "@/lib/perfProfile";
+import { getDetailTier } from "@/lib/perfProfile";
 import type { RenderTracker } from "./tracker";
 
 const sailCanvasCache = new Map<number, HTMLCanvasElement>();
@@ -8,7 +8,7 @@ const sailCanvasCache = new Map<number, HTMLCanvasElement>();
 export function createJollyRogerSailTexture(
   tracker: RenderTracker
 ): THREE.CanvasTexture {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const size = tier === "high" ? 1024 : 512;
   let canvas = sailCanvasCache.get(size);
   if (!canvas) {

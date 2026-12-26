@@ -10,68 +10,6 @@ interface ArtProps {
 }
 
 /**
- * Straw Hat Pirates Jolly Roger (crisp flat cel-shaded vector mark)
- */
-export const StrawHatJollyRoger = memo(function StrawHatJollyRoger({
-  className = "w-11 h-11",
-  isDark = false,
-}: ArtProps) {
-  const boneFill = isDark ? "#F5F2FF" : "#FFFFFF";
-  const stroke = "#1B1136";
-
-  return (
-    <svg viewBox="0 0 80 80" fill="none" className={className} aria-hidden="true">
-      {/* Crossbones */}
-      <path
-        d="M16 24L64 62M64 24L16 62"
-        stroke={stroke}
-        strokeWidth="10"
-        strokeLinecap="round"
-      />
-      <path
-        d="M16 24L64 62M64 24L16 62"
-        stroke={boneFill}
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-      {/* Skull cranium */}
-      <circle cx="40" cy="44" r="18" fill={boneFill} stroke={stroke} strokeWidth="3.5" />
-      {/* Jaw & grin */}
-      <rect
-        x="29"
-        y="52"
-        width="22"
-        height="14"
-        rx="5"
-        fill={boneFill}
-        stroke={stroke}
-        strokeWidth="3.2"
-      />
-      <path d="M29 59H51M35 52V66M40 52V66M45 52V66" stroke={stroke} strokeWidth="2.2" />
-      {/* Eye sockets */}
-      <circle cx="33.5" cy="44" r="4.2" fill={stroke} />
-      <circle cx="46.5" cy="44" r="4.2" fill={stroke} />
-      {/* Nose */}
-      <circle cx="40" cy="50" r="1.8" fill={stroke} />
-      {/* Straw Hat */}
-      <path
-        d="M21 31C23 18 30 13 40 13C50 13 57 18 59 31Z"
-        fill="#FCD34D"
-        stroke={stroke}
-        strokeWidth="3.2"
-      />
-      <path
-        d="M21 27C32 31 48 31 59 27V32C48 36 32 36 21 32Z"
-        fill="#DC2626"
-        stroke={stroke}
-        strokeWidth="2.8"
-      />
-      <ellipse cx="40" cy="33" rx="26" ry="5.5" fill="#FBBF24" stroke={stroke} strokeWidth="3.2" />
-    </svg>
-  );
-});
-
-/**
  * Cel-shaded Den Den Mushi Snail wearing Luffy's Straw Hat!
  */
 export const StrawHatDenDenMushi = memo(function StrawHatDenDenMushi({

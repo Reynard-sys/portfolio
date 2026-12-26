@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getPerfTier } from "@/lib/perfProfile";
+import { getDetailTier } from "@/lib/perfProfile";
 import { getCloudTexture, getWaterTexture } from "./noiseTextures";
 import type { RenderTracker } from "./tracker";
 
@@ -313,7 +313,7 @@ export function createSkyDome(
     uFlash: { value: 0 },
     uHeat: { value: 0 },
   };
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const widthSegs = tier === "high" ? 40 : tier === "medium" ? 32 : 24;
   const heightSegs = tier === "high" ? 24 : tier === "medium" ? 18 : 14;
   const mesh = new THREE.Mesh(
@@ -348,6 +348,15 @@ export interface OceanSample {
   surgeZ: number;
 }
 
+/** CPU mirror of uSwell in OCEAN_VERT, right under the ship. */
+export function sampleSwell(height: number, k: number, phase: number) {
+  return {
+    y: height * (Math.cos(phase) + 0.2 * Math.cos(2 * phase)),
+    /** Rotation around X that lays her along the wave, bow up on the climb. */
+    pitch: -Math.atan(height * k * (Math.sin(phase) + 0.4 * Math.sin(2 * phase))),
+  };
+}
+
 /** CPU mirror of the swell in OCEAN_VERT, used to float ships and props. */
 export function sampleOceanWave(
   x: number,
@@ -378,10 +387,13 @@ const OCEAN_VERT = /* glsl */ `
   uniform float uTime;
   uniform float uAmp;
   uniform float uVortex;
+  uniform float uTravel;
+  uniform vec3 uSwell; // height, waves per unit, phase
   varying vec3 vWorldPos;
   varying float vWaveH;
   varying vec2 vSlope;
   varying float vRadial;
+  varying float vCrest;
 
   void main() {
     vec3 p = position;
@@ -392,6 +404,7 @@ const OCEAN_VERT = /* glsl */ `
     float swirl = uVortex * exp(-r * 0.055) * 2.4;
     float ang = r > 0.001 ? (atan(p.z, p.x) + swirl - uTime * uVortex * 0.45) : 0.0;
     vec2 sp = mix(p.xz, vec2(cos(ang), sin(ang)) * r, uVortex * 0.42);
+    sp.y -= uTravel;
 
     float a1 = sp.x * 0.19 + sp.y * 0.08 + uTime * 1.65;
     float a2 = sp.y * 0.22 - sp.x * 0.09 - uTime * 1.32;
@@ -406,6 +419,13 @@ const OCEAN_VERT = /* glsl */ `
     ) * uAmp;
     vWaveH = h / max(0.25, uAmp);
 
+    // Rollers coming at the bow, lying down before they reach the horizon
+    float roll = uSwell.z - p.z * uSwell.y;
+    float rise = uSwell.x * smoothstep(34.0, 12.0, -p.z);
+    p.y += rise * (cos(roll) + 0.2 * cos(2.0 * roll));
+    vSlope.y += rise * uSwell.y * (sin(roll) + 0.4 * sin(2.0 * roll));
+    vCrest = uSwell.x > 0.0 ? smoothstep(0.55, 1.0, cos(roll)) * rise / uSwell.x : 0.0;
+
     vec4 wp = modelMatrix * vec4(p, 1.0);
     vWorldPos = wp.xyz;
     gl_Position = projectionMatrix * viewMatrix * wp;
@@ -418,12 +438,14 @@ const OCEAN_FRAG = /* glsl */ `
   uniform float uWakeRadius;
   uniform float uVortex;
   uniform float uFogDensity;
+  uniform float uTravel;
   uniform sampler2D uWaterTex;
   uniform vec4 uShip; // half length, half beam, heading, strength
   varying vec3 vWorldPos;
   varying float vWaveH;
   varying vec2 vSlope;
   varying float vRadial;
+  varying float vCrest;
   ${ATMOSPHERE_GLSL}
 
   void main() {
@@ -433,9 +455,10 @@ const OCEAN_FRAG = /* glsl */ `
     vec2 p = vWorldPos.xz;
 
     // Ripples at three scales, faded with distance to avoid shimmer
-    vec4 w1 = texture2D(uWaterTex, p * 0.055 + vec2(uTime * 0.018, uTime * 0.011));
-    vec4 w2 = texture2D(uWaterTex, p.yx * 0.13 + vec2(-uTime * 0.026, uTime * 0.02));
-    vec4 w3 = texture2D(uWaterTex, p * 0.37 + vec2(uTime * 0.05, -uTime * 0.041));
+    vec2 tp = p - vec2(0.0, uTravel);
+    vec4 w1 = texture2D(uWaterTex, tp * 0.055 + vec2(uTime * 0.018, uTime * 0.011));
+    vec4 w2 = texture2D(uWaterTex, tp.yx * 0.13 + vec2(-uTime * 0.026, uTime * 0.02));
+    vec4 w3 = texture2D(uWaterTex, tp * 0.37 + vec2(uTime * 0.05, -uTime * 0.041));
     float near = 1.0 / (1.0 + dist * 0.05);
     vec2 slope = vSlope * 1.5
       + (w1.rg - 0.5) * 0.62 * (0.4 + near * 0.6)
@@ -465,7 +488,7 @@ const OCEAN_FRAG = /* glsl */ `
     // Foam: whitecaps, hull ring, ship wake, vortex spiral
     float grit = w2.a * 0.55 + w3.a * 0.45;
     float web = smoothstep(0.5, 0.86, w3.b * 0.55 + w2.b * 0.45);
-    float caps = smoothstep(0.82, 1.04, crest + (grit - 0.5) * 0.7);
+    float caps = smoothstep(0.82, 1.04, crest + vCrest * 0.42 + (grit - 0.5) * 0.7);
 
     float ringWave = sin(vRadial * 2.6 - uTime * 4.4) * 0.5 + 0.5;
     float ring = uWakeRadius > 0.0
@@ -520,6 +543,10 @@ export interface OceanUniforms {
   uFogColor: { value: THREE.Color };
   uFogDensity: { value: number };
   uShip: { value: THREE.Vector4 };
+  /** How far the ship has sailed toward -Z. The water slides past while the mesh stays put. */
+  uTravel: { value: number };
+  /** Big rollers running toward +Z: height, waves per unit (radians), phase. */
+  uSwell: { value: THREE.Vector3 };
 }
 
 export interface OceanRig {
@@ -538,7 +565,7 @@ export function createOcean(
     segments?: number;
   } = {}
 ): OceanRig {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const requested = opts.segments ?? 80;
   const segments =
     tier === "high"
@@ -564,6 +591,8 @@ export function createOcean(
     uFogColor: { value: new THREE.Color(0x162448) },
     uFogDensity: { value: 0.021 },
     uShip: { value: new THREE.Vector4(1, 1, 0, 0) },
+    uTravel: { value: 0 },
+    uSwell: { value: new THREE.Vector3() },
   };
   const mesh = new THREE.Mesh(
     geo,

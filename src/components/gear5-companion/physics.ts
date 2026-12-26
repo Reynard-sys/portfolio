@@ -243,9 +243,6 @@ export class Gear5PhysicsActor {
               tx: (dx / dist) * 48,
               ty: (dy / dist) * 36,
               rot: (dx >= 0 ? 1 : -1) * 10.5,
-              dizzyMs: 2400,
-              eyesMs: 1600,
-              jawMs: 1200,
               hakiMs: 1600,
               hitCountBump: true,
             });
@@ -366,17 +363,6 @@ export class Gear5PhysicsActor {
         audio.playStarGun();
 
         if (target && target.el.isConnected) {
-          rubber.bonk(target.el, target.kind, {
-            sx: 0.66,
-            sy: 1.32,
-            tx: action.face * 32,
-            rot: action.face * 8.5,
-            dizzyMs: 2400,
-            eyesMs: 1650,
-            jawMs: 1350,
-            hakiMs: 850,
-            hitCountBump: true,
-          });
           rubber.rippleNeighbors(target.el, platforms, tx, ty, 520, 0.9);
           breaker.breakTextInElement(target.el, tx, ty, {
             radius: 220,
@@ -386,16 +372,22 @@ export class Gear5PhysicsActor {
           });
           breaker.fractureImagesInElement(target.el, tx, ty, action.face * 340);
           breaker.chipCardBorder(target.el, tx, ty, 8);
-          vfx.addSfx("WHITE STAR GUN!!", tx, target.top - 22, "#FBBF24", 28);
-        } else {
-          vfx.addSfx("WHITE STAR GUN!!", tx, ty - 28, "#FBBF24", 24);
+          const bent = rubber.warp(target.el, target.kind, "punch", { at: ty - target.top, dir: action.face });
+          rubber.bonk(target.el, target.kind, {
+            sx: bent ? 0.93 : 0.66,
+            sy: bent ? 1.05 : 1.32,
+            tx: action.face * (bent ? 12 : 32),
+            rot: action.face * (bent ? 3 : 8.5),
+            hitCountBump: true,
+          });
         }
+        vfx.addSfx("WHITE STAR GUN!!", this.x, this.y - 122, "#FBBF24", 26);
 
         vfx.addRing(tx, ty, 175, "#FF2E93", 7);
         vfx.addRing(tx, ty, 115, "#FDE047", 5);
         vfx.addSparks(tx, ty, 14, "#FDE047");
         vfx.addConquerorLightning(this.x, this.y - 48, tx, ty, 3, 6);
-        vfx.triggerImpactFrame(tx, ty, 2, "STAR!!");
+        vfx.triggerImpactFrame(tx, ty, 2);
         vfx.triggerShake(11, 0.22);
         this.contactFreezeFrames = 3;
       }
@@ -406,15 +398,6 @@ export class Gear5PhysicsActor {
           const cy = (target.top + target.bottom) / 2;
           audio.playCymbal();
 
-          rubber.bonk(target.el, target.kind, {
-            sx: 0.09,
-            sy: 1.42,
-            cymbalMs: 320,
-            eyesMs: 1700,
-            jawMs: 1450,
-            dizzyMs: 1900,
-            hitCountBump: true,
-          });
           rubber.rippleNeighbors(target.el, platforms, cx, cy, 480, 0.8);
           breaker.breakTextInElement(target.el, cx, cy, {
             radius: 260,
@@ -423,45 +406,39 @@ export class Gear5PhysicsActor {
           });
           breaker.chipCardBorder(target.el, target.left, cy, 5);
           breaker.chipCardBorder(target.el, target.right, cy, 5);
+          const bent = rubber.warp(target.el, target.kind, "accordion", { at: target.width / 2 });
+          rubber.bonk(target.el, target.kind, { sx: bent ? 1 : 0.3, sy: bent ? 1.1 : 1.42, hitCountBump: true });
 
           vfx.addRing(cx, cy, 60 + target.width * 0.48, "#FBBF24", 8);
           vfx.addSparks(cx, cy, 14, "#FDE047");
-          vfx.addSfx("DAWN CYMBAL!!", cx, target.top - 22, "#FBBF24", 28);
-          vfx.triggerImpactFrame(cx, cy, 1, "PAN!!");
+          vfx.addSfx("DAWN CYMBAL!!", cx, target.top - 122, "#FBBF24", 26);
+          vfx.triggerImpactFrame(cx, cy, 1);
           vfx.triggerShake(10, 0.2);
           this.contactFreezeFrames = 2;
         }
       }
       if (action.kind === "groundPeel") {
         const target = action.platform;
-        audio.playGroundPeel();
-
-        if (target && target.el.isConnected) {
-          const cx = (target.left + target.right) / 2;
-          rubber.bonk(target.el, target.kind, {
-            sy: 1.3,
-            sx: 0.84,
-            ty: -30,
-            rot: action.face * 6.5,
-            peelMs: 1050,
-          });
-          rubber.rippleNeighbors(target.el, platforms, cx, target.top, 650, 1.15);
-          breaker.breakTextInElement(target.el, this.x, target.top + 35, {
-            radius: 260,
-            maxLetters: 10,
-            squeezeUp: true,
-          });
-          breaker.popShardsInRadius(this.x, this.y, 460);
-          vfx.addDust(this.x, this.y, 14);
-          vfx.addRing(this.x, this.y, 145, "#6D28D9", 6);
-          vfx.addSfx("GROUND PEEL!!", cx, target.top - 24, "#A855F7", 26);
-          vfx.triggerShake(7, 0.16);
-        } else {
-          breaker.popShardsInRadius(this.x, this.y, 460);
-          vfx.addDust(this.x, this.y, 10);
-          vfx.addSfx("GROUND PEEL!!", this.x, this.y - 68, "#A855F7", 22);
+        audio.playClawline("grab");
+        if (target?.el.isConnected) {
+          const at = Math.max(0, Math.min(target.width, this.x - target.left));
+          if (!rubber.warp(target.el, target.kind, "peel", { at })) {
+            rubber.bonk(target.el, target.kind, { sy: 1.3, sx: 0.84, ty: -30, rot: action.face * 5 });
+          }
         }
       }
+    }
+    // The slam that sends the slack running, out through the neighbouring cards
+    const { slam } = ACTION_TIMING.groundPeel;
+    if (action?.kind === "groundPeel" && previous < slam && action.elapsed >= slam) {
+      const target = action.platform;
+      audio.playGroundPeel();
+      if (target?.el.isConnected) {
+        rubber.rippleNeighbors(target.el, platforms, this.x, target.top, 650, 1.15);
+      }
+      breaker.popShardsInRadius(this.x, this.y, 460);
+      vfx.addDust(this.x, this.y, 12);
+      vfx.triggerShake(7, 0.16);
     }
     if (action && action.kind !== "clawline" && action.elapsed >= ACTION_TIMING[action.kind].duration) {
       this.action = null;

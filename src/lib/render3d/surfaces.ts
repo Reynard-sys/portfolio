@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getPerfTier } from "@/lib/perfProfile";
+import { getDetailTier } from "@/lib/perfProfile";
 import { getDetailTexture, type DetailKind } from "./noiseTextures";
 import type { RenderTracker } from "./tracker";
 
@@ -146,7 +146,7 @@ export function createSurface(
     preset.rough
   );
   const swizzle = GRAIN_SWIZZLE[grain];
-  const lite = getPerfTier() === "low";
+  const lite = getDetailTier() === "low";
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uDetailTex = { value: detailTex };

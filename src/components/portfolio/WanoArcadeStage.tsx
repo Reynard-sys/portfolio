@@ -1,14 +1,13 @@
 "use client";
 
-import { getPerfTier } from "@/lib/perfProfile";
-import { calm, stageMargin } from "@/lib/calm";
+import { calm } from "@/lib/calm";
+import { useStage } from "@/lib/stages";
 import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import type { ArcadeGame } from "./arcadeGames";
 import type { WanoArcadeHandle } from "./wanoArcadeScene";
 
 /**
- * Arcade backdrop: loads the 3D scene when the section comes near and frees its
- * WebGL context once it is well off-screen. The CSS sky underneath covers
+ * Arcade backdrop: a 3D scene built ahead of the reader. The CSS sky underneath covers
  * loading and browsers without WebGL.
  */
 export const WanoArcadeStage = memo(function WanoArcadeStage({
@@ -35,21 +34,10 @@ export const WanoArcadeStage = memo(function WanoArcadeStage({
   onSupport: (supported: boolean) => void;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const [near, setNear] = useState(false);
+  const { near, settled } = useStage(hostRef);
   const [ready, setReady] = useState(false);
   const live = useRef({ scores, index, isDark, onIndex, onLaunch, onSupport });
   live.current = { scores, index, isDark, onIndex, onLaunch, onSupport };
-
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-    const io = new IntersectionObserver(
-      (entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)),
-      { rootMargin: stageMargin(getPerfTier() === "low") }
-    );
-    io.observe(host);
-    return () => io.disconnect();
-  }, []);
 
   useEffect(() => {
     handleRef.current?.wake();
@@ -77,6 +65,7 @@ export const WanoArcadeStage = memo(function WanoArcadeStage({
           onReady: () => {
             setReady(true);
             live.current.onSupport(true);
+            settled();
           },
           onLost: () => {
             setReady(false);
@@ -84,7 +73,7 @@ export const WanoArcadeStage = memo(function WanoArcadeStage({
           },
         });
         live.current.onSupport(Boolean(scene));
-        if (!scene) return;
+        if (!scene) return settled();
         handleRef.current = scene;
         stop = scene.dispose;
       })
@@ -92,6 +81,7 @@ export const WanoArcadeStage = memo(function WanoArcadeStage({
         console.error("Arcade scene failed to start", error);
         host.replaceChildren();
         live.current.onSupport(false);
+        settled();
       });
     return () => {
       cancelled = true;
@@ -99,7 +89,7 @@ export const WanoArcadeStage = memo(function WanoArcadeStage({
       stop?.();
       setReady(false);
     };
-  }, [near, games, frameRef, handleRef]);
+  }, [near, games, frameRef, handleRef, settled]);
 
   return (
     <div

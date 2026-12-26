@@ -1,5 +1,5 @@
-import { PORTFOLIO_CERTIFICATES, PORTFOLIO_PROJECTS } from "@/components/portfolio/portfolioData";
-import { Compass, Gamepad2, Medal, ScrollText, Users, type LucideIcon } from "lucide-react";
+import { PORTFOLIO_CERTIFICATES } from "@/components/portfolio/portfolioData";
+import { Compass, House, Medal, Users, type LucideIcon } from "lucide-react";
 
 export interface Snapshot {
   /** `<shot>[-night].webp` in public/images/ashore. */
@@ -23,14 +23,14 @@ export interface SitePage {
   islandName: string;
 }
 
-/** Same five destinations, same order, in the header, the tab bar, the footer and the Log Pose. */
+/** Same four destinations, same order, in the header, the tab bar, the footer and the Log Pose. */
 export const SITE_PAGES: SitePage[] = [
   {
-    href: "/projects", label: "Projects", icon: ScrollText, island: "logue", islandName: "Loguetown",
-    inside: `All ${PORTFOLIO_PROJECTS.length} projects and case studies`,
+    href: "/", label: "Home", icon: House, island: "logue", islandName: "Loguetown",
+    inside: "Projects, my logbook and the arcade",
     ashore: [
-      { shot: "builds", title: "Every project", detail: "SnappyStrip, DeskAtlas and more, with code", href: "/projects" },
-      { shot: "case-study", title: "Case studies", detail: "The problem, the build and the result", href: "/projects" },
+      { shot: "builds", title: "Every project", detail: "SnappyStrip, DeskAtlas and more, with code", href: "/#gl-projects" },
+      { shot: "king", title: "Grand Line Arcade", detail: "Three games to play right here", href: "/#gl-arcade" },
     ],
   },
   {
@@ -57,22 +57,11 @@ export const SITE_PAGES: SitePage[] = [
       { shot: "comments", title: "Comments", detail: "Read what people say, or leave a note", href: "/crew#gl-comments" },
     ],
   },
-  {
-    href: "/play", label: "Arcade", icon: Gamepad2, island: "sabaody", islandName: "Sabaody Park",
-    inside: "Three games to play right here",
-    ashore: [
-      { shot: "king", title: "King of the Seas", detail: "Sail, take forts and duel a captain", href: "/play" },
-      { shot: "escape", title: "The Great Escape", detail: "Break out of prison. Plus Davy Back Fight", href: "/play" },
-    ],
-  },
 ];
 
-const LANDING_PORTS = ["/honors", "/voyage", "/crew"];
-
-/** The three islands a Log Pose locks on to once it has settled at `pathname`. */
+/** The other three islands, in the order they come round. From the landing page that is every page but itself. */
 export function nextPorts(pathname: string): SitePage[] {
-  const at = SITE_PAGES.findIndex((page) => page.href === pathname);
-  if (at < 0) return SITE_PAGES.filter((page) => LANDING_PORTS.includes(page.href));
+  const at = Math.max(0, SITE_PAGES.findIndex((page) => page.href === pathname));
   return [1, 2, 3].map((n) => SITE_PAGES[(at + n) % SITE_PAGES.length]);
 }
 

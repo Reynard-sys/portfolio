@@ -1,4 +1,5 @@
 import type { HakiKind } from "@/components/portfolio/portfolioData";
+import type { RubberWarp } from "./rubberWarp";
 
 export type PlatformKind =
   | "hero"
@@ -31,11 +32,6 @@ export interface RubberBonkOptions {
   tx?: number;
   ty?: number;
   rot?: number;
-  dizzyMs?: number;
-  eyesMs?: number;
-  jawMs?: number;
-  cymbalMs?: number;
-  peelMs?: number;
   jellyMs?: number;
   hakiMs?: number;
   hitCountBump?: boolean;
@@ -43,6 +39,8 @@ export interface RubberBonkOptions {
 
 export interface RubberCardState {
   el: HTMLElement;
+  /** The card's bendable copy, while it is bent. */
+  warp: RubberWarp | null;
   kind: PlatformKind;
   sx: number;
   vsx: number;
@@ -56,14 +54,8 @@ export interface RubberCardState {
   vrot: number;
   active: boolean;
   looseTilt: number;
-  dizzyUntil: number;
-  eyesUntil: number;
-  jawUntil: number;
-  cymbalUntil: number;
-  peelUntil: number;
   jellyUntil: number;
   hakiUntil: number;
-  peelDir: number;
 }
 
 export type LuffyPose =

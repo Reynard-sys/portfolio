@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getPerfTier } from "@/lib/perfProfile";
+import { getDetailTier } from "@/lib/perfProfile";
 import type { RenderTracker } from "./tracker";
 
 /* ============================================================================
@@ -227,7 +227,7 @@ function buildWater(): Uint8Array<ArrayBuffer> {
 
 /** R/G/B = fBm at rising frequency, A = billowy ridge noise. Used for clouds. */
 function buildCloud(): Uint8Array<ArrayBuffer> {
-  const high = getPerfTier() === "high";
+  const high = getDetailTier() === "high";
   const a = tileFbm(3, 3, high ? 5 : 4, 5);
   const b = tileFbm(7, 7, high ? 4 : 3, 17);
   const c = tileFbm(16, 16, 3, 29);
@@ -258,7 +258,7 @@ function toTexture(
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
-  tex.anisotropy = getPerfTier() === "low" ? 1 : 4;
+  tex.anisotropy = getDetailTier() === "low" ? 1 : 4;
   tex.needsUpdate = true;
   return tracker.trackTex(tex);
 }

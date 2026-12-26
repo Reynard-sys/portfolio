@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Cloud, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
 import type { GearLevel, HakiKind } from "@/components/portfolio/portfolioData";
-import type { CompanionActionName, DomPlatform } from "./types";
+import type { CompanionActionName } from "./types";
 import { getCanvasDpr } from "@/lib/perfProfile";
 import { getWorldBounds, scanDomPlatforms } from "./domTerrain";
 import { RubberDomController } from "./rubberDom";
@@ -88,7 +88,6 @@ export function Gear5CompanionHost({
   const audioRef = useRef<Gear5SfxAudio | null>(null);
   const atlasRef = useRef<LoadedCompanionAtlas>({});
   const platformsRef = useRef<ReturnType<typeof scanDomPlatforms>>([]);
-  const platformByElRef = useRef<Map<HTMLElement, DomPlatform>>(new Map());
   const worldBoundsRef = useRef({ width: 1200, height: 1200 });
   const terrainDirtyRef = useRef(true);
   const pointerViewRef = useRef({ x: 420, y: 260 });
@@ -314,9 +313,6 @@ export function Gear5CompanionHost({
       if (terrainDirtyRef.current) {
         const scanned = scanDomPlatforms((el) => rubber.getOffset(el));
         platformsRef.current = scanned;
-        const map = platformByElRef.current;
-        map.clear();
-        for (const p of scanned) map.set(p.el, p);
         worldBoundsRef.current = getWorldBounds();
         terrainDirtyRef.current = false;
       }
@@ -361,18 +357,6 @@ export function Gear5CompanionHost({
       const shake = vfx.getShakeOffset();
       ctx.save();
       ctx.translate(shake.x, shake.y);
-
-      vfx.drawImpactBackdrop(ctx, scrollX, scrollY);
-      vfx.drawCardOverlays(
-        ctx,
-        rubber,
-        now,
-        pointerViewRef.current.x,
-        pointerViewRef.current.y,
-        platformByElRef.current,
-        scrollX,
-        scrollY
-      );
 
       // Subtle Clawline aim reticle at mouse cursor
       if (pointerActiveRef.current && !isCoarse) {

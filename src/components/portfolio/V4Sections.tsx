@@ -7,7 +7,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  ClipboardCheck,
   Compass,
   Copy,
   ExternalLink,
@@ -770,7 +769,6 @@ export function WantedCredentialsRopeSection({
     variant: "armament" | "dawn" | "eclipse" | "observation"
   ) => void;
 }) {
-  const [copiedCert, setCopiedCert] = useState<string | null>(null);
   const [certFilter, setCertFilter] = useState<"All" | CertificateType>("All");
   const [viewMode, setViewMode] = useState<"carousel" | "all">("carousel");
   const [visibleCount, setVisibleCount] = useState(4);
@@ -879,7 +877,7 @@ export function WantedCredentialsRopeSection({
           <div
             role="button"
             tabIndex={0}
-            onMouseEnter={() => onHoverReadout?.(`CERT ID · ${cert.credentialId}`)}
+            onMouseEnter={() => onHoverReadout?.(`${cert.title} · ${cert.issuer}`)}
             onMouseLeave={() => onHoverReadout?.("OBSERVATION · X-RAY INVERT")}
             onClick={(e) => {
               if (armamentOn) {
@@ -994,26 +992,6 @@ export function WantedCredentialsRopeSection({
                       </span>
                     ))}
                   </div>
-                  {armamentOn && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        try {
-                          navigator.clipboard?.writeText(cert.credentialId);
-                        } catch {
-                          // ignore
-                        }
-                        setCopiedCert(cert.id);
-                        fireArmamentClang(e.currentTarget, "ID COPIED!");
-                        window.setTimeout(() => setCopiedCert(null), 1500);
-                      }}
-                      className="inline-flex items-center gap-1 rounded-md border border-[#F59E0B]/60 bg-black/65 px-2 py-0.5 font-mono text-[9px] font-bold text-[#FCD34D]"
-                    >
-                      <ClipboardCheck className="h-3 w-3" />
-                      {copiedCert === cert.id ? "ID COPIED!" : cert.credentialId}
-                    </button>
-                  )}
                 </div>
               )}
             </div>

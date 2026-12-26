@@ -123,7 +123,7 @@ export function locate(progress: number, ports: Port[]): Position {
 /** Where a calendar day falls on the route. */
 export function locateDay(day: number, ports: Port[]): { leg: number; sailed: number; route: number } {
   const legs = Math.max(1, ports.length - 1);
-  if (day <= ports[0].dayNumber) return { leg: 0, sailed: 0, route: 0 };
+  if (!ports.length || day <= ports[0].dayNumber) return { leg: 0, sailed: 0, route: 0 };
   for (let leg = 0; leg < ports.length - 1; leg++) {
     const [a, b] = [ports[leg].dayNumber, ports[leg + 1].dayNumber];
     if (day <= b) {

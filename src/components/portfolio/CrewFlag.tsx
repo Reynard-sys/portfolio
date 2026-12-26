@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useRef } from "react";
-import type { NakamaFriend, PreviewStyleKind } from "./nakama-mockups/nakamaMockData";
+import type { NakamaFriend, PreviewStyleKind } from "./nakama-mockups/nakamaCrew";
 
 /* ============================================================================
    CREW FLAG

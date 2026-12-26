@@ -7,6 +7,7 @@ import {
   type LoadedCompanionAtlas,
 } from "../src/components/gear5-companion/companionAtlas";
 import { Gear5PhysicsActor, type ActiveAction } from "../src/components/gear5-companion/physics";
+import { warpDuration, warpPoint } from "../src/components/gear5-companion/rubberWarp";
 import type { DomPlatform } from "../src/components/gear5-companion/types";
 
 const aim = { face: 1, elapsed: 0, tx: 540, ty: 84, platform: null } as const;
@@ -184,5 +185,24 @@ test("Cymbal spans the hovered card, then closes to a larger clap for a larger c
     assert.equal(clap.index, 3);
     assert.ok(clap.width < open.width && clap.width > previousWidth);
     previousWidth = clap.width;
+  }
+});
+
+test("a bent card never tears, and comes back to rest", () => {
+  const sheet = { at: 120, dir: 1 as const, length: 400, depth: 300 };
+  for (const kind of ["peel", "punch", "accordion"] as const) {
+    const end = warpDuration(kind, sheet);
+    assert.ok(end > 0.5 && end < 1.5, kind);
+    for (let t = 0; t <= end; t += 1 / 24) {
+      for (let p = 0; p < 400; p += 20) {
+        const [a0] = warpPoint(kind, sheet, p, t);
+        const [a1] = warpPoint(kind, sheet, p + 20, t);
+        assert.ok(20 + a1 - a0 > 0, `${kind} folds over itself at ${t.toFixed(2)}s`);
+      }
+    }
+    for (let p = 0; p <= 400; p += 20) {
+      const [along, across] = warpPoint(kind, sheet, p, end);
+      assert.ok(Math.hypot(along, across) < 4, `${kind} at ${p}`);
+    }
   }
 });

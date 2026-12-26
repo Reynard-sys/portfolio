@@ -14,7 +14,7 @@ import {
 import { createJollyRogerSailTexture } from "@/lib/render3d/sailTexture";
 import { createCliffGeometry } from "@/lib/render3d/shapes";
 import { createSurface, retireInkOutline } from "@/lib/render3d/surfaces";
-import type { NakamaFriend } from "./nakamaMockData";
+import type { NakamaFriend } from "./nakamaCrew";
 
 /* ============================================================================
    SHARED ONE PIECE CEL-SHADED 3D ENGINE KIT
@@ -60,17 +60,21 @@ export class ResourceTracker {
   }
 }
 
+let webgl: boolean | undefined;
+
 export function supportsWebGL(): boolean {
   if (typeof window === "undefined") return false;
+  if (webgl !== undefined) return webgl;
   try {
     const canvas = document.createElement("canvas");
-    return Boolean(
-      window.WebGLRenderingContext &&
-        (canvas.getContext("webgl2") || canvas.getContext("webgl"))
-    );
+    const gl = window.WebGLRenderingContext && (canvas.getContext("webgl2") || canvas.getContext("webgl"));
+    webgl = Boolean(gl);
+    // Browsers allow only so many contexts at once, so the probe gives its own back
+    if (gl) gl.getExtension("WEBGL_lose_context")?.loseContext();
   } catch {
-    return false;
+    webgl = false;
   }
+  return webgl;
 }
 
 export function fillRoundRect(

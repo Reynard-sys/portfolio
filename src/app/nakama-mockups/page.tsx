@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import { DevilFruitThemeSwitch } from "@/components/DevilFruitThemeSwitch";
-import { NAKAMA_MOCK_CREW } from "@/components/portfolio/nakama-mockups/nakamaMockData";
+import { NAKAMA_CREW } from "@/components/portfolio/nakama-mockups/nakamaCrew";
 
 const loadingFallback = (label: string) => (
   <div className="flex h-[calc(100svh-124px)] min-h-[580px] max-h-[840px] items-center justify-center rounded-[26px] border-[3px] border-border-ink bg-surface shadow-[8px_9px_0_var(--color-shadow-cel)]">
@@ -76,7 +76,7 @@ export default function NakamaMockupsPage() {
 
   const clampedCrewSize = Math.max(5, Math.min(15, crewSize));
   const visibleCrew = useMemo(
-    () => NAKAMA_MOCK_CREW.slice(0, clampedCrewSize),
+    () => NAKAMA_CREW.slice(0, clampedCrewSize),
     [clampedCrewSize]
   );
 

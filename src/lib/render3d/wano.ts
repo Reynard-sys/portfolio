@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { getPerfTier } from "@/lib/perfProfile";
+import { getDetailTier } from "@/lib/perfProfile";
 import { createCliffGeometry } from "./shapes";
 import { createSurface } from "./surfaces";
 import type { RenderTracker } from "./tracker";
@@ -18,7 +18,7 @@ const INK_WOOD = 0x241722;
 const WHITE = new THREE.Color(0xffffff);
 
 function perfScale(): number {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   return tier === "low" ? 0.45 : tier === "medium" ? 0.7 : 1;
 }
 
@@ -112,7 +112,7 @@ export function createTorii(
   tracker: RenderTracker,
   { span = 18, height = 12 }: { span?: number; height?: number } = {}
 ) {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const cylSegs = tier === "low" ? 16 : tier === "medium" ? 24 : 36;
   const beamSegs = tier === "low" ? 20 : tier === "medium" ? 32 : 48;
   const boxSegs = tier === "low" ? 1 : tier === "medium" ? 2 : 3;
@@ -169,7 +169,7 @@ export function createTorii(
 
 /** Four-sided roof with a hollow slope and lifted corners. */
 function flaredRoof(width: number, height: number, lift: number) {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const sides = tier === "low" ? 16 : tier === "medium" ? 24 : 32;
   const rows = tier === "low" ? 4 : 6;
   const pos: number[] = [];
@@ -207,7 +207,7 @@ export function createPagoda(
   tiers = 5,
   shared?: { roofMat?: THREE.Material; bodyMat?: THREE.Material; goldMat?: THREE.Material }
 ) {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const group = new THREE.Group();
   const roofMat =
     shared?.roofMat ??
@@ -264,7 +264,7 @@ export function createPagoda(
 
 /** A spray of five-petal blossoms, cut out by alpha. */
 function createBlossomTexture(tracker: RenderTracker) {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const S = tier === "low" ? 128 : 256;
   const scale = S / 256;
   const canvas = document.createElement("canvas");
@@ -321,7 +321,7 @@ export function createCherryTree(
     woodMat,
   }: { seed?: number; sprays?: number; woodMat?: THREE.Material } = {}
 ) {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const sprayCount = scaleCount(sprays, 90);
   const trunkSegs = tier === "low" ? 12 : tier === "medium" ? 18 : 24;
   const trunkSides = tier === "low" ? 8 : tier === "medium" ? 10 : 14;
@@ -401,7 +401,7 @@ export function createCherryTree(
    --------------------------------------------------------------------------- */
 
 export function createFuji(tracker: RenderTracker, radius = 34, height = 18) {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const radialSegs = tier === "low" ? 64 : tier === "medium" ? 96 : 128;
   const heightSegs = tier === "low" ? 18 : tier === "medium" ? 28 : 40;
   const geo = new THREE.CylinderGeometry(0.075, 1, 1, radialSegs, heightSegs, true);
@@ -448,7 +448,7 @@ export function createFuji(tracker: RenderTracker, radius = 34, height = 18) {
 
 /** Kaido's island: a horned skull carved from the rock, embers in its eyes. */
 export function createOnigashima(tracker: RenderTracker) {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const skullW = tier === "low" ? 32 : tier === "medium" ? 48 : 64;
   const skullH = tier === "low" ? 24 : tier === "medium" ? 36 : 48;
   const eyeW = tier === "low" ? 10 : 16;
@@ -682,7 +682,7 @@ export function createSkyLanterns(
   paper: THREE.Material,
   count = 16
 ) {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const actualCount = scaleCount(count, 6);
   const latheSegs = tier === "low" ? 10 : tier === "medium" ? 14 : 20;
   const profile = [
@@ -734,7 +734,7 @@ export function createSkyLanterns(
 }
 
 export function createPetals(tracker: RenderTracker, count = 130) {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const actualCount = scaleCount(count, 54);
   const curveSegs = tier === "low" ? 2 : tier === "medium" ? 3 : 4;
   const shape = new THREE.Shape();
