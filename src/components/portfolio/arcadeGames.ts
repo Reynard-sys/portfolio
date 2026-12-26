@@ -42,13 +42,13 @@ export const ARCADE_GAMES: readonly ArcadeGame[] = [
   {
     id: "davy",
     title: "Davy Back Fight",
-    genre: "One-on-one minigames",
+    genre: "Thirty one-on-one duels",
     detail:
-      "Duel a rival bot across eight rapid-fire minigames or wager your crew against Goldjaw.",
+      "Fight rival pirates in thirty different duels, or stake your crew in a tournament against Goldjaw.",
     art: "/images/arcade-posters/crew.webp",
     portraits: [4, 0, 15],
     scoreKey: "arcade:davy:wins",
-    record: (score) => `${score} event ${score === 1 ? "win" : "wins"}`,
+    record: (score) => `${score} ${score === 1 ? "win" : "wins"} in one run`,
     accent: "#D91B7A",
   },
 ];

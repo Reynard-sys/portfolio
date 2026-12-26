@@ -86,6 +86,8 @@ export class Stage {
   }
   /** World transform on. Everything until `close` is in world units. */
   open() {
+    page.top = this.inset.top * (this.pen.canvas.height / Math.max(1, this.h));
+    page.wide = this.pen.canvas.width;
     const { pen: c } = this;
     const s = this.trauma * this.trauma,
       t = this.now * 34;
@@ -183,6 +185,9 @@ export function lettering(
   c.fillText(text, 0, 0);
   c.restore();
 }
+
+/** Device pixels words must stay inside, so a shout never lands on the clock or off the glass. */
+const page = { top: 0, wide: 0 };
 
 type Bit = {
   kind: "star" | "puff" | "shard" | "ring" | "streak" | "drop" | "confetti" | "word" | "slash" | "ghost";
@@ -308,6 +313,10 @@ export class Effects {
       c.translate(b.x, b.y);
       if (b.kind === "word") {
         const pop = k < 0.12 ? mix(0.4, 1.25, k / 0.12) : k < 0.22 ? mix(1.25, 1, (k - 0.12) / 0.1) : k > 0.8 ? sat(left / 0.2) : 1;
+        const m = c.getTransform(),
+          half = b.size * 0.36 * b.text!.length + 6;
+        const x = m.a > 0 && half * m.a * 2 < page.wide ? Math.max(half * m.a, Math.min(page.wide - half * m.a, m.e)) : m.e;
+        if (m.a > 0) c.translate((x - m.e) / m.a, Math.max(0, page.top + b.size * 0.75 * m.d - m.f) / m.d);
         c.scale(pop, pop);
         lettering(c, b.text!, 0, 0, b.size, b.fill, { tilt: b.turn });
         c.restore();

@@ -44,4 +44,10 @@ export function backdrop(c: Pen, stage: Stage, cast: Cast, place: Place, groundY
     c.restore();
   }
   c.drawImage(art, x, top, width, height);
+  // Tall phones see past the painting: carry its last row of pixels on, so nothing ends in a bare band.
+  const wide = art.width,
+    from = stage.left,
+    span = stage.right - stage.left;
+  if (top > stage.top) c.drawImage(art, wide * 0.3, 1, wide * 0.4, 1, from, stage.top, span, top - stage.top + 1);
+  if (top + height < stage.bottom) c.drawImage(art, wide * 0.3, art.height - 2, wide * 0.4, 1, from, top + height - 1, span, stage.bottom - top - height + 1);
 }

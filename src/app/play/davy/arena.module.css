@@ -274,6 +274,13 @@
   color: var(--ink);
 }
 .keys dd { margin: 0; }
+@media (max-width: 430px) {
+  .stick, .stick[data-axis="x"] { width: 132px; }
+  .stick[data-axis="y"] { width: 92px; }
+  .pads { gap: 8px; }
+  .pads button { width: 86px; height: 86px; }
+  .pads .a { width: 98px; height: 98px; }
+}
 @media (max-width: 700px) {
   .bar { gap: 6px; padding-inline: 10px; }
   .face { width: 46px; border-radius: 9px; }
