@@ -1,7 +1,31 @@
 import type { Gear5PhysicsActor } from "./physics";
 import { ACTION_TIMING } from "./actionTiming";
-import { bounds as introBounds } from "@/components/intro/celBounds";
 import type { LuffyPose } from "./types";
+
+// The companion still uses four of the original intro sheets.
+// prettier-ignore
+const introBounds = {
+  drop: [
+    [69,41,308,283],[454,43,278,265],[838,38,259,254],[1241,13,171,326],
+    [125,348,163,324],[446,377,279,285],[816,399,285,261],[1176,429,302,235],
+    [51,752,311,248],[460,733,243,265],[818,692,280,289],[1227,706,232,256],
+  ],
+  spring: [
+    [45,42,294,265],[458,41,251,259],[853,36,220,268],[1242,4,186,330],
+    [84,413,219,242],[428,381,289,268],[795,367,326,289],[1225,343,233,320],
+    [48,713,278,277],[379,708,343,286],[741,707,387,289],[1226,702,250,313],
+  ],
+  flip: [
+    [95,3,233,309],[470,23,231,239],[856,17,214,262],[1251,15,208,270],
+    [84,361,240,253],[455,356,273,273],[805,353,304,272],[1162,350,322,273],
+    [34,695,303,296],[377,692,366,294],[842,695,267,302],[1227,673,225,339],
+  ],
+  charge: [
+    [65,9,276,326],[448,12,263,323],[819,13,270,323],[1182,20,313,317],
+    [27,363,329,306],[429,360,300,310],[831,361,259,314],[1204,368,290,308],
+    [59,701,284,317],[430,701,284,312],[802,714,296,298],[1168,715,344,293],
+  ],
+} as const;
 
 export const COMPANION_BOUNDS = {
   idle_walk: [
@@ -69,10 +93,7 @@ const SHEET_URLS: Record<CompanionSheetId, string> = {
 
 const ALL_BOUNDS: Record<CompanionSheetId, readonly (readonly [number, number, number, number])[]> = {
   ...COMPANION_BOUNDS,
-  spring: introBounds.spring,
-  drop: introBounds.drop,
-  flip: introBounds.flip,
-  charge: introBounds.charge,
+  ...introBounds,
 };
 
 let atlasPromise: Promise<LoadedCompanionAtlas> | null = null;

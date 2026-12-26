@@ -113,12 +113,15 @@ function shoot(s: Scene, camera: HTMLElement) {
     [1430, 1.02], [1475, 1.16], [1640, 1.05], [1800, 1.03], [2500, 1.17], [2752, 1.3], [2850, 1.05], [3060, 1.1], [3360, 1],
   ]);
   const jolt = (at: number, size: number) => (t < at ? 0 : size * Math.exp(-(t - at) / 70));
-  const rumble = 2.4 * beat(t, 1760, 2700) * (1 - beat(t, 2800, 2900));
+  const rumble = 0.85 * beat(t, 1760, 2700) * (1 - beat(t, 2800, 2900));
   const shake = Math.min(w, h) * 0.0022 * (jolt(244, 9) + jolt(SNATCH, 5) + jolt(1430, 9) + jolt(2790, 17) + rumble);
   const n = Math.floor(t / 24);
   const slack = (zoom - 1) * 0.5;
-  const focusX = t < 700 ? 0 : t < 1230 ? lerp(0, -0.35, smooth(t, 700, 1040)) : (start - w / 2) / w;
-  const focusY = t < 490 ? 0.1 : t < 1430 ? -0.1 : (floor - unit * 90 - h / 2) / h;
+  // On portrait screens the stretched arm spans most of the frame. Keep
+  // the camera centered so the trailing foot has room on the right.
+  const pan = lerp(0.08, -0.35, smooth(w / h, 0.6, 1.2));
+  const focusX = lerp(pan * smooth(t, 700, 1040), start / w - 0.5, smooth(t, 1060, 1230));
+  const focusY = lerp(0.1 - 0.2 * smooth(t, 420, 560), (floor - unit * 90) / h - 0.5, smooth(t, 1310, 1430));
   const x = Math.max(-slack, Math.min(slack, -focusX * (zoom - 1))) * w;
   const y = Math.max(-slack, Math.min(slack, -focusY * (zoom - 1))) * h;
   const safe = zoom + (shake * 2.4) / Math.min(w, h);
@@ -151,7 +154,7 @@ function smokeDouble(c: Pen, s: Scene) {
   if (!k || k === 1) return;
   const r = 1 - k * k;
   at(c, s.start, s.floor - k * 70, 0, s.unit * r);
-  // Helmet, nose, elbow, heel, then the silhouette unravels.
+  // Hair, goggles, elbow, heel, then the silhouette unravels.
   for (const [x, y, size] of [
     [-62, -25, 21],
     [-26, -41, 27],
@@ -179,8 +182,8 @@ function perform(c: Pen, s: Scene, stage: Stage, hat: Point) {
   const angle = 360 * turn;
   const side = Math.min(w * 0.186, 192 * u);
   const size = Math.min(w / 360, h / 462, u);
-  // The fist in the longest reach drawing is 142 scene units left of his spine.
-  const grabX = hat[0] + 142 * size;
+  // The fist in the longest reach drawing is 145 scene units left of his spine.
+  const grabX = hat[0] + 145 * size;
   const x0 = w / 2 + Math.min(90, w * 0.1) * (1 - dive) ** 2 + side * (1 - (1 - rise) ** 2);
   const x = lerp(lerp(x0, grabX, steal), start, back) + race ** 1.8 * (w + u * 205 - start);
   const floor = ground(s, x);
@@ -244,7 +247,7 @@ function perform(c: Pen, s: Scene, stage: Stage, hat: Point) {
       [750, top + size * 3],
       [875, apex],
     ]);
-    const target = hat[1] + 5 * size;
+    const target = hat[1] + 21 * size;
     y =
       lerp(lerp(y, target, steal), Math.max(0.405 * h, 152 * size), back) -
       Math.sin(back * Math.PI) * size * 12;
@@ -289,8 +292,8 @@ function perform(c: Pen, s: Scene, stage: Stage, hat: Point) {
     }
   }
   // Echoes of the last few positions carry the fastest moves between drawings.
-  const drag = race > 0 && race < 1 ? 46 * u : 0;
-  const plunge = t < 232 ? 34 * u * beat(t, 0, 60) : 0;
+  const drag = 46 * u * smooth(t, 2806, 2940) * (1 - smooth(t, 3130, 3205));
+  const plunge = 34 * u * beat(t, 0, 60) * (1 - smooth(t, 130, 232));
   if (drag || plunge)
     for (let i = 3; i > 0; i--) {
       c.globalAlpha = 0.3 - i * 0.07;
@@ -312,8 +315,9 @@ function perform(c: Pen, s: Scene, stage: Stage, hat: Point) {
     const arc = smooth(t, SNATCH, 1215);
     const px = lerp(hat[0], x + sx * lerp(43, 0, drop), arc);
     const py =
-      lerp(hat[1], y - sy * lerp(108, 78, drop), arc) - Math.sin(arc * Math.PI) * Math.min(h * 0.1, 56 * u);
-    const scale = lerp(Math.min(0.94, w / 740, h / 480), size * 0.49, arc);
+      lerp(hat[1], y - sy * lerp(108, 46, drop), arc) - Math.sin(arc * Math.PI) * Math.min(h * 0.1, 56 * u);
+    const pinch = smooth(t, 1380, 1430);
+    const scale = lerp(Math.min(0.94, w / 740, h / 480), size * lerp(0.49, 0.25, pinch), arc);
     const tilt = -360 * arc + Math.sin(spinning * Math.PI * 4) * 13;
     stage.hat.style.transform = `translate3d(${px}px,${py}px,0) translate(-50%,-50%) rotate(${tilt}deg) scale(${scale},${scale * (1 - 0.68 * Math.sin(spinning * Math.PI * 2) ** 2)})`;
     if (spinning > 0 && spinning < 1) {
@@ -325,7 +329,7 @@ function perform(c: Pen, s: Scene, stage: Stage, hat: Point) {
   }
   if (t >= 1430 && t < 1650) {
     const k = beat(t, 1430, 1650);
-    const py = y - half + sy * 20;
+    const py = y - half + sy * 41;
     pop(c, x, py, k, u * 0.66);
     for (let i = 0; i < 6; i++)
       dust(
@@ -334,7 +338,11 @@ function perform(c: Pen, s: Scene, stage: Stage, hat: Point) {
         py + Math.sin(i * 1.05) * u * (23 + k * 37),
         u * (1 - k) * 25,
       );
-    if (t > 1490) glint(c, x + sy * 16, py, Math.sin(beat(t, 1490, 1650) * Math.PI) * u * 16);
+    // The brim pinches shut on contact and the glints chase across the two lenses.
+    for (const dir of [-1, 1]) {
+      const flash = beat(t - dir * 21, 1490, 1620);
+      glint(c, x + sx * (dir * 10 + 3), py - sy * 3, Math.sin(flash * Math.PI) ** 3 * u * 11, 12);
+    }
   }
   if (squash(t)) oval(c, x, floor + 1, u * 51 * squash(t), 2, "#46154552");
 }

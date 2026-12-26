@@ -87,35 +87,40 @@ export function createGlStage(canvas: HTMLCanvasElement, options: GlStageOptions
   });
   if (!gl || gl.isContextLost()) return null;
 
-  const noiseProgram = compile(gl, QUAD_VERT, NOISE_FRAG);
   const program = compile(gl, options.vert ?? QUAD_VERT, options.frag);
-  if (!noiseProgram || !program || !linked(gl, noiseProgram) || !linked(gl, program)) return null;
+  if (!program || !linked(gl, program)) return null;
 
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 
-  // Bake the noise on the GPU: no download, no main-thread loop.
-  const texture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NOISE_SIZE, NOISE_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-  const target = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-  gl.viewport(0, 0, NOISE_SIZE, NOISE_SIZE);
-  gl.useProgram(noiseProgram);
-  const at = gl.getAttribLocation(noiseProgram, "aPos");
-  gl.enableVertexAttribArray(at);
-  gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-  gl.disableVertexAttribArray(at);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.deleteFramebuffer(target);
-  gl.deleteProgram(noiseProgram);
-  gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  // The intro and dawn shaders do not sample noise. Only bake the texture
+  // when the linked program actually reads it.
+  const noise = gl.getUniformLocation(program, "uNoise");
+  if (noise !== null) {
+    const noiseProgram = compile(gl, QUAD_VERT, NOISE_FRAG);
+    if (!noiseProgram || !linked(gl, noiseProgram)) return null;
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NOISE_SIZE, NOISE_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const target = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    gl.viewport(0, 0, NOISE_SIZE, NOISE_SIZE);
+    gl.useProgram(noiseProgram);
+    const at = gl.getAttribLocation(noiseProgram, "aPos");
+    gl.enableVertexAttribArray(at);
+    gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disableVertexAttribArray(at);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(target);
+    gl.deleteProgram(noiseProgram);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  }
 
   gl.useProgram(program);
   let vertices = 3;
@@ -148,7 +153,7 @@ export function createGlStage(canvas: HTMLCanvasElement, options: GlStageOptions
     if (!locations.has(name)) locations.set(name, gl.getUniformLocation(program, name));
     return locations.get(name) ?? null;
   };
-  gl.uniform1i(locate("uNoise"), 0);
+  if (noise !== null) gl.uniform1i(noise, 0);
 
   const tier = getPerfTier();
   const dpr = window.devicePixelRatio || 1;
@@ -161,8 +166,10 @@ export function createGlStage(canvas: HTMLCanvasElement, options: GlStageOptions
 
   const fit = () => {
     const s = Math.min(scale, Math.sqrt(pixelBudget / (width * height)));
-    canvas.width = Math.max(1, Math.round(width * s));
-    canvas.height = Math.max(1, Math.round(height * s));
+    const w = Math.max(1, Math.round(width * s));
+    const h = Math.max(1, Math.round(height * s));
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
     gl.viewport(0, 0, canvas.width, canvas.height);
   };
 
