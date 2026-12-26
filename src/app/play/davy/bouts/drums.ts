@@ -253,7 +253,7 @@ export class DrumsMind extends Mind<Drums> {
   /** What it thinks it heard. A familiar phrase is easier, so one favourite trick stops working. */
   private recall(phrase: Beat[]) {
     const weight = this.weight(phrase),
-      doubt = clamp((weight - mix(1.4, 2.6, this.skill)) * mix(0.036, 0.024, sat(this.skill * 1.5)), 0.004, mix(0.3, 0.2, this.skill));
+      doubt = clamp((weight - mix(1.4, 2.6, this.skill)) * mix(mix(0.036, 0.024, sat(this.skill * 1.5)), 0.016, sat(this.skill * 2 - 1)), 0.004, mix(0.3, 0.2, this.skill));
     this.heard.push([...phrase]);
     const out = [...phrase];
     phrase.forEach((b, i) => {

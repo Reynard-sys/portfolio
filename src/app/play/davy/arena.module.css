@@ -152,6 +152,8 @@
   -webkit-text-stroke: 7px var(--ink);
   font-variant-numeric: tabular-nums;
 }
+.middle:not(:empty) { justify-self: center; padding: 1px 12px 3px; background: #12162fd9; border-radius: 11px; }
+.name strong { white-space: nowrap; }
 .hint {
   position: absolute;
   top: calc(max(12px, env(safe-area-inset-top)) + 84px);

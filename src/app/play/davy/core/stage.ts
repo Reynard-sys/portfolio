@@ -338,7 +338,7 @@ export class Effects {
       if (b.kind === "word") {
         const pop = k < 0.12 ? mix(0.4, 1.25, k / 0.12) : k < 0.22 ? mix(1.25, 1, (k - 0.12) / 0.1) : k > 0.8 ? sat(left / 0.2) : 1;
         const m = c.getTransform(),
-          half = b.size * 0.36 * b.text!.length + 6;
+          half = b.size * 0.42 * b.text!.length + 6;
         const x = m.a > 0 && half * m.a * 2 < page.wide ? Math.max(half * m.a, Math.min(page.wide - half * m.a, m.e)) : m.e;
         if (m.a > 0) c.translate((x - m.e) / m.a, Math.max(0, page.top + b.size * 0.75 * m.d - m.f) / m.d);
         c.scale(pop, pop);

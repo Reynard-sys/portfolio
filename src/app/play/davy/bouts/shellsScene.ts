@@ -246,7 +246,8 @@ export class ShellsScene extends Scene<Shells> {
     // The one stop each side may call, planted beside them until it is spent.
     const px = g.x[s] + (s ? 1 : -1) * (tallScreen(this.stage) ? 62 : 96),
       py = ground - 74;
-    if (bout.stops[s]) {
+    // Put away while it is their own turn to shuffle: the same button fakes a swap then.
+    if (bout.stops[s] && !(bout.phase === "shuffle" && bout.guesser !== s)) {
       const ready = bout.phase === "shuffle" && bout.guesser === s && bout.best > 0,
         bob = ready ? Math.abs(Math.sin(this.now * 8)) * 7 : 0,
         sy = py - bob;

@@ -13,7 +13,7 @@ export const barrel = {
   run: { top: 345, accel: 1500, idle: 0.84 },
   spin: { feed: 0.9, drag: 1.14, most: 330 },
   /** Pull down the slope, at the start of a round and once it has gone on too long. */
-  slope: { calm: 0.45, wild: 3.1, from: 6, to: 20 },
+  slope: { calm: 0.6, wild: 3.5, from: 4, to: 14 },
   kick: { wind: 0.42, air: 0.24, cost: 0.38, least: 230, gain: 1.15, cooldown: 0.7 },
   grip: { least: 0.12, drain: 0.7, enter: 0.15, brake: 1.5, stiff: 0.16 },
   breath: { back: 0.17, winded: 0.9 },

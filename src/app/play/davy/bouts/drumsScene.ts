@@ -67,11 +67,9 @@ export class DrumsScene extends Scene<Drums> {
       }
       case "lead":
         this.pop.fill(0);
-        if (!s) fx.word("YOUR LEAD", middle, 286, 40, tones[0], 0.75);
         break;
       case "echo":
         this.pop.fill(0);
-        fx.word(s ? "THEIR ECHO" : "ECHO IT!", middle, 286, s ? 34 : 46, s ? tones[1] : gold, 0.75);
         break;
       case "note": this.pop[c.x ?? 0] = 1; break;
       case "match":

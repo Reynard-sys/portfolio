@@ -291,6 +291,10 @@ export class GullsMind extends Mind<Gulls> {
   private get eye() {
     return mix(0.97, 1, sat(this.skill * 2));
   }
+  /** What a Captain has over a Rival: steady choices and no wasted steps. */
+  private get ace() {
+    return sat(this.skill * 2 - 1);
+  }
   private get me() {
     return this.bout.men[this.side];
   }
@@ -314,7 +318,7 @@ export class GullsMind extends Mind<Gulls> {
       const { id, bird } = p;
       const read: Bird = bird === "parrot" && this.chance(mix(0.24, 0.02, this.eye)) ? "gull" : bird;
       // Green or white is a second question, and nobody watches nine barrels at once.
-      const missed = this.chance(mix(0.62, 0.02, this.eye)) ? 0.3 + this.random() * 0.8 : 0;
+      const missed = this.chance(mix(0.62, 0.02, this.eye) * (1 - this.ace)) ? 0.3 + this.random() * 0.8 : 0;
       this.after(this.reaction(0.27) + mix(0.16, 0.01, this.eye) + missed, () => {
         this.seen.set(id, read);
         if (this.seen.size > 24) this.seen.delete(this.seen.keys().next().value!);
@@ -324,7 +328,7 @@ export class GullsMind extends Mind<Gulls> {
     this.hold -= dt;
     if (this.hold > 0) return;
     if ((this.rate -= dt) <= 0 || this.want < 0 || bout.perches[this.want].id !== this.wantId || bout.perches[this.want].state === "hit") {
-      this.rate = mix(0.22, 0.12, this.eye);
+      this.rate = mix(mix(0.22, 0.12, this.eye), 0.05, this.ace);
       this.want = -1;
       let top = 0;
       for (const [i, p] of bout.perches.entries()) {
@@ -336,7 +340,7 @@ export class GullsMind extends Mind<Gulls> {
         if (left < eta * mix(0.4, 1, this.eye)) continue;
         const theirs = this.steps(foe.at, i) * 0.13 + bout.reach(foe.side, i) + (foe.act === "ready" || foe.act === "home" ? 0 : 0.15);
         const race = foe.act === "leap" && foe.goal === i ? 0.12 : theirs < eta ? mix(0.9, 0.3, this.eye) + 0.25 * temper.bold : 1;
-        const score = (worth[bird] * race) / (eta + 0.3) * (0.8 + this.random() * 0.4);
+        const score = (worth[bird] * race) / (eta + 0.3) * (1 + (this.random() - 0.5) * mix(0.4, 0.05, this.ace));
         if (score > top) {
           top = score;
           this.want = i;
@@ -363,9 +367,9 @@ export class GullsMind extends Mind<Gulls> {
       return this.tap("b", 0.05);
     }
     const wait = p.state === "fly" ? Math.max(0, roost.shoo.fly - p.t - bout.reach(this.side, this.want) + 0.03) : 0;
-    const aim = wait + mix(0.1, 0.025, this.eye) * (0.4 + this.random() * 1.2),
+    const aim = wait + mix(0.1, 0.025, this.eye) * mix(1, 0.4, this.ace) * (0.4 + this.random() * 1.2),
       { id } = p;
-    this.hold = aim + mix(0.24, 0.07, this.eye);
+    this.hold = aim + mix(mix(0.24, 0.07, this.eye), 0.055, this.ace);
     this.after(aim, () => {
       this.tap("a", 0.05);
       // That one is dealt with: line up the next while the hammer is still in the air.
@@ -377,7 +381,7 @@ export class GullsMind extends Mind<Gulls> {
     this.pad.x = Math.sign(columnOf(to) - columnOf(me.at));
     this.pad.y = Math.sign(rowOf(to) - rowOf(me.at));
     // A rushed thumb overshoots now and then.
-    if (this.chance(mix(0.12, 0.03, this.eye))) this.pad.y = this.random() < 0.5 ? -1 : 1;
+    if (this.chance(mix(0.12, 0.03, this.eye) * (1 - this.ace))) this.pad.y = this.random() < 0.5 ? -1 : 1;
     this.step = mix(0.17, roost.repeat + 0.01, this.eye);
   }
 }

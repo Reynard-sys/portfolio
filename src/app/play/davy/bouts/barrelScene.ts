@@ -25,7 +25,7 @@ export class BarrelScene extends Scene<Barrel> {
   private rock = 0;
 
   focus() {
-    return this.stage.h > this.stage.w ? { x: -318, y: -290, w: 640, h: 570 } : { x: -430, y: -278, w: 860, h: 548 };
+    return this.stage.h > this.stage.w ? { x: -318, y: -290, w: 640, h: 570 } : { x: -430, y: -306, w: 860, h: 562 };
   }
   spot(s: Side) {
     const p = this.feet(s);

@@ -328,7 +328,7 @@ export class RaceScene extends Scene<Race> {
       if (h.x > right + 70) {
         // Coming up fast and still off screen: say so at the edge.
         if (h.kind === "rock" && h.x < right + 420 && !bout.verdict) {
-          const x = right - 40, big = 1 + 0.12 * Math.sin(this.now * 16);
+          const x = right - 40 - stage.inset.right / stage.scale, big = 1 + 0.12 * Math.sin(this.now * 16);
           shape(c, danger, 5, () => poly(c, [[x, y - 44 * big], [x + 25 * big, y], [x - 25 * big, y]]));
           lettering(c, "!", x, y - 14, 24, paper, { rim: 0 });
         }
