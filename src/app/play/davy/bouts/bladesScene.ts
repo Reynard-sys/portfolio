@@ -143,7 +143,8 @@ export class BladesScene extends Scene<Blades> {
       case "cut":
       case "chain": {
         const m = blade[f.act];
-        return f.t < m.wind * 0.5 ? "windup" : f.t < m.wind ? "coil" : f.t < m.wind + m.live + 0.04 ? "strike" : "follow";
+        const wind = m.wind + f.lag;
+        return f.t < wind * 0.5 ? "windup" : f.t < wind ? "coil" : f.t < wind + m.live + 0.04 ? "strike" : "follow";
       }
       case "charge": return f.t < 0.24 ? "windup" : "coil";
       case "heavy": return f.t < blade.heavy.live + 0.1 ? "strike" : "follow";

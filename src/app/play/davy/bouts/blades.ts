@@ -21,7 +21,7 @@ export const blade = {
   dash: { for: 0.19, far: 178, safe: 0.15, rest: 0.09 },
   poise: 100,
   /** Every swing costs breath. Swing with none left and the arm hangs: a free opening. */
-  effort: { cut: 24, chain: 14, heavy: 30, regain: 31, winded: 0.3 },
+  effort: { cut: 26, chain: 14, heavy: 32, regain: 34, winded: 0.32, slow: 0.16 },
   /** Being blocked costs the attacker this long. One cut fits inside it; a heavy does not. */
   recoil: 0.42,
 } as const;
@@ -47,6 +47,10 @@ export class Fighter {
   /** Parry window for this guard. Spamming guard makes it shorter. */
   window: number = blade.parry;
   lastGuard = -9;
+  /** An exhausted swing takes longer to come out. */
+  get lag() {
+    return this.winded && (this.act === "cut" || this.act === "chain") ? blade.effort.slow : 0;
+  }
   /** How charged the heavy was, 0 to 1. */
   force = 0;
   /** Swung with no breath left: the recovery is long enough to punish. */
@@ -138,7 +142,7 @@ export class Blades extends Bout {
   private act(f: Fighter, foe: Fighter, dt: number) {
     const pad = this.pads[f.side];
     f.t += dt;
-    if (f.act !== "guard" && f.act !== "stagger") f.poise = Math.min(blade.poise, f.poise + blade.effort.regain * dt * (f.free ? 1.25 : 0.35));
+    if (f.act !== "guard" && f.act !== "stagger") f.poise = Math.min(blade.poise, f.poise + blade.effort.regain * dt * (f.free ? 1.25 : f.act === "hurt" ? 1 : 0.12));
     if (f.free || f.act === "guard" || f.act === "charge") f.face = foe.x > f.x ? 1 : -1;
 
     if (f.free) {
@@ -164,12 +168,13 @@ export class Blades extends Bout {
         f.t = blade.heavy.hold;
         this.cue("charge", { side: f.side, x: f.x });
       } else {
-        if (f.t < move.wind + move.live) f.x += f.face * 95 * dt;
-        if (f.touched && f.act === "cut" && f.t > move.wind + move.live && this.pressed(f.side, "a", 0.2)) {
+        const wind = move.wind + f.lag;
+        if (f.t < wind + move.live) f.x += f.face * 95 * dt;
+        if (f.touched && f.act === "cut" && f.t > wind + move.live && this.pressed(f.side, "a", 0.2)) {
           this.set(f, "chain");
           this.spend(f, blade.effort.chain);
           this.cue("swing", { side: f.side });
-        } else if (f.t >= move.wind + move.live + move.rest + (f.winded ? blade.effort.winded : 0)) this.set(f, "idle");
+        } else if (f.t >= wind + move.live + move.rest + (f.winded ? blade.effort.winded : 0)) this.set(f, "idle");
       }
     } else if (f.act === "charge") {
       f.x += Math.sign(pad.x) * (Math.abs(pad.x) > 0.3 ? 46 : 0) * dt;
@@ -228,8 +233,9 @@ export class Blades extends Bout {
     if (f.struck) return false;
     if (f.act === "heavy") return f.t < blade.heavy.live + 0.03;
     if (f.act !== "cut" && f.act !== "chain") return false;
-    const m = blade[f.act];
-    return f.t >= m.wind && f.t < m.wind + m.live;
+    const m = blade[f.act],
+      wind = m.wind + f.lag;
+    return f.t >= wind && f.t < wind + m.live;
   }
   private inReach(f: Fighter, foe: Fighter) {
     const gap = (foe.x - f.x) * f.face;
@@ -421,7 +427,7 @@ export class BladesMind extends Mind<Blades> {
     }
     // Only a cut that actually comes out is a cut: until then it might become a heavy.
     if (foe.act === "cut" && foe.t > blade.cut.wind && this.notice("cut", foe.id)) this.learn("cut");
-    if (me.act === "guard" && foe.act === "stagger" && this.notice("riposte", foe.id) && this.knows(0.25, 0.95))
+    if (me.act === "guard" && foe.act === "stagger" && this.notice("riposte", foe.id) && this.knows(0.3, 1.1))
       this.after(mix(0.16, 0.05, this.skill), () => {
         this.pad.b = false;
         this.cut();
@@ -434,8 +440,12 @@ export class BladesMind extends Mind<Blades> {
     }
     // An exhausted swing is an invitation.
     if (foe.winded && (foe.act === "cut" || foe.act === "chain" || foe.act === "heavy") && this.notice("winded", foe.id))
-      this.after(this.reaction() + 0.05, () => {
-        this.chase(0.3);
+      this.after(this.reaction() * 0.8, () => {
+        const live = this.foe.act === "cut" && this.foe.t < blade.cut.wind + blade.effort.slow + blade.cut.live;
+        if (me.free && live && this.knows(0.25, 1)) {
+          this.guard(0.2);
+          this.after(0.24, () => this.chase(0.4));
+        } else if (!live) this.chase(0.4);
       });
     // Someone walking straight in can be met: this is anticipation, not reaction.
     if (foe.act === "walk" && foe.dir > 0 && gap < blade.reach + 70 && me.free && this.notice("walkin", foe.id) && this.knows(0.25, 0.8)) {
@@ -462,6 +472,11 @@ export class BladesMind extends Mind<Blades> {
       return;
     }
     if (this.busy || !me.free) return;
+    // Someone who only ever swings gets met by a raised blade, and answered.
+    if (gap < blade.reach + 34 && this.habits.cut > 1.8 && this.favourite() === "cut" && foe.act !== "stagger" && this.notice("mash", foe.id) && this.knows(0.2, 1.1)) {
+      this.guard(0.62);
+      return;
+    }
     // --- Footwork.
     this.weave -= dt;
     if (this.weave <= 0) {
@@ -501,7 +516,7 @@ export class BladesMind extends Mind<Blades> {
   }
   /** Three honest answers to a heavy: beat it, turn it, or leave. */
   private answerCharge() {
-    if (!this.knows(0.4, 0.96)) return;
+    if (!this.knows(0.4, 1.2)) return;
     const { foe, me } = this,
       gap = Math.abs(foe.x - me.x),
       id = foe.id,

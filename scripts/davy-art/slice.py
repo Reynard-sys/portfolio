@@ -20,6 +20,7 @@ PROPS = {
     "props_food": "meat ham lobster cake pancakes fishplate bombplate chili cloche plate goldmeat tankard",
     "props_sea": "dinghyRed dinghyBlue rock barrel buoy crate keg ball cannon chestOpen anchor harpoon",
     "props_table": "cup coins pearl knife drum gull parrot flagRed flagBlue bomb block chest",
+    "props_icons": "iSwords iRing iPlank iArms iLance iSpar iPistols iTablet iTrap iFuse iStars iTrophy",
     "props_loot": "goblet ruby crown map shovel rope compass fishSilver fishBig fishGold octopus card",
 }
 

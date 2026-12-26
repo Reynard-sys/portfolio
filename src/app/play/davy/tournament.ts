@@ -1,5 +1,11 @@
 import { randomStream, sample } from "../voyage";
+import type { Edge } from "./core/bout";
+import type { Temper } from "./core/mind";
+import { roster, trialKeys, type Stat, type Trial } from "./bouts/roster";
 
+export type { Stat, Trial };
+
+/** Name, trade, Power, Reflex, Wits. */
 export const pirates = [
   ["Ruby", "Duelist", 4, 5, 2],
   ["Miso", "Chef", 5, 2, 3],
@@ -18,62 +24,33 @@ export const pirates = [
   ["Volt", "Inventor", 2, 3, 5],
   ["Goldjaw", "Grandmaster", 5, 5, 5],
 ] as const;
-export const trials = {
-  sprint: {
-    name: "Dinghy Dash",
-    stat: 2,
-    rule: "Tap Row or press Space as fast as you can. First to 25 strokes wins!",
-  },
-  archery: {
-    name: "Gale Archery",
-    stat: 3,
-    rule: "Hold Draw or Space. Release when the dotted arc hits gold. Three arrows each, highest score wins.",
-  },
-  ring: {
-    name: "Groggy Ring",
-    stat: 2,
-    rule: "Pull back and release, or aim and launch. Take turns with the bot. Knock the red puck out first.",
-  },
-  feast: {
-    name: "Meat Marathon",
-    stat: 2,
-    rule: "Race to 10 bites. Tap the green plate or press A or D. A wrong bite costs one point.",
-  },
-  duel: {
-    name: "Sword Duel",
-    stat: 3,
-    rule: "Wait for DRAW! Then strike before your opponent. Ignore the feints.",
-  },
-  cannon: {
-    name: "Cannon Roulette",
-    stat: 3,
-    rule: "Fire when the moving sight crosses the gold band. Three shots each. Closest wins points.",
-  },
-  runes: {
-    name: "Poneglyph Puzzle",
-    stat: 4,
-    rule: "Memorize the sequence, then repeat it before the bot. A mistake resets your row.",
-  },
-  bluff: {
-    name: "Treasure Bluff",
-    stat: 4,
-    rule: "Exactly one pirate tells the truth. Choose the right chest before the bot solves it.",
-  },
-} as const;
-export type Trial = keyof typeof trials;
-export const stats = { 2: "Power", 3: "Reflex", 4: "Wits" };
-export const colors = { 2: "#fa6a42", 3: "#00bfd3", 4: "#bc81ff" };
-export const crews = [
-  "Red Reef",
-  "Citrus Gang",
-  "Black Fin",
-  "Iron Choir",
-  "Moon Vipers",
-  "Storm Kings",
-  "Goldjaw",
+export const GOLDJAW = 15;
+
+/** How each pirate fights, and what they say about it. The line is an honest hint. */
+export const manner: readonly (Temper & { says: string })[] = [
+  { bold: 0.85, patient: 0.4, sly: 0.35, says: "I never wait for the second cut." },
+  { bold: 0.6, patient: 0.6, sly: 0.2, says: "Good things come slowly. Then all at once." },
+  { bold: 0.2, patient: 0.85, sly: 0.5, says: "I'm only dangerous when I'm scared. I'm scared." },
+  { bold: 0.4, patient: 0.75, sly: 0.6, says: "I had you charted before you stood up." },
+  { bold: 0.95, patient: 0.1, sly: 0.2, says: "Forward is the only direction with food in it." },
+  { bold: 0.5, patient: 0.4, sly: 0.8, says: "Listen for the rest. That's where I strike." },
+  { bold: 0.3, patient: 0.95, sly: 0.1, says: "Wake me when you swing." },
+  { bold: 0.35, patient: 0.8, sly: 0.55, says: "This will hurt you. Only you." },
+  { bold: 1, patient: 0.15, sly: 0.05, says: "I hit. You fall. Simple." },
+  { bold: 0.25, patient: 0.65, sly: 0.95, says: "You will hesitate. I have seen it." },
+  { bold: 0.8, patient: 0.55, sly: 0.45, says: "You blink too often." },
+  { bold: 0.75, patient: 0.3, sly: 0.6, says: "Short fuse. Long memory." },
+  { bold: 0.3, patient: 0.55, sly: 1, says: "Every word I say is true. Except some." },
+  { bold: 0.55, patient: 0.7, sly: 0.65, says: "Do try to lose with some style." },
+  { bold: 0.65, patient: 0.35, sly: 0.75, says: "Let's find out what this does!" },
+  { bold: 0.7, patient: 0.7, sly: 0.7, says: "I have broken forty crews. Yours is small." },
 ];
+
+export const stats: Record<Stat, string> = { 2: "Power", 3: "Reflex", 4: "Wits" };
+export const colors: Record<Stat, string> = { 2: "#fa6a42", 3: "#00bfd3", 4: "#bc81ff" };
+export const crews = ["Red Reef", "Citrus Gang", "Black Fin", "Iron Choir", "Moon Vipers", "Storm Kings", "Salt Widows", "Drowned Bells"];
 export const pool = pirates.slice(0, -1).map((_, i) => i);
-export type Screen = "draft" | "pick" | "play" | "round" | "recruit" | "forfeit" | "won" | "lost";
+/** Two pirates who are better together, and the stat they raise by one for the whole crew. */
 export const pairs = [
   [1, 6, "Giant appetite", 2],
   [2, 11, "Sharpshooters", 3],
@@ -83,164 +60,272 @@ export const pairs = [
   [3, 12, "Treasure map", 4],
   [9, 14, "Mad science", 4],
 ] as const;
+export const levels = [
+  { name: "Rookie", skill: 0.05 },
+  { name: "Rival", skill: 0.5 },
+  { name: "Captain", skill: 0.94 },
+] as const;
+
+export type Ship = {
+  name: string;
+  crew: number[];
+  bouts: Trial[];
+  /** A feared crew fights harder, and you take two of them if you win. */
+  feared: boolean;
+};
+export type Screen = "draft" | "chart" | "stake" | "pick" | "play" | "round" | "prize" | "paid" | "won" | "lost";
+
+/** Goldjaw waits after this many matches. */
+export const LEGS = 4;
+const pace = [0.1, 0.3, 0.47, 0.62, 0.78];
+
+/** One tournament run. Every roll comes from the seed, so a run can be replayed or shared. */
 export class Cup {
-  quick = false;
-  pace = 0.45;
-  practice(trial: Trial, pace: number) {
-    this.quick = true;
-    this.pace = pace;
-    this.schedule = [trial];
-    this.crew = [0];
-    this.player = 0;
-    if (this.opponent < 0) this.opponent = 1 + Math.floor(this.random() * 15);
-    this.eventSeed = Math.floor(this.random() * 1e9);
-    this.screen = "play";
-  }
-  random: () => number;
   screen: Screen = "draft";
   offers: number[];
   crew: number[] = [];
-  rivals: number[] = [];
+  /** Pirates Goldjaw has collected from you. They fight for him in the final until you beat them. */
   lost: number[] = [];
-  round = 0;
+  leg = 0;
+  ships: Ship[] = [];
+  ship: Ship | null = null;
+  /** Named before the match. They fight one point better, and leave if you lose. */
+  stake = -1;
   score = 0;
   enemyScore = 0;
-  schedule: Trial[] = [];
   player = -1;
   opponent = -1;
   rested = -1;
   won = false;
   summary = "";
+  /** Bouts won this run. */
   wins = 0;
-  eventSeed = 0;
-  constructor(seed: string) {
-    this.random = randomStream(seed);
+  /** Pirates still to be claimed on the prize screen. */
+  claims = 0;
+  seed = "";
+  private seen = new Set<Trial>();
+  private random: () => number;
+
+  constructor(readonly runSeed: string) {
+    this.random = randomStream(runSeed);
     this.offers = sample(pool, 5, this.random);
   }
   get final() {
-    return this.round === 6;
+    return this.leg >= LEGS;
   }
   get target() {
     return this.final ? 3 : 2;
   }
+  get turn() {
+    return this.score + this.enemyScore;
+  }
   get finished() {
-    return this.score === this.target || this.enemyScore === this.target;
+    return this.score >= this.target || this.enemyScore >= this.target;
   }
+  /** The bout on the table: the one just played while its result is showing. */
   get trial(): Trial {
-    const idx =
-      this.screen === "round" && !this.quick
-        ? this.score + this.enemyScore - 1
-        : this.score + this.enemyScore;
-    return this.schedule[Math.max(0, Math.min(this.schedule.length - 1, idx))] ?? "sprint";
+    const list = this.ship?.bouts ?? ["blades"];
+    const at = this.screen === "round" ? this.turn - 1 : this.turn;
+    return list[Math.max(0, Math.min(list.length - 1, at))];
   }
-  get attr() {
-    return trials[this.trial].stat;
+  get attr(): Stat {
+    return roster[this.trial].stat as Stat;
   }
   get synergy() {
-    return pairs.find(
-      ([a, b, , stat]) => stat === this.attr && this.crew.includes(a) && this.crew.includes(b),
-    );
+    return pairs.find(([a, b, , stat]) => stat === this.attr && this.crew.includes(a) && this.crew.includes(b));
   }
-  get bonus() {
-    return this.synergy ? 1 : 0;
+  /** A pirate's score in this bout, stake and partnership included. */
+  power(id: number) {
+    return pirates[id][this.attr] + (this.synergy ? 1 : 0) + (id === this.stake ? 1 : 0);
   }
-  get difficulty() {
-    if (this.quick) return this.pace;
-    const my = pirates[this.player][this.attr] + this.bonus,
-      enemy = pirates[this.opponent][this.attr];
-    return Math.max(0, Math.min(1, 0.33 + this.round * 0.058 + (enemy - my) * 0.105));
+  get gap() {
+    return this.power(this.player) - pirates[this.opponent][this.attr];
   }
+  /** Better stats meet a slightly slower rival, and carry a small edge into the bout itself. */
+  get skill() {
+    const base = pace[Math.min(this.leg, LEGS)] + (this.ship?.feared ? 0.13 : 0);
+    return Math.max(0.02, Math.min(1, base - this.gap * 0.035 + (this.final && this.opponent === GOLDJAW ? 0.1 : 0)));
+  }
+  get edge(): [Edge, Edge] {
+    const e = Math.max(-1, Math.min(1, this.gap / 5));
+    return [Math.max(0, e), Math.max(0, -e)];
+  }
+
   draft(id: number) {
     if (this.screen !== "draft" || !this.offers.includes(id)) return;
     if (this.crew.includes(id)) this.crew = this.crew.filter((i) => i !== id);
     else if (this.crew.length < 3) this.crew.push(id);
   }
-  begin() {
+  /** Three different stats in a match, and nothing you have already played while there is a choice. */
+  private program(count: number): Trial[] {
+    const picked: Trial[] = [];
+    const order = sample([2, 3, 4] as Stat[], 3, this.random);
+    for (let i = 0; i < count; i++) {
+      const stat = order[i % 3];
+      const all = trialKeys.filter((k) => roster[k].stat === stat && !picked.includes(k));
+      const fresh = all.filter((k) => !this.seen.has(k));
+      picked.push(sample(fresh.length ? fresh : all, 1, this.random)[0]);
+    }
+    return picked;
+  }
+  sail() {
     if (this.screen === "draft" && this.crew.length !== 3) return;
     this.score = this.enemyScore = 0;
-    this.rested = -1;
-    this.rivals = this.final
-      ? [15, ...this.lost]
-      : sample(
-          pool.filter((i) => !this.crew.includes(i) && !this.lost.includes(i)),
-          3,
-          this.random,
-        );
-    this.schedule = sample(Object.keys(trials) as Trial[], 2 * this.target - 1, this.random);
+    this.rested = this.stake = -1;
+    this.ship = null;
+    if (this.final) {
+      this.ships = [{ name: "Goldjaw", crew: [GOLDJAW, ...this.lost], bouts: this.program(5), feared: false }];
+      this.choose(0);
+      return;
+    }
+    const free = sample(pool.filter((i) => !this.crew.includes(i) && !this.lost.includes(i)), 6, this.random);
+    const names = sample(crews, 2, this.random);
+    this.ships = [0, 1].map((i) => ({
+      name: names[i],
+      crew: free.slice(i * 3, i * 3 + 3),
+      bouts: this.program(3),
+      feared: i === 1,
+    })).filter((ship) => ship.crew.length === 3);
+    this.screen = "chart";
+  }
+  choose(at: number) {
+    const ship = this.ships[at];
+    if (!ship || (this.screen !== "chart" && !this.final)) return;
+    this.ship = ship;
+    this.screen = "stake";
+  }
+  wager(id: number) {
+    if (this.screen !== "stake" || !this.crew.includes(id)) return;
+    this.stake = id;
     this.pick();
   }
-  pick() {
+  private pick() {
     this.screen = "pick";
     this.player = -1;
-    const turn = this.score + this.enemyScore;
-    this.opponent = this.final ? this.rivals[turn % this.rivals.length] : this.rivals[turn];
+    const crew = this.ship!.crew;
+    // Goldjaw opens and closes the final himself; your lost pirates fill the middle.
+    const others = crew.filter((i) => i !== GOLDJAW);
+    this.opponent = this.final
+      ? this.turn % 2 === 0 || !others.length ? GOLDJAW : others[((this.turn - 1) / 2) % others.length]
+      : crew[this.turn % crew.length];
   }
   enter(id: number) {
     if (this.screen !== "pick" || !this.crew.includes(id) || id === this.rested) return;
-    this.eventSeed = Math.floor(this.random() * 1e9);
     this.player = id;
+    this.seed = `${this.runSeed}:${this.leg}:${this.turn}:${Math.floor(this.random() * 1e9)}`;
+    this.seen.add(this.trial);
     this.screen = "play";
   }
-  result(won: boolean, detail: string) {
+  result(won: boolean, summary: string) {
     if (this.screen !== "play") return;
     this.won = won;
-    this.summary = detail;
-    if (this.quick) {
-      this.screen = "round";
-      return;
-    }
+    this.summary = summary;
     if (won) {
       this.score++;
       this.wins++;
+      // Beat a pirate you lost and they come home on the spot.
+      if (this.final && this.lost.includes(this.opponent)) {
+        this.lost = this.lost.filter((i) => i !== this.opponent);
+        this.ship!.crew = this.ship!.crew.filter((i) => i !== this.opponent);
+        this.crew.push(this.opponent);
+      }
     } else this.enemyScore++;
     this.rested = this.crew.length > 1 ? this.player : -1;
     this.screen = "round";
   }
-  advance() {
+  next() {
     if (this.screen !== "round") return;
-    if (!this.finished) this.pick();
-    else if (this.final) this.screen = this.won ? "won" : "lost";
-    else this.screen = this.won ? "recruit" : "forfeit";
+    if (!this.finished) return this.pick();
+    if (this.final) {
+      this.screen = this.won ? "won" : "lost";
+      return;
+    }
+    if (this.won) {
+      this.claims = this.ship!.feared ? 2 : 1;
+      this.screen = "prize";
+      return;
+    }
+    this.crew = this.crew.filter((i) => i !== this.stake);
+    this.lost.push(this.stake);
+    this.screen = "paid";
   }
-  wager(id: number) {
-    if (this.screen === "recruit" && this.rivals.includes(id)) this.crew.push(id);
-    else if (this.screen === "forfeit" && this.crew.includes(id)) {
-      this.crew = this.crew.filter((i) => i !== id);
-      this.lost.push(id);
-    } else return;
+  claim(id: number) {
+    if (this.screen !== "prize" || !this.ship!.crew.includes(id) || this.crew.includes(id)) return;
+    this.crew.push(id);
+    if (--this.claims > 0) return;
+    this.leg++;
+    this.sail();
+  }
+  pay() {
+    if (this.screen !== "paid") return;
     if (!this.crew.length) {
       this.screen = "lost";
       return;
     }
-    this.round++;
-    this.begin();
+    this.leg++;
+    this.sail();
   }
 }
 
-export type Clue = { chests: number[]; positive: boolean };
-export function trueCount(clues: Clue[], answer: number) {
-  return clues.filter((c) => c.chests.includes(answer) === c.positive).length;
-}
-export function puzzle(random: () => number) {
-  const choices = [0, 1, 2, 3];
-  for (let attempt = 0; attempt < 80; attempt++) {
-    const clues = Array.from({ length: 3 }, () => ({
-      chests: sample(choices, random() < 0.55 ? 1 : 2, random),
-      positive: random() < 0.5,
-    }));
-    const claims = clues.map((c) =>
-      choices.filter((i) => c.chests.includes(i) === c.positive).join(),
-    );
-    if (new Set(claims).size < 3) continue;
-    const solutions = choices.filter((i) => trueCount(clues, i) === 1);
-    if (solutions.length === 1) return { clues, answer: solutions[0] };
+/** Endless mode: one loss ends it, and the rivals keep getting better. */
+export class Streak {
+  count = 0;
+  trial: Trial = "blades";
+  rival = 4;
+  seed = "";
+  private random: () => number;
+  private recent: Trial[] = [];
+  constructor(readonly runSeed: string, readonly player: number) {
+    this.random = randomStream("streak:" + runSeed);
+    this.deal();
   }
-  return {
-    clues: [
-      { chests: [0], positive: true },
-      { chests: [0, 1], positive: true },
-      { chests: [0, 1, 2], positive: true },
-    ],
-    answer: 2,
-  };
+  get skill() {
+    return Math.min(1, 0.08 + this.count * 0.065);
+  }
+  win() {
+    this.count++;
+    this.deal();
+  }
+  private deal() {
+    this.trial = sample(trialKeys.filter((k) => !this.recent.includes(k)), 1, this.random)[0];
+    this.recent = [...this.recent, this.trial].slice(-12);
+    // Goldjaw drops in every tenth bout.
+    this.rival = this.count % 10 === 9 && this.player !== GOLDJAW
+      ? GOLDJAW
+      : sample(pool.filter((i) => i !== this.player && i !== this.rival), 1, this.random)[0];
+    this.seed = this.runSeed + ":" + this.count;
+  }
 }
+
+export type Log = {
+  /** Best level beaten per bout: 0 none, 1 Rookie, 2 Rival, 3 Captain. */
+  medals: Partial<Record<Trial, number>>;
+  streak: number;
+  cups: number;
+  /** Bouts already explained once. */
+  met: Trial[];
+  pirate: number;
+  level: number;
+};
+export const blankLog = (): Log => ({ medals: {}, streak: 0, cups: 0, met: [], pirate: 0, level: 0 });
+/** Storage can hold anything: an older version, a hand edit, half a write. Keep only what makes sense. */
+export function readLog(raw: string | null): Log {
+  const log = blankLog();
+  if (!raw) return log;
+  try {
+    const saved = JSON.parse(raw) as Partial<Log> | null;
+    if (!saved || typeof saved !== "object") return log;
+    const whole = (n: unknown, top: number) => (typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= top ? n : 0);
+    for (const key of trialKeys) {
+      const n = whole((saved.medals as Record<string, unknown> | undefined)?.[key], 3);
+      if (n) log.medals[key] = n;
+    }
+    log.streak = whole(saved.streak, 1e6);
+    log.cups = whole(saved.cups, 1e6);
+    log.pirate = whole(saved.pirate, log.cups > 0 ? GOLDJAW : GOLDJAW - 1);
+    log.level = whole(saved.level, 2);
+    if (Array.isArray(saved.met)) log.met = trialKeys.filter((k) => saved.met!.includes(k));
+  } catch {}
+  return log;
+}
+export const medalCount = (log: Log) => Object.values(log.medals).reduce((n, m) => n + (m ?? 0), 0);
