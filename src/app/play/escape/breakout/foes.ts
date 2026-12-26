@@ -144,6 +144,7 @@ export const bodies: Record<Kind, { w: number; h: number; heft: number; sees: nu
   rhino: { w: 44, h: 112, heft: 0, sees: 2000, walk: 90, poise: 24 },
   sphinx: { w: 70, h: 150, heft: 0, sees: 2000, walk: 100, poise: 40 },
   hanny: { w: 26, h: 104, heft: 0, sees: 2000, walk: 140, poise: 33 },
+  teach: { w: 48, h: 141, heft: 0, sees: 2000, walk: 116, poise: 27 },
   venom: { w: 36, h: 136, heft: 0, sees: 2000, walk: 62, poise: 26 },
   demon: { w: 40, h: 150, heft: 0, sees: 2000, walk: 74, poise: 34 },
 };

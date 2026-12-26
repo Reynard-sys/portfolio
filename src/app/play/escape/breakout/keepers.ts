@@ -60,7 +60,8 @@ const roar: Move = {
 
 /** Draw a grounded target into a low strike. Lock the side before the pull
  * starts so jumping or dashing past the attacker always beats it. */
-export const pullSlam: Move = {
+const pullSlam: Move = {
+  call: "Black Vortex!", weight: 3,
   clip: "overhead", wind: 0.96, live: 0.14, rest: 0.88, near: [120, 390], track: 0.32,
   boxes: () => [[28, -58, 162, 0]],
   during: (e, g, u) => {
@@ -524,8 +525,48 @@ const judge: Record<string, Move> = {
   },
 };
 
+// Blackbeard · a raised palm pulls you in. A shadow on the floor is where
+// the darkness will open. Once his shoulder drops he cannot turn around.
+const teach: Record<string, Move> = {
+  roar,
+  pullSlam,
+  swat: swat("rise", 740, [-56, -219, 84, -68], 0.78),
+  hook: {
+    clip: "thrust", wind: 0.46, live: 0.17, rest: 0.64, near: [0, 142], weight: 3, track: 0.58, parry: true,
+    boxes: () => [[12, -112, 106, -35]],
+    onLive: (e) => { e.vx = e.face * 205; },
+    onRest: (e) => { e.vx = 0; },
+  },
+  smash: {
+    clip: "overhead", wind: 0.69, live: 0.18, rest: 0.88, near: [0, 124], weight: 2, track: 0.51,
+    boxes: () => [[-18, -80, 102, 0]],
+    onLive: (e, g) => {
+      e.crowded = 0;
+      g.thud(e.x + 56 * e.face, floorAt(e), 24, 0.48);
+    },
+  },
+  rush: {
+    clip: "charge", wind: 0.68, live: 0.59, rest: 0.8, near: [170, 1000], weight: 2, track: 0.44,
+    boxes: () => [[-28, -105, 65, -4]],
+    onLive: (e) => { e.vx = e.face * 690; },
+    during: (e, g) => {
+      if (e.beat === "live" && g.tickCount % 6 === 0) g.thud(e.x - e.face * 36, floorAt(e), 4, 0.05);
+    },
+    onRest: (e) => { e.vx *= 0.2; },
+  },
+  blackHole: {
+    clip: "cast", wind: 0.92, live: 0.46, rest: 0.74, near: [0, 1000], weight: 3, from: 2, track: 0.1,
+    call: "Black Hole!",
+    onWind: (e, g) => { e.mark = g.x; e.crowded = 0; },
+    onLive: (e, g) => {
+      g.shoot({ kind: "vortex", x: e.mark, y: floorAt(e) - 4, dx: 0, dy: 0, r: 112, h: 62,
+        life: 0.74, color: "#b59ee9", parry: false, pool: true });
+    },
+  },
+};
+
 export const keeperMoves: Partial<Record<Kind, Record<string, Move>>> = {
-  alpha, bull, rhino, hanny, venom: magellan, demon: judge,
+  alpha, bull, rhino, hanny, teach, venom: magellan, demon: judge,
 };
 
 const crashed = (e: Foe, g: Run, act: string, time: number) => {
@@ -548,6 +589,19 @@ function crowding(e: Foe, g: Run, t: number, answer = "shed") {
 }
 
 export const keeperRules: Partial<Record<Kind, Rule>> = {
+  teach: {
+    keep: () => 128,
+    pause: (e) => e.phase === 1 ? 0.48 : 0.32,
+    tick: (e, g, t) => {
+      phase(e, g, 2, 0.5, "Zehahahaha!");
+      crowding(e, g, t, e.phase > 1 ? "blackHole" : "smash");
+    },
+    wall: (e, g) => {
+      if (e.act !== "rush" || e.beat !== "live") return;
+      g.thud(e.x + e.face * 42, floorAt(e), 24, 0.5);
+      setAct(e, "down", 1.05);
+    },
+  },
   alpha: {
     keep: () => 145,
     pause: (e) => (e.phase > 1 ? 0.36 : 0.62) + roll() * 0.16,

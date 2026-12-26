@@ -947,9 +947,9 @@ test("a boss wave waits for the last guard and keeps the Dark chest locked throu
   g.mark("clear:lift");
   g.teleport(room.triggerX, room.y + room.h);
   g.invuln = 30;
-  // Exercise the handoff in isolation with an existing keeper, without changing the live roster.
-  const packs = room.waves.slice(0, 4);
-  g.startArena({ ...room, waves: [...packs, ["alpha"]] });
+  assert.equal(world.items.filter((item) => item.id === "Dark").length, 1);
+  const packs = [["shield", "wolf"], ["axe", "shield"], ["guard", "guard", "white", "white"], ["axe", "shield", "wolf"]];
+  g.startArena(room);
   const remaining = () => g.enemies.filter((e) => e.arenaId === room.id);
   for (let i = 0; i < packs.length; i++) {
     assert.deepEqual(remaining().map((e) => e.kind), packs[i]);
@@ -968,6 +968,7 @@ test("a boss wave waits for the last guard and keeps the Dark chest locked throu
   }
   assert.equal(remaining().length, 1);
   const boss = remaining()[0];
+  assert.equal(boss.kind, "teach");
   assert.ok(boss.boss && boss.act === "intro");
   assert.equal(g.activeItem(chest), false);
   tick(g, 120);
@@ -978,4 +979,10 @@ test("a boss wave waits for the last guard and keeps the Dark chest locked throu
   tick(g, 180);
   assert.equal(g.activeArena, undefined);
   assert.equal(g.activeItem(chest), true);
+  g.teleport(chest.x, chest.y);
+  tick(g, 1, { use: true });
+  assert.ok(g.has("Dark"));
+  assert.equal(g.activeItem(chest), false);
+  const saved = readSave(JSON.stringify(g.save()));
+  assert.ok(saved?.flags.includes("Dark") && saved.flags.includes("clear:clash"));
 });

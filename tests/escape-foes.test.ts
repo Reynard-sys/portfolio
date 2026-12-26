@@ -7,7 +7,7 @@ import { roster, world } from "../src/app/play/escape/breakout/world";
 
 const idle = { dir: 0, aim: 0, jump: false, hit: false, cast: false };
 /** Everyone here is from Impel Down in One Piece: its guards, its Blugori, its wolves, its Jailer Beasts and its wardens. */
-const canon = ["guard", "shield", "wolf", "white", "axe", "alpha", "bull", "rhino", "sphinx", "hanny", "venom", "demon"];
+const canon = ["guard", "shield", "wolf", "white", "axe", "alpha", "bull", "rhino", "sphinx", "hanny", "teach", "venom", "demon"];
 
 test("only One Piece characters live in the prison", () => {
   assert.deepEqual(Object.keys(roster).sort(), [...canon].sort());
@@ -65,4 +65,18 @@ test("no foe walks into a cracked wall or a closed door, and a broken wall lets 
     if (s.breakBy && deepest(true) > 0) through++;
   }
   assert.ok(through > 0, "a broken wall is a way through");
+});
+
+test("Blackbeard has a full 112-cel reel and a drawing for every beat of each move", () => {
+  const { clips, cels } = reels.teach!;
+  assert.equal(cels.length, 112);
+  assert.equal(new Set(cels.map(c => c.slice(0, 2).join(","))).size, cels.length);
+  for (const name of ["idle", "run", "hurt", "dazed", "getup", "fall"])
+    assert.equal(clips[name]?.f?.length, reels.venom!.clips[name]?.f?.length);
+  for (const [act, move] of Object.entries(movesOf("teach"))) {
+    const strip = clips[act] ?? clips[move.clip];
+    for (const beat of ["wind", "live", "rest"] as const) assert.ok(strip?.[beat]?.length, act + " " + beat);
+  }
+  const used = Object.values(clips).flatMap(strip => [strip?.f, strip?.wind, strip?.live, strip?.rest].flatMap(f => f ?? []));
+  assert.deepEqual(new Set(used), new Set(cels.keys()));
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bodies, makeFoe, moveOf, movesOf, stagger, steady } from "../src/app/play/escape/breakout/foes";
-import { keeperMoves, pullSlam, useMove } from "../src/app/play/escape/breakout/keepers";
+import { keeperMoves, useMove } from "../src/app/play/escape/breakout/keepers";
 import { HEAL_COST, Run } from "../src/app/play/escape/breakout/run";
 import { crests, roster, world, type Crest, type Kind } from "../src/app/play/escape/breakout/world";
 
@@ -11,7 +11,7 @@ const step = (g: Run, a: Input = {}, n = 1) => {
 };
 const keepers = Object.keys(keeperMoves) as Kind[];
 const mobs = (Object.keys(roster) as Kind[]).filter((k) => !keepers.includes(k) && k !== "sphinx");
-const homes: Partial<Record<Kind, string>> = { alpha: "alpha", bull: "pit", hanny: "duo", rhino: "duo", venom: "cauldron", demon: "gates" };
+const homes: Partial<Record<Kind, string>> = { alpha: "alpha", bull: "pit", hanny: "duo", rhino: "duo", teach: "clash", venom: "cauldron", demon: "gates" };
 
 /** Face one foe on open ground in its own room, with nobody else about. */
 function duel(kind: Kind, flags: string[] = [], gap = 120) {
@@ -493,13 +493,9 @@ test("no keeper is ever out of ideas, above it or beside it, near or far", () =>
         }
 });
 
-test("a pull slam draws in a grounded target once, but can be jumped or dashed", (t) => {
-  // Exercise a move through the normal combat loop without assigning it to a live opponent.
-  const moves = movesOf("alpha");
-  moves.pullSlam = pullSlam;
-  t.after(() => { delete moves.pullSlam; });
+test("a pull slam draws in a grounded target once, but can be jumped or dashed", () => {
   for (const response of ["wait", "jump", "dash", "far"] as const) {
-    const { g, e } = duel("alpha", ["Dash"], response === "far" ? 470 : 330);
+    const { g, e } = duel("teach", ["Dash", "clear:lift"], response === "far" ? 470 : 330);
     const start = g.x;
     g.grace = 0;
     useMove(e, g, "pullSlam");
@@ -515,4 +511,36 @@ test("a pull slam draws in a grounded target once, but can be jumped or dashed",
     assert.equal(e.beat, "rest");
     assert.equal(g.hp, g.maxHP - (response === "wait" ? 1 : 0), response);
   }
+});
+
+test("Blackbeard locks the Black Hole warning to the floor and leaves room to escape", () => {
+  const { g, e } = duel("teach", ["clear:lift", "Dash"], 300);
+  g.grace = 0;
+  e.hp = e.max / 2;
+  step(g);
+  assert.equal(e.phase, 2);
+  assert.equal(e.act, "roar");
+  useMove(e, g, "blackHole");
+  const target = g.x;
+  step(g, { dir: 1 }, 30);
+  step(g, {}, 30);
+  const hole = g.bolts.find(b => b.kind === "vortex");
+  assert.ok(hole && !hole.friendly && !hole.parry);
+  assert.equal(hole.x, target);
+  assert.ok(Math.abs(g.x - target) > hole.r);
+  assert.equal(g.hp, g.maxHP);
+});
+
+test("missing a charge into the wall knocks Blackbeard down before he gets back up", () => {
+  const { g, e } = duel("teach", ["clear:lift"], 280);
+  g.invuln = 5;
+  g.x = world.arenaById.clash.x + 40;
+  e.x = g.x + 250;
+  useMove(e, g, "rush");
+  step(g, {}, 68);
+  assert.equal(e.act, "down");
+  step(g, {}, 63);
+  assert.equal(e.act, "rise");
+  step(g, {}, 54);
+  assert.equal(e.act, "walk");
 });

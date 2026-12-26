@@ -110,6 +110,8 @@ function poseMove(r: Reel, e: Foe, clip: Clip, u: number, t: number): number | u
   if (!s) return undefined;
   if (e.beat === "wind") {
     if (!s.wind) return undefined;
+    // Keep the fists moving all the way to impact on the two ground slams.
+    if (e.kind === "teach" && clip === "overhead") return at(s.wind, u);
     // Quick into the coil, then held there: the still moment is the warning
     return at(s.wind, clamp01(u / 0.62) ** 0.85 * 0.999);
   }
@@ -152,7 +154,7 @@ export function celOf(r: Reel, e: Foe, clip: Clip | undefined, t: number, struck
     case "notice": return c.notice?.f ? at(c.notice.f, u) : idle();
     case "stun": case "stagger":
       // Knocked back and folded over, then it hangs there reeling
-      if (c.hurt?.f && u < 0.2) return at(c.hurt.f.slice(0, 6), u / 0.2);
+      if (c.hurt?.f && u < 0.2) return at(e.kind === "teach" ? c.hurt.f : c.hurt.f.slice(0, 6), u / 0.2);
       return c.dazed?.f ? loop(c.dazed.f, t * (c.dazed.f.length > 4 ? 9 : 5)) : idle();
     case "down": return falling(r, u) ?? idle();
     case "rise": return c.getup?.f ? at(c.getup.f, u) : idle();
@@ -160,6 +162,7 @@ export function celOf(r: Reel, e: Foe, clip: Clip | undefined, t: number, struck
       if (u < 0.26) return c.hurt?.f ? loop(thrown(c.hurt.f)!, t * 14) : idle();
       return (c.sink?.f ? at(c.sink.f, (u - 0.26) / 0.74) : falling(r, (u - 0.26) / 0.74)) ?? idle();
     case "intro":
+      if (c.intro?.f) return at(c.intro.f, u);
       if (u < 0.36 && (e.kind === "bull" || e.kind === "rhino") && c.run?.f) return loop(c.run.f, u * 34);
       if (e.kind === "alpha" && c.leap?.fall && u < 0.5) return u < 0.24 ? at(c.leap.fall, u / 0.24) : at(c.leap.rest!, (u - 0.24) / 0.26);
       if (e.kind === "hanny" && u < 0.5) return at([...(c.overhead?.wind ?? []), ...(c.sweep?.wind ?? []), ...(c.spin?.wind ?? [])], u / 0.5);

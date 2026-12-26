@@ -809,7 +809,19 @@ export function followCamera(
 export function draw(
   c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number, alpha = 1,
 ) {
-  g.between(alpha, () => paint(c, g, a, w, h, reduce, elapsed, alpha));
+  // On portrait screens leave room for the coat, both hands and the player.
+  // Widen during the entrance, then hold the same scale throughout the duel.
+  const duel = g.activeArena?.id === "clash" && g.enemies.some(e => e.kind === "teach");
+  const target = duel ? Math.max(0, 560 - w) : 0;
+  const blend = reduce || g.cameraCut ? 1 : 1 - Math.exp(-elapsed * 7);
+  g.duelWidth += (target - g.duelWidth) * blend;
+  const scale = w / (w + (g.duelWidth > 0.5 ? g.duelWidth : 0));
+  if (scale < 1) {
+    c.save();
+    c.scale(scale, scale);
+  }
+  g.between(alpha, () => paint(c, g, a, w / scale, h / scale, reduce, elapsed, alpha));
+  if (scale < 1) c.restore();
 }
 
 function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number, alpha: number) {

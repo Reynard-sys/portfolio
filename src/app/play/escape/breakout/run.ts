@@ -216,6 +216,7 @@ export const keeperNames: Partial<Record<Kind, readonly [string, string]>> = {
   bull: ["Minotaurus", "Jailer Beast of the Starvation Hell"],
   rhino: ["Minorhinoceros", "Jailer Beast"],
   hanny: ["Hannyabal", "Vice Warden of Impel Down"],
+  teach: ["Blackbeard", "Marshall D. Teach · Warlord of the Sea"],
   venom: ["Magellan", "Chief Warden of Impel Down"],
   demon: ["Magellan", "Hell’s Judgment"],
 };
@@ -385,6 +386,7 @@ export class Run {
   throwDip = 0;
   /** How far the camera has tipped up to fit the giant in. */
   giantLift = 0;
+  duelWidth = 0;
   camFocusX = 240;
   camFocusY = 560;
   camFloorY = 560;
@@ -608,6 +610,8 @@ export class Run {
         return `Lockdown · Wave ${Math.max(1, this.wave)} / ${this.activeArena.waves.length}`;
       return this.zone.goal;
     }
+    if (this.zone.id === "clash" && this.has("clear:clash"))
+      return this.has("Dark") ? "Return east to the lift" : "Claim the Dark Fruit on the west side";
     if (this.abyssActive) {
       return this.y <= 1040 && Math.abs(this.x - world.metrics.abyssSoarX) < 220
         ? "Up + Jump at the golden beacon, and keep holding Up"

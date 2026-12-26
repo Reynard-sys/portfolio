@@ -1,3 +1,4 @@
+import { swirl } from "./shotArt";
 import { roomOf } from "./ink";
 import { drawBeast } from "./sphinxArt";
 import type { Pen } from "../cel";
@@ -1198,6 +1199,14 @@ export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, re
     if (hoop) fireHoop(c, e, a, false);
     const [offX, offY] = offstage(e);
     const sinking = isWarden(e) && (e.act === "dying" || (e.act === "intro" && !!a.puppet.sunk));
+    if (e.kind === "teach" && e.beat === "wind" && e.act === "blackHole") {
+      // Mark the locked landing spot at its actual radius for the whole windup.
+      c.save();
+      c.translate(e.mark, e.base.y);
+      c.globalAlpha *= 0.5 + 0.5 * clamp01(e.clock / e.span);
+      swirl(c, 92, 0.18, reduce ? 0 : -t * 4);
+      c.restore();
+    }
     if (sinking) bog(c, e, t, "back");
     c.save();
     if (sinking) {
@@ -1209,6 +1218,13 @@ export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, re
     c.scale(e.face, 1);
     if (a.puppet.sunk) c.translate(0, a.puppet.sunk);
     putPuppet(c, a.puppet);
+    if (e.kind === "teach" && e.act === "pullSlam" && e.beat === "wind") {
+      const u = e.clock / e.span;
+      if (u > 0.32 && u < 0.82) {
+        c.translate(...a.puppet.tip);
+        swirl(c, 32 * Math.sin((u - 0.32) * PI * 2), 1, reduce ? 0 : -t * 6);
+      }
+    }
     c.restore();
     if (sinking) bog(c, e, t, "front");
     if (e.frozen > 0) iceBlock(c, e, t);
