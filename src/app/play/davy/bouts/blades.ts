@@ -440,7 +440,7 @@ export class BladesMind extends Mind<Blades> {
     }
     // An exhausted swing is an invitation.
     if (foe.winded && (foe.act === "cut" || foe.act === "chain" || foe.act === "heavy") && this.notice("winded", foe.id))
-      this.after(this.reaction() * 0.8, () => {
+      this.after(this.reaction(), () => {
         const live = this.foe.act === "cut" && this.foe.t < blade.cut.wind + blade.effort.slow + blade.cut.live;
         if (me.free && live && this.knows(0.25, 1)) {
           this.guard(0.2);

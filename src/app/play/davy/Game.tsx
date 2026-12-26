@@ -2,12 +2,12 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Flame, Flag, Shuffle, Skull, Swords, Trophy } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Flame, Flag, Shuffle, Skull, Swords, Trophy } from "lucide-react";
 import { entry, trialKeys, type Trial } from "./bouts/roster";
 import type { Match } from "./Arena";
 import { sound } from "./core/sound";
 import {
-  Cup, GOLDJAW, LEGS, Log, Streak, blankLog, colors, levels, manner, medalCount, pairs, pirates, pool, readLog, stats,
+  Cup, GOLDJAW, daily, dayOf, LEGS, Log, Streak, blankLog, colors, levels, manner, medalCount, pairs, pirates, pool, readLog, stats,
   type Stat,
 } from "./tournament";
 import { Card, Controls, Figure, Medals, Prop, Stats, emblem } from "./ui";
@@ -21,13 +21,14 @@ const saveKey = "arcade:davy:log";
 const winsKey = "arcade:davy:wins";
 const fresh = () => Math.random().toString(36).slice(2, 10);
 
+type From = "duel" | "streak" | "daily" | "cup";
 type View =
   | { at: "home" }
   | { at: "duels" }
   | { at: "cup" }
-  | { at: "versus"; match: Match; from: "duel" | "streak" | "cup" }
-  | { at: "fight"; match: Match; from: "duel" | "streak" | "cup" }
-  | { at: "after"; match: Match; from: "duel" | "streak"; won: boolean; reason: string; medal: boolean; best: boolean };
+  | { at: "versus"; match: Match; from: From }
+  | { at: "fight"; match: Match; from: From }
+  | { at: "after"; match: Match; from: Exclude<From, "cup">; won: boolean; reason: string; medal: boolean; best: boolean };
 
 /** Loads and saves records. Private windows can refuse storage, and the game must not care. */
 function useLog() {
@@ -65,7 +66,7 @@ export default function Davy() {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [view.at, cup.current?.screen]);
 
-  const enter = (match: Match, from: "duel" | "streak" | "cup") => go({ at: "versus", match, from });
+  const enter = (match: Match, from: From) => go({ at: "versus", match, from });
   const duel = (trial: Trial) => {
     const rivals = pool.filter((i) => i !== log.pirate);
     const rival = log.level === 2 && log.pirate !== GOLDJAW && Math.random() < 0.25 ? GOLDJAW : rivals[Math.floor(Math.random() * rivals.length)];
@@ -77,6 +78,12 @@ export default function Davy() {
   const startStreak = () => {
     streak.current = new Streak(fresh(), log.pirate);
     enter(streakMatch(streak.current), "streak");
+  };
+  const today = dayOf(new Date());
+  const marks = log.today.day === today ? log.today.marks : [];
+  const startDaily = (practice = marks.length > 2 ? 0 : marks.length) => {
+    const next = daily(today)[practice];
+    enter({ ...next, temper: manner[next.rival], edge: [0, 0], note: `Today's three, ${practice + 1} of 3` }, "daily");
   };
   const startCup = () => {
     cup.current = new Cup(fresh());
@@ -118,6 +125,14 @@ export default function Davy() {
       best = run.count > log.streak;
       if (best) write((l) => ({ ...l, streak: run.count }));
     }
+    if (from === "daily") {
+      const at = Number(match.seed.split(":")[1]);
+      // Only the first try at each duel is kept.
+      write((l) => {
+        const kept = l.today.day === today ? l.today.marks : [];
+        return kept.length === at ? { ...l, today: { day: today, marks: [...kept, won] } } : l;
+      });
+    }
     go({ at: "after", match, from, won, reason, medal, best });
   };
   // The arcade page shows one number, so it gets the best run of bout wins from any mode.
@@ -142,7 +157,7 @@ export default function Davy() {
       <Arena
         match={view.match}
         done={done}
-        quitLabel={view.from === "cup" ? "Forfeit this bout" : view.from === "streak" ? "End the streak" : "All duels"}
+        quitLabel={view.from === "cup" ? "Forfeit this bout" : view.from === "streak" ? "End the streak" : view.from === "daily" ? "Give up this duel" : "All duels"}
         quit={() => (view.from === "duel" ? go({ at: "duels" }) : done(false, view.from === "cup" ? "You forfeited." : "You walked away."))}
       />
     );
@@ -173,7 +188,7 @@ export default function Davy() {
           </div>
         </section>
       ) : view.at === "home" ? (
-        <Home log={log} sail={startCup} duels={() => go({ at: "duels" })} streak={startStreak} />
+        <Home log={log} sail={startCup} duels={() => go({ at: "duels" })} streak={startStreak} marks={marks} today={() => startDaily()} />
       ) : view.at === "duels" ? (
         <Duels log={log} write={write} play={duel} />
       ) : view.at === "versus" ? (
@@ -184,8 +199,8 @@ export default function Davy() {
         }} />
       ) : view.at === "after" ? (
         <After view={view} streak={streak.current} best={log.streak}
-          again={() => view.from === "duel" ? go({ at: "fight", from: "duel", match: { ...view.match, seed: fresh() } }) : startStreak()}
-          onward={() => view.from === "duel" ? duel(trialKeys[Math.floor(Math.random() * trialKeys.length)]) : enter(streakMatch(streak.current!), "streak")} />
+          again={() => view.from === "duel" ? go({ at: "fight", from: "duel", match: { ...view.match, seed: fresh(), quick: true } }) : view.from === "daily" ? go({ at: "home" }) : startStreak()} marks={marks}
+          onward={() => view.from === "duel" ? duel(trialKeys[Math.floor(Math.random() * trialKeys.length)]) : view.from === "daily" ? startDaily(Number(view.match.seed.split(":")[1]) + 1) : enter(streakMatch(streak.current!), "streak")} />
       ) : cup.current ? (
         <Voyage cup={cup.current} act={act} restart={startCup} home={() => go({ at: "home" })} />
       ) : null}
@@ -193,7 +208,11 @@ export default function Davy() {
   );
 }
 
-function Home({ log, sail, duels, streak }: { log: Log; sail: () => void; duels: () => void; streak: () => void }) {
+function Marks({ marks }: { marks: boolean[] }) {
+  return <span className={s.marks} role="img" aria-label={`${marks.filter(Boolean).length} won, ${marks.length} of 3 fought`}>{[0, 1, 2].map((i) => <i key={i} data-mark={i < marks.length ? (marks[i] ? "won" : "lost") : "open"} />)}</span>;
+}
+
+function Home({ log, sail, duels, streak, marks, today }: { log: Log; sail: () => void; duels: () => void; streak: () => void; marks: boolean[]; today: () => void }) {
   return (
     <section className={s.home}>
       <div className={s.title}>
@@ -201,6 +220,7 @@ function Home({ log, sail, duels, streak }: { log: Log; sail: () => void; duels:
         <p>Thirty one-on-one duels. Win, and you take a pirate from their crew. Lose, and they take one from yours.</p>
         <div className={s.menu}>
           <button className={s.hot} onClick={sail}><Flag size={20} /> <span><b>Tournament</b><small>Build a crew and beat Goldjaw</small></span></button>
+          <button onClick={today}><CalendarDays size={20} /> <span><b>Today&rsquo;s three</b><small>{marks.length > 2 ? "Done. Replay for practice" : "Same for everyone. First try counts"}</small></span><Marks marks={marks} /></button>
           <button onClick={duels}><Swords size={20} /> <span><b>Quick duel</b><small>Pick any of the thirty</small></span></button>
           <button onClick={streak}><Flame size={20} /> <span><b>Win streak</b><small>{log.streak ? `Your best is ${log.streak}` : "One loss ends it"}</small></span></button>
         </div>
@@ -259,6 +279,14 @@ function Versus({ match, known, fight }: { match: Match; known: boolean; fight: 
     void import("./Arena");
     void info.load().catch(() => {});
   }, [info]);
+  // Seen it before: the card is a splash and the duel starts by itself.
+  const start = useRef(fight);
+  start.current = fight;
+  useEffect(() => {
+    if (!known) return;
+    const timer = setTimeout(() => start.current(), 1300);
+    return () => clearTimeout(timer);
+  }, [known]);
   return (
     <section className={s.versus} data-known={known}>
       <div className={s.half} data-side="0">
@@ -275,23 +303,25 @@ function Versus({ match, known, fight }: { match: Match; known: boolean; fight: 
         <Prop name={emblem[match.trial]} size={92} />
         <h1>{info.name}</h1>
         <p>{info.goal}</p>
-        <Controls trial={match.trial} />
-        <p className={s.tip}>{info.tip}</p>
+        {!known && <Controls trial={match.trial} />}
         <button className={s.hot} autoFocus onClick={fight}>Fight <ArrowRight size={20} /></button>
       </div>
     </section>
   );
 }
 
-function After({ view, streak, best, again, onward }: { view: Extract<View, { at: "after" }>; streak: Streak | null; best: number; again: () => void; onward: () => void }) {
+function After({ view, streak, best, again, onward, marks }: { marks: boolean[]; view: Extract<View, { at: "after" }>; streak: Streak | null; best: number; again: () => void; onward: () => void }) {
   const { won, match, reason, from } = view;
   const over = from === "streak" && !won;
+  const last = from === "daily" && Number(match.seed.split(":")[1]) === 2;
   return (
     <section className={s.after}>
       <Podium won={won} player={match.player} rival={match.rival} />
       <div className={s.verdict}>
         <h1>{won ? "You win!" : "You lose"}</h1>
         <p>{reason}</p>
+        {!won && <p className={s.advice}><b>Try this:</b> {entry(match.trial).tip}</p>}
+        {from === "daily" && <p className={s.fanfare}><Marks marks={marks} /> {last ? `${marks.filter(Boolean).length} of 3 today. New duels tomorrow.` : "Today's three"}</p>}
         {view.medal && <p className={s.fanfare}><Medals count={levels.findIndex((l) => l.name === match.note) + 1} /> New medal: beat a {match.note}</p>}
         {from === "streak" && <p className={s.fanfare}><Flame size={20} /> {streak?.count ?? 0} in a row{view.best ? ". New best!" : best ? `. Best ${best}` : ""}</p>}
         <div className={s.row}>
@@ -300,6 +330,8 @@ function After({ view, streak, best, again, onward }: { view: Extract<View, { at
               <button className={s.hot} autoFocus onClick={again}><Swords size={18} /> Rematch</button>
               <button onClick={onward}><Shuffle size={18} /> Another duel</button>
             </>
+          ) : last ? (
+            <button className={s.hot} autoFocus onClick={again}>Home <ArrowRight size={18} /></button>
           ) : over ? (
             <button className={s.hot} autoFocus onClick={again}><Flame size={18} /> Start a new streak</button>
           ) : (

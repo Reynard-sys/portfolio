@@ -27,6 +27,7 @@ export class Stage {
   private trauma = 0;
   private punch = 0;
   private flashFor = 0;
+  private flashedAt = -9;
   private flashColor = paper;
   private settled = false;
   /** Visible world bounds, bleed included. Backgrounds should fill these. */
@@ -37,7 +38,7 @@ export class Stage {
 
   constructor(
     readonly canvas: HTMLCanvasElement,
-    readonly calm: boolean,
+    public calm: boolean,
   ) {
     this.pen = canvas.getContext("2d", { alpha: false })!;
   }
@@ -57,7 +58,9 @@ export class Stage {
     if (!this.calm) this.punch = Math.max(this.punch, amount);
   }
   flash(color = paper, seconds = 0.05) {
-    if (this.calm) return;
+    // Never more than about two full-screen flashes a second.
+    if (this.calm || this.now - this.flashedAt < 0.45) return;
+    this.flashedAt = this.now;
     this.flashFor = seconds;
     this.flashColor = color;
   }
@@ -214,7 +217,7 @@ type Bit = {
  */
 export class Effects {
   bits: Bit[] = [];
-  constructor(private calm: boolean) {}
+  constructor(public calm: boolean) {}
   private add(bit: Partial<Bit> & Pick<Bit, "kind" | "x" | "y">) {
     if (this.bits.length > 260) this.bits.shift();
     this.bits.push({

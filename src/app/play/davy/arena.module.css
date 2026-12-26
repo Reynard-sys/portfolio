@@ -188,9 +188,23 @@
   pointer-events: none;
 }
 .deck > * { pointer-events: auto; }
-.stick {
+.zone {
   --x: 0;
   --y: 0;
+  --dx: 0px;
+  --dy: 0px;
+  position: relative;
+  flex: 1;
+  align-self: stretch;
+  max-width: 46vw;
+  min-height: 168px;
+  display: flex;
+  align-items: flex-end;
+}
+.arena[data-swap="true"] .zone { order: 2; justify-content: flex-end; }
+.arena[data-swap="true"] .pads { margin: 0 auto 0 0; flex-direction: row-reverse; }
+.stick {
+  translate: var(--dx) var(--dy);
   position: relative;
   width: 148px;
   aspect-ratio: 1;
@@ -265,6 +279,12 @@
   cursor: pointer;
 }
 .row .hot { background: var(--red); color: #fff; }
+.options { display: grid; gap: 8px; width: min(340px, 86vw); font-size: 16px; }
+.options label { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 34px; }
+.options input, .options select { accent-color: var(--gold); font: inherit; }
+.options input[type="range"] { width: 170px; touch-action: auto; }
+.options input[type="checkbox"] { width: 24px; height: 24px; }
+.options select { padding: 4px 10px; border-radius: 7px; border: 0; color: var(--ink); background: var(--paper); }
 .keys { display: grid; grid-template-columns: auto auto; gap: 8px 16px; margin: 0; align-items: center; }
 .keys dt {
   justify-self: end;
@@ -278,8 +298,8 @@
   .stick, .stick[data-axis="x"] { width: 132px; }
   .stick[data-axis="y"] { width: 92px; }
   .pads { gap: 8px; }
-  .pads button { width: 86px; height: 86px; }
-  .pads .a { width: 98px; height: 98px; }
+  .pads button { width: 91px; height: 91px; }
+  .pads .a { width: 100px; height: 100px; }
 }
 @media (max-width: 700px) {
   .bar { gap: 6px; padding-inline: 10px; }
@@ -303,8 +323,11 @@
   .face { width: 44px; }
   .hint { top: 70px; }
   .stick { width: 124px; }
-  .pads button { width: 78px; height: 78px; }
-  .pads .a { width: 88px; height: 88px; margin-bottom: 26px; }
+  .pads button { width: 86px; height: 86px; }
+  .pads .a { width: 94px; height: 94px; margin-bottom: 26px; }
+  .veil { gap: 9px; }
+  .veil .keys { display: none; }
+  .options { gap: 2px; font-size: 14px; }
   .arena[data-touch="true"] .deck { opacity: 0.88; }
 }
 @media (prefers-reduced-motion: reduce) {

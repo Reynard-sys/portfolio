@@ -1,4 +1,5 @@
 import { mix } from "./bout";
+import { settings } from "./settings";
 
 /** One synth bank for every bout. No samples to download, and nothing plays until the first press. */
 type Tone = {
@@ -51,14 +52,23 @@ export class Sound {
         g.connect(this.master);
         return g;
       };
-      this.fx = bus(0.9);
-      this.band = bus(0.34);
-      this.crowd = bus(0.5);
+      this.fx = bus(settings.effects);
+      this.band = bus(settings.music * 0.48);
+      this.crowd = bus(settings.effects * 0.55);
       this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
     if (this.ctx.state !== "running") void this.ctx.resume();
+  }
+  /** Pick up new volumes from the options. */
+  level() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.fx.gain.setTargetAtTime(settings.effects, now, 0.02);
+    this.crowd.gain.setTargetAtTime(settings.effects * 0.55, now, 0.02);
+    this.band.gain.cancelScheduledValues(now);
+    this.band.gain.setTargetAtTime(settings.music * 0.48, now, 0.02);
   }
   mute(on: boolean) {
     this.muted = on;
@@ -184,8 +194,8 @@ export class Sound {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     this.band.gain.cancelScheduledValues(now);
-    this.band.gain.setTargetAtTime(0.11, now, 0.02);
-    this.band.gain.setTargetAtTime(0.34, now + seconds, 0.18);
+    this.band.gain.setTargetAtTime(settings.music * 0.16, now, 0.02);
+    this.band.gain.setTargetAtTime(settings.music * 0.48, now + seconds, 0.18);
   }
   startBand(theme = 0) {
     if (!this.ctx || this.playing) return;

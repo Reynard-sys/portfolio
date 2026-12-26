@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { roster, trialKeys } from "../src/app/play/davy/bouts/roster";
-import { Cup, GOLDJAW, LEGS, Streak, blankLog, manner, medalCount, pirates, readLog } from "../src/app/play/davy/tournament";
+import { defaults, readSettings } from "../src/app/play/davy/core/settings";
+import { Cup, GOLDJAW, LEGS, Streak, blankLog, daily, manner, medalCount, pirates, readLog } from "../src/app/play/davy/tournament";
 
 /** Plays a whole run. `win` decides each bout; `check` sees every screen on the way. */
 function run(seed: string, win: (c: Cup, n: number) => boolean, ship = 0, check: (c: Cup) => void = () => {}) {
@@ -116,4 +117,19 @@ test("saved records survive damage and old formats", () => {
   assert.equal(medalCount(log), 3);
   assert.deepEqual(log.met, ["blades"]);
   assert.equal(log.pirate, 0, "Goldjaw is only playable after a cup");
+});
+
+test("today's three is one duel per stat, the same for everyone, and different tomorrow", () => {
+  assert.deepEqual(daily("2027-01-01"), daily("2027-01-01"));
+  assert.notDeepEqual(daily("2027-01-01"), daily("2027-01-02"));
+  for (let d = 1; d < 29; d++) {
+    const three = daily(`2027-02-${String(d).padStart(2, "0")}`);
+    assert.deepEqual(three.map((t) => roster[t.trial].stat).sort(), [2, 3, 4]);
+    assert.equal(new Set([three[0].player, ...three.map((t) => t.rival)]).size, 4);
+  }
+});
+
+test("damaged options fall back to the defaults", () => {
+  for (const bad of [null, "{", "3", '{"music":9,"speed":0.1,"shake":"no"}']) assert.deepEqual(readSettings(bad), defaults);
+  assert.equal(readSettings('{"speed":0.7,"music":0}').speed, 0.7);
 });

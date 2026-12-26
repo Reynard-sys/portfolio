@@ -4,6 +4,7 @@ import type { Hands } from "./input";
 import type { Mind } from "./mind";
 import type { Hud, Players, Scene } from "./scene";
 import type { Sound } from "./sound";
+import { settings } from "./settings";
 import { Stage, ease, gold, ink, lettering, paper } from "./stage";
 
 export type RunnerHooks = {
@@ -23,6 +24,7 @@ export class Runner {
   private speed = 1;
   private word = "";
   private wordAt = 0;
+  private goal = 0;
   paused = false;
 
   constructor(
@@ -35,7 +37,18 @@ export class Runner {
     private hooks: RunnerHooks,
     /** Tests and demos can drive the left side with a second mind. */
     private pilot?: Mind<Bout>,
+    /** A rematch skips the three-count. */
+    private quick = false,
   ) {}
+  private skip = false;
+  /** 0 to 1: how close the duel is to ending. The band builds with it. */
+  private pressure(goal: number) {
+    const [a, b] = this.bout.score;
+    if (goal < 2) return 0.25 + Math.min(0.5, this.bout.time / 80);
+    const top = Math.max(a, b) / Math.max(1, goal - 1),
+      both = Math.min(a, b) / Math.max(1, goal - 1);
+    return Math.min(1, 0.2 + 0.4 * Math.min(1, top) + 0.4 * Math.min(1, both));
+  }
 
   start() {
     this.last = 0;
@@ -48,6 +61,12 @@ export class Runner {
     this.paused = on;
     this.last = 0;
     this.hands.clear();
+  }
+
+  /** Shake and flash switch, from the pause menu. */
+  calm(on: boolean) {
+    this.stage.calm = on || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.scene.fx.calm = this.stage.calm;
   }
 
   private frame = (now: number) => {
@@ -70,10 +89,11 @@ export class Runner {
     const { bout, scene } = this;
     this.clock += real;
     if (this.phase === "count") {
-      const beat = Math.floor(this.clock / 0.45);
+      const beat = Math.floor(this.clock / 0.45) + (this.quick ? 2 : 0);
       if (beat !== this.called) {
         this.called = beat;
-        if (beat < 3) {
+        if (beat < 3 && this.quick) this.say("");
+        else if (beat < 3) {
           this.say(String(3 - beat));
           this.sound.play("count", 0.6, 1 + beat * 0.06);
         } else {
@@ -89,12 +109,17 @@ export class Runner {
     if (this.phase === "close") {
       const t = this.clock;
       this.speed = t < 0.75 ? 0.22 : ease(this.speed, 1, 6, real);
-      if (t > 2.15) {
+      const pad = this.hands.read(),
+        down = pad.a || pad.b;
+      // A fresh press skips the rest. One held over from the fight does not.
+      const skip = t > 0.9 && down && !this.skip;
+      if (t <= 0.9 || !down) this.skip = down;
+      if (t > 2.15 || skip) {
         this.phase = "over";
         this.hooks.done(bout.verdict!.winner === 0, bout.verdict!.reason);
       }
     }
-    this.debt += real * this.speed;
+    this.debt += real * this.speed * settings.speed;
     let guard = 0;
     while (this.debt >= TICK && guard++ < 24) {
       this.debt -= TICK;
@@ -112,6 +137,7 @@ export class Runner {
       }
     }
     if (guard >= 24) this.debt = 0;
+    this.sound.heat = this.pressure(this.goal);
     scene.step(real * (this.phase === "close" ? Math.max(0.3, this.speed) : 1));
   }
 
@@ -135,7 +161,9 @@ export class Runner {
       const size = Math.min(stage.w * 0.2, stage.h * 0.24, 150) * k * (age > 0.5 ? (0.62 - age) / 0.12 : 1);
       if (size > 1) lettering(c, this.word, stage.w / 2, stage.inset.top + (stage.h - stage.inset.top - stage.inset.bottom) * 0.42, size, this.word === "FIGHT!" ? gold : paper, { edge: ink, tilt: -0.05 });
     }
-    this.hooks.hud(scene.hud(), this.bout.score);
+    const hud = scene.hud();
+    this.goal = hud.goal;
+    this.hooks.hud(hud, this.bout.score);
   }
 }
 

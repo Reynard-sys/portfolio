@@ -297,7 +297,19 @@ export class Streak {
   }
 }
 
+/** Three duels, the same for everyone that day. The first try is the one that counts. */
+export function daily(day: string) {
+  const random = randomStream("daily:" + day);
+  const player = sample(pool, 1, random)[0],
+    rivals = sample(pool.filter((i) => i !== player), 3, random);
+  const bouts = sample([2, 3, 4] as Stat[], 3, random).map((stat) => sample(trialKeys.filter((k) => roster[k].stat === stat), 1, random)[0]);
+  return bouts.map((trial, i) => ({ trial, player, rival: rivals[i], skill: [0.25, 0.45, 0.65][i], seed: `${day}:${i}` }));
+}
+export const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
 export type Log = {
+  /** Today's three: one mark per duel fought, true for a win. */
+  today: { day: string; marks: boolean[] };
   /** Best level beaten per bout: 0 none, 1 Rookie, 2 Rival, 3 Captain. */
   medals: Partial<Record<Trial, number>>;
   streak: number;
@@ -307,7 +319,7 @@ export type Log = {
   pirate: number;
   level: number;
 };
-export const blankLog = (): Log => ({ medals: {}, streak: 0, cups: 0, met: [], pirate: 0, level: 0 });
+export const blankLog = (): Log => ({ today: { day: "", marks: [] }, medals: {}, streak: 0, cups: 0, met: [], pirate: 0, level: 0 });
 /** Storage can hold anything: an older version, a hand edit, half a write. Keep only what makes sense. */
 export function readLog(raw: string | null): Log {
   const log = blankLog();
@@ -324,6 +336,8 @@ export function readLog(raw: string | null): Log {
     log.cups = whole(saved.cups, 1e6);
     log.pirate = whole(saved.pirate, log.cups > 0 ? GOLDJAW : GOLDJAW - 1);
     log.level = whole(saved.level, 2);
+    if (saved.today && typeof saved.today.day === "string" && Array.isArray(saved.today.marks))
+      log.today = { day: saved.today.day.slice(0, 10), marks: saved.today.marks.slice(0, 3).map(Boolean) };
     if (Array.isArray(saved.met)) log.met = trialKeys.filter((k) => saved.met!.includes(k));
   } catch {}
   return log;

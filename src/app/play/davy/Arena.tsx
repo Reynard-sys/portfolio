@@ -8,6 +8,7 @@ import { Cast } from "./core/cast";
 import { Hands } from "./core/input";
 import { Runner } from "./core/runner";
 import type { Hud, Meter } from "./core/scene";
+import { defaults, loadSettings, saveSettings, settings, speeds, type Settings } from "./core/settings";
 import { sound } from "./core/sound";
 import { Stage, useFonts as adoptFonts } from "./core/stage";
 import { Portrait } from "./Portrait";
@@ -24,6 +25,8 @@ export type Match = {
   edge: BoutOptions["edge"];
   /** Shown under the names, for example "Match point". */
   note?: string;
+  /** Straight back in: no three-count. */
+  quick?: boolean;
 };
 const cast = new Cast();
 const muteKey = "arcade:davy:muted";
@@ -52,6 +55,11 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
   const [muted, setMuted] = useState(false);
   const [touch, setTouch] = useState(false);
   const [attempt, retry] = useState(0);
+  const [options, setOptions] = useState<Settings>(defaults);
+  const change = (next: Partial<Settings>) => {
+    setOptions(saveSettings(next));
+    sound.level();
+  };
   const finish = useRef(done);
   finish.current = done;
 
@@ -66,6 +74,8 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
   }, [match.trial]);
 
   useEffect(() => {
+    setOptions(loadSettings());
+    sound.level();
     try {
       const off = localStorage.getItem(muteKey) === "1";
       setMuted(off);
@@ -80,7 +90,8 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
       surface = canvas.current!;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     adoptFonts(document.body);
-    const stage = new Stage(surface, calm);
+    loadSettings();
+    const stage = new Stage(surface, calm || !settings.shake);
     const mine = (hands.current = new Hands(window));
     mine.onDevice = (d) => setTouch((now) => (d === "touch" ? true : d === "keys" || d === "pad" ? false : now));
     const fit = () => {
@@ -116,7 +127,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
       const run = (runner.current = new Runner(bout, mind, scene, stage, mine, sound, {
         hud: (h, score) => draw(h, score),
         done: (won, reason) => finish.current(won, reason),
-      }, second));
+      }, second, match.quick));
       mine.onPause = () => hold(!run.paused);
       setState("ready");
       sound.wake();
@@ -197,11 +208,24 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
     tabIndex: -1,
   });
+  const home = useRef({ x: 0, y: 0, dx: 0, dy: 0 });
   const stick = {
     onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
       sound.wake();
+      // The stick comes to the thumb, not the thumb to the stick.
+      const ring = e.currentTarget.firstElementChild!.getBoundingClientRect(),
+        zone = e.currentTarget.getBoundingClientRect();
+      const hold = (at: number, low: number, high: number, half: number) => Math.max(low + half, Math.min(high - half, at));
+      const x = hold(e.clientX, zone.left, zone.right, ring.width / 2),
+        y = hold(e.clientY, zone.top, zone.bottom, ring.height / 2);
+      const was = home.current.dx || home.current.dy ? home.current : { dx: 0, dy: 0 };
+      const dx = was.dx + x - ring.left - ring.width / 2,
+        dy = was.dy + y - ring.top - ring.height / 2;
+      home.current = { x, y, dx, dy };
+      e.currentTarget.style.setProperty("--dx", dx + "px");
+      e.currentTarget.style.setProperty("--dy", dy + "px");
       steer(e);
     },
     onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
@@ -212,17 +236,14 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   };
   function steer(e: React.PointerEvent<HTMLDivElement>) {
-    const box = e.currentTarget.getBoundingClientRect(),
-      reach = box.width * 0.34;
-    let x = (e.clientX - box.left - box.width / 2) / reach,
-      y = (e.clientY - box.top - box.height / 2) / reach;
+    // Drop the unused axis first, or a diagonal thumb would lose speed.
+    let x = info.move === "y" ? 0 : (e.clientX - home.current.x) / 42,
+      y = info.move === "x" ? 0 : (e.clientY - home.current.y) / 42;
     const far = Math.hypot(x, y);
     if (far > 1) {
       x /= far;
       y /= far;
     }
-    if (info.move === "x") y = 0;
-    if (info.move === "y") x = 0;
     const dead = (n: number) => (Math.abs(n) < 0.22 ? 0 : n);
     if (hands.current) Object.assign(hands.current.touch, { x: dead(x), y: dead(y) });
     e.currentTarget.style.setProperty("--x", String(x));
@@ -243,7 +264,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
   }
 
   return (
-    <div className={s.arena} ref={root} data-touch={touch} data-state={state}>
+    <div className={s.arena} ref={root} data-touch={touch} data-swap={options.swap} data-state={state}>
       <canvas ref={canvas} role="img" aria-label={`${info.name}: ${pirates[match.player][0]} against ${pirates[match.rival][0]}. ${info.goal}`} />
       <div className={s.bar} ref={bar}>
         {([0, 1] as const).map((side) => (
@@ -272,8 +293,8 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
       </div>
       <div className={s.deck} ref={deck}>
         {info.move !== "none" && (
-          <div className={s.stick} data-axis={info.move} {...stick} aria-hidden="true">
-            <i />
+          <div className={s.zone} {...stick} aria-hidden="true">
+            <div className={s.stick} data-axis={info.move}><i /></div>
           </div>
         )}
         <div className={s.pads}>
@@ -306,6 +327,13 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
             <dt>J</dt><dd>{info.a}</dd>
             {info.b && <><dt>K</dt><dd>{info.b}</dd></>}
           </dl>
+          <div className={s.options}>
+            <label>Music <input type="range" min={0} max={1} step={0.1} value={options.music} onChange={(e) => change({ music: Number(e.target.value) })} /></label>
+            <label>Effects <input type="range" min={0} max={1} step={0.1} value={options.effects} onChange={(e) => change({ effects: Number(e.target.value) })} onPointerUp={() => sound.play("hit", 0.6)} /></label>
+            <label>Speed <select value={options.speed} onChange={(e) => change({ speed: Number(e.target.value) })}>{speeds.map((v) => <option key={v} value={v}>{Math.round(v * 100)}%</option>)}</select></label>
+            <label>Shake and flashes <input type="checkbox" checked={options.shake} onChange={(e) => { change({ shake: e.target.checked }); runner.current?.calm(!e.target.checked); }} /></label>
+            {touch && <label>Left-handed <input type="checkbox" checked={options.swap} onChange={(e) => change({ swap: e.target.checked })} /></label>}
+          </div>
           <div className={s.row}>
             <button className={s.hot} onClick={() => hold(false)} autoFocus><Play size={18} /> Keep fighting</button>
             <button onClick={quit}><LogOut size={18} /> {quitLabel}</button>
