@@ -1,6 +1,7 @@
 import type { Pen } from "../cel";
 import { drawGlint } from "./atmosphere";
 import { asOne } from "./ink";
+import { liquidArt } from "./liquid";
 import { fruitFrames } from "./world";
 import { pool } from "../prisonArt";
 import { disc, fill, seg, S, TAU } from "./taleArt";
@@ -12,9 +13,10 @@ export function loadStoryProps() {
     image.src = "/arcade/escape/story/" + name + ".webp";
     return image;
   };
+  Object.assign(liquidArt, { sea: sheet("flow-sea"), venom: sheet("flow-venom"), lava: sheet("flow-lava") });
   return {
     restSnail: sheet("den-den-rest"), phone: sheet("den-den-call"), vivre: sheet("vivre"), treasure: sheet("treasure"), fruits: sheet("fruits"),
-    sea: sheet("flow-sea"), venom: sheet("flow-venom"), lava: sheet("flow-lava"), lever: sheet("gate-lever"), iron: sheet("../hardware"),
+    ...liquidArt, lever: sheet("gate-lever"), iron: sheet("../hardware"),
   };
 }
 export type StoryProps = ReturnType<typeof loadStoryProps>;

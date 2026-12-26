@@ -26,6 +26,7 @@ import { drawPainting, drawConversation, preparePlate } from "./cinema";
 import { inkMarks } from "./tale";
 import { drawForeground, drawLife, drawLifeBehind } from "./life";
 import { loadFrames } from "./frameArt";
+import { flow } from "./liquid";
 import { ABYSS_FLOOR, trailAt } from "./escapes";
 import { awaitFoes, drawFoes, drawJudgment, drawSphinx, drawSurge, stageFoes } from "./foeArt";
 import { drawHero, drawHeroAboard, drawRings, drawSparks, drawBoon } from "./heroArt";
@@ -606,48 +607,11 @@ function drawAbyssRise(c: Pen, g: Run, w: number, t: number, reduce: boolean) {
     c.rect(9880, y - 400, 440, depth + 400);
     c.clip();
   }
-  // Atmospheric scorching dread glow rising above the magma crest
-  const mist = c.createLinearGradient(0, y - 165, 0, y + 12);
-  mist.addColorStop(0, "rgba(110, 20, 88, 0)");
-  mist.addColorStop(0.55, "rgba(196, 36, 56, 0.24)");
-  mist.addColorStop(1, "rgba(255, 118, 38, 0.56)");
+  const mist = c.createLinearGradient(0, y - 120, 0, y + 12);
+  mist.addColorStop(0, "rgba(196, 36, 56, 0)");
+  mist.addColorStop(1, "rgba(255, 98, 38, 0.34)");
   c.fillStyle = mist;
-  c.fillRect(leftX, y - 165, spanW, 177);
-
-  // Deep obsidian-violet Abyss body beneath the crest
-  const body = c.createLinearGradient(0, y, 0, y + depth);
-  body.addColorStop(0, "#ff7828");
-  body.addColorStop(0.05, "#9c184c");
-  body.addColorStop(0.18, "#2d093d");
-  body.addColorStop(0.45, "#0e0318");
-  body.addColorStop(1, "#040108");
-  c.fillStyle = body;
-  c.beginPath();
-  c.moveTo(leftX, y + depth);
-  for (let x = leftX; x <= rightX; x += 36) {
-    const wy = y + (reduce ? 0 : Math.sin(x * 0.022 + t * 4.2) * 8 + Math.cos(x * 0.051 - t * 3.1) * 4);
-    c.lineTo(x, wy);
-  }
-  c.lineTo(rightX, y + depth);
-  c.closePath();
-  c.fill();
-
-  // Scorching incandescent molten crest line
-  c.beginPath();
-  for (let x = leftX; x <= rightX; x += 28) {
-    const wy = y + (reduce ? 0 : Math.sin(x * 0.022 + t * 4.2) * 8 + Math.cos(x * 0.051 - t * 3.1) * 4);
-    if (x === leftX) c.moveTo(x, wy);
-    else c.lineTo(x, wy);
-  }
-  c.strokeStyle = "#ff4e26";
-  c.lineWidth = 14;
-  c.stroke();
-  c.strokeStyle = "#ffbb42";
-  c.lineWidth = 7;
-  c.stroke();
-  c.strokeStyle = "#fff5c4";
-  c.lineWidth = 2.6;
-  c.stroke();
+  c.fillRect(leftX, y - 120, spanW, 132);
 
   // 14+ animated sinuous black Void Tendrils reaching hungrily upward from the magma line!
   const visLeft = Math.max(leftX + 30, g.camX - 80);
@@ -688,6 +652,11 @@ function drawAbyssRise(c: Pen, g: Run, w: number, t: number, reduce: boolean) {
     c.stroke();
     dot(c, tipX, tipY, 2.2, "#ffd08a");
   }
+  // The lava rolls over their roots, so they grow out of it
+  flow(c, "fire", {
+    left: Math.max(leftX, g.camX - 20), right: Math.min(rightX, g.camX + w + 20),
+    y, bottom: y + depth, t, scale: 0.62, strip: 14,
+  });
   c.restore();
 }
 
@@ -1153,9 +1122,10 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
   if (g.venomActive) {
     const m = world.metrics;
     for (const q of g.surges) drawSurge(c, q, g.venomY, g.time, false);
-    box(c, m.shaftLeftX, g.venomY, m.shaftWidth, 960, "#9622bde0");
-    for (let vx = m.shaftLeftX + 20; vx <= m.shaftLeftX + m.shaftWidth - 20; vx += 36)
-      pool(c, vx, g.venomY + Math.sin(t * 4 + vx) * 10, 68, 72, "#ec80ff99");
+    flow(c, "venom", {
+      left: Math.max(m.shaftLeftX, g.camX - 20), right: Math.min(m.shaftLeftX + m.shaftWidth, g.camX + w + 20),
+      y: g.venomY, bottom: g.venomY + 960, t, scale: 0.62, strip: 14,
+    });
   }
 
   // Gameplay particles (dust, spark, silk, ember, ring)

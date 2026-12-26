@@ -10,6 +10,7 @@ import * as film from "./filmArt";
 import { action, flank, onDeck } from "./filmArt";
 import { floors } from "./world";
 import { sheetOf, stamp } from "./frameArt";
+import { flow, type Liquid } from "./liquid";
 
 type Plate = "prison" | "cell" | "ice" | "shaft";
 type Art = PrisonArt & StoryProps & { depths: HTMLImageElement; navy: ShipArt };
@@ -88,71 +89,8 @@ function sparks({ c, t, w, h }: Frame, snow = false, x = w / 2, y = 0) {
   c.restore();
 }
 
-/**
- * Eight drawings of each liquid, stacked in one column and tileable sideways. `surf` is where the
- * surface lies in a drawing, `order` the run of drawings that follow on from each other, and `at`
- * where the big swell stands in each, so it travels at one speed while its shape changes.
- */
-const liquids = {
-  sea: { sheet: "sea", surf: 112, rate: 5, order: [0, 1, 2, 1], at: [0, 24, 26, 24], deep: "#13294b", dim: "#0b1836" },
-  venom: { sheet: "venom", surf: 94, rate: 8, order: [0, 1, 2, 3, 4, 5, 6, 7], at: [0, 0, 0, 0, 0, 0, 0, 0], deep: "#5a2b7c", dim: "#260b3a" },
-  fire: { sheet: "lava", surf: 116, rate: 8, order: [1, 2, 3, 4, 5, 6], at: [0, 58, 80, 10, 8, 62], deep: "#6e1a12", dim: "#3a0b12" },
-} as const;
-const dimmed = new Map<string, HTMLCanvasElement>();
-function inShade(img: HTMLImageElement, color: string) {
-  let copy = dimmed.get(img.src);
-  if (!copy) {
-    copy = document.createElement("canvas");
-    copy.width = img.naturalWidth;
-    copy.height = img.naturalHeight;
-    const g = copy.getContext("2d")!;
-    g.drawImage(img, 0, 0);
-    g.globalCompositeOperation = "source-atop";
-    g.globalAlpha = 0.5;
-    g.fillStyle = color;
-    g.fillRect(0, 0, copy.width, copy.height);
-    dimmed.set(img.src, copy);
-  }
-  return copy;
-}
-
-/** A far row in shadow, the main swell, and a near row. The drawings change on their own beat while the surface rolls under them. */
-function surge(f: Frame, level: number, kind: keyof typeof liquids) {
-  const { c, w, h, t } = f;
-  const { sheet, surf, rate, order, at, deep, dim } = liquids[kind];
-  const img = f.a[sheet];
-  c.fillStyle = deep;
-  if (!img.naturalWidth) {
-    c.fillRect(-20, level, w + 40, h + 150 - level);
-    return;
-  }
-  const tw = img.naturalWidth, th = img.naturalHeight / 8;
-  const rows = [
-    { y: level - 15, size: 0.74, speed: 16, beat: 3, from: inShade(img, dim) },
-    { y: level + 8, size: 1, speed: 34, beat: 0, from: img },
-    { y: level + 92, size: 1.36, speed: 62, beat: 2, from: img },
-  ];
-  rows.forEach(({ y, size, speed, beat, from }, l) => {
-    const i = (Math.floor(t * rate) + beat) % order.length, cel = order[i];
-    const roll = t * speed - at[i] * size + l * 211;
-    c.fillStyle = l ? deep : dim;
-    c.fillRect(-20, y + (th - surf) * size - 10, w + 40, h + 170 - y);
-    const strip = 6;
-    for (let x = -18; x < w + 18; x += strip) {
-      // Crests bunch up and stretch as each long wave passes through.
-      const u = (x - roll + S(x * 0.017 - t * 1.9 + l * 2) * 7) / size;
-      const from0 = ((u % tw) + tw) % tw, wide = Math.min((strip + 1) / size, tw - from0);
-      const lift = (S(x * 0.011 - t * 1.5 + l * 2.2) * 7 + S(x * 0.027 - t * 2.3 + l) * 3) * size;
-      c.drawImage(from, from0, cel * th + 1, wide, th - 2, x, y - surf * size + lift, wide * size, th * size + 12);
-      if (wide * size < strip)
-        c.drawImage(from, 0, cel * th + 1, strip / size - wide + 1, th - 2, x + wide * size - 0.5, y - surf * size + lift, strip - wide * size + 1.5, th * size + 12);
-    }
-  });
-  const depth = c.createLinearGradient(0, level + 60, 0, level + 330);
-  depth.addColorStop(0, dim + "00");
-  depth.addColorStop(1, dim);
-  c.fillStyle = depth;
-  c.fillRect(-20, level + 60, w + 40, h + 120);
+function surge(f: Frame, level: number, kind: Liquid) {
+  flow(f.c, kind, { left: -18, right: f.w + 18, y: level, bottom: f.h + 160, t: f.t });
 }
 
 function searchlight(c: Pen, x: number, y: number, angle: number, length: number) {
