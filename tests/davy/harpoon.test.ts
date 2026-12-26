@@ -4,7 +4,7 @@ import { Harpoon, HarpoonMind, catches, handOf, type Fish } from "../../src/app/
 import { TICK, idlePad, type Pad } from "../../src/app/play/davy/core/bout";
 import { fair } from "./fair";
 
-fair({ Game: Harpoon, Rival: HarpoonMind, more: { fullThrows: (t) => ({ a: t % 1 < 0.6 }), sweep: (t) => ({ a: t % 0.7 < 0.35, y: Math.sin(t * 2) }) } });
+fair({ Game: Harpoon, Rival: HarpoonMind }, { more: { fullThrows: (t) => ({ a: t % 1 < 0.6 }), sweep: (t) => ({ a: t % 0.7 < 0.35, y: Math.sin(t * 2) }) } });
 
 const still = idlePad();
 const run = (bout: Harpoon, seconds: number, left: Partial<Pad> = {}, right: Partial<Pad> = {}) => {

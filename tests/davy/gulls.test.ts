@@ -4,7 +4,7 @@ import { Gulls, GullsMind, roost, type Bird } from "../../src/app/play/davy/bout
 import { TICK, idlePad, type Pad } from "../../src/app/play/davy/core/bout";
 import { fair } from "./fair";
 
-fair({ Game: Gulls, Rival: GullsMind, more: { roam: (t) => ({ a: t % 0.4 < 0.05, x: Math.sin(t * 3), y: Math.cos(t * 2.3) }) } });
+fair({ Game: Gulls, Rival: GullsMind }, { more: { roam: (t) => ({ a: t % 0.4 < 0.05, x: Math.sin(t * 3), y: Math.cos(t * 2.3) }) } });
 
 const still = idlePad();
 const run = (bout: Gulls, seconds: number, left: Partial<Pad> = {}, right: Partial<Pad> = {}) => {

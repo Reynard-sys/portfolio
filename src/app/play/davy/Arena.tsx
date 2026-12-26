@@ -69,7 +69,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     if (on) sound.stopBand();
     else {
       sound.wake();
-      sound.startBand(entry(match.trial).stat - 2);
+      if (!entry(match.trial).quiet) sound.startBand(entry(match.trial).stat - 2);
     }
   }, [match.trial]);
 
@@ -132,7 +132,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
       setState("ready");
       sound.wake();
       sound.heat = 0.2;
-      sound.startBand(info.stat - 2);
+      if (!info.quiet) sound.startBand(info.stat - 2);
       run.start();
       if (process.env.NODE_ENV !== "production") Object.assign(window, { davy: { bout, scene, stage, run } });
     }, () => live && setState("failed"));

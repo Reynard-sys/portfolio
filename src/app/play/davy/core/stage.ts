@@ -289,6 +289,12 @@ export class Effects {
     }
   }
   word(text: string, x: number, y: number, size: number, fill = paper, life = 0.7) {
+    // Two shouts in the same place: the newer one takes it, and a bigger one clears a smaller one nearby.
+    const wide = (n: string, at: number) => n.length * at * 0.36;
+    const near = this.bits.filter((b) => b.kind === "word" && Math.abs(b.x - x) < wide(b.text!, b.size) + wide(text, size) && Math.abs(b.y - y) < (b.size + size) * 0.62);
+    const rival = near.find((b) => b.size > size * 1.4 && b.age < b.life * 0.7);
+    if (rival) y = rival.y + (rival.size + size) * 0.7;
+    this.bits = this.bits.filter((b) => !near.includes(b) || b === rival);
     this.add({ kind: "word", text, x, y, vy: -46, size, life, fill, turn: (Math.random() - 0.5) * 0.16 });
   }
   /** A held drawing that thins out: used for after-images. `draw` gets 1 down to 0. */

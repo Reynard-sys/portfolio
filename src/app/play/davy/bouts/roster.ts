@@ -25,6 +25,8 @@ export type Entry = {
   steer?: string;
   a: string;
   b?: string;
+  /** The bout makes its own rhythm, so the house band stays silent. */
+  quiet?: boolean;
   /** One line a good player would tell a friend. */
   tip: string;
   load: () => Promise<{ default: Kit }>;
@@ -52,13 +54,13 @@ export const roster = {
   climb: { name: "Rigging Race", stat: 3, place: "mast", goal: "Reach the crow's nest first.", move: "x", steer: "Change rope", a: "Climb on the beat", b: "Kick", tip: "Swing onto an updraft and it carries you past them.", load: () => import("./climbScene") },
   harpoon: { name: "Harpoon", stat: 3, place: "sea", goal: "Land the heavier catch.", move: "y", steer: "Aim", a: "Throw (hold: farther)", b: "Yank your line", tip: "Hit the fish they are reeling in and it is yours.", load: () => import("./harpoonScene") },
   gulls: { name: "Gull Whack", stat: 3, place: "harbour", goal: "Whack the most gulls.", move: "xy", steer: "Pick a barrel", a: "Whack", b: "Shoo", tip: "Too far to win the race? Shoo the gull to your side.", load: () => import("./gullsScene") },
-  drums: { name: "War Drums", stat: 3, place: "arena", goal: "Answer their beat. Break them three times.", move: "none", a: "Drum skin", b: "Drum rim", tip: "Rests are harder to answer than speed.", load: () => import("./drumsScene") },
+  drums: { name: "War Drums", quiet: true, stat: 3, place: "arena", goal: "Answer their beat. Break them three times.", move: "none", a: "Drum skin", b: "Drum rim", tip: "Rests are harder to answer than speed.", load: () => import("./drumsScene") },
   // Wits
   broadside: { name: "Broadside", stat: 4, place: "sea", goal: "Sink their ship.", move: "xy", steer: "Sail, and aim the gun", a: "Fire (hold: power)", b: "Shoot it down", tip: "Your last shot leaves a trail. Correct from it, then sail before they correct from theirs.", load: () => import("./broadsideScene") },
   bluff: { name: "Treasure Bluff", stat: 4, place: "tavern", goal: "Take all their dice. Bid what is under both cups.", move: "xy", steer: "Change the bid", a: "Bid", b: "Call the lie", tip: "Every rival has two habits that mean a lie. Find them in the first rounds.", load: () => import("./bluffScene") },
   shells: { name: "Three Cups", stat: 4, place: "harbour", goal: "Follow the pearl, then hide it from them. First to three.", move: "x", steer: "Pick the cups", a: "Swap or choose", b: "Fake, or call stop (once)", tip: "Swap again just as the cups land and they fly.", load: () => import("./shellsScene") },
   cards: { name: "Captain's Cards", stat: 4, place: "tavern", goal: "Win the most gold. The higher card takes the prize.", move: "x", steer: "Pick a card", a: "Play it", b: "Raise (once)", tip: "Raise a prize you do not want, and watch them waste a seven on it.", load: () => import("./cardsScene") },
-  glyphs: { name: "Lost Glyphs", stat: 4, place: "cave", goal: "Remember longer than they do.", move: "xy", steer: "Pick a glyph", a: "Press it", b: "Look again (once)", tip: "Repeat a glyph to trip them.", load: () => import("./glyphsScene") },
+  glyphs: { name: "Lost Glyphs", stat: 4, place: "cave", goal: "Repeat the row, then add one. First to two slabs.", move: "xy", steer: "Pick a glyph", a: "Press it", b: "Peek / Call (peek once)", tip: "Repeats and twin shapes trip them. Call their slip with B.", load: () => import("./glyphsScene") },
   traps: { name: "Booby Deck", stat: 4, place: "deck", goal: "Cross their trapped deck first.", move: "xy", steer: "Pick a plank", a: "Step or set a trap", b: "Tap to test (slow)", tip: "The number says how many traps touch that plank.", load: () => import("./trapsScene") },
   dig: { name: "Dig for Gold", stat: 4, place: "beach", goal: "Haul up three chests first.", move: "xy", steer: "Run", a: "Dig", b: "Shove", tip: "They can read your holes too. Shove them off the chest.", load: () => import("./digScene") },
   fuse: { name: "Short Fuse", stat: 4, place: "hold", goal: "Cut one to three. Do not cut the red one.", move: "none", a: "Cut", b: "Peek, or stop", tip: "A knot drags the next fuse down too. Save your peek for the end.", load: () => import("./fuseScene") },

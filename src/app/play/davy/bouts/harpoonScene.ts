@@ -114,6 +114,8 @@ export class HarpoonScene extends Scene<Harpoon> {
       if (m.act === "fly" || (m.act === "reel" && m.tug > 0)) if (m.tip.y > 0 && Math.random() < dt * 45)
         this.fx.puff(m.tip.x, m.tip.y, 1, 6, 20, "#c9f0ff", "#7cc4ea");
     }
+    for (const f of this.bout.fish) if (f.dart > 0 && f.held === null && Math.random() < dt * 40)
+      this.fx.streaks(f.x - f.way * 40, f.y, 1, f.way > 0 ? Math.PI : 0, 20);
     for (const l of this.leap) l.t += dt;
     for (const l of this.leap) if (l.t >= 0.38) {
       this.pile[l.side].push(l.kind);
@@ -135,8 +137,9 @@ export class HarpoonScene extends Scene<Harpoon> {
           if (x === left) c.moveTo(x, at);
           else c.lineTo(x, at);
         }
-        c.lineTo(right + 30, stage.bottom + 10);
-        c.lineTo(left - 10, stage.bottom + 10);
+        // Each band stops just under the next one, so the sea is not painted five times over.
+        c.lineTo(right + 30, y + 190);
+        c.lineTo(left - 10, y + 190);
         c.closePath();
       };
       shape(c, tone, line, path);
@@ -235,7 +238,6 @@ export class HarpoonScene extends Scene<Harpoon> {
       this.cast.prop(c, name, f.x, f.y, size, { sx: 1 + Math.sin(f.sway * 2) * 0.09, sy: 1 - Math.sin(f.sway * 2) * 0.09 });
       return;
     }
-    if (f.dart > 0) this.fx.streaks(f.x - f.way * 40, f.y, 1, f.way > 0 ? Math.PI : 0, 20);
     this.cast.prop(c, name, f.x, f.y, size, { face: f.way, turn: Math.cos(f.sway) * 0.09 * f.way, sx: 1 + beat * 0.05 });
     if (f.kind === "gold") {
       const k = (this.now * 1.6 + f.id) % 1,

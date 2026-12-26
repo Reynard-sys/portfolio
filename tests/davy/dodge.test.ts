@@ -5,7 +5,7 @@ import { TICK, idlePad, type Pad } from "../../src/app/play/davy/core/bout";
 import { play } from "../davy-lab";
 import { even, fair } from "./fair";
 
-fair({ Game: Dodge, Rival: DodgeMind, longest: 100 });
+fair({ Game: Dodge, Rival: DodgeMind }, { longest: 100 });
 
 const still = idlePad();
 const fresh = () => {

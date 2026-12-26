@@ -154,6 +154,8 @@
   pointer-events: none;
 }
 .hint:empty { display: none; }
+/* On touch the sound and pause buttons sit at the top right: keep the line clear of them. */
+.arena[data-touch="true"] .hint { left: 14px; translate: 0; max-width: calc(100vw - 138px); text-align: left; }
 .tools {
   position: absolute;
   right: max(14px, env(safe-area-inset-right));

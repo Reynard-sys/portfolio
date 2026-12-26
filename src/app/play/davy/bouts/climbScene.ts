@@ -273,12 +273,18 @@ export class ClimbScene extends Scene<Climb> {
   private ropes(c: Pen) {
     const { stage, bout } = this,
       tile = ropeTile();
+    // Nothing hangs above the nest.
+    c.save();
+    c.beginPath();
+    c.rect(stage.left, -rig.top, stage.right - stage.left, rig.top + 10);
+    c.clip();
     for (let r = 0; r < rig.ropes; r++) {
       const danger = bout.blocks.find((b) => b.rope === r && b.wait > 0);
       const x = ropeX(r) + (danger ? Math.sin(this.now * 60) * 3 : 0);
       for (let y = Math.max(Math.floor(stage.top / 150) * 150, -rig.top - 150); y < Math.min(stage.bottom, 0); y += 150)
         c.drawImage(tile, x - 12, y, 24, 151);
     }
+    c.restore();
   }
   private nest(c: Pen, front: boolean) {
     const y = -rig.top - 6;

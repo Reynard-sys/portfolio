@@ -49,7 +49,6 @@ export class DrumsScene extends Scene<Drums> {
     switch (c.kind) {
       case "beat":
         // This bout is its own music. The house band would fight the beat.
-        sound.stopBand();
         this.pulse = 1;
         if (c.power) sound.play(c.x === 0 ? "thud" : "tick", c.x === 0 ? 0.5 : 0.35, c.x === 0 ? 0.6 : 0.7);
         else sound.play("count", 0.4, 1 + (c.x ?? 0) * 0.25);
