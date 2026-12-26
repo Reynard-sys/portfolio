@@ -171,7 +171,7 @@ function StrawHatLayers() {
 
 /**
  * Standalone flying Straw Hat prop (same exact geometry as the logo's hat)
- * for animating Luffy snatching it off the skull and morphing it into his Red 56 Helmet!
+ * for animating Luffy snatching it off the skull and morphing it into his goggles.
  */
 export const DetachableStrawHat = React.memo(function DetachableStrawHat({
   className = "w-52 h-24",

@@ -6,8 +6,17 @@ export const ink = "#211532",
   gold = "#ffcf30";
 export const rad = Math.PI / 180;
 
+// Reuse the fixed ink shapes (dust, glints, speed lines). The bounded
+// cache also handles the few paths with coordinates that change per frame.
+const stamps = new Map<string, Path2D>();
+
 export function path(c: Pen, d: string, fill?: string, weight = 1.6, line = ink) {
-  const p = new Path2D(d);
+  let p = stamps.get(d);
+  if (!p) {
+    p = new Path2D(d);
+    if (stamps.size >= 64) stamps.clear();
+    stamps.set(d, p);
+  }
   if (fill) {
     c.fillStyle = fill;
     c.fill(p);

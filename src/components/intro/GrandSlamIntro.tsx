@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import type { AudioPlaybackState } from "@/lib/siteAudio";
 import { DetachableStrawHat, ExactStrawHatLogo, SunnyShipWheel } from "./IntroAssets";
-import { loadLuffySpriteSheets, releaseLuffySpriteSheets, type LoadedLuffySheets } from "./luffySpriteAtlas";
+import { loadLuffySpriteSheets, type LoadedLuffySheets } from "./luffySpriteAtlas";
 import { clamp } from "./toonHelpers";
 import { DURATION, pace, paintCut, paintSky, SNATCH, WIPE } from "./introCut";
 import { createGlStage, type GlStage } from "@/lib/fx/glStage";
@@ -54,15 +54,13 @@ export function GrandSlamIntro({
   const flyingHatRef = useRef<HTMLDivElement | null>(null);
   const hudSkipRef = useRef<HTMLDivElement | null>(null);
   const [sheets, setSheets] = useState<LoadedLuffySheets | null | undefined>(undefined);
+  const playhead = useRef(0);
   useEffect(() => {
-    if (reducedMotion) return;
-    let alive = true;
-    loadLuffySpriteSheets().then((images) => {
-      if (alive) setSheets(images);
-    });
-    return () => {
-      alive = false;
-    };
+    // The host learns the OS preference after hydration. Check before fetching.
+    if (reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    playhead.current = 0;
+    setSheets(undefined);
+    return loadLuffySpriteSheets(setSheets);
   }, [reducedMotion]);
 
   const [climaxStarted, setClimaxStarted] = useState(false);
@@ -81,7 +79,6 @@ export function GrandSlamIntro({
       perfGuardReleasedRef.current = true;
       endIntroPerfGuard(false);
     }
-    releaseLuffySpriteSheets();
     onFinishRef.current();
   };
 
@@ -91,7 +88,6 @@ export function GrandSlamIntro({
       endIntroPerfGuard(false);
     }
     finishedRef.current = true;
-    releaseLuffySpriteSheets();
     onSkip();
   };
 
@@ -137,8 +133,6 @@ export function GrandSlamIntro({
 
   // Trigger climax once preload reaches threshold (or finish cleanly under reducedMotion)
   useEffect(() => {
-    if (climaxStarted) return;
-
     if (reducedMotion) {
       if (!complete) return;
       const id = window.setTimeout(() => {
@@ -153,6 +147,7 @@ export function GrandSlamIntro({
       completeIntro();
       return;
     }
+    if (climaxStarted) return;
     frozenProgressRef.current = visualProgressRef.current;
     freezeBehindIntro();
     setClimaxStarted(true);
@@ -161,7 +156,7 @@ export function GrandSlamIntro({
   // One sky for the whole intro: paper while loading, then the real thing.
   useEffect(() => {
     const canvas = bgCanvasRef.current;
-    if (!canvas || reducedMotion) return;
+    if (!canvas || reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const sky = createGlStage(canvas, { frag: SKY_ROAD_FRAG, maxDpr: 1.25 });
     skyRef.current = sky;
     return () => {
@@ -174,7 +169,7 @@ export function GrandSlamIntro({
   }, [reducedMotion]);
 
   useEffect(() => {
-    if (climaxStarted) return;
+    if (climaxStarted || reducedMotion) return;
     let raf = 0;
     let previous = 0;
     const began = performance.now();
@@ -197,7 +192,7 @@ export function GrandSlamIntro({
   }, [climaxStarted, isDark, reducedMotion]);
 
   useEffect(() => {
-    if (!climaxStarted || !sheets) return;
+    if (!climaxStarted || !sheets || reducedMotion) return;
     const camera = cameraRef.current;
     const c = fxCanvasRef.current?.getContext("2d");
     const logo = emblemGroupRef.current;
@@ -227,7 +222,10 @@ export function GrandSlamIntro({
     const measure = (): Scene => {
       const w = window.innerWidth,
         h = window.innerHeight;
-      const ratio = getCanvasDpr(1.75);
+      // Keep the cels sharp on small HiDPI displays without allocating a 3x full-screen buffer.
+      const budget = Math.sqrt(5_000_000 / (w * h));
+      const target = sheets.scale < 1 ? Math.min(window.devicePixelRatio || 1, 1.5) : getCanvasDpr(2);
+      const ratio = Math.min(budget, target);
       c.canvas.width = Math.round(w * ratio);
       c.canvas.height = Math.round(h * ratio);
       c.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -248,7 +246,8 @@ export function GrandSlamIntro({
         unit: Math.min(w / 300, h / 395, 2.32),
         fill: frozenProgressRef.current ?? MAX_PRE_IMPACT_PROGRESS,
         dark: isDark,
-        ms: 0,
+        // A theme change can restart this effect after earlier sheets have closed.
+        ms: playhead.current,
       };
     };
     let scene = measure();
@@ -261,10 +260,20 @@ export function GrandSlamIntro({
       raf = 0;
     const frame = (now: number) => {
       if (finishedRef.current) return;
+      if (document.hidden) {
+        previous = now;
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const before = scene.ms;
-      const dt = document.hidden ? 0 : clamp(now - previous, 0, 50);
-      scene.ms += dt * pace(scene.ms);
+      const dt = clamp(now - previous, 0, 50);
+      const next = before + dt * pace(before);
       previous = now;
+      if (!sheets.advance(next)) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      scene.ms = playhead.current = next;
       if (before < SNATCH && scene.ms >= SNATCH) setHatRemoved(true);
       if (before < WIPE && scene.ms >= WIPE) releaseIntroOpaqueGuard();
       paintCut(c, scene, stage, dt);
@@ -276,7 +285,7 @@ export function GrandSlamIntro({
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
     };
-  }, [climaxStarted, isDark, sheets]);
+  }, [climaxStarted, isDark, reducedMotion, sheets]);
 
   const pct = Math.round(clamp(visualProgress) * 100);
 
