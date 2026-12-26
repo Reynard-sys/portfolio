@@ -111,7 +111,7 @@ export default function KingOfTheSeas() {
                     <label key={id} data-on={ship === id}>
                       <input type="radio" name="ship" checked={ship === id} onChange={() => setShip(id)} />
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={`/arcade/king/ship-${id}.webp`} alt="" width={120} height={90} />
+                      <img src={`/arcade/king/ship-${id}.webp`} alt="" width={400} height={240} />
                       <b>{SHIPS[id]}</b>
                     </label>
                   ))}

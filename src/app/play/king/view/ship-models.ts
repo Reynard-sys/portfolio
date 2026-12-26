@@ -11,49 +11,6 @@ export type ShipKind = FoeKind | "trader" | ShipId;
 const wood = 0x9a5529, plank = 0xe2ab63, iron = 0x3a3546, steel = 0x7f8fa6, gold = 0xf7b51e;
 const navy = 0x2358c4, deepNavy = 0x173a86, paleHull = 0xf2f5f8, cream = 0xfff3d9;
 
-/* The player's ships */
-
-/** The Jade Heron, and the Night Heron in violet and gold: a crested heron with gilded wings folded back along the bow. */
-function jadeHeron(kit: Kit, black: boolean) {
-  const jade = black ? 0x6a3fd0 : 0x14a06a, dark = black ? 0x2c1f55 : 0x0b6b4c, pale = black ? gold : 0xfff6df;
-  kit.hull({
-    beam: 1.85, sheer: (t) => wave(t, 1.75, 1.05, 1.75), transom: 0.58, shoulder: 0.48, blunt: 2.1, rake: 1.25,
-    bands: [[0.42, dark], [0.55, gold], [0.86, jade], [1, black ? 0x3b2a78 : pale]], deck: plank, rail: pale, bulwark: 0.42,
-  });
-  kit.ports(0.3, 0.66, black ? 5 : 4, 0.72, 0.17, 0x16302a, gold);
-  kit.dress(-2.3, 1.8);
-  // Stern gallery and a round chart house with a jade cone roof
-  const top = kit.castle(0, 0.25, 1.05, cream, plank, black ? gold : jade);
-  for (const s of [-1, 1]) for (const x of [-4.4, -3.6]) kit.box(x, top - 0.62, s * (x < -4 ? 1.13 : 1.36), 0.42, 0.42, 0.18, 0xffc53d, { heat: 2, line: 0.5 });
-  kit.rod(V(-3.95, top), V(-3.95, top + 0.85), 0.72, cream, {}, 0.72, 10);
-  kit.rod(V(-3.95, top + 0.85), V(-3.95, top + 1.65), 1.02, jade, {}, 0.06, 10);
-  kit.ball(V(-3.95, top + 1.72), 0.16, gold);
-  // Fore deck
-  const fore = kit.castle(0.73, 0.93, 0.62, jade, plank, pale);
-  kit.cannon(V(2.7, fore + 0.24, 0), V(1, 0.05), 0.2, 1, iron, gold);
-  // Figurehead: neck, head, bill and the long crest
-  kit.tube([V(3.9, 1.4), V(4.7, 1.75), V(5.0, 2.6), V(4.75, 3.25), V(5.05, 3.75)], 0.42, cream, {}, 12, 0.72);
-  kit.ball(V(5.2, 3.85), [0.52, 0.4, 0.38], cream);
-  kit.rod(V(5.5, 3.86), V(6.75, 3.55), 0.2, gold, {}, 0.02, 7);
-  for (const s of [-1, 1]) {
-    kit.ball(V(5.42, 3.98, s * 0.33), 0.1, 0x1b1430, { line: 0 }, 6);
-    kit.tube([V(5.1, 4.1, s * 0.14), V(4.5, 4.45, s * 0.3), V(3.75, 4.3, s * 0.55)], 0.13, jade, { line: 0.8 }, 6, 0.15);
-    kit.tube([V(5.0, 3.95, s * 0.26), V(4.45, 4.0, s * 0.48), V(3.9, 3.7, s * 0.75)], 0.11, gold, { line: 0.8 }, 6, 0.15);
-    // Three feathers a side: wide at the bow, so the silhouette from above is an arrowhead with wings.
-    [[3.0, 1.2, 0xffd25e], [2.3, 0.8, gold], [1.55, 0.42, 0xe08c12]].forEach(([length, y, color], i) =>
-      kit.plate([[0, -0.2], [0.25, 0.2], [-length * 0.5, 0.42], [-length, 0.2], [-length * 0.75, -0.12], [-length * 0.4, -0.26]], 0.16, color, {}, (g) =>
-        g.rotateX(s * 1.0).rotateY(s * 0.42).translate(3.9 - i * 0.12, y + 0.55, s * (0.8 + i * 0.1))));
-  }
-  const cell = black ? CELL.heronBlack : CELL.heron;
-  kit.mast(0.95, 0.6, 6.6).nest(0.95, 6.1, black ? gold : wood);
-  kit.sail(0.95, 5.95, 3.35, 2.15, cell, { yard: black ? gold : wood });
-  kit.mast(-1.75, 0.6, 5.3);
-  kit.sail(-1.75, 4.85, 2.45, 1.6, cell, { yard: black ? gold : wood });
-  kit.jib(V(1.1, 5.4), V(4.1, 2.5), V(1.6, 2.4, 0.4), black ? cell : CELL.heronStripe);
-  kit.flag(0.95, 7.55, 2, 0.95, cell).rod(V(0.95, 6.5), V(0.95, 7.6), 0.06, wood, { line: 0.6 });
-  if (black) for (const s of [-1, 1]) kit.lantern(V(-4.75, 2.9, s * 1.1), 0.26);
-}
-
 /* Navy */
 
 const navyBands: [number, number][] = [[0.46, deepNavy], [0.62, paleHull], [0.82, navy], [1, paleHull]];
@@ -361,7 +318,7 @@ function trader(kit: Kit) {
 }
 
 const makers: Record<Exclude<ShipKind, "merry">, (kit: Kit) => void> = {
-  sunny: addSunny, heron: (k) => jadeHeron(k, false), night: (k) => jadeHeron(k, true),
+  sunny: addSunny,
   cutter, brig, mortar, rammer, powder, warship, seaking, turret, axehand, gatekeeper, admiral, reynard, trader,
 };
 

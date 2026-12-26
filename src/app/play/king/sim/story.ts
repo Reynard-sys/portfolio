@@ -49,7 +49,7 @@ export const BOSSES: Record<BossId, { name: string; title: string; portrait: num
   reynard: { name: "Captain Reynard", title: "The Fox of the Crown", portrait: 3, line: "You came all this way for my seat? Then let us make it a story worth telling.", fall: "Ha… Take it. It suits you better, King." },
 };
 /** Looks only: every ship sails and fights the same. */
-export const SHIPS: Record<ShipId, string> = { merry: "Going Merry", sunny: "Thousand Sunny", heron: "Jade Heron", night: "Night Heron" };
+export const SHIPS: Record<ShipId, string> = { merry: "Going Merry", sunny: "Thousand Sunny" };
 /** Shares of his hull at which Reynard stays after sinking the player. */
 export const REYNARD_MARKS = [0.75, 0.5, 0.25];
 export const FORT_BOSS: Partial<Record<IsleModel, BossId>> = {

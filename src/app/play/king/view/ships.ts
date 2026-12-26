@@ -17,7 +17,7 @@ const SINK_TIME = 1.4;
 /** Ships further than this from the hero are off screen. */
 const FAR = 95;
 const CAPACITY: Record<ShipKind, number> = {
-  merry: 1, sunny: 1, heron: 1, night: 1, trader: 8,
+  merry: 1, sunny: 1, trader: 8,
   cutter: 24, brig: 16, mortar: 16, rammer: 16, powder: 16, warship: 10, seaking: 8, turret: 24,
   axehand: 2, gatekeeper: 2, admiral: 2, reynard: 2,
 };
