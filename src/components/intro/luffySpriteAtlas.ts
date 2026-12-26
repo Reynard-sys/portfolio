@@ -131,7 +131,7 @@ export function loadLuffySpriteSheets(onReady: (sheets: LoadedLuffySheets | null
   // Defer requests past React's Strict Mode setup/cleanup pass.
   queueMicrotask(async () => {
     if (signal.aborted) return;
-    if (!compact && await supportsAvif()) extension = ".avif";
+    if (await supportsAvif()) extension = ".avif";
     if (signal.aborted) return;
     Promise.all(Array.from(sheetWindows.keys(), preload)).then(() => {
       if (signal.aborted) return;
