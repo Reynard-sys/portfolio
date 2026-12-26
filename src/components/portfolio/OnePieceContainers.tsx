@@ -4,6 +4,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -158,7 +159,7 @@ export const BountyBoardContainer = memo(function BountyBoardContainer({
         />
       </div>
 
-      <div ref={boardRef} className="op-bounty-board relative p-4 sm:p-6 lg:p-8">
+      <div ref={boardRef} className="op-bounty-board power-rim relative p-4 sm:p-6 lg:p-8">
         <CornerRivet position="tl" isDark={isDark} className="hidden sm:block" />
         <CornerRivet position="tr" isDark={isDark} className="hidden sm:block" />
         <CornerRivet position="bl" isDark={isDark} className="hidden sm:block" />
@@ -332,7 +333,7 @@ export interface LogbookSpread {
   id: string;
   tabLabel: string;
   leftPage: ReactNode;
-  rightPage: ReactNode;
+  rightPage?: ReactNode;
 }
 
 /**
@@ -341,14 +342,12 @@ export interface LogbookSpread {
  * physics, organic non-repeating variations, corner-peel drag, and paper foley.
  */
 export const CaptainLogbookContainer = memo(function CaptainLogbookContainer({
-  isDark,
   spreads,
   soundOn = true,
   armamentOn = false,
   observationOn = false,
   obsBurstKey = 0,
 }: {
-  isDark: boolean;
   spreads: LogbookSpread[];
   soundOn?: boolean;
   armamentOn?: boolean;
@@ -357,7 +356,6 @@ export const CaptainLogbookContainer = memo(function CaptainLogbookContainer({
 }) {
   return (
     <PaperFlipLogbook
-      isDark={isDark}
       spreads={spreads}
       soundOn={soundOn}
       armamentOn={armamentOn}
@@ -367,10 +365,240 @@ export const CaptainLogbookContainer = memo(function CaptainLogbookContainer({
   );
 });
 
+const GRASS_PALETTES = [
+  ["#1f4a50", "#24594a", "#2b6a45"],
+  ["#3b7f42", "#4c913f", "#6aa63f"],
+  ["#5f9f40", "#93bf42", "#b9d04c"],
+] as const;
+
+interface GrassBlade {
+  d: string;
+  fill: string;
+}
+
+function createGrassRng(seed: number) {
+  let s = (seed * 2654435761) | 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), s | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function buildGrassBladePath(
+  x: number,
+  y: number,
+  len: number,
+  wide: number,
+  deg: number,
+  bend: number
+): string {
+  const a = (deg * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const at = (u: number, v: number) =>
+    `${(x + cos * u - sin * v).toFixed(1)} ${(y + sin * u + cos * v).toFixed(1)}`;
+  return `M${at(0, 0)}C${at(len * 0.3, bend * 0.3 - wide)} ${at(len * 0.7, bend * 0.8 - wide * 0.8)} ${at(len, bend)}C${at(len * 0.7, bend * 0.8 + wide * 0.6)} ${at(len * 0.3, bend * 0.3 + wide)} ${at(0, 0)}Z`;
+}
+
+function generatePoneglyphGrassSet(seed: number): {
+  leftFront: GrassBlade[];
+  rightFront: GrassBlade[];
+  leftBack: GrassBlade[];
+  rightBack: GrassBlade[];
+} {
+  const r = createGrassRng(seed + 41);
+  const between = (a: number, b: number) => a + r() * (b - a);
+  const pick = <T,>(list: readonly T[]): T => list[Math.floor(r() * list.length)];
+
+  const leftFront: GrassBlade[] = [];
+  const rightFront: GrassBlade[] = [];
+  const leftBack: GrassBlade[] = [];
+  const rightBack: GrassBlade[] = [];
+
+  // Back shadow fronds peeking behind the stone silhouette (left & chamfered right)
+  for (let i = 0; i < 8; i++) {
+    const t = Math.pow(i / 7, 1.35);
+    leftBack.push({
+      d: buildGrassBladePath(
+        13.5,
+        131 - t * 84,
+        between(20, 36) * (1 - t * 0.42),
+        between(2.2, 3.6),
+        between(-134, -108),
+        between(-6, 4)
+      ),
+      fill: pick(GRASS_PALETTES[0]),
+    });
+  }
+  for (let i = 0; i < 10; i++) {
+    const onChamfer = i < 4;
+    if (onChamfer) {
+      const s = (i + between(0.1, 0.9)) / 4;
+      rightBack.push({
+        d: buildGrassBladePath(
+          41 + s * 26,
+          152 - s * 19.5,
+          between(22, 36),
+          between(2.3, 3.8),
+          between(-72, -46),
+          between(-4, 6)
+        ),
+        fill: pick(GRASS_PALETTES[0]),
+      });
+    } else {
+      const t = Math.pow((i - 4) / 5, 1.35);
+      rightBack.push({
+        d: buildGrassBladePath(
+          66.5,
+          132 - t * 88,
+          between(20, 36) * (1 - t * 0.44),
+          between(2.2, 3.6),
+          between(-70, -44),
+          between(-4, 6)
+        ),
+        fill: pick(GRASS_PALETTES[0]),
+      });
+    }
+  }
+
+  // Front silhouette blades across 3 painterly depth layers (matching glade-grass.webp)
+  for (let layer = 0; layer < 3; layer++) {
+    const palette = GRASS_PALETTES[layer];
+    const layerScale = 1 - layer * 0.14;
+
+    // 1. Left corner & front-left foot blend (viewBox 56 x 144; left edge x=13, bottom y=132)
+    for (let i = 0; i < 10; i++) {
+      const u = (i + between(0.05, 0.95)) / 10;
+      const x = 11 + u * 42;
+      const y = 132 + between(-1, 3);
+      const len = between(22, 42) * layerScale * (0.85 + 0.25 * Math.sin(u * Math.PI));
+      const deg = u < 0.2 ? between(-112, -84) : between(-104, -72);
+      leftFront.push({
+        d: buildGrassBladePath(x, y, len, between(2.0, 3.6), deg, between(-6, 6)),
+        fill: pick(palette),
+      });
+    }
+
+    // 2. Left vertical edge climbing blades (dense at corner, tapering sparse up the border)
+    for (let i = 0; i < 6; i++) {
+      const u = (i + between(0.1, 0.9)) / 6;
+      const t = Math.pow(u, 1.45);
+      const y = 130 - t * 98;
+      const x = 13 + between(-1.4, 1.4);
+      const len = (34 - t * 20) * layerScale * between(0.85, 1.12);
+      // Mostly upward/outward; lower blades occasionally hug just inside the stone rim (safe < 12px)
+      const deg =
+        t < 0.45 && i % 3 === 1 ? between(-85, -76) : between(-116, -90);
+      leftFront.push({
+        d: buildGrassBladePath(x, y, len, between(1.8, 3.2), deg, between(-5, 5)),
+        fill: pick(palette),
+      });
+    }
+
+    // 3. Right front-bottom approach (viewBox 80 x 164; corner at (41,152))
+    for (let i = 0; i < 8; i++) {
+      const u = (i + between(0.05, 0.95)) / 8;
+      const x = 4 + u * 37;
+      const y = 152 + between(-1, 3);
+      const len = between(22, 42) * layerScale;
+      rightFront.push({
+        d: buildGrassBladePath(
+          x,
+          y,
+          len,
+          between(2.0, 3.6),
+          between(-108, -70),
+          between(-6, 6)
+        ),
+        fill: pick(palette),
+      });
+    }
+
+    // 4. Chamfered diagonal base trace: exact line from (41, 152) to (67, 132.5)
+    for (let i = 0; i < 9; i++) {
+      const s = (i + between(0.05, 0.95)) / 9;
+      const x = 41 + s * 26;
+      const y = 152 - s * 19.5 + between(-1, 2.2);
+      const len = between(22, 38) * layerScale * (1 - s * 0.14);
+      const deg = between(-108, -64);
+      rightFront.push({
+        d: buildGrassBladePath(x, y, len, between(2.0, 3.5), deg, between(-6, 6)),
+        fill: pick(palette),
+      });
+    }
+
+    // 5. Back-right vertical side climbing blades from (67, 132.5) upward
+    for (let i = 0; i < 7; i++) {
+      const u = (i + between(0.1, 0.9)) / 7;
+      const t = Math.pow(u, 1.45);
+      const y = 132 - t * 102;
+      const x = 67 + between(-1.4, 1.4);
+      const len = (34 - t * 21) * layerScale * between(0.85, 1.12);
+      const deg =
+        i % 3 === 0 ? between(-112, -96) : between(-94, -64);
+      rightFront.push({
+        d: buildGrassBladePath(x, y, len, between(1.8, 3.2), deg, between(-5, 5)),
+        fill: pick(palette),
+      });
+    }
+  }
+
+  return { leftFront, rightFront, leftBack, rightBack };
+}
+
+const PoneglyphGrassLayer = memo(function PoneglyphGrassLayer({
+  seed,
+  sideFace,
+  layer,
+}: {
+  seed: number;
+  sideFace: "left" | "right";
+  layer: "back" | "front";
+}) {
+  const blades = useMemo(() => generatePoneglyphGrassSet(seed), [seed]);
+  const leftPaths = layer === "back" ? blades.leftBack : blades.leftFront;
+  const rightPaths = layer === "back" ? blades.rightBack : blades.rightFront;
+
+  return (
+    <div
+      aria-hidden="true"
+      data-side={sideFace}
+      style={{ "--glyph-shift": seed } as CSSProperties}
+      className={
+        layer === "back" ? "op-poneglyph-grass-back" : "op-poneglyph-grass"
+      }
+    >
+      {layer === "front" ? (
+        <div className="op-poneglyph-grass-strip" />
+      ) : null}
+      <svg
+        viewBox="0 0 56 144"
+        fill="none"
+        className="op-poneglyph-grass-left"
+      >
+        {leftPaths.map((blade, idx) => (
+          <path key={idx} d={blade.d} fill={blade.fill} />
+        ))}
+      </svg>
+      <svg
+        viewBox="0 0 80 164"
+        fill="none"
+        className="op-poneglyph-grass-chamfer"
+      >
+        {rightPaths.map((blade, idx) => (
+          <path key={idx} d={blade.d} fill={blade.fill} />
+        ))}
+      </svg>
+    </div>
+  );
+});
+
 /**
  * 4. Road Poneglyph: a great cut cube of slate-blue stone standing in the grass.
- * The bezel is clipped to the cube's outline (front plus one receding side), so
- * Gear 2–5 and Haki rims and glows hug the whole block.
+ * The bezel is clipped to the cube's outline (front plus subtle top and receding
+ * side), so Gear 2–5 and Haki rims and glows hug the whole block.
  */
 export const PoneglyphSlab = memo(function PoneglyphSlab({
   isDark,
@@ -450,13 +678,24 @@ export const PoneglyphSlab = memo(function PoneglyphSlab({
     <div
       style={{ contain: "layout style" }}
       data-relief-tilt={observationOn ? undefined : ""}
-      className="g3-stack-item relative h-full"
+      data-side={sideFace}
+      className="op-poneglyph-wrap g3-stack-item relative h-full"
     >
+      <div
+        aria-hidden="true"
+        data-side={sideFace}
+        className="op-poneglyph-ground-shadow"
+      >
+        <span className="op-poneglyph-shadow-pool" />
+        <span className="op-poneglyph-shadow-front" />
+        <span className="op-poneglyph-shadow-chamfer" />
+      </div>
+      <PoneglyphGrassLayer seed={glyphSeed} sideFace={sideFace} layer="back" />
       <article
         ref={slabRef}
         data-dominion=""
         data-side={sideFace}
-        className={`op-poneglyph-frame rubber-card gear-reactive-frame relative h-full ${
+        className={`op-poneglyph-frame rubber-card gear-reactive-frame relative z-[2] h-full ${
           armamentOn
             ? "haki-armament-surface"
             : observationOn
@@ -465,36 +704,39 @@ export const PoneglyphSlab = memo(function PoneglyphSlab({
         } ${className}`}
       >
         <div className="op-poneglyph-bezel relative h-full">
-          <div aria-hidden="true" className="op-poneglyph-side" />
-          <div
-            data-phase={phase}
-            style={{ "--glyph-shift": glyphSeed } as CSSProperties}
-            className="op-poneglyph-slab relative flex h-full flex-col overflow-hidden"
-          >
-            {(["body", "last"] as const).map((row) => (
-              <div key={row} aria-hidden="true" data-row={row} className="op-poneglyph-script">
-                <div className="op-poneglyph-carving absolute inset-0" />
-                <div className="op-poneglyph-glow absolute inset-0" />
-              </div>
-            ))}
-            <ArmamentShineOverlay active={armamentOn} variant="card" />
-            <ObservationFutureSightOverlay
-              active={observationOn && !armamentOn}
-              burstKey={obsBurstKey}
-            />
-
-            {/* Always laid out, so deciphering never shifts the page */}
+          <div className="op-poneglyph-core relative flex h-full flex-col">
+            <div aria-hidden="true" className="op-poneglyph-side" />
+            <div aria-hidden="true" className="op-poneglyph-top" />
             <div
-              className={`op-poneglyph-plate relative z-10 flex min-h-[220px] flex-1 flex-col p-4 sm:p-5 ${
-                armamentOn ? "border-2 border-[#FBBF24]/55 bg-black/45" : ""
-              } ${phase === "revealed" ? "op-poneglyph-revealed" : "invisible"}`}
+              data-phase={phase}
+              style={{ "--glyph-shift": glyphSeed } as CSSProperties}
+              className="op-poneglyph-slab relative z-[3] flex flex-1 flex-col overflow-hidden"
             >
-              {children}
+              {(["body", "last"] as const).map((row) => (
+                <div key={row} aria-hidden="true" data-row={row} className="op-poneglyph-script">
+                  <div className="op-poneglyph-carving absolute inset-0" />
+                  <div className="op-poneglyph-glow absolute inset-0" />
+                </div>
+              ))}
+              <ArmamentShineOverlay active={armamentOn} variant="card" />
+              <ObservationFutureSightOverlay
+                active={observationOn && !armamentOn}
+                burstKey={obsBurstKey}
+              />
+
+              {/* Always laid out, so deciphering never shifts the page */}
+              <div
+                className={`op-poneglyph-plate relative z-10 flex min-h-[220px] flex-1 flex-col p-4 sm:p-5 ${
+                  armamentOn ? "border-2 border-[#FBBF24]/55 bg-black/45" : ""
+                } ${phase === "revealed" ? "op-poneglyph-revealed" : "invisible"}`}
+              >
+                {children}
+              </div>
             </div>
           </div>
         </div>
       </article>
-      <div aria-hidden="true" className="op-poneglyph-grass" />
+      <PoneglyphGrassLayer seed={glyphSeed} sideFace={sideFace} layer="front" />
     </div>
   );
 });

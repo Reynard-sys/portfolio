@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { getAmbientFrameIntervalMs, getPerfTier } from "@/lib/perfProfile";
+import { getAmbientFrameIntervalMs, getDetailTier } from "@/lib/perfProfile";
 import {
   createAtmosphereState,
   createOcean,
@@ -183,7 +183,7 @@ export function mountWanoArcade(
   }
 ): WanoArcadeHandle | null {
   if (typeof window === "undefined" || !window.WebGLRenderingContext) return null;
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({

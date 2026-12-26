@@ -423,9 +423,43 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
-/* The intro plays once a visit. Hidden before React hydrates, so it never flashes. */
+/* The loading screen is part of the served page, so it is the first thing painted on every
+   load. Hidden once it has played, as moving between pages keeps the document. */
 html[data-intro-seen] [data-site-intro] {
   display: none;
+}
+html:has([data-site-intro]):not([data-intro-seen]) body {
+  overflow: hidden;
+}
+[data-site-intro] {
+  --intro-paper: #fcfbf8;
+  --intro-track: #ffffff;
+  --intro-fill: #d91b7a;
+  --intro-shine: #fbbf24;
+  --intro-shadow: #c4b5fd;
+}
+[data-theme="blackbeard"] [data-site-intro] {
+  --intro-paper: #08050e;
+  --intro-track: #f5f2ff;
+  --intro-fill: #f59e0b;
+  --intro-shine: #a855f7;
+  --intro-shadow: #4c1d95;
+}
+[data-intro-wheel] {
+  animation: intro-wheel 2.6s linear infinite;
+}
+html[data-intro-live] [data-intro-wheel] {
+  animation: none;
+}
+@keyframes intro-wheel {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-intro-wheel] {
+    animation: none;
+  }
 }
 
 button,
@@ -1293,6 +1327,16 @@ a {
   animation-delay: 115ms;
 }
 
+/* The giant size is the effect, so nothing casts the cel shadow in Gear 3 */
+[data-gear="3"] {
+  --color-shadow-cel: transparent;
+  --sk-sh: 0 0 0 transparent;
+  --sk-btn-sh: 0 0 0 transparent;
+  --sk-alt-sh: 0 0 0 transparent;
+}
+[data-gear="3"] :is(.poneglyph-slab, .op-dispatch-panel) {
+  box-shadow: none;
+}
 [data-gear="3"] .gear-scalable-copy {
   font-size: 1.26rem;
   line-height: 1.62;
@@ -1618,34 +1662,6 @@ a {
   isolation: isolate;
 }
 
-/* During hover the release canvas sits between section backgrounds and
-   project content. The full activation still plays above the masthead. */
-.dominion-field[data-egghead] {
-  z-index: 1;
-}
-
-.dominion-field[data-egghead] ~ main .voyage-content {
-  position: relative;
-  z-index: 2;
-}
-
-.dominion-field[data-egghead] ~ main [data-dominion]:not([data-egghead-source])::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 25;
-  border-radius: inherit;
-  background: #ff543c42;
-  pointer-events: none;
-}
-
-.dominion-field[data-egghead] ~ main .voyage-content > :first-child:has(h2) {
-  --egghead-paper: color-mix(in srgb, var(--color-bg-canvas) 87%, #ff5930);
-  background: var(--egghead-paper);
-  box-shadow: 0 0 0 12px var(--egghead-paper);
-  border-radius: 8px;
-}
-
 /* Keep a quiet contour for keyboard, touch and reduced motion. */
 [data-haki="conqueror"] :is([data-dominion="poster"], [data-dominion="detail"],
   [data-dominion]:focus-visible, [data-dominion]:active) {
@@ -1676,7 +1692,7 @@ a {
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 36;
+  z-index: 34;
   pointer-events: none;
 }
 
@@ -1771,7 +1787,8 @@ a {
   }
 }
 
-.haki-armament-surface {
+.haki-armament-surface,
+[data-haki="armament"] .power-frame {
   background: linear-gradient(
     138deg,
     #271b3d 0%,
@@ -1796,7 +1813,8 @@ a {
 
 /* Dark Mode (Blackbeard Eclipse): Shift dramatically from matte purple-ink cards
    to mirror-lacquered pitch obsidian steel framed in blazing Molten Ryuo Gold & Chrome! */
-[data-theme="blackbeard"] .haki-armament-surface {
+[data-theme="blackbeard"] .haki-armament-surface,
+[data-theme="blackbeard"] [data-haki="armament"] .power-frame {
   background: linear-gradient(
     135deg,
     #312648 0%,
@@ -1972,7 +1990,8 @@ a {
   100% { transform: rotate(360deg); }
 }
 
-.haki-observation-surface {
+.haki-observation-surface,
+[data-haki="observation"] .power-frame {
   border-color: #d91b7a !important;
   box-shadow:
     0 0 0 2px rgba(217, 27, 122, 0.35),
@@ -1990,6 +2009,33 @@ a {
 .haki-obs-reticle-spin {
   animation: haki-reticle-spin 6s linear infinite;
 }
+
+/* Containers without Haki markup of their own */
+[data-haki="armament"] .power-frame {
+  --color-text-primary: #f8f6ff;
+  --color-text-muted: #cdbfe8;
+  --color-accent-primary: #fde047;
+  --color-on-accent-primary: #1b1136;
+  --color-stroke-ink: #a855f7;
+  --color-bg-surface: #1b122b;
+  --color-bg-surface-alt: #2b1e42;
+  --color-stroke-subtle: rgba(168, 85, 247, 0.4);
+  --paper-ink: #f8f6ff;
+  --paper-soft: #cdbfe8;
+  --paper-line: rgba(255, 255, 255, 0.22);
+}
+/* Big or oddly shaped things keep their own border and shadow, and take the power as an outline */
+.power-rim {
+  outline: 0 solid transparent;
+  transition: outline-color 200ms var(--ease-out);
+}
+[data-gear="2"] .power-rim { outline: 3px solid #e11d48; }
+[data-gear="3"] .power-rim { outline: 6px solid #d97706; }
+[data-gear="4"] .power-rim { outline: 4px solid #dc2626; }
+[data-gear="5"] .power-rim { outline: 4px solid #fffef9; }
+[data-haki="observation"] .power-rim { outline: 3px solid #d91b7a; }
+[data-haki="armament"] .power-rim { outline: 4px solid #a855f7; }
+[data-haki="conqueror"] .power-rim { outline: 3px solid #ed1641; }
 
 /* =========================================================
    ROUND 3: GEAR 5 ELASTIC SCROLL PHYSICS & BOUNCY REVEALS
@@ -2676,17 +2722,13 @@ section[data-in-view="false"] *::after,
     0 10px 20px rgba(0, 0, 0, 0.28);
 }
 
-[data-theme="blackbeard"] .op-logbook-spread-stack {
-  box-shadow:
-    -6px 5px 0 -1px #574633,
-    -6px 5px 0 0 #291f15,
-    -3px 3px 0 -1px #6e5941,
-    6px 5px 0 -1px #574633,
-    6px 5px 0 0 #291f15,
-    3px 3px 0 -1px #6e5941,
-    0 6px 0 -1px #4c3d2c,
-    0 7px 0 0 #1f1710,
-    0 14px 28px rgba(0, 0, 0, 0.78);
+@media (max-width: 1023.98px) {
+  .op-logbook-spread-stack {
+    box-shadow:
+      3px 3px 0 -0.5px #e7dec8,
+      3px 3px 0 0.5px #8c7a5b,
+      0 8px 16px rgba(0, 0, 0, 0.24);
+  }
 }
 
 .op-logbook-page {
@@ -2699,54 +2741,6 @@ section[data-in-view="false"] *::after,
   background-size: 100% 28px;
 }
 
-[data-theme="blackbeard"] .op-logbook-page {
-  background-color: #272019;
-  background-image:
-    linear-gradient(
-      to bottom,
-      transparent 27px,
-      rgba(218, 189, 140, 0.11) 28px
-    );
-  background-size: 100% 28px;
-  color: #f6eedc;
-}
-
-[data-theme="blackbeard"] .op-logbook-page-left {
-  background-image:
-    linear-gradient(
-      to right,
-      rgba(12, 8, 4, 0.26) 0%,
-      rgba(255, 232, 192, 0.04) 22%,
-      rgba(255, 236, 200, 0.06) 56%,
-      rgba(12, 8, 4, 0.2) 86%,
-      rgba(6, 3, 1, 0.55) 100%
-    ),
-    linear-gradient(
-      to bottom,
-      transparent 27px,
-      rgba(218, 189, 140, 0.11) 28px
-    );
-  background-size: 100% 100%, 100% 28px;
-}
-
-[data-theme="blackbeard"] .op-logbook-page-right {
-  background-image:
-    linear-gradient(
-      to left,
-      rgba(12, 8, 4, 0.26) 0%,
-      rgba(255, 232, 192, 0.04) 22%,
-      rgba(255, 236, 200, 0.06) 56%,
-      rgba(12, 8, 4, 0.2) 86%,
-      rgba(6, 3, 1, 0.55) 100%
-    ),
-    linear-gradient(
-      to bottom,
-      transparent 27px,
-      rgba(218, 189, 140, 0.11) 28px
-    );
-  background-size: 100% 100%, 100% 28px;
-}
-
 .op-logbook-cover.haki-armament-surface .op-logbook-page {
   background-color: #0e0918;
   background-image: linear-gradient(
@@ -2757,38 +2751,64 @@ section[data-in-view="false"] *::after,
   color: #f8f6ff;
 }
 
-/* 3. Carved Road Poneglyph Monolith (Double-Bevel Chamfered Stone Stele)
-   Outer .op-poneglyph-frame carries Gear/Haki dropshadows & animations while
-   .op-poneglyph-bezel provides a true 3px–4.5px chamfered stone rim that NEVER gets clipped! */
+/* Night dims the journal's paper like the bounty posters': same ink, lower light. */
+[data-theme="blackbeard"] .op-logbook-cover:not(.haki-armament-surface) .op-logbook-spread-stack {
+  --color-text-primary: #1b1136;
+  --color-text-muted: #4a3d63;
+  --color-accent-primary: #5b21b6;
+  --color-on-accent-primary: #ffffff;
+  --color-stroke-ink: #1b1136;
+  --color-stroke-subtle: rgba(27, 17, 54, 0.22);
+  --color-bg-surface: #f7f0df;
+  --color-bg-surface-alt: #eae1cd;
+  --color-bg-canvas: #efe7d5;
+}
+[data-theme="blackbeard"] .op-logbook-cover:not(.haki-armament-surface) .op-logbook-page {
+  background-color: #efe7d5;
+  color: #1b1136;
+}
+
+/* 3. Carved Road Poneglyph Monolith (Light 3D Chamfered Stone Stele)
+   Outer .op-poneglyph-wrap shares depth metrics across stone, shadow & grass;
+   .op-poneglyph-frame carries Gear/Haki dropshadows & animations while
+   .op-poneglyph-bezel provides a true chamfered stone rim that NEVER gets clipped! */
+.op-poneglyph-wrap,
+.op-poneglyph-frame {
+  --poneglyph-depth: 16px;
+  --poneglyph-top: calc(var(--poneglyph-depth) * 0.5);
+  --poneglyph-bot: calc(var(--poneglyph-depth) * 0.75);
+  --poneglyph-tl: calc(var(--poneglyph-depth) * 1.25);
+}
+@media (min-width: 640px) {
+  .op-poneglyph-wrap,
+  .op-poneglyph-frame {
+    --poneglyph-depth: 26px;
+  }
+}
+
 .op-poneglyph-frame {
   --poneglyph-rim: #1c2444;
   --poneglyph-rim-pad: 2.5px;
-  --poneglyph-depth: 20px;
-  /* Outline of the cube: front face, then a side that recedes to the right */
+  /* Light 3D monolith outline: front face + subtle top plane + receding side face */
   --poneglyph-clip: polygon(
-    0 0,
-    calc(100% - var(--poneglyph-depth)) 0,
-    100% calc(var(--poneglyph-depth) * 0.6),
-    100% calc(100% - var(--poneglyph-depth) * 0.4),
+    0 var(--poneglyph-top),
+    var(--poneglyph-tl) 0,
+    100% 0,
+    100% calc(100% - var(--poneglyph-bot)),
     calc(100% - var(--poneglyph-depth)) 100%,
     0 100%
   );
-  filter: drop-shadow(0 16px 12px rgba(12, 18, 44, 0.5));
+  filter: drop-shadow(0 6px 8px rgba(12, 18, 44, 0.34));
   transition: transform 340ms var(--ease-boing), filter 220ms var(--ease-out);
-}
-@media (min-width: 640px) {
-  .op-poneglyph-frame {
-    --poneglyph-depth: 42px;
-  }
 }
 .op-poneglyph-frame[data-side="left"] {
   --poneglyph-clip: polygon(
-    var(--poneglyph-depth) 0,
-    100% 0,
+    0 0,
+    calc(100% - var(--poneglyph-tl)) 0,
+    100% var(--poneglyph-top),
     100% 100%,
     var(--poneglyph-depth) 100%,
-    0 calc(100% - var(--poneglyph-depth) * 0.4),
-    0 calc(var(--poneglyph-depth) * 0.6)
+    0 calc(100% - var(--poneglyph-bot))
   );
 }
 
@@ -2822,13 +2842,17 @@ section[data-in-view="false"] *::after,
   transition: background-color 220ms var(--ease-out);
 }
 
+.op-poneglyph-core {
+  clip-path: var(--poneglyph-clip);
+}
+
 .op-poneglyph-slab {
   color: #f5f2ff;
 }
 
 [data-theme="blackbeard"] .op-poneglyph-frame {
   --poneglyph-rim: #5d6b9e;
-  filter: drop-shadow(0 18px 14px rgba(2, 3, 12, 0.75));
+  filter: drop-shadow(0 8px 10px rgba(2, 3, 12, 0.55));
 }
 
 /* Road Poneglyph Gear & Haki Bezel Overrides */
@@ -2918,10 +2942,6 @@ section[data-in-view="false"] *::after,
 
 [data-haki="conqueror"] .op-poneglyph-frame:is(:focus-visible, :active, [data-egghead-source]) {
   --poneglyph-rim: #ed1641;
-}
-
-.dominion-field[data-egghead] ~ main .op-poneglyph-frame:not([data-egghead-source])::after {
-  clip-path: var(--poneglyph-clip);
 }
 
 /* 6. Den Den Mushi Signal Station Console */
@@ -3128,11 +3148,6 @@ section[data-in-view="false"] *::after,
   background-size: 160px 160px;
 }
 
-[data-theme="blackbeard"] .op-paper-grain {
-  opacity: 0.06;
-  mix-blend-mode: screen;
-}
-
 /* Natural subtle page curvature shading dipping down into the center spine */
 .op-page-inner-curve-left {
   background: linear-gradient(
@@ -3152,24 +3167,6 @@ section[data-in-view="false"] *::after,
   );
 }
 
-[data-theme="blackbeard"] .op-page-inner-curve-left {
-  background: linear-gradient(
-    to right,
-    transparent 0%,
-    rgba(10, 6, 2, 0.24) 48%,
-    rgba(4, 2, 1, 0.62) 100%
-  );
-}
-
-[data-theme="blackbeard"] .op-page-inner-curve-right {
-  background: linear-gradient(
-    to left,
-    transparent 0%,
-    rgba(10, 6, 2, 0.24) 48%,
-    rgba(4, 2, 1, 0.62) 100%
-  );
-}
-
 /* Recessed center binding crease + subtle stitched seam */
 .op-logbook-spine-gutter {
   background: linear-gradient(
@@ -3178,17 +3175,6 @@ section[data-in-view="false"] *::after,
     rgba(45, 25, 10, 0.12) 34%,
     rgba(28, 14, 5, 0.28) 50%,
     rgba(45, 25, 10, 0.12) 66%,
-    transparent 100%
-  );
-}
-
-[data-theme="blackbeard"] .op-logbook-spine-gutter {
-  background: linear-gradient(
-    to right,
-    transparent 0%,
-    rgba(8, 4, 2, 0.36) 28%,
-    rgba(3, 1, 0, 0.8) 50%,
-    rgba(8, 4, 2, 0.36) 72%,
     transparent 100%
   );
 }
@@ -3205,17 +3191,6 @@ section[data-in-view="false"] *::after,
   );
 }
 
-[data-theme="blackbeard"] .op-logbook-spine-dynamic {
-  background: linear-gradient(
-    to right,
-    transparent 0%,
-    rgba(8, 4, 2, 0.5) 38%,
-    rgba(0, 0, 0, 0.82) 50%,
-    rgba(8, 4, 2, 0.5) 62%,
-    transparent 100%
-  );
-}
-
 /* Narrow center stitch valley overlaid at the spine so turning pages stay visibly sewn in */
 .op-logbook-spine-seam {
   background: linear-gradient(
@@ -3226,28 +3201,6 @@ section[data-in-view="false"] *::after,
     rgba(35, 18, 8, 0.14) 70%,
     transparent 100%
   );
-}
-
-[data-theme="blackbeard"] .op-logbook-spine-seam {
-  background:
-    repeating-linear-gradient(
-      to bottom,
-      transparent 0px,
-      transparent 16px,
-      rgba(212, 163, 89, 0.32) 16px,
-      rgba(212, 163, 89, 0.32) 22px
-    ),
-    linear-gradient(
-      to right,
-      transparent 0%,
-      rgba(8, 4, 2, 0.45) 30%,
-      rgba(0, 0, 0, 0.82) 50%,
-      rgba(8, 4, 2, 0.45) 70%,
-      transparent 100%
-    );
-  background-size: 1px 100%, 100% 100%;
-  background-position: center, center;
-  background-repeat: no-repeat;
 }
 
 /* Multi-sheet layered paper stack striations along outer left/right book margins */
@@ -3274,24 +3227,9 @@ section[data-in-view="false"] *::after,
   box-shadow: 2px 2px 6px rgba(27, 17, 54, 0.18);
 }
 
-[data-theme="blackbeard"] .op-paper-stack-edge {
-  background-image: repeating-linear-gradient(
-    to right,
-    #7f694e 0px,
-    #7f694e 1px,
-    #3d3021 1px,
-    #3d3021 2px
-  );
-  border-color: rgba(186, 152, 108, 0.55);
-}
-
 /* Per-strip composite-only paper shading & overhead lamp specular sheen */
 .op-paper-strip-shade {
   background-color: #2f1b0a;
-}
-
-[data-theme="blackbeard"] .op-paper-strip-shade {
-  background-color: #090502;
 }
 
 .op-paper-strip-sheen {
@@ -3300,15 +3238,6 @@ section[data-in-view="false"] *::after,
     rgba(255, 254, 248, 0.94) 0%,
     rgba(255, 251, 238, 0.82) 52%,
     rgba(255, 253, 246, 0.9) 100%
-  );
-}
-
-[data-theme="blackbeard"] .op-paper-strip-sheen {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 232, 194, 0.34) 0%,
-    rgba(245, 196, 118, 0.2) 52%,
-    rgba(255, 226, 180, 0.28) 100%
   );
 }
 
@@ -3321,16 +3250,6 @@ section[data-in-view="false"] *::after,
 .op-paper-outer-edge-left {
   box-shadow: inset 2px 0 0 rgba(255, 252, 240, 0.9),
     inset 3px 0 0 rgba(122, 92, 58, 0.35);
-}
-
-[data-theme="blackbeard"] .op-paper-outer-edge-right {
-  box-shadow: inset -2px 0 0 rgba(226, 196, 150, 0.65),
-    inset -3px 0 0 rgba(92, 68, 42, 0.55);
-}
-
-[data-theme="blackbeard"] .op-paper-outer-edge-left {
-  box-shadow: inset 2px 0 0 rgba(226, 196, 150, 0.65),
-    inset 3px 0 0 rgba(92, 68, 42, 0.55);
 }
 
 /* Dynamic cast shadows sweeping across the underlying left & right pages */
@@ -3739,10 +3658,11 @@ section[data-in-view="false"] *::after,
   background-blend-mode: normal, hard-light, normal;
 }
 
-/* Poneglyph: a cut cube of slate-blue stone, script inside a plain margin */
+/* Poneglyph: a light 3D cut block of slate-blue stone, script inside a plain margin */
 .op-poneglyph-bezel {
   container: poneglyph / inline-size;
 }
+.op-poneglyph-top,
 .op-poneglyph-side,
 .op-poneglyph-slab {
   --stone: #6474a6;
@@ -3751,7 +3671,7 @@ section[data-in-view="false"] *::after,
   --cell: 36px;
   --gutter: 0px;
   --script-w: round(down, 100% - 36px, var(--cell));
-  margin-right: var(--poneglyph-depth);
+  margin: var(--poneglyph-top) var(--poneglyph-depth) 0 0;
   padding-block: calc(19px + var(--cell) * 2) calc(46px + var(--cell));
   background:
     radial-gradient(ellipse 70% 46% at 50% 0%, rgba(255, 238, 150, 0.2) 0%, rgba(255, 238, 150, 0) 100%),
@@ -3759,10 +3679,15 @@ section[data-in-view="false"] *::after,
     url("/textures/poneglyph.webp") 0 0 / 512px,
     var(--stone);
   background-blend-mode: normal, normal, hard-light, normal;
-  box-shadow: inset 0 2px 0 rgba(214, 224, 255, 0.6);
+  box-shadow:
+    inset 0 2px 0 rgba(214, 224, 255, 0.6),
+    inset -1px 0 0 rgba(200, 214, 255, 0.28);
 }
 [data-side="left"] .op-poneglyph-slab {
-  margin: 0 0 0 var(--poneglyph-depth);
+  margin: var(--poneglyph-top) 0 0 var(--poneglyph-depth);
+  box-shadow:
+    inset 0 2px 0 rgba(214, 224, 255, 0.6),
+    inset 1px 0 0 rgba(200, 214, 255, 0.28);
 }
 @container poneglyph (min-width: 500px) {
   .op-poneglyph-slab {
@@ -3770,29 +3695,71 @@ section[data-in-view="false"] *::after,
     --gutter: var(--cell);
   }
 }
-.op-poneglyph-side {
+.op-poneglyph-top {
   position: absolute;
-  inset: var(--poneglyph-rim-pad) var(--poneglyph-rim-pad) var(--poneglyph-rim-pad) auto;
-  width: calc(var(--poneglyph-depth) - var(--poneglyph-rim-pad));
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  height: calc(var(--poneglyph-top) + 1px);
   clip-path: polygon(
     0 0,
-    100% calc(var(--poneglyph-depth) * 0.6),
-    100% calc(100% - var(--poneglyph-depth) * 0.4),
+    100% 0,
+    calc(100% - var(--poneglyph-depth)) var(--poneglyph-top),
+    calc(100% - var(--poneglyph-depth)) 100%,
     0 100%
   );
   background:
-    linear-gradient(90deg, rgba(18, 24, 58, 0.5), rgba(18, 24, 58, 0.72)),
+    radial-gradient(ellipse 72% 140% at 50% 100%, rgba(255, 244, 184, 0.34) 0%, rgba(255, 244, 184, 0) 76%),
+    linear-gradient(180deg, rgba(168, 188, 240, 0.16) 0%, rgba(212, 226, 255, 0.38) 100%),
     url("/textures/poneglyph.webp") 0 0 / 512px,
     var(--stone);
-  background-blend-mode: normal, hard-light, normal;
+  background-blend-mode: normal, normal, hard-light, normal;
+}
+[data-side="left"] .op-poneglyph-top {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 100%,
+    var(--poneglyph-depth) 100%,
+    var(--poneglyph-depth) var(--poneglyph-top)
+  );
+}
+.op-poneglyph-side {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  width: calc(var(--poneglyph-depth) + 1px);
+  background:
+    linear-gradient(180deg, rgba(255, 240, 175, 0.08) 0%, rgba(16, 22, 52, 0) 24%, rgba(10, 14, 38, 0.42) 100%),
+    linear-gradient(90deg, rgba(16, 22, 54, 0.46) 0%, rgba(12, 17, 44, 0.7) 100%),
+    url("/textures/poneglyph.webp") 0 0 / 512px,
+    var(--stone);
+  background-blend-mode: normal, normal, hard-light, normal;
+  box-shadow: inset 1.5px 0 0 rgba(12, 16, 40, 0.5);
 }
 [data-side="left"] .op-poneglyph-side {
   right: auto;
-  left: var(--poneglyph-rim-pad);
-  transform: scaleX(-1);
+  left: 0;
+  background:
+    linear-gradient(180deg, rgba(255, 240, 175, 0.08) 0%, rgba(16, 22, 52, 0) 24%, rgba(10, 14, 38, 0.42) 100%),
+    linear-gradient(270deg, rgba(16, 22, 54, 0.46) 0%, rgba(12, 17, 44, 0.7) 100%),
+    url("/textures/poneglyph.webp") 0 0 / 512px,
+    var(--stone);
+  box-shadow: inset -1.5px 0 0 rgba(12, 16, 40, 0.5);
 }
-[data-theme="blackbeard"] :is(.op-poneglyph-side, .op-poneglyph-slab) {
+[data-theme="blackbeard"] :is(.op-poneglyph-top, .op-poneglyph-side, .op-poneglyph-slab) {
   --stone: #3d4a78;
+}
+[data-theme="blackbeard"] .op-poneglyph-top {
+  background:
+    radial-gradient(ellipse 72% 140% at 50% 100%, rgba(186, 206, 255, 0.22) 0%, rgba(186, 206, 255, 0) 76%),
+    linear-gradient(180deg, rgba(102, 122, 188, 0.12) 0%, rgba(154, 174, 232, 0.28) 100%),
+    url("/textures/poneglyph.webp") 0 0 / 512px,
+    var(--stone);
+  background-blend-mode: normal, normal, hard-light, normal;
 }
 
 /* Only whole characters: the field snaps down to a multiple of one cell */
@@ -3856,21 +3823,135 @@ section[data-in-view="false"] *::after,
     background-size: 100% 100%;
   }
 }
+.op-poneglyph-frame.haki-armament-surface .op-poneglyph-top {
+  background: linear-gradient(
+    105deg,
+    #3d2a5e 0%,
+    #1d1330 35%,
+    #4b3472 58%,
+    #140d22 84%,
+    #342250 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
 .op-poneglyph-frame.haki-armament-surface .op-poneglyph-side {
   --stone: #2a1e42;
 }
 .op-poneglyph-frame.haki-armament-surface .op-poneglyph-script {
   display: none;
 }
-.op-poneglyph-grass {
+
+/* Grounded contact shadow hugging the front base + angled chamfered foot */
+.op-poneglyph-ground-shadow {
   position: absolute;
-  inset: auto -14px -16px;
-  z-index: 5;
-  height: 52px;
+  inset: 0;
+  z-index: 0;
   pointer-events: none;
-  background: url("/textures/glade-grass.webp") 0 100% / auto 100% repeat-x;
-  -webkit-mask: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
-  mask: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+}
+.op-poneglyph-ground-shadow[data-side="left"] {
+  transform: scaleX(-1);
+}
+.op-poneglyph-shadow-pool {
+  position: absolute;
+  left: -8px;
+  right: -10px;
+  bottom: -15px;
+  height: 28px;
+  background: radial-gradient(
+    ellipse 52% 48% at 52% 46%,
+    rgba(10, 16, 38, 0.42) 0%,
+    rgba(10, 16, 38, 0.16) 58%,
+    transparent 100%
+  );
+}
+.op-poneglyph-shadow-front {
+  position: absolute;
+  left: 1px;
+  right: calc(var(--poneglyph-depth) - 2px);
+  bottom: -5px;
+  height: 11px;
+  background: radial-gradient(
+    ellipse 50% 50% at 50% 45%,
+    rgba(8, 12, 30, 0.68) 0%,
+    rgba(8, 12, 30, 0.3) 62%,
+    transparent 100%
+  );
+}
+.op-poneglyph-shadow-chamfer {
+  position: absolute;
+  right: -2px;
+  bottom: -5px;
+  width: calc(var(--poneglyph-depth) + 4px);
+  height: 11px;
+  transform-origin: left center;
+  transform: skewY(-36.87deg);
+  background: radial-gradient(
+    ellipse 52% 50% at 50% 45%,
+    rgba(6, 10, 26, 0.72) 0%,
+    rgba(6, 10, 26, 0.28) 62%,
+    transparent 100%
+  );
+}
+[data-theme="blackbeard"] .op-poneglyph-shadow-pool {
+  background: radial-gradient(
+    ellipse 52% 48% at 52% 46%,
+    rgba(2, 4, 14, 0.62) 0%,
+    rgba(2, 4, 14, 0.24) 60%,
+    transparent 100%
+  );
+}
+[data-theme="blackbeard"] .op-poneglyph-shadow-front,
+[data-theme="blackbeard"] .op-poneglyph-shadow-chamfer {
+  background: radial-gradient(
+    ellipse 52% 50% at 50% 45%,
+    rgba(2, 4, 14, 0.85) 0%,
+    rgba(2, 4, 14, 0.4) 62%,
+    transparent 100%
+  );
+}
+
+/* Silhouette-tracing grass rooted along the front base, angled chamfer, and lower sides */
+.op-poneglyph-grass,
+.op-poneglyph-grass-back {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.op-poneglyph-grass {
+  z-index: 5;
+}
+.op-poneglyph-grass-back {
+  z-index: 1;
+}
+.op-poneglyph-grass[data-side="left"],
+.op-poneglyph-grass-back[data-side="left"] {
+  transform: scaleX(-1);
+}
+.op-poneglyph-grass-strip {
+  position: absolute;
+  left: 0;
+  right: var(--poneglyph-depth);
+  bottom: calc(var(--poneglyph-depth) * -0.4615);
+  height: clamp(32px, calc(var(--poneglyph-depth) * 1.75), 46px);
+  background: url("/textures/glade-grass.webp") calc(var(--glyph-shift, 1) * -173px) 100% / auto 100% repeat-x;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.op-poneglyph-grass-left {
+  position: absolute;
+  left: calc(var(--poneglyph-depth) * -0.5);
+  bottom: calc(var(--poneglyph-depth) * -0.4615);
+  width: calc(var(--poneglyph-depth) * 2.1538);
+  height: calc(var(--poneglyph-depth) * 5.5385);
+  overflow: visible;
+}
+.op-poneglyph-grass-chamfer {
+  position: absolute;
+  right: calc(var(--poneglyph-depth) * -0.5);
+  bottom: calc(var(--poneglyph-depth) * -0.4615);
+  width: calc(var(--poneglyph-depth) * 3.0769);
+  height: calc(var(--poneglyph-depth) * 6.3077);
+  overflow: visible;
 }
 
 /* Rendered scenes behind the board and chest sections. The view is
@@ -3944,7 +4025,7 @@ section[data-in-view="false"] *::after,
   aspect-ratio: 620 / 480;
   background-image: url("/textures/scene-deck-barrels.webp");
 }
-[data-theme="blackbeard"] :is(.op-scene-prop, .op-glade-fronds, .op-poneglyph-grass) {
+[data-theme="blackbeard"] :is(.op-scene-prop, .op-glade-fronds, .op-poneglyph-grass, .op-poneglyph-grass-back) {
   filter: brightness(0.42) saturate(0.8);
 }
 
@@ -4104,4 +4185,42 @@ html[data-perf-tier="low"] [data-relief-tilt] {
 
 html[data-perf-tier="low"] :has(> [data-relief-tilt]) {
   perspective: none;
+}
+
+/* A card struck by Luffy's Conqueror blast. Its own border, as the bites torn from it mask an outline away. */
+[data-willed][data-willed][data-willed] {
+  border-color: #ff1744 !important;
+}
+
+/* A card bent by Luffy (gear5-companion/rubberWarp.ts): strips of the card, over the real one */
+.rubber-warp {
+  position: absolute;
+  z-index: 20;
+  margin: 0 !important;
+  pointer-events: none;
+}
+.rubber-warp *,
+.rubber-warp *::before,
+.rubber-warp *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.rubber-warp-strip {
+  position: absolute;
+  overflow: hidden;
+  will-change: transform;
+}
+.rubber-warp-strip > div {
+  position: absolute;
+}
+.rubber-warp-strip > div > :last-child {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+}
+.rubber-warp-floor {
+  position: absolute;
+  inset: 0;
+  background: #1b1136;
+  opacity: 0.5;
 }

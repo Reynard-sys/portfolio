@@ -87,6 +87,22 @@ test("the mainsail stays between the words and the card, with the masthead below
   assert.ok(VIEWS.landscape.sail.x + VIEWS.landscape.sail.maxWidth / 2 < 343);
 });
 
+test("no sail or line rises into the heading, for a big crew or a small one", () => {
+  for (const [w, h] of [[1280, 660], [1440, 720], [1440, 825], [1920, 960]] as const) {
+    const cx = w / 2;
+    const title = box(Math.max(32, cx - 648), 34, 370, 200);
+    for (const count of [3, 9]) {
+      const view = layoutRing(w, h, box(cx - 262, h - 260, 240, 160), box(cx - 280, h - 280, 560, 200), title, count);
+      for (let i = 0; i < count; i++) {
+        const pose = ringPose(placesFrom(i, 0, count), count, view);
+        const half = (view.w * pose.scale) / 2;
+        if (pose.opacity < 0.01 || pose.x - half > title.left + title.width) continue;
+        assert.ok(pose.y - (view.h * pose.scale) / 2 >= title.top + title.height + 10, `${w}x${h}, crew of ${count}`);
+      }
+    }
+  }
+});
+
 test("places are counted the short way round", () => {
   assert.equal(placesFrom(0, 0, CREW), 0);
   assert.equal(placesFrom(8, 0, CREW), -1);

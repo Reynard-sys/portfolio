@@ -1,8 +1,9 @@
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Copy, X } from "lucide-react";
+import { memo, useCallback, useLayoutEffect, useRef } from "react";
+import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import type { PortfolioCertificate } from "./portfolioData";
+import { useCertificateFile } from "./certificateFiles";
 import { WaxSeal, tidyTitle, warrantLabel } from "./Warrant";
 import s from "./TreasureVault.module.css";
 
@@ -28,11 +29,11 @@ export const WarrantReader = memo(function WarrantReader({
   onClosed: () => void;
 }) {
   const cert = certs[index];
+  const file = useCertificateFile(cert.id);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const paperRef = useRef<HTMLElement>(null);
   const closing = useRef(false);
   const turned = useRef(0);
-  const [copied, setCopied] = useState<"done" | "failed" | null>(null);
 
   /** Transform that lays the reader's paper over a sheet on the board. */
   const over = useCallback((rect: DOMRect | null) => {
@@ -87,7 +88,6 @@ export const WarrantReader = memo(function WarrantReader({
       const next = index + step;
       if (closing.current || next < 0 || next >= certs.length) return;
       turned.current = step;
-      setCopied(null);
       onIndex(next);
     },
     [certs.length, index, onIndex]
@@ -101,21 +101,6 @@ export const WarrantReader = memo(function WarrantReader({
       { duration: 260, easing: LIFT }
     );
   }, [index]);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(null), 1800);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(cert.credentialId);
-      setCopied("done");
-    } catch {
-      setCopied("failed");
-    }
-  };
 
   /* Swipe between warrants, or pull one down to put it back. */
   const grip = useRef<{ id: number; x: number; y: number; axis: "" | "x" | "y" } | null>(null);
@@ -188,7 +173,7 @@ export const WarrantReader = memo(function WarrantReader({
         className={`op-marine-warrant ${s.paper}`}
         onPointerDown={(e) => {
           if (e.pointerType === "mouse" || !e.isPrimary) return;
-          if ((e.target as Element).closest("button, code")) return;
+          if ((e.target as Element).closest("button, a, code")) return;
           grip.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: "" };
         }}
         onPointerMove={onMove}
@@ -217,18 +202,17 @@ export const WarrantReader = memo(function WarrantReader({
             <li key={skill}>{skill}</li>
           ))}
         </ul>
-        <div className={s.credential}>
-          <div>
-            <span id="credential-label">Credential ID</span>
-            <code aria-labelledby="credential-label">{cert.credentialId}</code>
-          </div>
-          <button type="button" onClick={copy} className={s.copy}>
-            {copied === "done" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-            <span role="status">
-              {copied === "done" ? "Copied" : copied === "failed" ? "Copy failed" : "Copy ID"}
-            </span>
+        {file ? (
+          <a href={file} target="_blank" rel="noreferrer" className={`rubber-pill ${s.view}`}>
+            <ExternalLink aria-hidden="true" />
+            View certificate
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        ) : (
+          <button type="button" disabled className={s.view}>
+            Certificate copy coming soon
           </button>
-        </div>
+        )}
         <footer className={s.paperFoot}>
           <button
             type="button"

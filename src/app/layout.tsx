@@ -57,11 +57,14 @@ export const viewport: Viewport = {
 const themeInitScript = `
 (() => {
   try {
-    if (location.hash || sessionStorage.getItem('onepiece-portfolio-intro')) document.documentElement.dataset.introSeen = '';
     const saved = localStorage.getItem('onepiece-portfolio-theme');
     const mode = saved === 'blackbeard' ? 'blackbeard' : 'gear5';
     document.documentElement.dataset.theme = mode;
     document.documentElement.style.colorScheme = mode === 'blackbeard' ? 'dark' : 'light';
+    // If the scripts never arrive, the page must not stay behind the loading screen.
+    setTimeout(() => {
+      if (!('introLive' in document.documentElement.dataset)) document.documentElement.dataset.introSeen = '';
+    }, 15000);
   } catch {}
 })();
 `;
@@ -81,6 +84,9 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <noscript>
+          <style>{"[data-site-intro]{display:none}body{overflow:auto!important}"}</style>
+        </noscript>
       </head>
       <body className="antialiased min-h-screen">
         <a

@@ -19,8 +19,8 @@ mkdirSync(out, { recursive: true });
 // Each picture is a 16:9 cut of the live page, `w` pixels wide. It starts `y` below the top of the
 // element and is centred on it, plus `dx`.
 const SHOTS = [
-  { name: "builds", at: "/projects", el: "#gl-projects", w: 1090, y: 262 },
-  { name: "case-study", at: "/projects", click: "#gl-projects button[aria-label*='view case study']", el: "dialog[open] > *", w: 720, y: -6 },
+  { name: "builds", at: "/#gl-projects", el: "#gl-projects", w: 1090, y: 262 },
+  { name: "case-study", at: "/#gl-projects", click: "#gl-projects button[aria-label*='view case study']", el: "dialog[open] > *", w: 720, y: -6 },
   { name: "hackathons", at: "/honors", el: "#gl-events", w: 1060, y: 180 },
   { name: "certificates", at: "/honors", el: "#gl-certs", w: 900, y: 180 },
   { name: "events", at: "/voyage", el: "#gl-seachart", w: 1060, dx: 50, y: 130 },
@@ -84,7 +84,7 @@ async function photograph({ name, at, el, click, w, dx = 0, y }, night) {
     await send("Page.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 860, deviceScaleFactor: 1, mobile: false });
     await send("Page.addScriptToEvaluateOnNewDocument", {
-      source: `sessionStorage.setItem("onepiece-portfolio-intro", "1");
+      source: `new MutationObserver((_, seen) => { document.documentElement.dataset.introSeen = ""; seen.disconnect(); }).observe(document, { childList: true });
         localStorage.setItem("onepiece-portfolio-theme", "${night ? "blackbeard" : "gear5"}");
         addEventListener("DOMContentLoaded", () => {
           const style = document.createElement("style");

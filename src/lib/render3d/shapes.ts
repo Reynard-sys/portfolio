@@ -1,9 +1,9 @@
 import * as THREE from "three";
-import { getPerfTier } from "@/lib/perfProfile";
+import { getDetailTier } from "@/lib/perfProfile";
 
 /** Unit mesa with ledges and gullies, scaled per instance. */
 export function createCliffGeometry(): THREE.BufferGeometry {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const radial = tier === "high" ? 96 : tier === "medium" ? 64 : 44;
   const height = tier === "high" ? 40 : tier === "medium" ? 28 : 18;
   const geo = new THREE.CylinderGeometry(0.62, 1.05, 1, radial, height);
@@ -47,7 +47,7 @@ export function createCliffGeometry(): THREE.BufferGeometry {
 
 /** Soft cumulus lump: overlapping spherical lobes pushed out of one sphere. */
 export function createCloudPuffGeometry(seed = 1): THREE.BufferGeometry {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const detail = tier === "high" ? 8 : tier === "medium" ? 6 : 4;
   const geo = new THREE.IcosahedronGeometry(1, detail);
   const pos = geo.attributes.position as THREE.BufferAttribute;

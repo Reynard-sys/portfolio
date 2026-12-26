@@ -1,11 +1,12 @@
 import type { DomPlatform, PlatformKind, RubberBonkOptions, RubberCardState } from "./types";
+import { RubberWarp, type WarpHit, type WarpKind } from "./rubberWarp";
 
 /**
  * 1000x Extreme Non-Destructive DOM Rubberization Spring Engine.
  *
  * Uses ultra-juicy underdamped harmonic springs (`k=195, c=7.4`) so cards wobble
- * 4-5 times like vulcanized anime rubber, paper-thin Dawn Cymbal accordion squishes,
- * sympathetic neighbor jelly waves, and cartoonish loosened-pin tilts.
+ * 4-5 times like vulcanized anime rubber, sympathetic neighbor jelly waves, and
+ * cartoonish loosened-pin tilts. A direct hit also bends the card itself (rubberWarp.ts).
  *
  * Writes ONLY to individual CSS properties (`translate`, `scale`, `rotate`),
  * composing safely with existing transforms and resetting to `""` on settle or Toggle Off.
@@ -24,6 +25,7 @@ export class RubberDomController {
     if (!state) {
       state = {
         el,
+        warp: null,
         kind,
         sx: 1,
         vsx: 0,
@@ -37,14 +39,8 @@ export class RubberDomController {
         vrot: 0,
         active: false,
         looseTilt: 0,
-        dizzyUntil: 0,
-        eyesUntil: 0,
-        jawUntil: 0,
-        cymbalUntil: 0,
-        peelUntil: 0,
         jellyUntil: 0,
         hakiUntil: 0,
-        peelDir: 1,
       };
       this.cards.set(el, state);
     } else if (kind !== "generic") {
@@ -57,10 +53,6 @@ export class RubberDomController {
     const state = this.cards.get(el);
     if (!state || !state.active) return undefined;
     return { tx: state.tx, ty: state.ty };
-  }
-
-  getActiveStates(): IterableIterator<RubberCardState> {
-    return this.cards.values();
   }
 
   bonk(el: HTMLElement, kind: PlatformKind, opts: RubberBonkOptions = {}) {
@@ -89,22 +81,23 @@ export class RubberDomController {
       s.looseTilt = Math.max(-5.5, Math.min(5.5, s.looseTilt + dir * (1.2 + Math.random() * 1.4)));
     }
 
-    if (opts.dizzyMs) s.dizzyUntil = Math.max(s.dizzyUntil, now + opts.dizzyMs);
-    if (opts.eyesMs) s.eyesUntil = Math.max(s.eyesUntil, now + opts.eyesMs);
-    if (opts.jawMs) s.jawUntil = Math.max(s.jawUntil, now + opts.jawMs);
-    if (opts.cymbalMs) {
-      s.cymbalUntil = Math.max(s.cymbalUntil, now + opts.cymbalMs);
-      // Kick outward rebound impulse ready for release!
-      s.vsx -= 16;
-    }
-    if (opts.peelMs) {
-      s.peelUntil = Math.max(s.peelUntil, now + opts.peelMs);
-      s.peelDir = (opts.rot ?? 1) >= 0 ? 1 : -1;
-    }
     if (opts.jellyMs) s.jellyUntil = Math.max(s.jellyUntil, now + opts.jellyMs);
-    if (opts.hakiMs) s.hakiUntil = Math.max(s.hakiUntil, now + opts.hakiMs);
+    if (opts.hakiMs) {
+      s.hakiUntil = Math.max(s.hakiUntil, now + opts.hakiMs);
+      // Drawn by CSS as the card's own edge, so it bends and tilts with it
+      el.dataset.willed = "";
+    }
 
     s.active = true;
+  }
+
+  /** Bends the card itself. False when it could not be, so the caller can lean on the springs. */
+  warp(el: HTMLElement, kind: PlatformKind, bend: WarpKind, hit: WarpHit) {
+    if (this.reducedMotion || !el.isConnected || el.contains(document.activeElement)) return false;
+    const s = this.ensure(el, kind);
+    s.warp?.dispose();
+    s.warp = RubberWarp.on(el, bend, hit);
+    return s.warp !== null;
   }
 
   /** Sympathetic rubber shock-ripple into neighboring cards! */
@@ -155,18 +148,20 @@ export class RubberDomController {
 
     for (const [el, s] of this.cards) {
       if (!el.isConnected) {
+        s.warp?.dispose();
         this.cards.delete(el);
         continue;
       }
+      if (s.warp && !s.warp.step(dt)) {
+        s.warp.dispose();
+        s.warp = null;
+      }
 
-      const hasTimers =
-        s.dizzyUntil > now ||
-        s.eyesUntil > now ||
-        s.jawUntil > now ||
-        s.cymbalUntil > now ||
-        s.peelUntil > now ||
-        s.jellyUntil > now ||
-        s.hakiUntil > now;
+      if (s.hakiUntil && s.hakiUntil <= now) {
+        s.hakiUntil = 0;
+        delete el.dataset.willed;
+      }
+      const hasTimers = s.jellyUntil > now || s.hakiUntil > now;
 
       if (!s.active && !hasTimers && Math.abs(s.looseTilt) < 0.05) continue;
 
@@ -174,16 +169,12 @@ export class RubberDomController {
       const k = 195;
       const c = 7.4;
 
-      // Paper-thin Dawn Cymbal clamp (0.09 width!) -> huge accordion springback on release!
-      const isCymbal = s.cymbalUntil > now;
-      const targetSx = isCymbal ? 0.09 : 1;
-      const targetSy = isCymbal ? 1.42 : 1;
       const targetRot = s.looseTilt;
 
-      s.vsx += (-k * (s.sx - targetSx) - c * s.vsx) * dt;
+      s.vsx += (-k * (s.sx - 1) - c * s.vsx) * dt;
       s.sx += s.vsx * dt;
 
-      s.vsy += (-k * (s.sy - targetSy) - c * s.vsy) * dt;
+      s.vsy += (-k * (s.sy - 1) - c * s.vsy) * dt;
       s.sy += s.vsy * dt;
 
       s.vtx += (-k * s.tx - c * s.vtx) * dt;
@@ -212,8 +203,7 @@ export class RubberDomController {
         Math.abs(s.ty) < 0.15 &&
         Math.abs(s.vty) < 0.25 &&
         Math.abs(s.rot - targetRot) < 0.06 &&
-        Math.abs(s.vrot) < 0.12 &&
-        !isCymbal;
+        Math.abs(s.vrot) < 0.12;
 
       if (settled && Math.abs(s.looseTilt) < 0.05) {
         s.sx = 1;
@@ -223,19 +213,27 @@ export class RubberDomController {
         s.rot = 0;
         s.vsx = s.vsy = s.vtx = s.vty = s.vrot = 0;
         s.active = false;
-        el.style.translate = "";
-        el.style.scale = "";
-        el.style.rotate = "";
+        this.place(s, "", "", "");
       } else {
-        el.style.translate = `${s.tx.toFixed(1)}px ${s.ty.toFixed(1)}px`;
-        el.style.scale = `${s.sx.toFixed(3)} ${s.sy.toFixed(3)}`;
-        el.style.rotate = `${s.rot.toFixed(2)}deg`;
+        this.place(
+          s,
+          `${s.tx.toFixed(1)}px ${s.ty.toFixed(1)}px`,
+          `${s.sx.toFixed(3)} ${s.sy.toFixed(3)}`,
+          `${s.rot.toFixed(2)}deg`
+        );
       }
     }
   }
 
+  private place({ el, warp }: RubberCardState, translate: string, scale: string, rotate: string) {
+    Object.assign(el.style, { translate, scale, rotate });
+    if (warp) Object.assign(warp.root.style, { translate, scale, rotate });
+  }
+
   resetAll() {
-    for (const [el] of this.cards) {
+    for (const [el, { warp }] of this.cards) {
+      warp?.dispose();
+      delete el.dataset.willed;
       if (el.isConnected) {
         el.style.translate = "";
         el.style.scale = "";

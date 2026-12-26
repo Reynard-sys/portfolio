@@ -396,14 +396,6 @@
   line-height: 1.55;
   color: var(--color-text-muted);
 }
-.xray {
-  position: relative;
-  z-index: 10;
-  margin-top: 12px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-accent-secondary);
-}
 .cardFoot {
   position: relative;
   z-index: 10;
@@ -720,7 +712,6 @@
     display: block;
   }
   .summary,
-  .xray,
   .cardFoot {
     margin-left: 74px;
   }

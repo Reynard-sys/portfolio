@@ -149,7 +149,7 @@
 .note {
   grid-area: note;
   /* Holds the longest note, so the card never changes height between friends */
-  min-height: calc(2 * 1.4em);
+  min-height: calc(3 * 1.4em);
   margin-top: -5px;
   animation: arrive 260ms var(--ease-out);
   font-size: 14px;
@@ -540,4 +540,14 @@
   .who h3 {
     font-size: 16.5px;
   }
+}
+
+/* Hardened, down to the name plates under the sails */
+:global([data-haki="armament"]) .name {
+  background: linear-gradient(135deg, #2b1e42, #0b0714 45%, #1b122b);
+  color: #f8f6ff;
+}
+
+:global([data-haki="armament"]) .name * {
+  color: inherit;
 }

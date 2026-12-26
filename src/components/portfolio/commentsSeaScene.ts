@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { getPerfTier } from "@/lib/perfProfile";
+import { getDetailTier } from "@/lib/perfProfile";
 import {
   createAtmosphereState,
   createOcean,
@@ -172,7 +172,7 @@ export function mountCommentsSea(
   opts: { dark: boolean; wide: boolean; onLost: () => void; onRestored: () => void }
 ): CommentsSea | null {
   if (typeof window === "undefined" || !window.WebGLRenderingContext) return null;
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const low = tier === "low";
   let renderer: THREE.WebGLRenderer;
   try {

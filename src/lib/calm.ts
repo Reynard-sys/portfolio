@@ -22,7 +22,7 @@ function busy() {
   const root = document.documentElement.dataset;
   return (
     performance.now() - movedAt < STILL_MS ||
-    root.introOpaque === "true" ||
+    (root.introOpaque === "true" && root.introPerf === "true") ||
     root.themeCinema !== undefined ||
     document.hidden
   );

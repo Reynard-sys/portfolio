@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -109,47 +110,58 @@ const LogbookPageContent = memo(function LogbookPageContent({
   content,
   pageNumber,
   side,
-  isDark,
   cornerAction,
+  sizerOnly = false,
+  pocket = false,
 }: {
   content: ReactNode;
   pageNumber: string;
   side: "left" | "right";
-  isDark: boolean;
   cornerAction?: ReactNode;
+  sizerOnly?: boolean;
+  pocket?: boolean;
 }) {
   return (
     <div
-      className={`op-logbook-page relative flex h-full w-full flex-col justify-between p-6 pb-14 sm:p-8 sm:pb-14 ${
+      className={`op-logbook-page relative flex h-full w-full flex-1 flex-col justify-between ${
+        pocket ? "p-3 sm:p-5" : "p-6 pb-14 sm:p-8 sm:pb-14"
+      } ${
         side === "left" ? "op-logbook-page-left" : "op-logbook-page-right"
       }`}
-      data-page-theme={isDark ? "dark" : "light"}
     >
-      {/* Subtle organic paper grain & spine curvature vignette (static, zero per-frame cost) */}
-      <span
-        aria-hidden="true"
-        className="op-paper-grain pointer-events-none absolute inset-0"
-      />
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-y-0 hidden w-16 lg:block ${
-          side === "left"
-            ? "op-page-inner-curve-left right-0"
-            : "op-page-inner-curve-right left-0"
-        }`}
-      />
+      {!sizerOnly ? (
+        <>
+          {/* Subtle organic paper grain & spine curvature vignette (static, zero per-frame cost) */}
+          <span
+            aria-hidden="true"
+            className="op-paper-grain pointer-events-none absolute inset-0"
+          />
+          {!pocket ? (
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-y-0 hidden w-16 lg:block ${
+                side === "left"
+                  ? "op-page-inner-curve-left right-0"
+                  : "op-page-inner-curve-right left-0"
+              }`}
+            />
+          ) : null}
+        </>
+      ) : null}
 
-      <div className="relative z-10 flex h-full flex-col justify-between">
+      <div className="relative z-10 flex h-full flex-1 flex-col justify-between">
         {content}
       </div>
 
-      <div
-        className={`pointer-events-none absolute bottom-3 z-10 font-mono text-xs font-extrabold ${
-          isDark ? "text-[#B8A488]" : "text-muted/70"
-        } ${side === "left" ? "right-6" : "left-6"}`}
-      >
-        PAGE {pageNumber}
-      </div>
+      {!sizerOnly && !pocket ? (
+        <div
+          className={`pointer-events-none absolute bottom-3 z-10 font-mono text-xs font-extrabold ${
+            "text-muted/70"
+          } ${side === "left" ? "right-6" : "left-6"}`}
+        >
+          PAGE {pageNumber}
+        </div>
+      ) : null}
 
       {cornerAction}
     </div>
@@ -163,14 +175,12 @@ const LogbookPageContent = memo(function LogbookPageContent({
  * mobile single-column page turns, and subtle procedural paper-rustle foley.
  */
 export const PaperFlipLogbook = memo(function PaperFlipLogbook({
-  isDark,
   spreads,
   soundOn = true,
   armamentOn = false,
   observationOn = false,
   obsBurstKey = 0,
 }: {
-  isDark: boolean;
   spreads: LogbookSpread[];
   soundOn?: boolean;
   armamentOn?: boolean;
@@ -180,7 +190,6 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
   const [spreadIndex, setSpreadIndex] = useState(0);
   const [activeFlip, setActiveFlip] = useState<ActiveFlipSession | null>(null);
   const [reducedFadeTick, setReducedFadeTick] = useState(0);
-  const [lockedMinHeight, setLockedMinHeight] = useState<number | null>(null);
   const [metrics, setMetrics] = useState<StageMetrics>({
     pageWidth: 600,
     fullWidth: 1200,
@@ -206,15 +215,21 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
   const lastBackShadeRef = useRef<string[]>([]);
   const lastBackSheenRef = useRef<string[]>([]);
 
+  const isPocket = spreads.length > 0 && spreads.every((sp) => sp.rightPage == null);
+  const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
   // Drag gesture state (all refs — zero re-renders while dragging)
   const dragRef = useRef<{
     pointerId: number;
-    dir: FlipDirection;
+    mode: "desktop" | "mobile";
+    dir: FlipDirection | null;
+    axisLock: "horizontal" | "vertical" | null;
     fromIndex: number;
     toIndex: number;
     startX: number;
     startY: number;
     engaged: boolean;
+    reducedSwipe: boolean;
     stageLeft: number;
     stageTop: number;
     stageWidth: number;
@@ -223,6 +238,7 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
     lastTimeMs: number;
     velocityPerSec: number;
     profile: PaperFlipProfile | null;
+    mobileStripCount: number;
   } | null>(null);
 
   // Imperative DOM refs mutated directly inside rAF (zero React re-renders per frame)
@@ -271,26 +287,50 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
     animSegmentRef.current = null;
   }, []);
 
-  // Keep cached stage dimensions fresh via ResizeObserver so flip starts never thrash layout
+  // Reset active flip/drag and clamp spreadIndex if viewport crosses lg (2 spreads <-> 5 pocket pages)
+  useEffect(() => {
+    cancelActiveRaf();
+    dragRef.current = null;
+    setActiveFlip(null);
+    setSpreadIndex((prev) => Math.min(prev, Math.max(0, spreads.length - 1)));
+  }, [spreads.length, isPocket, cancelActiveRaf]);
+
+  // Keep cached inner stage dimensions fresh via ResizeObserver & font load so flip starts
+  // always match the constant max-spread stage size without forcing synchronous layout.
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
+    let cancelled = false;
     const syncSize = (w: number, h: number) => {
       if (w > 0 && h > 0) {
         cachedStageSizeRef.current = { width: w, height: h };
       }
     };
-    syncSize(el.clientWidth, el.clientHeight);
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      const box = entry.borderBoxSize?.[0];
-      if (box) syncSize(box.inlineSize, box.blockSize);
-      else syncSize(entry.contentRect.width, entry.contentRect.height);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
+    const syncFromDom = () => {
+      if (!cancelled) syncSize(el.clientWidth, el.clientHeight);
+    };
+    syncFromDom();
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const box = entry.contentBoxSize?.[0];
+        if (box) syncSize(box.inlineSize, box.blockSize);
+        else syncSize(entry.contentRect.width, entry.contentRect.height);
+      });
+      ro.observe(el);
+    }
+
+    if (typeof document !== "undefined" && "fonts" in document) {
+      document.fonts.ready.then(syncFromDom).catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+      ro?.disconnect();
+    };
   }, []);
 
   /**
@@ -503,7 +543,6 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
             setSpreadIndex(curSession.toIndex);
           }
           setActiveFlip(null);
-          setLockedMinHeight(null);
         }
       };
 
@@ -573,7 +612,6 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
           setSpreadIndex(curSession.toIndex);
         }
         setActiveFlip(null);
-        setLockedMinHeight(null);
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
@@ -636,13 +674,12 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
 
       const dir: FlipDirection = nextIndex > fromIdx ? "next" : "prev";
       const adapted = adaptProfileForDevice(getDeck().next(trigger));
-      const desktop = isDesktopViewport();
+      const desktop = isDesktopViewport() && !isPocket;
 
-      // Use ResizeObserver-cached dimensions (fallback to stage clientWidth/Height) to avoid forced layout
+      // Use ResizeObserver-cached inner stage dimensions (fallback to clientWidth/Height)
       const cached = cachedStageSizeRef.current;
       const stageW = cached.width || stageRef.current?.clientWidth || 1200;
       const stageH = cached.height || stageRef.current?.clientHeight || 560;
-      setLockedMinHeight(Math.round(stageH));
       setMetrics({
         pageWidth: desktop ? stageW / 2 : stageW,
         fullWidth: stageW,
@@ -669,12 +706,33 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
       cancelActiveRaf,
       getDeck,
       isDesktopViewport,
+      isPocket,
       prefersReducedMotion,
       soundOn,
       spreadIndex,
       spreads.length,
       startAnimationSegment,
     ]
+  );
+
+  const handleTabKeyDown = useCallback(
+    (idx: number, e: ReactKeyboardEvent<HTMLButtonElement>) => {
+      let targetIdx: number | null = null;
+      if (e.key === "ArrowRight") {
+        targetIdx = (idx + 1) % spreads.length;
+      } else if (e.key === "ArrowLeft") {
+        targetIdx = (idx - 1 + spreads.length) % spreads.length;
+      } else if (e.key === "Home") {
+        targetIdx = 0;
+      } else if (e.key === "End") {
+        targetIdx = spreads.length - 1;
+      }
+      if (targetIdx === null) return;
+      e.preventDefault();
+      goToSpread(targetIdx, "tab");
+      tabButtonRefs.current[targetIdx]?.focus();
+    },
+    [goToSpread, spreads.length]
   );
 
   /**
@@ -685,7 +743,7 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
   const beginCornerDrag = useCallback(
     (dir: FlipDirection, e: ReactPointerEvent<HTMLElement>) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
-      if (!isDesktopViewport() || prefersReducedMotion()) return;
+      if (!isDesktopViewport() || isPocket || prefersReducedMotion()) return;
       if (activeFlipRef.current) return;
 
       const toIndex = dir === "next" ? spreadIndex + 1 : spreadIndex - 1;
@@ -695,12 +753,15 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
       const rect = stageRef.current.getBoundingClientRect();
       dragRef.current = {
         pointerId: e.pointerId,
+        mode: "desktop",
         dir,
+        axisLock: null,
         fromIndex: spreadIndex,
         toIndex,
         startX: e.clientX,
         startY: e.clientY,
         engaged: false,
+        reducedSwipe: false,
         stageLeft: rect.left,
         stageTop: rect.top,
         stageWidth: rect.width,
@@ -709,9 +770,49 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
         lastTimeMs: performance.now(),
         velocityPerSec: 0,
         profile: null,
+        mobileStripCount: MOBILE_STRIP_COUNT,
       };
     },
-    [isDesktopViewport, prefersReducedMotion, spreadIndex, spreads.length]
+    [isDesktopViewport, isPocket, prefersReducedMotion, spreadIndex, spreads.length]
+  );
+
+  /**
+   * Mobile/pocket swipe-anywhere handler. Vertical gestures pass straight through
+   * via touch-action: pan-y; horizontal swipes peel the page 1:1 with mobile curl physics.
+   */
+  const handleStagePointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (isDesktopViewport() && !isPocket) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (activeFlipRef.current) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("a, button, input, textarea, select")) return;
+      if (!stageRef.current) return;
+
+      const rect = stageRef.current.getBoundingClientRect();
+      dragRef.current = {
+        pointerId: e.pointerId,
+        mode: "mobile",
+        dir: null,
+        axisLock: null,
+        fromIndex: spreadIndex,
+        toIndex: spreadIndex,
+        startX: e.clientX,
+        startY: e.clientY,
+        engaged: false,
+        reducedSwipe: false,
+        stageLeft: rect.left,
+        stageTop: rect.top,
+        stageWidth: rect.width,
+        stageHeight: rect.height,
+        lastP: 0,
+        lastTimeMs: performance.now(),
+        velocityPerSec: 0,
+        profile: null,
+        mobileStripCount: MOBILE_STRIP_COUNT,
+      };
+    },
+    [isDesktopViewport, isPocket, spreadIndex]
   );
 
   const handleStagePointerMove = useCallback(
@@ -721,6 +822,106 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
 
       const dx = e.clientX - drag.startX;
       const dy = e.clientY - drag.startY;
+
+      if (drag.mode === "mobile") {
+        if (drag.axisLock === "vertical") return;
+
+        if (!drag.axisLock) {
+          if (Math.hypot(dx, dy) < 10) return;
+          if (Math.abs(dy) > Math.abs(dx) * 1.15) {
+            drag.axisLock = "vertical";
+            return;
+          }
+          const dir: FlipDirection = dx < 0 ? "next" : "prev";
+          const toIndex = dir === "next" ? drag.fromIndex + 1 : drag.fromIndex - 1;
+          if (toIndex < 0 || toIndex >= spreads.length) {
+            drag.axisLock = "vertical";
+            return;
+          }
+          drag.axisLock = "horizontal";
+          drag.dir = dir;
+          drag.toIndex = toIndex;
+
+          if (prefersReducedMotion()) {
+            drag.reducedSwipe = true;
+            return;
+          }
+
+          drag.engaged = true;
+          try {
+            stageRef.current?.setPointerCapture(e.pointerId);
+          } catch {
+            // ignore capture failure
+          }
+
+          const grabRatioY =
+            (e.clientY - drag.stageTop) / Math.max(1, drag.stageHeight);
+          const adapted = adaptProfileForDevice(createDragPreviewProfile(grabRatioY));
+          drag.profile = adapted.profile;
+          drag.mobileStripCount = adapted.mobileStripCount;
+
+          const innerW = stageRef.current?.clientWidth || drag.stageWidth;
+          const innerH = stageRef.current?.clientHeight || drag.stageHeight;
+          setMetrics({
+            pageWidth: innerW,
+            fullWidth: innerW,
+            height: innerH,
+          });
+
+          const directionalDx = dir === "next" ? -dx : dx;
+          const initialP = Math.min(
+            0.96,
+            Math.max(0.02, directionalDx / Math.max(120, drag.stageWidth * 0.68))
+          );
+          drag.lastP = initialP;
+          drag.lastTimeMs = performance.now();
+
+          playPaperSoftRustle("peel", soundOn);
+
+          const session: ActiveFlipSession = {
+            id: ++flipSeqRef.current,
+            fromIndex: drag.fromIndex,
+            toIndex,
+            dir,
+            profile: adapted.profile,
+            mobileStripCount: adapted.mobileStripCount,
+            skipSheen: adapted.skipSheen,
+            isDesktop: false,
+            isDragging: true,
+            startProgress: initialP,
+          };
+          setActiveFlip(session);
+          return;
+        }
+
+        if (drag.reducedSwipe || !drag.engaged || !drag.profile || !drag.dir) {
+          return;
+        }
+
+        const nowMs = performance.now();
+        const directionalDx = drag.dir === "next" ? -dx : dx;
+        const nextP = Math.min(
+          0.985,
+          Math.max(0.01, directionalDx / Math.max(120, drag.stageWidth * 0.68))
+        );
+        const dtSec = Math.max(0.008, (nowMs - drag.lastTimeMs) / 1000);
+        const instVel = (nextP - drag.lastP) / dtSec;
+        drag.velocityPerSec = drag.velocityPerSec * 0.55 + instVel * 0.45;
+        drag.lastP = nextP;
+        drag.lastTimeMs = nowMs;
+        liveProgressRef.current = nextP;
+
+        const frame = evaluateMobileLeafFrame(
+          drag.profile,
+          nextP,
+          drag.dir,
+          drag.mobileStripCount
+        );
+        applyMobileFrameToDom(frame);
+        return;
+      }
+
+      if (!drag.dir) return;
       // Directional horizontal travel: negative X for "next" (right -> left), positive X for "prev"
       const directionalDx = drag.dir === "next" ? -dx : dx;
 
@@ -741,11 +942,12 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
         const previewProfile = adapted.profile;
         drag.profile = previewProfile;
 
-        setLockedMinHeight(Math.round(drag.stageHeight));
+        const innerW = stageRef.current?.clientWidth || drag.stageWidth;
+        const innerH = stageRef.current?.clientHeight || drag.stageHeight;
         setMetrics({
-          pageWidth: drag.stageWidth / 2,
-          fullWidth: drag.stageWidth,
-          height: drag.stageHeight,
+          pageWidth: innerW / 2,
+          fullWidth: innerW,
+          height: innerH,
         });
 
         const initialP = Math.min(0.96, Math.max(0.02, directionalDx / (drag.stageWidth * 0.8)));
@@ -804,7 +1006,13 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
       const frame = evaluatePaperLeafFrame(curProfile, nextP, drag.dir);
       applyDesktopFrameToDom(frame);
     },
-    [applyDesktopFrameToDom, soundOn]
+    [
+      applyDesktopFrameToDom,
+      applyMobileFrameToDom,
+      prefersReducedMotion,
+      soundOn,
+      spreads.length,
+    ]
   );
 
   const finishCornerDrag = useCallback(
@@ -812,6 +1020,15 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
       const drag = dragRef.current;
       if (!drag || drag.pointerId !== e.pointerId) return;
       dragRef.current = null;
+
+      if (drag.reducedSwipe && drag.dir && e.type !== "pointercancel") {
+        const dx = e.clientX - drag.startX;
+        const directionalDx = drag.dir === "next" ? -dx : dx;
+        if (directionalDx >= 40) {
+          goToSpread(drag.toIndex, "drag");
+        }
+        return;
+      }
 
       if (!drag.engaged) return;
 
@@ -829,11 +1046,19 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
       const curSession = activeFlipRef.current;
       if (!curSession) return;
 
-      const handoff = evaluateDragHandoff(
-        liveProgressRef.current,
-        drag.velocityPerSec,
-        curSession.profile.durationMs
-      );
+      const handoff =
+        e.type === "pointercancel"
+          ? {
+              commit: false,
+              fromProgress: liveProgressRef.current,
+              toProgress: 0,
+              durationMs: 220,
+            }
+          : evaluateDragHandoff(
+              liveProgressRef.current,
+              drag.velocityPerSec,
+              curSession.profile.durationMs
+            );
 
       if (handoff.commit) {
         // Pick a subtle audio cue matching the completion velocity
@@ -853,7 +1078,7 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
         handoff.commit
       );
     },
-    [soundOn, startAnimationSegment]
+    [goToSpread, soundOn, startAnimationSegment]
   );
 
   const handleCornerClick = useCallback(
@@ -867,15 +1092,17 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
   // Determine which spread indexes occupy the static Left & Right base slots.
   // Display index for header controls updates immediately to the target spread so
   // bookmark tabs and page counters feel instant & responsive.
-  const displayIndex = activeFlip ? activeFlip.toIndex : spreadIndex;
-  const totalPages = spreads.length * 2;
+  const safeSpreadIndex = Math.min(spreadIndex, Math.max(0, spreads.length - 1));
+  const rawDisplayIndex = activeFlip ? activeFlip.toIndex : safeSpreadIndex;
+  const displayIndex = Math.min(rawDisplayIndex, Math.max(0, spreads.length - 1));
+  const totalPages = isPocket ? spreads.length : spreads.length * 2;
   const displayLeftNum = String(displayIndex * 2 + 1).padStart(2, "0");
   const displayRightNum = String(displayIndex * 2 + 2).padStart(2, "0");
 
   // Resolve static page assignments during resting vs active flip
-  const activeSpread = spreads[spreadIndex] ?? spreads[0];
-  let staticLeftIdx = spreadIndex;
-  let staticRightIdx = spreadIndex;
+  const activeSpread = spreads[safeSpreadIndex] ?? spreads[0];
+  let staticLeftIdx = safeSpreadIndex;
+  let staticRightIdx = safeSpreadIndex;
 
   if (activeFlip) {
     if (activeFlip.isDesktop) {
@@ -931,7 +1158,6 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
         content={isNext ? flipFromSpread.rightPage : flipFromSpread.leftPage}
         pageNumber={frontPageNum}
         side={isNext ? "right" : "left"}
-        isDark={isDark}
       />
     );
 
@@ -940,7 +1166,6 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
         content={isNext ? flipToSpread.leftPage : flipToSpread.rightPage}
         pageNumber={backPageNum}
         side={isNext ? "left" : "right"}
-        isDark={isDark}
       />
     );
 
@@ -1260,26 +1485,34 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
     const fullH = Math.max(300, metrics.height);
     const stripW = fullW / stripCount;
 
-    const fullSheetNode = (
-      <div className="grid h-full w-full grid-cols-1">
-        <div>
+    const fullSheetNode =
+      sheetSpread.rightPage == null ? (
+        <div className="flex h-full w-full flex-col">
           <LogbookPageContent
             content={sheetSpread.leftPage}
-            pageNumber={sheetLeftNum}
+            pageNumber={String(sheetSpreadIdx + 1).padStart(2, "0")}
             side="left"
-            isDark={isDark}
+            pocket
           />
         </div>
-        <div className="border-t-[3px] border-border-ink/40">
-          <LogbookPageContent
-            content={sheetSpread.rightPage}
-            pageNumber={sheetRightNum}
-            side="right"
-            isDark={isDark}
-          />
+      ) : (
+        <div className="flex h-full w-full flex-col">
+          <div className="flex flex-auto flex-col">
+            <LogbookPageContent
+              content={sheetSpread.leftPage}
+              pageNumber={sheetLeftNum}
+              side="left"
+            />
+          </div>
+          <div className="flex flex-auto flex-col border-t-[3px] border-border-ink/40">
+            <LogbookPageContent
+              content={sheetSpread.rightPage}
+              pageNumber={sheetRightNum}
+              side="right"
+            />
+          </div>
         </div>
-      </div>
-    );
+      );
 
     const renderStrip = (i: number): ReactNode => {
       const isFirst = i === 0;
@@ -1412,7 +1645,7 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
     <div
       data-dominion=""
       data-flipping={activeFlip ? "true" : undefined}
-      className={`op-logbook-cover gear-reactive-frame relative rounded-2xl p-2.5 sm:p-4 ${
+      className={`op-logbook-cover gear-reactive-frame relative flex flex-1 flex-col rounded-2xl p-1.5 sm:p-3 lg:block lg:p-4 ${
         armamentOn
           ? "haki-armament-surface"
           : observationOn
@@ -1427,33 +1660,46 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
       />
 
       {/* Top Spread Bookmark Tabs & Controls */}
-      <div className="relative z-10 mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+      <div
+        className={`relative z-10 flex items-center justify-between gap-2 ${
+          isPocket ? "mb-1.5 px-0.5" : "mb-3 flex-wrap px-1"
+        }`}
+      >
         <div
           role="tablist"
-          aria-label="Logbook spreads"
-          className="flex flex-wrap items-center gap-2"
+          aria-label={isPocket ? "Logbook pages" : "Logbook spreads"}
+          className={
+            isPocket
+              ? "flex w-full flex-nowrap items-stretch gap-1"
+              : "flex flex-wrap items-center gap-2"
+          }
         >
           {spreads.map((sp, idx) => {
             const active = idx === displayIndex;
             return (
               <button
                 key={sp.id}
+                ref={(el) => {
+                  tabButtonRefs.current[idx] = el;
+                }}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                tabIndex={active ? 0 : -1}
+                onKeyDown={(e) => handleTabKeyDown(idx, e)}
                 onClick={() => goToSpread(idx, "tab")}
-                className={`rubber-pill cursor-pointer rounded-t-lg border-2 px-3 py-1.5 font-mono text-xs font-extrabold transition-[background-color,color,border-color,transform] duration-150 ${
+                className={`rubber-pill cursor-pointer rounded-t-lg border-2 font-mono text-xs font-extrabold transition-[background-color,color,border-color,transform] duration-150 ${
+                  isPocket
+                    ? "flex min-h-11 flex-auto items-center justify-center whitespace-nowrap px-1.5"
+                    : "px-3 py-1.5"
+                } ${
                   active
                     ? armamentOn
                       ? "border-[#F59E0B] bg-[#F59E0B] text-[#08050E]"
-                      : isDark
-                        ? "border-[#D49B38] bg-[#292119] text-[#FAF2E1]"
-                        : "border-[#1B1136] bg-[#FCF9F0] text-[#1B1136]"
+                      : "border-[#1B1136] bg-[#FCF9F0] text-[#1B1136]"
                     : armamentOn
                       ? "border-[#A855F7]/50 bg-black/60 text-[#E9DFFC] hover:border-[#FBBF24]"
-                      : isDark
-                        ? "border-[#6E4528] bg-[#3B2111] text-[#EBD7B7] hover:border-[#D49B38] hover:bg-[#4B2B17]"
-                        : "border-[#3B1F0E] bg-[#7C4D2B] text-[#FFF8E7] hover:bg-[#935D36]"
+                      : "border-[#3B1F0E] bg-[#7C4D2B] text-[#FFF8E7] hover:bg-[#935D36]"
                 }`}
               >
                 {sp.tabLabel}
@@ -1462,66 +1708,60 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
-          <span
-            aria-live="polite"
-            className={`tabular-nums font-mono text-xs font-bold ${
-              armamentOn
-                ? "text-[#FDE047]"
-                : isDark
-                  ? "text-[#EBD8B7]/90"
+        {!isPocket ? (
+          <div className="hidden items-center gap-2 lg:flex">
+            <span
+              aria-live="polite"
+              className={`tabular-nums font-mono text-xs font-bold ${
+                armamentOn
+                  ? "text-[#FDE047]"
                   : "text-[#FFF8E7]/85"
-            }`}
-          >
-            Pages {displayLeftNum}–{displayRightNum} /{" "}
-            {String(totalPages).padStart(2, "0")}
-          </span>
-          <button
-            type="button"
-            disabled={displayIndex === 0}
-            onClick={() => goToSpread(displayIndex - 1, "button")}
-            aria-label="Previous logbook spread"
-            className={`rubber-pill inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 px-2.5 py-1 font-mono text-xs font-extrabold transition-[background-color,border-color,opacity,transform] duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
-              armamentOn
-                ? "border-[#FBBF24]/60 bg-black/70 text-[#FDE047]"
-                : isDark
-                  ? "border-[#8C6239] bg-[#291B11] text-[#FAF2E1] hover:border-[#F59E0B] hover:bg-[#3A2617]"
+              }`}
+            >
+              Pages {displayLeftNum}–{displayRightNum} /{" "}
+              {String(totalPages).padStart(2, "0")}
+            </span>
+            <button
+              type="button"
+              disabled={displayIndex === 0}
+              onClick={() => goToSpread(displayIndex - 1, "button")}
+              aria-label="Previous logbook spread"
+              className={`rubber-pill inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 px-2.5 py-1 font-mono text-xs font-extrabold transition-[background-color,border-color,opacity,transform] duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
+                armamentOn
+                  ? "border-[#FBBF24]/60 bg-black/70 text-[#FDE047]"
                   : "border-[#1B1136] bg-[#FCF9F0] text-[#1B1136] hover:bg-white"
-            }`}
-          >
-            <ChevronLeft className="h-3.5 w-3.5" /> Prev
-          </button>
-          <button
-            type="button"
-            disabled={displayIndex >= spreads.length - 1}
-            onClick={() => goToSpread(displayIndex + 1, "button")}
-            aria-label="Next logbook spread"
-            className={`rubber-pill inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 px-2.5 py-1 font-mono text-xs font-extrabold transition-[filter,opacity,transform] duration-150 hover:brightness-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
-              isDark || armamentOn
-                ? "border-[#1E1007] bg-[#F59E0B] text-[#1A0E06]"
-                : "border-[#1B1136] bg-[#FACC15] text-[#1B1136]"
-            }`}
-          >
-            Flip <ChevronRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
+              }`}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" /> Prev
+            </button>
+            <button
+              type="button"
+              disabled={displayIndex >= spreads.length - 1}
+              onClick={() => goToSpread(displayIndex + 1, "button")}
+              aria-label="Next logbook spread"
+              className={`rubber-pill inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 px-2.5 py-1 font-mono text-xs font-extrabold transition-[filter,opacity,transform] duration-150 hover:brightness-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
+                armamentOn
+                  ? "border-[#1E1007] bg-[#F59E0B] text-[#1A0E06]"
+                  : "border-[#1B1136] bg-[#FACC15] text-[#1B1136]"
+              }`}
+            >
+              Flip <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : null}
       </div>
 
-      {/* Sewn Spine Cloth Ribbon Bookmark with Notched Tail (sits underneath arching 3D paper pages) */}
+      {/* Sewn Spine Cloth Ribbon Bookmark with Notched Tail (desktop center spine only so it never covers pocket tabs) */}
       <div
         aria-hidden="true"
         style={{ clipPath: "polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)" }}
-        className={`pointer-events-none absolute -top-2 right-4 z-10 h-11 w-4 border-x-2 border-t-0 shadow-md lg:right-auto lg:left-1/2 lg:h-12 lg:w-5 lg:-translate-x-1/2 ${
-          isDark
-            ? "border-[#1E0A0A] bg-gradient-to-b from-[#DC2626] via-[#B91C1C] to-[#7F1D1D]"
-            : "border-[#1B1136] bg-[#D91B7A]"
-        }`}
+        className="pointer-events-none absolute -top-2 left-1/2 z-10 hidden h-12 w-5 -translate-x-1/2 border-x-2 border-t-0 border-[#1B1136] bg-[#D91B7A] shadow-md lg:block"
       />
 
       {/* 3D Perspective Book Stage (z-20 so curving paper arches cleanly above cover & ribbon!) */}
       <div
         ref={perspectiveStageRef}
-        className="op-logbook-perspective-stage relative z-20"
+        className="op-logbook-perspective-stage relative z-20 flex flex-1 flex-col lg:block"
         style={{
           perspective: "1900px",
           perspectiveOrigin: "50% 52%",
@@ -1539,149 +1779,189 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
           className="op-paper-stack-edge op-paper-stack-edge-right pointer-events-none absolute inset-y-1.5 -right-1.5 z-0 hidden rounded-r-sm lg:block"
         />
 
-        {/* Open Two-Page Spread Stack */}
+        {/* Open Spread Stack — CSS Grid sizers keep outer height locked to the tallest spread */}
         <div
           ref={stageRef}
+          onPointerDown={handleStagePointerDown}
           onPointerMove={handleStagePointerMove}
           onPointerUp={finishCornerDrag}
           onPointerCancel={finishCornerDrag}
-          style={
-            lockedMinHeight !== null
-              ? { minHeight: `${lockedMinHeight}px` }
-              : undefined
-          }
-          className={`op-logbook-spread-stack relative grid grid-cols-1 rounded-md border-2 lg:grid-cols-2 ${
-            isDark && !armamentOn
-              ? "border-[#6B543C]/80"
-              : "border-border-ink/60"
-          } ${reducedFadeTick > 0 ? "op-logbook-reduced-fade" : ""}`}
-          key={reducedFadeTick > 0 ? `reduced-${reducedFadeTick}` : "logbook-stage"}
+          className={`op-logbook-spread-stack relative grid flex-1 grid-cols-1 grid-rows-[1fr] touch-pan-y rounded-md border-2 border-border-ink/60 lg:flex-none lg:grid-rows-none lg:touch-auto`}
         >
-          {/* Left Page Slot */}
-          <div
-            className={`relative overflow-hidden rounded-t-md lg:rounded-l-md lg:rounded-tr-none lg:border-r-[3px] ${
-              isDark && !armamentOn
-                ? "lg:border-[#120A05]/80"
-                : "lg:border-border-ink/40"
-            }`}
-          >
-            <LogbookPageContent
-              content={staticLeftSpread.leftPage}
-              pageNumber={staticLeftPageNum}
-              side="left"
-              isDark={isDark}
-              cornerAction={
-                displayIndex > 0 && !activeFlip ? (
-                  <>
-                    {/* Subtle outer left edge grab zone for drag-to-peel on desktop */}
-                    <div
-                      aria-hidden="true"
-                      onPointerDown={(e) => beginCornerDrag("prev", e)}
-                      className="absolute inset-y-0 left-0 z-20 hidden w-7 cursor-grab active:cursor-grabbing lg:block"
-                    />
-                    <button
-                      type="button"
-                      onPointerDown={(e) => beginCornerDrag("prev", e)}
-                      onClick={() =>
-                        handleCornerClick(displayIndex - 1, "corner-bottom")
-                      }
-                      aria-label="Turn page back"
-                      className="op-corner-trigger group absolute bottom-0 left-0 z-20 flex h-14 w-40 cursor-pointer items-end justify-start pl-3 pb-2.5"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="op-page-curl-left absolute bottom-0 left-0 h-9 w-9"
-                      />
-                      <span
-                        className={`relative z-10 inline-flex items-center gap-1 pl-6 font-mono text-xs font-extrabold group-hover:underline ${
-                          isDark ? "text-[#F5B942]" : "text-accent"
-                        }`}
-                      >
-                        <ChevronLeft className="h-3.5 w-3.5" /> Turn Back
-                      </span>
-                    </button>
-                  </>
-                ) : null
-              }
-            />
-
-            {/* Dynamic Cast Shadow on Left Page (either arriving shadow on next, or departing shadow on prev) */}
-            {activeFlip && activeFlip.isDesktop ? (
+          {/* Hidden intrinsic-height sizers for every spread: zero first-paint flash,
+              automatic recomputation on width change, font load, and Gear Third type growth */}
+          {spreads.map((sp, idx) => (
+            <div
+              key={`sizer-${sp.id}`}
+              aria-hidden="true"
+              inert
+              data-gear5-letter-wrap="true"
+              className={`pointer-events-none invisible col-start-1 row-start-1 flex flex-col self-start select-none ${
+                sp.rightPage != null ? "lg:grid lg:grid-cols-2" : ""
+              }`}
+            >
               <div
-                ref={activeFlip.dir === "next" ? arriveShadowRef : departShadowRef}
-                aria-hidden="true"
-                className="op-cast-shadow-left pointer-events-none absolute inset-0 z-[15]"
-                style={{
-                  transformOrigin: "right center",
-                  transform: "scaleX(0.001)",
-                  opacity: 0,
-                  willChange: "transform, opacity",
-                }}
-              />
-            ) : null}
-          </div>
+                className={`relative flex flex-col ${
+                  sp.rightPage != null ? "lg:border-r-[3px] lg:border-transparent" : ""
+                }`}
+              >
+                <LogbookPageContent
+                  content={sp.leftPage}
+                  pageNumber={String(isPocket ? idx + 1 : idx * 2 + 1).padStart(2, "0")}
+                  side="left"
+                  sizerOnly
+                  pocket={sp.rightPage == null}
+                />
+              </div>
+              {sp.rightPage != null ? (
+                <div className="relative flex flex-col border-t-[3px] border-transparent lg:border-t-0">
+                  <LogbookPageContent
+                    content={sp.rightPage}
+                    pageNumber={String(idx * 2 + 2).padStart(2, "0")}
+                    side="right"
+                    sizerOnly
+                  />
+                </div>
+              ) : null}
+            </div>
+          ))}
 
-          {/* Right Page Slot */}
+          {/* Active Visible Spread occupying the same grid cell, stretched to the full max height */}
           <div
-            className={`relative overflow-hidden rounded-b-md border-t-[3px] lg:rounded-r-md lg:rounded-bl-none lg:border-t-0 ${
-              isDark && !armamentOn
-                ? "border-[#120A05]/80"
-                : "border-border-ink/40"
-            }`}
+            key={reducedFadeTick > 0 ? `reduced-${reducedFadeTick}` : "logbook-visible"}
+            className={`relative z-10 col-start-1 row-start-1 flex h-full flex-col ${
+              !isPocket ? "lg:grid lg:grid-cols-2" : ""
+            } ${reducedFadeTick > 0 ? "op-logbook-reduced-fade" : ""}`}
           >
-            <LogbookPageContent
-              content={staticRightSpread.rightPage}
-              pageNumber={staticRightPageNum}
-              side="right"
-              isDark={isDark}
-              cornerAction={
-                displayIndex < spreads.length - 1 && !activeFlip ? (
-                  <>
-                    {/* Subtle outer right edge grab zone for drag-to-peel on desktop */}
-                    <div
-                      aria-hidden="true"
-                      onPointerDown={(e) => beginCornerDrag("next", e)}
-                      className="absolute inset-y-0 right-0 z-20 hidden w-7 cursor-grab active:cursor-grabbing lg:block"
-                    />
-                    <button
-                      type="button"
-                      onPointerDown={(e) => beginCornerDrag("next", e)}
-                      onClick={() =>
-                        handleCornerClick(displayIndex + 1, "corner-bottom")
-                      }
-                      aria-label="Turn to next page"
-                      className="op-corner-trigger group absolute right-0 bottom-0 z-20 flex h-14 w-40 cursor-pointer items-end justify-end pr-9 pb-2.5"
-                    >
-                      <span
+            {/* Left / Single Pocket Page Slot */}
+            <div
+              className={`relative flex flex-auto flex-col overflow-hidden ${
+                isPocket
+                  ? "rounded-md"
+                  : "rounded-t-md lg:rounded-l-md lg:rounded-tr-none lg:border-r-[3px] lg:border-border-ink/40"
+              }`}
+            >
+              <LogbookPageContent
+                content={staticLeftSpread.leftPage}
+                pageNumber={
+                  isPocket
+                    ? String(staticLeftIdx + 1).padStart(2, "0")
+                    : staticLeftPageNum
+                }
+                side="left"
+                pocket={isPocket}
+                cornerAction={
+                  !isPocket && displayIndex > 0 && !activeFlip ? (
+                    <>
+                      {/* Subtle outer left edge grab zone for drag-to-peel on desktop */}
+                      <div
                         aria-hidden="true"
-                        className="op-page-curl-right absolute right-0 bottom-0 h-9 w-9"
+                        onPointerDown={(e) => beginCornerDrag("prev", e)}
+                        className="absolute inset-y-0 left-0 z-20 hidden w-7 cursor-grab active:cursor-grabbing lg:block"
                       />
-                      <span
-                        className={`relative z-10 inline-flex items-center gap-1 font-mono text-xs font-extrabold group-hover:underline ${
-                          isDark ? "text-[#F5B942]" : "text-accent"
-                        }`}
+                      <button
+                        type="button"
+                        onPointerDown={(e) => beginCornerDrag("prev", e)}
+                        onClick={() =>
+                          handleCornerClick(displayIndex - 1, "corner-bottom")
+                        }
+                        aria-label="Turn page back"
+                        className="op-corner-trigger group absolute bottom-0 left-0 z-20 flex h-14 w-40 cursor-pointer items-end justify-start pl-3 pb-2.5"
                       >
-                        Turn Page <ChevronRight className="h-3.5 w-3.5" />
-                      </span>
-                    </button>
-                  </>
-                ) : null
-              }
-            />
-
-            {/* Dynamic Cast Shadow on Right Page (departing shadow on next, arriving shadow on prev) */}
-            {activeFlip && activeFlip.isDesktop ? (
-              <div
-                ref={activeFlip.dir === "next" ? departShadowRef : arriveShadowRef}
-                aria-hidden="true"
-                className="op-cast-shadow-right pointer-events-none absolute inset-0 z-[15]"
-                style={{
-                  transformOrigin: "left center",
-                  transform: "scaleX(0.001)",
-                  opacity: 0,
-                  willChange: "transform, opacity",
-                }}
+                        <span
+                          aria-hidden="true"
+                          className="op-page-curl-left absolute bottom-0 left-0 h-9 w-9"
+                        />
+                        <span
+                          className={`relative z-10 inline-flex items-center gap-1 pl-6 font-mono text-xs font-extrabold group-hover:underline ${
+                            "text-accent"
+                          }`}
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5" /> Turn Back
+                        </span>
+                      </button>
+                    </>
+                  ) : null
+                }
               />
+
+              {/* Dynamic Cast Shadow on Left Page (either arriving shadow on next, or departing shadow on prev) */}
+              {activeFlip && activeFlip.isDesktop ? (
+                <div
+                  ref={activeFlip.dir === "next" ? arriveShadowRef : departShadowRef}
+                  aria-hidden="true"
+                  className="op-cast-shadow-left pointer-events-none absolute inset-0 z-[15]"
+                  style={{
+                    transformOrigin: "right center",
+                    transform: "scaleX(0.001)",
+                    opacity: 0,
+                    willChange: "transform, opacity",
+                  }}
+                />
+              ) : null}
+            </div>
+
+            {/* Right Page Slot (desktop two-page spreads only) */}
+            {!isPocket && staticRightSpread.rightPage != null ? (
+              <div
+                className={`relative flex flex-auto flex-col overflow-hidden rounded-b-md border-t-[3px] lg:rounded-r-md lg:rounded-bl-none lg:border-t-0 ${
+                  "border-border-ink/40"
+                }`}
+              >
+                <LogbookPageContent
+                  content={staticRightSpread.rightPage}
+                  pageNumber={staticRightPageNum}
+                  side="right"
+                  cornerAction={
+                    displayIndex < spreads.length - 1 && !activeFlip ? (
+                      <>
+                        {/* Subtle outer right edge grab zone for drag-to-peel on desktop */}
+                        <div
+                          aria-hidden="true"
+                          onPointerDown={(e) => beginCornerDrag("next", e)}
+                          className="absolute inset-y-0 right-0 z-20 hidden w-7 cursor-grab active:cursor-grabbing lg:block"
+                        />
+                        <button
+                          type="button"
+                          onPointerDown={(e) => beginCornerDrag("next", e)}
+                          onClick={() =>
+                            handleCornerClick(displayIndex + 1, "corner-bottom")
+                          }
+                          aria-label="Turn to next page"
+                          className="op-corner-trigger group absolute right-0 bottom-0 z-20 flex h-14 w-40 cursor-pointer items-end justify-end pr-9 pb-2.5"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="op-page-curl-right absolute right-0 bottom-0 h-9 w-9"
+                          />
+                          <span
+                            className={`relative z-10 inline-flex items-center gap-1 font-mono text-xs font-extrabold group-hover:underline ${
+                              "text-accent"
+                            }`}
+                          >
+                            Turn Page <ChevronRight className="h-3.5 w-3.5" />
+                          </span>
+                        </button>
+                      </>
+                    ) : null
+                  }
+                />
+
+                {/* Dynamic Cast Shadow on Right Page (departing shadow on next, arriving shadow on prev) */}
+                {activeFlip && activeFlip.isDesktop ? (
+                  <div
+                    ref={activeFlip.dir === "next" ? departShadowRef : arriveShadowRef}
+                    aria-hidden="true"
+                    className="op-cast-shadow-right pointer-events-none absolute inset-0 z-[15]"
+                    style={{
+                      transformOrigin: "left center",
+                      transform: "scaleX(0.001)",
+                      opacity: 0,
+                      willChange: "transform, opacity",
+                    }}
+                  />
+                ) : null}
+              </div>
             ) : null}
           </div>
 
@@ -1701,29 +1981,81 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
           ) : null}
 
           {/* Recessed Center Spine Crease & Dynamic Arch Gutter Shadow on Desktop */}
-          <div
-            aria-hidden="true"
-            className="op-logbook-spine-gutter pointer-events-none absolute inset-y-0 left-1/2 z-20 hidden w-10 -translate-x-1/2 lg:block"
-          />
-          {activeFlip && activeFlip.isDesktop ? (
-            <div
-              ref={gutterShadowRef}
-              aria-hidden="true"
-              className="op-logbook-spine-dynamic pointer-events-none absolute inset-y-0 left-1/2 z-[21] hidden w-14 -translate-x-1/2 lg:block"
-              style={{ opacity: 0, willChange: "opacity" }}
-            />
-          ) : null}
+          {!isPocket ? (
+            <>
+              <div
+                aria-hidden="true"
+                className="op-logbook-spine-gutter pointer-events-none absolute inset-y-0 left-1/2 z-20 hidden w-10 -translate-x-1/2 lg:block"
+              />
+              {activeFlip && activeFlip.isDesktop ? (
+                <div
+                  ref={gutterShadowRef}
+                  aria-hidden="true"
+                  className="op-logbook-spine-dynamic pointer-events-none absolute inset-y-0 left-1/2 z-[21] hidden w-14 -translate-x-1/2 lg:block"
+                  style={{ opacity: 0, willChange: "opacity" }}
+                />
+              ) : null}
 
-          {/* Subtle Center Spine Seam Valley on the bound book bed (underneath the arching 3D leaf) */}
-          <div
-            aria-hidden="true"
-            className="op-logbook-spine-seam pointer-events-none absolute inset-y-0 left-1/2 z-[21] hidden w-2.5 -translate-x-1/2 lg:block"
-          />
+              {/* Subtle Center Spine Seam Valley on the bound book bed (underneath the arching 3D leaf) */}
+              <div
+                aria-hidden="true"
+                className="op-logbook-spine-seam pointer-events-none absolute inset-y-0 left-1/2 z-[21] hidden w-2.5 -translate-x-1/2 lg:block"
+              />
+            </>
+          ) : null}
 
           {/* 3D Curved Turning Paper Leaf + Companion Draft/Riffle Sheet */}
           {renderDesktopTurningLeaf()}
           {renderMobileTurningLeaf()}
         </div>
+      </div>
+
+      {/* Pocket Book Bottom Navigation (always mounted with lg:hidden so PowersDock observes data-clear-corner on initial mount) */}
+      <div
+        data-clear-corner=""
+        className="relative z-10 mt-1.5 flex items-center justify-between gap-2 px-0.5 lg:hidden"
+      >
+        <span
+          aria-hidden="true"
+          data-clear-corner=""
+          className="pointer-events-none absolute inset-x-0 -top-12 bottom-0"
+        />
+        <button
+          type="button"
+          disabled={displayIndex === 0}
+          onClick={() => goToSpread(displayIndex - 1, "button")}
+          aria-label="Previous page"
+          className={`rubber-pill relative z-10 inline-flex min-h-11 min-w-[84px] cursor-pointer items-center justify-center gap-1 rounded-lg border-2 px-3 font-mono text-xs font-extrabold transition-[background-color,border-color,opacity,transform] duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
+            armamentOn
+              ? "border-[#FBBF24]/60 bg-black/70 text-[#FDE047]"
+              : "border-[#1B1136] bg-[#FCF9F0] text-[#1B1136] hover:bg-white"
+          }`}
+        >
+          <ChevronLeft className="h-4 w-4" /> Prev
+        </button>
+
+        <span
+          aria-live="polite"
+          className={`relative z-10 tabular-nums font-mono text-xs font-extrabold ${
+            armamentOn ? "text-[#FDE047]" : "text-[#FFF8E7]"
+          }`}
+        >
+          {displayIndex + 1} of {spreads.length}
+        </span>
+
+        <button
+          type="button"
+          disabled={displayIndex >= spreads.length - 1}
+          onClick={() => goToSpread(displayIndex + 1, "button")}
+          aria-label="Next page"
+          className={`rubber-pill relative z-10 inline-flex min-h-11 min-w-[84px] cursor-pointer items-center justify-center gap-1 rounded-lg border-2 px-3 font-mono text-xs font-extrabold transition-[filter,opacity,transform] duration-150 hover:brightness-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
+            armamentOn
+              ? "border-[#1E1007] bg-[#F59E0B] text-[#1A0E06]"
+              : "border-[#1B1136] bg-[#FACC15] text-[#1B1136]"
+          }`}
+        >
+          Next <ChevronRight className="h-4 w-4" />
+        </button>
       </div>
     </div>
   );

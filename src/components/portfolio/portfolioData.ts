@@ -63,7 +63,6 @@ export interface PortfolioCertificate {
   title: string;
   issuer: string;
   year: string;
-  credentialId: string;
   bounty: string;
   rank: string;
   certType: CertificateType;
@@ -736,7 +735,6 @@ export const PORTFOLIO_CERTIFICATES: PortfolioCertificate[] = [
     title: "ISC2 Certified in Cybersecurity (CC)",
     issuer: "ISC2 · ANAB / ACE Accredited",
     year: "Sep 2026",
-    credentialId: "9eab57c1-4220-4c49-99e8-71014ed3f706",
     bounty: "฿ 750,000,000",
     rank: "LEARNING CERT",
     certType: "Learning Cert",
@@ -749,7 +747,6 @@ export const PORTFOLIO_CERTIFICATES: PortfolioCertificate[] = [
     title: "AI Fluency: Framework & Foundations",
     issuer: "Anthropic · UCC · Ringling · HEA",
     year: "2026",
-    credentialId: "zq45anw8pazp-1784628031",
     bounty: "฿ 620,000,000",
     rank: "LEARNING CERT",
     certType: "Learning Cert",
@@ -762,7 +759,6 @@ export const PORTFOLIO_CERTIFICATES: PortfolioCertificate[] = [
     title: "Intro to Cyber Security (24 CPD)",
     issuer: "OpenLearn · The Open University",
     year: "Mar 2026",
-    credentialId: "CYBER_B1",
     bounty: "฿ 540,000,000",
     rank: "LEARNING CERT",
     certType: "Learning Cert",
@@ -775,7 +771,6 @@ export const PORTFOLIO_CERTIFICATES: PortfolioCertificate[] = [
     title: "SparkFest 2026 Hackathon",
     issuer: "GDG on Campus PUP × DOST Pylon TBI",
     year: "Jul 2026",
-    credentialId: "SPARKFEST-2026-MAINIT",
     bounty: "฿ 680,000,000",
     rank: "HACKATHON CERT",
     certType: "Hackathon Cert",
@@ -788,7 +783,6 @@ export const PORTFOLIO_CERTIFICATES: PortfolioCertificate[] = [
     title: "InnOlympics 2026 Hackathon",
     issuer: "GDG PLM × Notion × KMC × Manus",
     year: "Apr 2026",
-    credentialId: "INNOLYMPICS-2026-RH",
     bounty: "฿ 640,000,000",
     rank: "HACKATHON CERT",
     certType: "Hackathon Cert",
@@ -801,7 +795,6 @@ export const PORTFOLIO_CERTIFICATES: PortfolioCertificate[] = [
     title: "Frontend Developer · GDG PUP Nexus",
     issuer: "GDG on Campus PUP",
     year: "May 2026",
-    credentialId: "GDG-PUP-NEXUS-2026",
     bounty: "฿ 700,000,000",
     rank: "RECOGNITION",
     certType: "Recognition",
@@ -814,7 +807,6 @@ export const PORTFOLIO_CERTIFICATES: PortfolioCertificate[] = [
     title: "Gemini Qwik Start · Study Jam",
     issuer: "GDG on Campus PUP (Data & ML)",
     year: "Dec 2025",
-    credentialId: "GDG-JAM-GEMINI-2025",
     bounty: "฿ 460,000,000",
     rank: "LEARNING CERT",
     certType: "Learning Cert",
@@ -827,7 +819,6 @@ export const PORTFOLIO_CERTIFICATES: PortfolioCertificate[] = [
     title: "UI/UX Design Jam · GDG PUP",
     issuer: "GDG on Campus PUP (UI/UX Team)",
     year: "Dec 2025",
-    credentialId: "GDG-JAM-UIUX-2025",
     bounty: "฿ 420,000,000",
     rank: "LEARNING CERT",
     certType: "Learning Cert",
@@ -840,7 +831,6 @@ export const PORTFOLIO_CERTIFICATES: PortfolioCertificate[] = [
     title: "Hiss! All About Python Fundamentals",
     issuer: "GDG on Campus PUP (Data & ML)",
     year: "Nov 2025",
-    credentialId: "GDG-JAM-PYTHON-2025",
     bounty: "฿ 400,000,000",
     rank: "LEARNING CERT",
     certType: "Learning Cert",

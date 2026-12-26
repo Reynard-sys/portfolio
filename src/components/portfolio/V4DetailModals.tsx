@@ -4,6 +4,12 @@ import { memo, useLayoutEffect, useRef } from "react";
 import { ExternalLink, Github, Image as ImageIcon, MapPin, Trophy, X } from "lucide-react";
 import type { PortfolioEvent, PortfolioProject } from "./portfolioData";
 
+/** "Challenge: a Action: b Result: c" as its three parts. */
+function analysis(text: string): [string, string][] {
+  const [, problem, action, result] = text.match(/^\w+: (.*) Action: (.*) Result: (.*)$/) ?? [];
+  return problem ? [["Problem", problem], ["Action", action], ["Result", result]] : [["Problem", text]];
+}
+
 export const V4DetailModals = memo(function V4DetailModals({
   selectedProject,
   selectedEvent,
@@ -54,9 +60,6 @@ export const V4DetailModals = memo(function V4DetailModals({
               <h3 className="mt-1 font-display text-2xl font-extrabold text-ink sm:text-3xl">
                 {selectedProject.title}
               </h3>
-              <div className="mt-1 font-mono text-xs font-bold text-punch">
-                {selectedProject.perfMetric} · {selectedProject.bundleSpec}
-              </div>
             </div>
             <button
               type="button"
@@ -68,17 +71,17 @@ export const V4DetailModals = memo(function V4DetailModals({
             </button>
           </div>
 
-          <p className="mt-4 text-sm leading-relaxed text-muted">{selectedProject.summary}</p>
-          <div className="mt-4 rounded-2xl border-2 border-border-subtle bg-surface-alt p-4 text-sm text-ink">
-            <strong>CAR Breakdown:</strong> {selectedProject.architecture}
-          </div>
-          <div className="mt-3 rounded-2xl border-2 border-border-ink bg-[#120D1D] p-4 font-mono text-xs text-[#E9DFFC]">
-            <div className="font-extrabold text-[#FCD34D]">ARMAMENT PROOF</div>
-            <div className="mt-1">{selectedProject.securityProof}</div>
-            <div className="mt-2 rounded-lg bg-black/50 px-3 py-1.5 text-white">
-              $ {selectedProject.codeSnippet}
-            </div>
-          </div>
+          <h4 className="mt-6 font-display text-lg font-extrabold text-ink">Description</h4>
+          <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{selectedProject.summary}</p>
+          <h4 className="mt-5 font-display text-lg font-extrabold text-ink">Problem Analysis</h4>
+          <dl className="mt-1.5 grid gap-2.5 text-[15px] leading-relaxed text-muted">
+            {analysis(selectedProject.architecture).map(([part, text]) => (
+              <div key={part}>
+                <dt className="font-bold text-ink">{part}</dt>
+                <dd>{text}</dd>
+              </div>
+            ))}
+          </dl>
 
           {(selectedProject.repoUrl || selectedProject.liveUrl) && (
             <div className="mt-4 flex flex-wrap items-center gap-2.5">

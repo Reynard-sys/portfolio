@@ -47,20 +47,27 @@ export const ThemeTransitionOverlay = React.memo(function ThemeTransitionOverlay
     if (!stage || !host || !ink || !word) return;
     beginThemeTransitionPerfGuard();
     let completed = false;
-    const stop = playThemeCinema(
-      targetTheme,
-      { host, stage, ink, word, letters: [...word.children] as HTMLElement[], moon: moonRef.current, nika: nikaRef.current },
-      {
-        applyDom: () => onApplyThemeDom(targetTheme),
-        commitState: () => onCommitThemeState(targetTheme),
-        done: () => {
-          completed = true;
-          onComplete(targetTheme);
-        },
-      }
-    );
+    let left = false;
+    let stop: (() => void) | undefined;
+    // React's development double-run would otherwise use up this canvas's one WebGL context
+    queueMicrotask(() => {
+      if (left) return;
+      stop = playThemeCinema(
+        targetTheme,
+        { host, stage, ink, word, letters: [...word.children] as HTMLElement[], moon: moonRef.current, nika: nikaRef.current },
+        {
+          applyDom: () => onApplyThemeDom(targetTheme),
+          commitState: () => onCommitThemeState(targetTheme),
+          done: () => {
+            completed = true;
+            onComplete(targetTheme);
+          },
+        }
+      );
+    });
     return () => {
-      stop();
+      left = true;
+      stop?.();
       if (!completed) endThemeTransitionPerfGuard(true);
     };
   }, [targetTheme, onApplyThemeDom, onCommitThemeState, onComplete]);

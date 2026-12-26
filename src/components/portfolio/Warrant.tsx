@@ -85,10 +85,7 @@ export const Warrant = memo(function Warrant({
           <span className={s.year}>{cert.year}</span>
         </span>
         <span className={s.title}>{tidyTitle(cert)}</span>
-        {/* Each Haki reveals a different detail in the same line */}
-        <span className={s.issuer}>
-          {armamentOn ? cert.credentialId : observationOn ? cert.bounty : cert.issuer}
-        </span>
+        <span className={s.issuer}>{cert.issuer}</span>
         <span className={s.skills}>
           {cert.verifiedSkills.map((skill) => (
             <span key={skill}>{skill}</span>

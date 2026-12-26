@@ -30,7 +30,7 @@ export const SeaChartRouteBar = memo(
   }, [near, ports.length]);
 
   return (
-    <div ref={ref} className={styles.bar} style={{ "--stops": ports.length } as CSSProperties}>
+    <div ref={ref} data-dominion="" className={`gear-reactive-frame power-frame ${styles.bar}`} style={{ "--stops": ports.length } as CSSProperties}>
       <div className={styles.heading}>
         <h2 id={headingId} className="font-display text-[17px] leading-tight font-extrabold tracking-[-0.015em] text-ink lg:text-[21px]">
           Voyage Sea Chart

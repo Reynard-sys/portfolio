@@ -7,6 +7,11 @@ export default function nextConfig(phase: string): NextConfig {
     reactStrictMode: true,
     poweredByHeader: false,
     compress: true,
+    // Both pages live on the landing page now
+    redirects: async () => [
+      { source: "/projects", destination: "/#gl-projects", permanent: false },
+      { source: "/play", destination: "/#gl-arcade", permanent: false },
+    ],
     outputFileTracingRoot: path.join(__dirname),
     distDir: phase === PHASE_DEVELOPMENT_SERVER ? ".next-dev" : ".next",
     images: {

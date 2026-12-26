@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { cutOut } from "./cutOut";
 import { createEgghead } from "./egghead";
 import { createGlow, createTrail, drawSurge } from "./dominionInk";
 import { getCanvasDpr } from "@/lib/perfProfile";
@@ -191,6 +192,7 @@ export function useDominion(enabled: boolean, wave: DominionWave | null) {
           lastCel = cel;
           clearInk();
           drawEgghead(source.el, seconds);
+          cutOut(ctx, source.el);
           inkVisible = true;
         }
         animate = true;

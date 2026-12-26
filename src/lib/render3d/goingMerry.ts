@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { getPerfTier } from "@/lib/perfProfile";
+import { getDetailTier } from "@/lib/perfProfile";
 import { merryCanvas } from "./merryCanvas";
 import { createSurface } from "./surfaces";
 import type { RenderTracker } from "./tracker";
 
 function tierScale(): number {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   return tier === "high" ? 1 : tier === "medium" ? 0.7 : 0.5;
 }
 
@@ -87,7 +87,7 @@ export class Fittings {
   }
 
   curve(points: THREE.Vector3[], color: number, radius: number, segments = 24) {
-    const radial = getPerfTier() === "low" ? 5 : getPerfTier() === "medium" ? 6 : 8;
+    const radial = getDetailTier() === "low" ? 5 : getDetailTier() === "medium" ? 6 : 8;
     this.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), seg(segments, 8), radius, radial), color);
   }
 
@@ -381,7 +381,7 @@ function buildMast(f: Fittings, fit: MastFit) {
   }
 }
 
-function buildRigging(f: Fittings) {
+function buildRigging(f: Fittings, forestay: boolean) {
   buildMast(f,{
     foot:1.1,
     sheet:s=>hull(1.08,2.1,s),
@@ -391,7 +391,7 @@ function buildRigging(f: Fittings) {
   f.rod(gaff(-0.03),gaff(1.03),pine,0.067,0.067,12);
   for(let i=0;i<=14;i++) f.rod(gaff(i/14-0.006),gaff(i/14+0.006),rope,0.078);
   // The forestay runs from above the yard, tangent to the full sail.
-  f.rod(V(mastX+0.57,9.37),V(4.76,2.52),rope,0.018);
+  if(forestay) f.rod(V(mastX+0.57,9.37),V(4.76,2.52),rope,0.018);
   f.rod(V(mastX,8.78),V(mizzen,6.81),rope,0.017);
   f.rod(V(mizzen,6.81),gaff(1),rope,0.018);
   f.rod(gaff(1),V(mizzen,2.32),rope,0.015);
@@ -426,7 +426,7 @@ export function merryPaints(tracker: RenderTracker) {
 
 /** The Merry's main mast by itself, for a scene set on deck. Bow is +X, the mast stands at x = 0. */
 export function createMerryMast(tracker: RenderTracker, fit: MastFit) {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const group = new THREE.Group();
   const rig = new THREE.Group();
   rig.position.x = -mastX;
@@ -479,9 +479,12 @@ export function createMerryMast(tracker: RenderTracker, fit: MastFit) {
   };
 }
 
-/** Going Merry, in the original East Blue configuration with the orchard. */
-export function createGoingMerry(tracker: RenderTracker) {
-  const tier = getPerfTier();
+/**
+ * Going Merry, in the original East Blue configuration with the orchard.
+ * `forestay: false` leaves out the line down to the bow, for a view from the foredeck.
+ */
+export function createGoingMerry(tracker: RenderTracker, { forestay = true } = {}) {
+  const tier = getDetailTier();
   const group = new THREE.Group();
   group.name = "Going Merry";
   const fittings = new Fittings();
@@ -490,7 +493,7 @@ export function createGoingMerry(tracker: RenderTracker) {
   buildWaist(fittings);
   buildFigurehead(fittings);
   buildGalley(fittings,windows);
-  buildRigging(fittings);
+  buildRigging(fittings,forestay);
 
   const { wood, paint } = merryPaints(tracker);
   const glass = tracker.trackMat(new THREE.MeshStandardMaterial({
@@ -523,6 +526,7 @@ export function createGoingMerry(tracker: RenderTracker) {
 
   return {
     group,
+    main,
     halfLength:HALF,
     halfBeam:BEAM,
     setNight(night:number) {

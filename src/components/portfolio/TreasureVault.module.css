@@ -23,7 +23,9 @@
   --body-h: 232px;
   --gap: 10px;
   position: relative;
-  padding-top: 34px;
+  --pad: 34px;
+  --still-w: 100vw;
+  padding-top: var(--pad);
 }
 @media (min-width: 640px) {
   .stage {
@@ -31,7 +33,8 @@
     --board-h: 350px;
     --body-h: 270px;
     --gap: 14px;
-    padding-top: 56px;
+    --pad: 56px;
+    --still-w: calc(var(--board-w) * 1.4);
   }
 }
 @media (min-width: 1024px) {
@@ -40,7 +43,7 @@
     --board-h: 352px;
     --body-h: 330px;
     --gap: 18px;
-    padding-top: 66px;
+    --pad: 66px;
   }
 }
 /* A phone on its side: one row of four, and a shallower box */
@@ -108,36 +111,58 @@
   pointer-events: none;
 }
 
-/* Flat chest for browsers without WebGL, and until the scene is ready */
-.stage:not([data-ready]) .slot {
-  border-radius: 14px 14px 0 0;
-  background:
-    linear-gradient(rgba(10, 18, 40, 0.1), rgba(10, 18, 40, 0.5)),
-    #22396a;
-  box-shadow: 0 0 0 3px #b98a35, 0 0 0 16px #7c4720;
+/* A picture of the same chest, for browsers without WebGL and until the scene is ready.
+   Taken from the scene itself by scripts/capture-chest.mjs. */
+.stage {
+  --open: url("/images/chest/phone-open.webp");
+  --shut: url("/images/chest/phone-shut.webp");
 }
-.stage:not([data-ready], [data-open]) .slot {
-  border-radius: 46px 46px 0 0;
-  background:
-    linear-gradient(180deg, rgba(255, 220, 160, 0.3), rgba(30, 12, 2, 0) 40%, rgba(30, 12, 2, 0.5)),
-    url("/textures/oak.webp") 0 0 / 340px,
-    #a9642e;
-  background-blend-mode: normal, hard-light, normal;
+:global([data-theme="blackbeard"]) .stage {
+  --open: url("/images/chest/phone-open-night.webp");
+  --shut: url("/images/chest/phone-shut-night.webp");
 }
-.stage:not([data-ready]) .body::before {
+@media (min-width: 640px) {
+  .stage {
+    --open: url("/images/chest/tablet-open.webp");
+    --shut: url("/images/chest/tablet-shut.webp");
+  }
+  :global([data-theme="blackbeard"]) .stage {
+    --open: url("/images/chest/tablet-open-night.webp");
+    --shut: url("/images/chest/tablet-shut-night.webp");
+  }
+}
+@media (min-width: 1024px) {
+  .stage {
+    --open: url("/images/chest/desktop-open.webp");
+    --shut: url("/images/chest/desktop-shut.webp");
+  }
+  :global([data-theme="blackbeard"]) .stage {
+    --open: url("/images/chest/desktop-open-night.webp");
+    --shut: url("/images/chest/desktop-shut-night.webp");
+  }
+}
+@media (max-height: 480px) and (min-width: 560px) {
+  .stage {
+    --open: url("/images/chest/landscape-open.webp");
+    --shut: url("/images/chest/landscape-shut.webp");
+  }
+  :global([data-theme="blackbeard"]) .stage {
+    --open: url("/images/chest/landscape-open-night.webp");
+    --shut: url("/images/chest/landscape-shut-night.webp");
+  }
+}
+.stage:not([data-ready]) .host::before {
   content: "";
-  display: block;
-  width: calc(var(--board-w) + 32px);
-  height: calc(100% - 34px);
-  margin: 0 auto;
-  translate: 0 18px;
-  border-radius: 0 0 10px 10px;
-  background:
-    linear-gradient(180deg, rgba(30, 12, 2, 0.55), rgba(30, 12, 2, 0) 30%, rgba(30, 12, 2, 0.4)),
-    url("/textures/oak.webp") 0 0 / 340px,
-    #a9642e;
-  background-blend-mode: normal, hard-light, normal;
-  box-shadow: inset 0 0 0 3px #4a4e5c, 0 22px 26px -8px rgba(28, 10, 4, 0.6);
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--still-w);
+  height: calc(210px + var(--pad) + var(--board-h) + var(--body-h));
+  translate: -50% 0;
+  background: var(--open) center / 100% 100% no-repeat;
+}
+.stage:not([data-ready], [data-open]) .host::before {
+  background-image: var(--shut);
 }
 
 /* ---- Buttons ---- */
@@ -655,61 +680,6 @@
   padding: 5px 10px;
   font-size: 12.5px;
 }
-.credential {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1.5px solid var(--hair);
-}
-.credential > div {
-  min-width: 0;
-}
-.credential > div > span {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink-soft);
-}
-.credential code {
-  display: block;
-  margin-top: 2px;
-  overflow-wrap: anywhere;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.4;
-  user-select: text;
-  -webkit-user-select: text;
-}
-.copy {
-  display: inline-flex;
-  min-height: 46px;
-  min-width: 116px;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 14px;
-  border-radius: 12px;
-  background: #1b1136;
-  color: #fffaf0;
-  font-family: var(--font-display);
-  font-size: 14.5px;
-  font-weight: 800;
-  cursor: pointer;
-  transition: background-color 160ms ease-out, transform 160ms ease-out;
-}
-.copy svg {
-  width: 16px;
-  height: 16px;
-}
-.copy:active {
-  transform: scale(0.96);
-}
 .paperFoot {
   position: relative;
   display: flex;
@@ -724,9 +694,6 @@
 @media (hover: hover) and (pointer: fine) {
   .icon:not(:disabled):hover {
     background: #fff;
-  }
-  .copy:hover {
-    background: var(--ink-accent);
   }
 }
 @media (min-width: 640px) {
@@ -761,10 +728,6 @@
     font-size: 14.5px;
     line-height: 1.45;
   }
-  .credential {
-    margin-top: 12px;
-    padding-top: 12px;
-  }
   .paperFoot {
     margin-top: 10px;
   }
@@ -777,8 +740,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .plank,
-  .icon,
-  .copy {
+  .icon {
     transition: none;
   }
   .reader::backdrop {
@@ -791,8 +753,36 @@
 :global([data-perf-tier="low"]) .seal {
   box-shadow: 0 1px 2px rgba(27, 12, 4, 0.38);
 }
-:global([data-perf-tier="low"]) .stage:not([data-ready], [data-open]) .slot,
-:global([data-perf-tier="low"]) .stage:not([data-ready]) .body::before,
 :global([data-perf-tier="low"]) .deep:not([data-ready]) .deepHost {
   background-blend-mode: normal;
+}
+
+/* ---------------------------------------------------------------- The certificate itself */
+.view {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+  border: 2.5px solid #1b1136;
+  border-radius: 12px;
+  background: #6d28d9;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  box-shadow: 3px 3px 0 #1b1136;
+}
+.view svg {
+  width: 18px;
+  height: 18px;
+}
+.view:disabled {
+  border-style: dashed;
+  border-color: #8a7a58;
+  background: transparent;
+  color: #5d4f38;
+  box-shadow: none;
 }

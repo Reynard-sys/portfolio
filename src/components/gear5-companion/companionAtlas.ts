@@ -213,10 +213,10 @@ const CLIPS: Record<LuffyPose, Clip> = {
     cel(0.49, "impact", 4, 90), cel(0.555, "idle_walk", 1, 95),
   ] },
   groundPeel: { frames: [
-    cel(0, "attack_anim", 10, 90), cel(0.045, "impact", 8, 86),
-    cel(0.09, "impact", 9, 97), cel(ACTION_TIMING.groundPeel.contact, "impact", 10, 114),
-    cel(0.21, "spring", 7, 110), cel(0.29, "spring", 6, 98),
-    cel(0.35, "impact", 11, 97), cel(0.43, "idle_walk", 1, 94),
+    cel(0, "attack_anim", 10, 90), cel(0.07, "impact", 8, 86),
+    cel(ACTION_TIMING.groundPeel.contact, "impact", 9, 97), cel(0.24, "impact", 10, 114),
+    cel(0.35, "spring", 7, 110), cel(ACTION_TIMING.groundPeel.slam, "impact", 8, 80), cel(0.56, "impact", 11, 97),
+    cel(0.77, "idle_walk", 1, 94),
   ] },
   conquerorBlast: { frames: [
     cel(0, "impact", 11, 96), cel(0.048, "attack_anim", 4, 78),

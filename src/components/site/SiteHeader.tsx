@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React, { type ReactNode } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { DevilFruitThemeSwitch } from "@/components/DevilFruitThemeSwitch";
-import { StrawHatJollyRoger } from "@/components/portfolio/OnePieceArt";
+import { SiteLogo } from "./SiteMarks";
 import { scrollToSection } from "@/components/portfolio/sakugaHelpers";
 import type { AudioPlaybackState } from "@/lib/siteAudio";
 import { ContactLink } from "./ContactLink";
+import { PageLink } from "./PageLink";
 import { SITE_PAGES } from "./siteNav";
 import { useSite } from "./SiteShell";
 
@@ -25,34 +25,30 @@ export const SiteHeader = React.memo(function SiteHeader({
   powers: ReactNode;
 }) {
   const pathname = usePathname();
-  const { isDark, gearMode } = useSite();
+  const { gearMode } = useSite();
   const audible = soundOn && audioState !== "waiting-gesture";
 
   return (
     <header className="sticky top-0 z-40 border-b-[3px] border-border-ink bg-canvas">
-      <div className="mx-auto flex h-[72px] max-w-[1360px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        <Link
+      <div className="mx-auto flex h-[72px] max-w-[1360px] items-center justify-between gap-2 px-3 min-[380px]:gap-3 min-[380px]:px-4 sm:px-6 lg:px-8">
+        <PageLink
           href="/"
           aria-label="Reynard Rabanal, home"
-          onClick={(event) => {
-            if (pathname !== "/" || event.metaKey || event.ctrlKey || event.shiftKey) return;
-            event.preventDefault();
-            scrollToSection("gl-top", gearMode);
-          }}
-          className="tap flex min-h-11 shrink-0 items-center gap-2.5"
+          onHere={() => scrollToSection("gl-top", gearMode)}
+          className="tap flex min-h-11 shrink-0 items-center gap-2 min-[380px]:gap-2.5"
         >
-          <span className="grid size-10 -rotate-3 place-items-center rounded-xl border-[2.5px] border-border-ink bg-surface shadow-[3px_3px_0_var(--color-shadow-cel)]">
-            <StrawHatJollyRoger className="size-8" isDark={isDark} />
+          <span className="grid size-11 place-items-center rounded-xl border-[2.5px] border-border-ink bg-[#6d28d9] shadow-[3px_3px_0_var(--color-shadow-cel)]">
+            <SiteLogo className="size-10" />
           </span>
           <span className="hidden font-display text-[15px] leading-[1.05] font-extrabold tracking-tight text-ink min-[350px]:inline sm:hidden lg:inline xl:text-lg">
             Reynard <br className="xl:hidden" />
             Rabanal
           </span>
-        </Link>
+        </PageLink>
 
         <nav aria-label="Main" className="hidden items-center sm:flex lg:gap-1.5">
           {SITE_PAGES.map(({ href, label, inside }) => (
-            <Link
+            <PageLink
               key={href}
               href={href}
               title={inside}
@@ -60,11 +56,11 @@ export const SiteHeader = React.memo(function SiteHeader({
               className="site-nav-link relative flex min-h-11 items-center px-2 font-display text-[15px] font-bold text-ink hover:text-accent aria-[current]:text-accent md:px-3 lg:text-base"
             >
               {label}
-            </Link>
+            </PageLink>
           ))}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 min-[380px]:gap-2">
           <button
             type="button"
             onClick={onToggleSound}

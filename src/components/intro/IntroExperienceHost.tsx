@@ -2,15 +2,12 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { usePathname } from "next/navigation";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAssetPreloader } from "@/lib/preloadAssets";
 import { unlockSiteAudio, type AudioPlaybackState } from "@/lib/siteAudio";
 
-const GrandSlamIntro = dynamic(
-  () => import("./GrandSlamIntro").then((m) => m.GrandSlamIntro),
-  { ssr: false }
-);
+// Rendered on the server too: the loading screen is the first thing anyone sees.
+const GrandSlamIntro = dynamic(() => import("./GrandSlamIntro").then((m) => m.GrandSlamIntro));
 
 export function IntroExperienceHost({
   soundOn,
@@ -24,20 +21,13 @@ export function IntroExperienceHost({
   const { theme } = useTheme();
   const isDark = theme === "blackbeard";
 
-  // Only a visit that begins on the landing page gets the intro, and only once.
-  const pathname = usePathname();
-  const [active, setActive] = useState(pathname === "/");
+  // Every load or reload of any page opens with it. Moving between pages sails instead.
+  const [active, setActive] = useState(true);
   useLayoutEffect(() => {
     if (document.documentElement.dataset.introSeen !== undefined) setActive(false);
   }, []);
   useEffect(() => {
-    if (active) return;
-    document.documentElement.dataset.introSeen = "";
-    try {
-      sessionStorage.setItem("onepiece-portfolio-intro", "seen");
-    } catch {
-      // Without storage the intro simply plays again next time.
-    }
+    if (!active) document.documentElement.dataset.introSeen = "";
   }, [active]);
 
   const [reducedMotion, setReducedMotion] = useState(false);

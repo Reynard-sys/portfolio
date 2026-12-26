@@ -2,11 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { preloadSiteLofi } from "@/lib/siteAudio";
+import { whenStagesReady } from "@/lib/stages";
 
-// Only eagerly preload the active initial landing portrait + Thousand Sunny ship;
+/** The longest anyone waits for the 3D stages; past this they finish behind the page. */
+const STAGES_MS = 8000;
+
+// Only eagerly preload the portrait on the landing page;
 // alternate Haki & Gear 5 portrait variants load lazily on demand when toggled.
 const CRITICAL_IMAGES = [
-  "/images/thousand-sunny.webp",
   "/images/portrait-default.webp",
 ];
 
@@ -100,8 +103,8 @@ export function useAssetPreloader(
     let cancelled = false;
     let rafId = 0;
 
-    // Track real asset completion fractions (fonts + images + sakuga + paint settle)
-    const totalTasks = CRITICAL_IMAGES.length + 2;
+    // Track real asset completion fractions (fonts + images + sakuga + 3D stages)
+    const totalTasks = CRITICAL_IMAGES.length + 3;
     let doneTasks = 0;
     let allAssetsResolved = false;
 
@@ -114,6 +117,8 @@ export function useAssetPreloader(
 
     waitForFonts().then(markTask);
     waitForSakuga().then(markTask);
+    // Fonts first: they move the layout the stages are framed against
+    waitForFonts().then(() => whenStagesReady(STAGES_MS)).then(markTask);
     // Warm up the site BGM immediately so music starts right during the intro
     void preloadSiteLofi();
     for (const src of CRITICAL_IMAGES) {
@@ -150,12 +155,12 @@ export function useAssetPreloader(
         displayP < 0.28
           ? "Charting Grand Line fonts..."
           : displayP < 0.58
-          ? "Rigging Thousand Sunny & assets..."
+          ? "Rigging the Going Merry..."
           : displayP < 0.88
-          ? "Awakening Sakuga VFX canvas..."
+          ? "Raising the arcade and Log Pose..."
           : allAssetsResolved && displayP >= 0.995
           ? "Drums of Liberation ready!"
-          : "Syncing Gear 5 physics...";
+          : "Hoisting the sails...";
 
       const complete = allAssetsResolved && timeFrac >= 1;
       const nextProgress = complete ? 1 : displayP;

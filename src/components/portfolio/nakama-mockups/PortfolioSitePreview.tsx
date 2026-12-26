@@ -2,7 +2,7 @@
 
 import React from "react";
 import { Lock } from "lucide-react";
-import type { NakamaFriend } from "./nakamaMockData";
+import type { NakamaFriend } from "./nakamaCrew";
 
 /**
  * Realistic drop-in Portfolio Website Preview Frame.

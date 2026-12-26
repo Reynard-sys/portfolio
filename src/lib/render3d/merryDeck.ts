@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getPerfTier } from "@/lib/perfProfile";
+import { getDetailTier } from "@/lib/perfProfile";
 import { Fittings, V, facing, iron, merryPaints, oak, patch, pine, white } from "./goingMerry";
 import { createSurface } from "./surfaces";
 import type { RenderTracker } from "./tracker";
@@ -19,7 +19,7 @@ export function deckEdge(z: number): number {
 
 /** Oak planks with caulked seams, staggered ends and iron nails. */
 function paintPlanks(tracker: RenderTracker) {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const size = tier === "high" ? 1024 : 512;
   let canvas = plankCanvasCache.get(size);
   if (!canvas) {
@@ -60,7 +60,7 @@ function paintPlanks(tracker: RenderTracker) {
 
 /** The Merry's deck at walking scale, railed in the same white as the ship in the hero. */
 export function createMerryDeck(tracker: RenderTracker) {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const group = new THREE.Group();
   const map = paintPlanks(tracker);
   const deckRows = tier === "high" ? 56 : tier === "medium" ? 36 : 24;

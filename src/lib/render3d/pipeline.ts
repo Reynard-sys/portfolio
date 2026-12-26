@@ -3,7 +3,8 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { getPerfTier, setSessionPerfTier } from "@/lib/perfProfile";
+import { getDetailTier, getPerfTier, setSessionPerfTier } from "@/lib/perfProfile";
+import { stagesBusy } from "@/lib/stages";
 
 /* ============================================================================
    CINEMATIC PIPELINE
@@ -43,14 +44,14 @@ const TIER_SPEC: Record<RenderTier, TierSpec> = {
     useComposer: true,
   },
   medium: {
-    dpr: 1,
-    maxDpr: 1.25,
+    dpr: 1.25,
+    maxDpr: 1.5,
     shadow: 1024,
     shadowRadius: 2,
     shadowEvery: 4,
     bloom: true,
     bloomScale: 0.25,
-    samples: 0,
+    samples: 2,
     useComposer: true,
   },
   low: {
@@ -376,6 +377,11 @@ function getLiteSkyEnvTexture(dark: number): THREE.CanvasTexture {
   let settleUntil = performance.now() + SETTLE_MS;
   const watchFrameTime = (dt: number) => {
     if (performance.now() < settleUntil) return;
+    // Another stage being built steals frames from this one, which is not the GPU's fault
+    if (stagesBusy()) {
+      samples.length = 0;
+      return;
+    }
     samples.push(dt);
     // Decide after 40 frames, or about a second when frames are very long
     const span = samples.reduce((sum, s) => sum + s, 0);
@@ -386,11 +392,12 @@ function getLiteSkyEnvTexture(dark: number): THREE.CanvasTexture {
     const above = TIERS[index - 1];
     slow = median > 0.021 ? slow + 1 : 0;
     smooth = median < 0.0178 ? smooth + 1 : 0;
-    if (slow >= 2 && tier !== "low") {
+    // One step down is a softer picture; two would look like a different, cheaper scene
+    const floor = Math.min(TIERS.length - 1, TIERS.indexOf(getDetailTier()) + 1);
+    if (slow >= 2 && index < floor) {
       // One bad reading may just be another app; two in a row is real.
       strikes[tier]++;
-      // Far off target: skip straight to the cheapest tier
-      tier = median > 0.045 ? "low" : TIERS[index + 1];
+      tier = TIERS[index + 1];
     } else if (smooth >= 5 && above && strikes[above] < 2) {
       tier = above;
     } else {

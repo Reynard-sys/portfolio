@@ -1,11 +1,12 @@
 import * as THREE from "three";
-import { getAmbientFrameIntervalMs, getPerfTier } from "@/lib/perfProfile";
+import { getAmbientFrameIntervalMs, getDetailTier } from "@/lib/perfProfile";
 import {
   createAtmosphereState,
   createOcean,
   createSkyDome,
   sampleOceanWave,
 } from "@/lib/render3d/atmosphere";
+import { curtained } from "@/lib/stages";
 import { createCinematicPipeline } from "@/lib/render3d/pipeline";
 import { createGoingMerry } from "@/lib/render3d/goingMerry";
 import { ResourceTracker, supportsWebGL } from "./nakama-mockups/goingMerry3DKit";
@@ -19,7 +20,7 @@ export function mountHeroSea(
   opts: { isDark: () => boolean; onReady: () => void }
 ): { wake: () => void; dispose: () => void } | null {
   if (!supportsWebGL()) return null;
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({
@@ -168,7 +169,7 @@ export function mountHeroSea(
 
   const tick = (now: number) => {
     raf = 0;
-    if ((!visible && announced) || document.hidden || contextLost) return;
+    if ((announced && (!visible || curtained())) || document.hidden || contextLost) return;
     const frameInterval = getAmbientFrameIntervalMs();
     if (
       announced &&
@@ -193,7 +194,7 @@ export function mountHeroSea(
   };
   const wake = () => {
     interactiveUntil = performance.now() + 800;
-    if (raf || (!visible && announced) || document.hidden || contextLost) return;
+    if (raf || (announced && (!visible || curtained())) || document.hidden || contextLost) return;
     last = performance.now();
     raf = requestAnimationFrame(tick);
   };
