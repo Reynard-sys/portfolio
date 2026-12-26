@@ -29,7 +29,7 @@ export const CommentNote = memo(function CommentNote({
   return (
     <article
       data-dominion=""
-      className={s.note}
+      className={`rubber-card gear-reactive-frame power-frame ${s.note}`}
       style={
         {
           "--accent": comment.accentHex,

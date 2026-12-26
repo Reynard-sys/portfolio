@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { getAmbientFrameIntervalMs, getPerfTier } from "@/lib/perfProfile";
+import { getAmbientFrameIntervalMs, getDetailTier } from "@/lib/perfProfile";
 import { createAtmosphereState, createOcean, createSkyDome } from "@/lib/render3d/atmosphere";
 import { Fittings, V, white } from "@/lib/render3d/goingMerry";
 import { createCinematicPipeline } from "@/lib/render3d/pipeline";
 import { createSurface } from "@/lib/render3d/surfaces";
+import { createGlobe, globeParts } from "@/lib/render3d/logPoseGlobe";
 import { ResourceTracker, supportsWebGL } from "@/components/portfolio/nakama-mockups/goingMerry3DKit";
 
 const { damp, lerp, clamp, radToDeg } = THREE.MathUtils;
@@ -30,7 +31,7 @@ export interface LogPoseHandle {
   select: (index: number) => void;
   /** Turns the view with the reader's finger, as a share of one island's bearing. */
   drag: (turn: number) => void;
-  /** Coup de Burst: throws the ship at an island. */
+  /** Zooms in on an island, for the voyage scene to carry on from. */
   launch: (index: number) => void;
   dispose: () => void;
 }
@@ -56,69 +57,10 @@ const ISLE_FRAG = /* glsl */ `
   }
 `;
 
-const GLASS_FRAG = /* glsl */ `
-  uniform vec3 uSky;
-  uniform vec3 uGlowColor;
-  uniform float uGlow;
-  varying vec3 vN;
-  varying vec3 vV;
-  void main() {
-    vec3 N = normalize(vN);
-    vec3 V = normalize(vV);
-    float rim = pow(1.0 - max(dot(N, V), 0.0), 2.4);
-    vec3 R = reflect(-V, N);
-    // A soft window high on the left and its echo low on the right
-    float window = smoothstep(0.945, 0.965, dot(R, normalize(vec3(-0.62, 0.72, 0.5))));
-    float echo = smoothstep(0.93, 0.99, dot(R, normalize(vec3(0.7, -0.45, 0.35)))) * 0.35;
-    vec3 col = mix(uSky, vec3(1.0), rim * 0.55) + uGlowColor * uGlow * rim * 1.5;
-    float a = 0.07 + rim * 0.72 + uGlow * 0.06;
-    float shine = max(window, echo);
-    col = mix(col, vec3(0.98), shine);
-    gl_FragColor = vec4(col, clamp(max(a, shine * 0.92), 0.0, 1.0));
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }
-`;
-
-let dialCanvasCache: HTMLCanvasElement | null = null;
-
-/** The printed card under each needle. */
-function paintDial(tracker: ResourceTracker) {
-  if (!dialCanvasCache) {
-    const c = document.createElement("canvas");
-    c.width = c.height = 256;
-    const g = c.getContext("2d")!;
-    g.fillStyle = "#f6e8c8";
-    g.fillRect(0, 0, 256, 256);
-    g.translate(128, 128);
-    g.strokeStyle = g.fillStyle = "#4a2f1c";
-    for (const [r, w] of [[116, 5], [84, 2]]) {
-      g.lineWidth = w;
-      g.beginPath();
-      g.arc(0, 0, r, 0, Math.PI * 2);
-      g.stroke();
-    }
-    for (let i = 0; i < 32; i++) {
-      g.fillRect(-1.5, -112, i % 4 ? 2 : 4, i % 4 ? 12 : 24);
-      g.rotate(Math.PI / 16);
-    }
-    dialCanvasCache = c;
-  }
-  const map = tracker.trackTex(new THREE.CanvasTexture(dialCanvasCache));
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = getPerfTier() === "low" ? 2 : 4;
-  return map;
-}
-
 /** A New World Log Pose: three globes on one strap, each needle drawn to its own island. */
 function createLogPose(tracker: ResourceTracker) {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const boxSegs = tier === "high" ? 6 : tier === "medium" ? 4 : 3;
-  const torusRad = tier === "high" ? 14 : tier === "medium" ? 12 : 10;
-  const torusTub = tier === "high" ? 56 : tier === "medium" ? 42 : 32;
-  const discSegs = tier === "high" ? 48 : tier === "medium" ? 36 : 28;
-  const glassW = tier === "high" ? 48 : tier === "medium" ? 32 : 24;
-  const glassH = tier === "high" ? 32 : tier === "medium" ? 24 : 18;
   const studSegs = tier === "high" ? 14 : tier === "medium" ? 10 : 8;
 
   const group = new THREE.Group();
@@ -129,7 +71,6 @@ function createLogPose(tracker: ResourceTracker) {
   };
   const brass = createSurface(tracker, "brass", { color: 0xe0a444, detailBump: 0.002 });
   const leather = createSurface(tracker, "leather", { color: 0x7a3f22, detailBump: 0.006 });
-  const card = tracker.trackMat(new THREE.MeshStandardMaterial({ map: paintDial(tracker), roughness: 0.8 }));
 
   add(new RoundedBoxGeometry(GAP * 2 + 2.9, 0.34, 2.36, boxSegs, 0.17), brass).position.y = -0.36;
   add(new RoundedBoxGeometry(GAP * 2 + 2.6, 0.2, 2.08, Math.max(2, boxSegs - 1), 0.1), leather).position.y = -0.2;
@@ -154,46 +95,11 @@ function createLogPose(tracker: ResourceTracker) {
     for (const z of [-0.86, 0.86]) add(new THREE.SphereGeometry(0.1, studSegs, Math.max(6, studSegs - 2)), brass).position.set(s * 3.72, -0.2, z);
   }
 
-  const red = tracker.trackMat(new THREE.MeshStandardMaterial({ color: 0xd8262c, roughness: 0.32, metalness: 0.15, emissive: 0xff2a1f, emissiveIntensity: 0.1 }));
-  const needleTailMat = createSurface(tracker, "iron", { color: 0xeceae6, metalness: 0.4 });
+  const parts = globeParts(tracker, brass);
   const globes = [-1, 0, 1].map((side) => {
-    const globe = new THREE.Group();
+    const { globe, needle, tip, uniforms } = createGlobe(tracker, parts);
     globe.position.set(side * GAP, 0.72, 0);
     group.add(globe);
-    add(new THREE.TorusGeometry(0.93, 0.13, torusRad, torusTub).rotateX(Math.PI / 2), brass, globe).position.y = -0.62;
-    add(new THREE.CylinderGeometry(0.8, 0.86, 0.12, discSegs), brass, globe).position.y = -0.7;
-    add(new THREE.CircleGeometry(0.79, discSegs).rotateX(-Math.PI / 2), card, globe).position.y = -0.63;
-    add(new THREE.CylinderGeometry(0.025, 0.04, 0.6, tier === "low" ? 6 : 10), brass, globe).position.y = -0.33;
-
-    const needle = new THREE.Group();
-    globe.add(needle);
-    const tip = red.clone();
-    tracker.trackMat(tip);
-    const cone = () => new THREE.ConeGeometry(0.17, 0.74, 4).scale(1, 1, 0.55).translate(0, 0.37, 0);
-    add(cone().rotateX(-Math.PI / 2), tip, needle);
-    add(cone().rotateX(Math.PI / 2), needleTailMat, needle);
-    add(new THREE.SphereGeometry(0.095, studSegs, Math.max(6, studSegs - 2)), brass, needle);
-
-    const uniforms = {
-      uSky: { value: new THREE.Color() },
-      uGlowColor: { value: new THREE.Color(0xffc24a) },
-      uGlow: { value: 0 },
-    };
-    const glass = add(
-      new THREE.SphereGeometry(1, glassW, glassH),
-      tracker.trackMat(
-        new THREE.ShaderMaterial({
-          uniforms,
-          vertexShader:
-            "varying vec3 vN; varying vec3 vV; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }",
-          fragmentShader: GLASS_FRAG,
-          transparent: true,
-          depthWrite: false,
-        })
-      ),
-      globe
-    );
-    glass.renderOrder = 5;
     return {
       globe,
       needle,
@@ -230,7 +136,7 @@ export function mountLogPose(
   }
 ): LogPoseHandle | null {
   if (!supportsWebGL()) return null;
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({
@@ -434,7 +340,7 @@ export function mountLogPose(
 
     const chosen = isles[index];
     const dash = burst < 0 ? 0 : clamp(burst / DASH, 0, 1);
-    const rush = dash * dash * dash;
+    const rush = dash * dash * (3 - 2 * dash);
     const turn = wide && burst < 0 ? chosen.bearing * 0.05 : chosen.bearing;
     if (Math.abs(look - turn) > 0.002 || Math.abs(pull) > 0.001) {
       interactiveUntil = performance.now() + 900;
@@ -443,9 +349,8 @@ export function mountLogPose(
     glance = damp(glance, glanceTo, 3, dt);
     camera.rotation.y = -(look + pull * STEP + (wide ? glance * 0.035 : 0));
     const sway = still ? 0 : 1;
-    camera.rotation.z = Math.sin(elapsed * 0.7) * 0.006 * sway + (burst < 0 ? 0 : Math.sin(burst * 46) * 0.012 * dash);
-    // Sinks back on its haunches, then goes
-    const lunge = burst < 0 ? 0 : rush * 11.5 - Math.sin(Math.min(1, dash * 2.6) * Math.PI) * 0.9;
+    camera.rotation.z = Math.sin(elapsed * 0.7) * 0.006 * sway;
+    const lunge = burst < 0 ? 0 : rush * 11.5;
     camera.position.set(Math.sin(chosen.bearing) * lunge, EYE + Math.sin(elapsed * 0.9) * 0.07 * sway + rush * 1.2, -Math.cos(chosen.bearing) * lunge);
     hand.position.y = hand.userData.y - rush * 2.6 + Math.sin(elapsed * 0.9 + 1) * 0.012 * sway;
     hand.rotation.z = Math.sin(elapsed * 0.7 + 0.6) * 0.012 * sway;

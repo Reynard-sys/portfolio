@@ -29,7 +29,6 @@ void bank(vec2 p, float cell, float rise, float seed, out float d, out float lit
     e = min(e, max(abs(p.x - c.x) - q, p.y - c.y));
     if (e < best) { best = e; local = (p - c) / q; size = q; id = h; }
     d = min(d, e);
-    vec2 l = p - c + vec2(cell * .16, cell * .2);
     lit = min(lit, length(p - c - vec2(-cell * .10, cell * .17)) - q * .94);
   }
 }
@@ -45,11 +44,15 @@ void main(){
   float dots = length(fract(tilt * p * 46.) - .5);
 
   // Loading: plain paper, faint rays, screentone gathering at the corners.
-  vec3 paper = pick(vec3(.988, .984, .973), vec3(.031, .020, .055));
-  float idle = sin((a + uTime * .12) * 10.) * r / 10.;
-  paper = mix(paper, pick(vec3(.965, .949, 1.), vec3(.055, .035, .098)), on(idle) * smoothstep(.12, .4, r));
-  float corner = smoothstep(.55, 1.25, length(q * vec2(1. / max(wide, .8), 1.)) * 1.5) * .42;
-  paper = mix(paper, pick(vec3(.867, .831, .973), vec3(.149, .094, .259)), clamp((corner - dots) / px / 46. + .5, 0., 1.));
+  vec3 paper = vec3(0.);
+  if (uReveal < 1.) {
+    paper = pick(vec3(.988, .984, .973), vec3(.031, .020, .055));
+    float idle = sin((a + uTime * .12) * 10.) * r / 10.;
+    paper = mix(paper, pick(vec3(.965, .949, 1.), vec3(.055, .035, .098)), on(idle) * smoothstep(.12, .4, r));
+    float corner = smoothstep(.55, 1.25, length(q * vec2(1. / max(wide, .8), 1.)) * 1.5) * .42;
+    paper = mix(paper, pick(vec3(.867, .831, .973), vec3(.149, .094, .259)), clamp((corner - dots) / px / 46. + .5, 0., 1.));
+    if (uReveal <= 0.) { o = vec4(paper, 1.); return; }
+  }
 
   // Three flat blues, each dissolving into the next through dots.
   vec3 c = pick(vec3(.80, .957, 1.), vec3(.42, .27, .78));
@@ -77,16 +80,25 @@ void main(){
   for (int j = 0; j < 4; j++) {
     float k = float(j);
     float base = .40 - k * .078 - k * k * .012;
-    if (p.y > base + .42) continue;
+    // Each nearer bank is solid below its baseline. Leave the antialiased
+    // edge intact and skip the banks it completely covers.
+    float nextBase = base - .09 - .024 * k;
+    if (j < 3 && p.y < nextBase - px) continue;
     float fit = clamp(wide * .8, .56, 1.); // tall screens get smaller, rounder clouds
     float cell = (.15 + k * .075) * fit;
+    float rise = (.17 - k * .025) * mix(1., fit, .7);
+    // Highest possible puff, including vertical drift and its full radius.
+    if (p.y > base + rise + .006 + cell * .90 + px) continue;
     vec2 at = vec2(p.x + uScroll * (.10 + k * k * .13 + k * .08) + uTime * .012 * (k + 1.) + k * 3.7, p.y - base);
-    bank(at, cell, (.17 - k * .025) * mix(1., fit, .7), k + 1., d, lit, local, size, id);
+    bank(at, cell, rise, k + 1., d, lit, local, size, id);
+    if (d >= px) continue;
     vec3 fill = j == 0 ? pick(vec3(.72, .93, 1.), vec3(.30, .19, .60)) : j == 1 ? pick(vec3(.87, .97, 1.), vec3(.38, .25, .70)) : j == 2 ? pick(vec3(1.), vec3(.50, .36, .82)) : pick(vec3(1.), vec3(.60, .46, .90));
     vec3 shade = j == 0 ? pick(vec3(.60, .87, .99), vec3(.24, .15, .50)) : j == 1 ? pick(vec3(.73, .90, .995), vec3(.30, .19, .59)) : pick(vec3(.855, .85, .985), vec3(.38, .25, .70));
     vec3 line = j < 2 ? mix(shade, ink, .16 + k * .16) : ink;
     c = inkCloud(c, d, lit, local, size, id, fill, shade, line, .0026 + k * .0012);
   }
+
+  if (uReveal >= 1.) { o = vec4(c, 1.); return; }
 
   // The sky punches through the paper in a ragged ring.
   float open = uReveal * (length(vec2(wide, 1.)) * 1.12);
@@ -95,6 +107,6 @@ void main(){
   float edge = open * (1. + .035 * sin(va * 9. + uTime * 9.) + .025 * sin(va * 17.)) - length(v);
   vec3 ring = mix(pick(vec3(1., .81, .19), vec3(.96, .62, .04)), ink, on(.012 - edge));
   c = mix(c, ring, on(.03 - edge) * step(uReveal, .999));
-  c = mix(paper, c, uReveal >= 1. ? 1. : on(edge) * step(.0001, uReveal));
+  c = mix(paper, c, on(edge) * step(.0001, uReveal));
   o = vec4(c, 1.);
 }`;

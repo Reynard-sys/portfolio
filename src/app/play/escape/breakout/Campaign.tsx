@@ -709,7 +709,7 @@ export default function Campaign() {
       {title && (
         <div className={s.title} inert={screen !== "title"}>
           <header>
-            <Link href="/play" prefetch={false}>
+            <Link href="/#gl-arcade" prefetch={false}>
               <ArrowLeft size={18} /> Arcade
             </Link>
             {audioButton}

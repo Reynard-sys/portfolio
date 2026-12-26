@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getPerfTier } from "@/lib/perfProfile";
+import { getDetailTier } from "@/lib/perfProfile";
 import type { RenderTracker } from "./tracker";
 
 const canvasCache = new Map<string, HTMLCanvasElement>();
@@ -61,7 +61,7 @@ function paintRoger(ctx: CanvasRenderingContext2D) {
 }
 
 export function merryCanvas(tracker: RenderTracker, kind: "main" | "lateen" | "flag") {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const size =
     kind === "main"
       ? tier === "high"

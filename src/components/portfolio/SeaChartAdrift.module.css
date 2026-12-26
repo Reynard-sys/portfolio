@@ -1,0 +1,144 @@
+/* The Voyage Sea Chart with no events on it: a shorter stretch of the same sea. */
+.sea {
+  --line: #0b2a45;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  min-height: 540px;
+  border-block: 3px solid var(--color-stroke-ink);
+  background: linear-gradient(#1a739c, #2c93b8, #1d7aa3);
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+:global([data-theme="blackbeard"]) .sea {
+  --line: #050f1f;
+  background: linear-gradient(#06162b, #0b2947, #081f36);
+}
+.sea > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.layout {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: inherit;
+  padding: 20px 20px 44px;
+  pointer-events: none;
+}
+
+/* ---- The Log Pose ---- */
+.pose {
+  position: relative;
+  width: min(76vw, 300px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: scale 180ms var(--ease-out);
+}
+.pose:active {
+  scale: 0.97;
+}
+.pose:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -6px;
+}
+/* Its shadow on the water, thrown the way the sun falls on the islands */
+.pose::before {
+  content: "";
+  position: absolute;
+  inset: 24% 3% 6% 13%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(3 26 46 / 0.55) 62%, rgb(3 26 46 / 0));
+}
+.pose > span {
+  position: absolute;
+  inset: 0;
+  background: url("/images/log-pose-adrift.webp") center / contain no-repeat;
+}
+:global([data-theme="blackbeard"]) .pose > span {
+  background-image: url("/images/log-pose-adrift-night.webp");
+}
+.pose[data-ready] > span {
+  background: none;
+}
+.pose canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pose:not([data-ready]) canvas {
+  visibility: hidden;
+}
+
+/* ---- Words ---- */
+.words {
+  margin-top: 4px;
+  text-align: center;
+  color: #fff;
+}
+.words :is(h2, p) {
+  paint-order: stroke fill;
+  text-wrap: balance;
+}
+.words h2 {
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.015em;
+  -webkit-text-stroke: 8px var(--line);
+}
+.words p {
+  max-width: 30ch;
+  margin: 8px auto 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.45;
+  word-spacing: 0.05em;
+  -webkit-text-stroke: 4.5px var(--line);
+}
+
+@media (min-width: 768px) {
+  .sea {
+    min-height: 480px;
+  }
+  .layout {
+    grid-template-columns: auto minmax(0, 420px);
+    justify-content: center;
+    justify-items: start;
+    align-items: center;
+    column-gap: clamp(28px, 5vw, 80px);
+    padding: 24px 32px;
+  }
+  .pose {
+    width: clamp(320px, 33vw, 430px);
+  }
+  .words {
+    margin: 0;
+    text-align: left;
+  }
+  .words h2 {
+    font-size: clamp(42px, 4.4vw, 60px);
+    -webkit-text-stroke-width: 10px;
+  }
+  .words p {
+    margin: 14px 0 0;
+    font-size: 20px;
+    -webkit-text-stroke-width: 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pose {
+    transition: none;
+  }
+}

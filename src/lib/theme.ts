@@ -192,8 +192,15 @@ export function beginIntroPerfGuard(): void {
     perfGuardRafIds.intro = 0;
   }
 
+  document.documentElement.dataset.introOpaque = "true";
+}
+
+/**
+ * The page behind has been built and measured: put it to sleep so the intro's own
+ * animation has the whole machine.
+ */
+export function freezeBehindIntro(): void {
   const root = document.documentElement;
-  root.dataset.introOpaque = "true";
   root.dataset.introPerf = "true";
   lockOffscreenSections(INTRO_HIDDEN_SECTION_ATTR, "introPrevHeight", true);
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import * as THREE from "three";
-import type { NakamaFriend } from "./nakamaMockData";
+import type { NakamaFriend } from "./nakamaCrew";
 
 /* ============================================================================
    SHARED THREE.JS STUDIO KIT

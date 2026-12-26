@@ -1,17 +1,18 @@
 "use client";
 
-import { calm, stageMargin } from "@/lib/calm";
+import { calm } from "@/lib/calm";
+import { useStage } from "@/lib/stages";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Github } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { getAmbientFrameIntervalMs } from "@/lib/perfProfile";
 import { CrewFlag } from "./CrewFlag";
 import { PortfolioSitePreview } from "./nakama-mockups/PortfolioSitePreview";
-import { NAKAMA_MOCK_CREW, type NakamaFriend } from "./nakama-mockups/nakamaMockData";
+import { NAKAMA_CREW, type NakamaFriend } from "./nakama-mockups/nakamaCrew";
 import { crewIndex, layoutRing, placesFrom, ringPose, ringTransform, settle, type RingView } from "./nakamaRing";
 import type { NakamaSea } from "./nakamaSeaScene";
 import s from "./Nakama.module.css";
 
-const CREW = NAKAMA_MOCK_CREW.slice(0, 9);
+const CREW = NAKAMA_CREW;
 const COUNT = CREW.length;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
@@ -39,7 +40,7 @@ const NakamaSail = memo(function NakamaSail({
       style={{ "--accent": friend.accentHex } as CSSProperties}
       onClick={() => onPick(i)}
     >
-      <span className={s.cloth}>
+      <span data-dominion="" className={`rubber-card power-rim ${s.cloth}`}>
         <span className={s.print}>
           <span className={s.page}>
             <PortfolioSitePreview friend={friend} compact showChrome={false} />
@@ -73,11 +74,11 @@ export function GoingMerryNakamaSection({
 }) {
   const [index, setIndex] = useState(0);
   const [spoken, setSpoken] = useState(false);
-  const [near, setNear] = useState(false);
   const [ready, setReady] = useState(false);
   const front = CREW[index];
 
   const rootRef = useRef<HTMLElement>(null);
+  const { near, settled } = useStage(rootRef);
   const hostRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -256,6 +257,7 @@ export function GoingMerryNakamaSection({
         if (l.painted && !l.announcedReady) {
           l.announcedReady = true;
           setReady(true);
+          settled();
         }
       }
       // Water never rests, but a still scene draws only when something changes
@@ -328,7 +330,7 @@ export function GoingMerryNakamaSection({
         const b = el.getBoundingClientRect();
         return { left: b.left - a.left, top: b.top - a.top, width: b.width, height: b.height };
       };
-      const v = layoutRing(a.width, a.height, box(frame), box(panel), box(title));
+      const v = layoutRing(a.width, a.height, box(frame), box(panel), box(title), COUNT);
       view.current = v;
       root.style.setProperty("--sail-w", `${v.w}px`);
       root.style.setProperty("--sail-h", `${v.h}px`);
@@ -357,10 +359,6 @@ export function GoingMerryNakamaSection({
       { threshold: [0, 0.2, 0.35, 0.5] }
     );
     seen.observe(root);
-    const approach = new IntersectionObserver((entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)), {
-      rootMargin: stageMargin(getAmbientFrameIntervalMs() > 0),
-    });
-    approach.observe(root);
     document.addEventListener("visibilitychange", wake);
     motion.addEventListener("change", wake);
     return () => {
@@ -368,7 +366,6 @@ export function GoingMerryNakamaSection({
       l.raf = 0;
       resize.disconnect();
       seen.disconnect();
-      approach.disconnect();
       document.removeEventListener("visibilitychange", wake);
       motion.removeEventListener("change", wake);
     };
@@ -395,6 +392,7 @@ export function GoingMerryNakamaSection({
             wake();
           },
         });
+        if (!sea.current) settled();
         sea.current?.resize(view.current);
         move.current.settled = true;
         loop.current.painted = false;
@@ -406,6 +404,7 @@ export function GoingMerryNakamaSection({
         console.error("Nakama sea failed to start", error);
         sea.current = null;
         host.replaceChildren();
+        settled();
         move.current.settled = true;
         wake();
       });
@@ -416,7 +415,7 @@ export function GoingMerryNakamaSection({
       loop.current.announcedReady = false;
       setReady(false);
     };
-  }, [near, wake]);
+  }, [near, wake, settled]);
 
   useEffect(wake, [isDark, wake]);
 
@@ -511,11 +510,11 @@ export function GoingMerryNakamaSection({
         <div ref={titleRef} className={s.title}>
           <h2 id="nakama-title">Sail With My Nakama</h2>
           <p className="gear-scalable-copy">
-            The engineers and designers who crew my ship. Pick a sail to see their work.
+            The engineers and designers who crew my ship. Pick a sail to visit their site.
           </p>
         </div>
 
-        <div ref={panelRef} className={s.panel}>
+        <div ref={panelRef} data-dominion="" className={`gear-reactive-frame power-frame ${s.panel}`}>
           <div ref={frameRef} className={s.frame} />
           <div key={front.id} className={s.who}>
             <div className={s.mate}>
@@ -538,7 +537,7 @@ export function GoingMerryNakamaSection({
               rel="noreferrer"
               className={`rubber-pill ${s.visit}`}
             >
-              <span>Visit {front.domainLabel}</span>
+              <span>Visit website</span>
               <ArrowUpRight aria-hidden="true" />
               <span className="sr-only">(opens in a new tab)</span>
             </a>

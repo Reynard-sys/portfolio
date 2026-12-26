@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useRef, type ReactNode } from "react";
-import { Cloud, Eye, Flame, Shield, Volume2, VolumeX, X, Zap, type LucideIcon } from "lucide-react";
+import { Eye, Shield, Volume2, VolumeX, X, Zap, type LucideIcon } from "lucide-react";
+import { StrawHatIcon } from "./SiteMarks";
 import { PORTFOLIO_GEARS, type GearLevel, type HakiKind } from "@/components/portfolio/portfolioData";
 import type { AudioPlaybackState } from "@/lib/siteAudio";
 
@@ -110,17 +111,15 @@ export const PowersMenu = React.memo(function PowersMenu({
         popoverTarget={PANEL_ID}
         onClick={() => { if (panelRef.current) panelRef.current.dataset.from = "header"; }}
         aria-label={active.length ? `Powers, ${active.join(" and ")} on` : "Powers"}
-        className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-border-ink bg-surface font-display text-[15px] font-extrabold text-ink hover:bg-surface-alt md:w-auto md:px-3.5"
+        className="inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-border-ink bg-surface font-display px-2.5 text-sm font-extrabold text-ink hover:bg-surface-alt md:px-3.5 md:text-[15px]"
         style={gearMode && gear ? { backgroundColor: gear.accentHex, color: "#fff" } : undefined}
       >
         {haki ? (
           <haki.icon className="size-[18px]" aria-hidden="true" />
         ) : companionEnabled ? (
-          <Cloud className="size-[18px]" aria-hidden="true" />
-        ) : (
-          <Flame className={`size-[18px] ${gearMode ? "" : "text-punch"}`} aria-hidden="true" />
-        )}
-        <span className="hidden md:inline">{gearMode ? `Gear ${gearMode}` : (haki?.label ?? "Powers")}</span>
+          <StrawHatIcon className="size-[18px]" />
+        ) : null}
+        <span className={haki || companionEnabled ? "hidden md:inline" : ""}>{gearMode ? `Gear ${gearMode}` : (haki?.label ?? "Powers")}</span>
       </button>
 
       <div
@@ -195,7 +194,7 @@ export const PowersMenu = React.memo(function PowersMenu({
 
         <div className="mt-4 grid gap-1.5 border-t-2 border-border-subtle pt-3">
           <Row
-            icon={<Cloud className="size-5" />}
+            icon={<StrawHatIcon className="size-5" />}
             label="Play as Luffy"
             hint="Run and jump across the page"
             on={companionEnabled}

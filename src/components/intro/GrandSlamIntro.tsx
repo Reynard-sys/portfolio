@@ -4,13 +4,13 @@ import React, { useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import type { AudioPlaybackState } from "@/lib/siteAudio";
 import { DetachableStrawHat, ExactStrawHatLogo, SunnyShipWheel } from "./IntroAssets";
-import { loadLuffySpriteSheets, releaseLuffySpriteSheets, type LoadedLuffySheets } from "./luffySpriteAtlas";
+import { loadLuffySpriteSheets, type LoadedLuffySheets } from "./luffySpriteAtlas";
 import { clamp } from "./toonHelpers";
 import { DURATION, pace, paintCut, paintSky, SNATCH, WIPE } from "./introCut";
 import { createGlStage, type GlStage } from "@/lib/fx/glStage";
 import { SKY_ROAD_FRAG } from "@/lib/fx/skyRoad";
 import type { Scene } from "./rubberRunwayHelper";
-import { beginIntroPerfGuard, endIntroPerfGuard, releaseIntroOpaqueGuard } from "@/lib/theme";
+import { beginIntroPerfGuard, endIntroPerfGuard, freezeBehindIntro, releaseIntroOpaqueGuard } from "@/lib/theme";
 import { getCanvasDpr } from "@/lib/perfProfile";
 
 export interface IntroStageProps {
@@ -26,8 +26,9 @@ export interface IntroStageProps {
   onSkip: () => void;
 }
 
-const CLIMAX_TRIGGER_PROGRESS = 0.48;
 const MAX_PRE_IMPACT_PROGRESS = 0.65;
+/** Matches the CSS spin on [data-intro-wheel] in globals.css. */
+const SPIN_MS = 2600;
 
 export function GrandSlamIntro({
   progress,
@@ -53,15 +54,13 @@ export function GrandSlamIntro({
   const flyingHatRef = useRef<HTMLDivElement | null>(null);
   const hudSkipRef = useRef<HTMLDivElement | null>(null);
   const [sheets, setSheets] = useState<LoadedLuffySheets | null | undefined>(undefined);
+  const playhead = useRef(0);
   useEffect(() => {
-    if (reducedMotion) return;
-    let alive = true;
-    loadLuffySpriteSheets().then((images) => {
-      if (alive) setSheets(images);
-    });
-    return () => {
-      alive = false;
-    };
+    // The host learns the OS preference after hydration. Check before fetching.
+    if (reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    playhead.current = 0;
+    setSheets(undefined);
+    return loadLuffySpriteSheets(setSheets);
   }, [reducedMotion]);
 
   const [climaxStarted, setClimaxStarted] = useState(false);
@@ -80,7 +79,6 @@ export function GrandSlamIntro({
       perfGuardReleasedRef.current = true;
       endIntroPerfGuard(false);
     }
-    releaseLuffySpriteSheets();
     onFinishRef.current();
   };
 
@@ -90,13 +88,13 @@ export function GrandSlamIntro({
       endIntroPerfGuard(false);
     }
     finishedRef.current = true;
-    releaseLuffySpriteSheets();
     onSkip();
   };
 
   // Engage the same off-screen content-visibility & CSS transition perf guard used by ThemeTransitionOverlay
   useEffect(() => {
     perfGuardReleasedRef.current = false;
+    document.documentElement.dataset.introLive = "";
     beginIntroPerfGuard();
     return () => {
       if (!perfGuardReleasedRef.current) {
@@ -110,36 +108,31 @@ export function GrandSlamIntro({
     ? progress
     : frozenProgressRef.current !== null
       ? frozenProgressRef.current
-      : Math.min(progress, MAX_PRE_IMPACT_PROGRESS);
+      : progress * MAX_PRE_IMPACT_PROGRESS;
   const visualProgressRef = useRef(visualProgress);
   visualProgressRef.current = visualProgress;
-  const reachedClimaxThreshold = progress >= CLIMAX_TRIGGER_PROGRESS;
 
-  // Spin ship wheel smoothly during pre-load phase
+  // Spin the ship's wheel while the page loads
   useEffect(() => {
-    if (climaxStarted || reducedMotion) return;
-    let raf = 0;
-    let last = performance.now();
-    const spin = (now: number) => {
-      const dt = Math.min(0.04, (now - last) / 1000);
-      last = now;
-      if (!document.hidden) {
-        const degPerSec = 95 + Math.pow(visualProgressRef.current, 1.2) * 145;
-        wheelAngleRef.current = (wheelAngleRef.current + degPerSec * dt) % 360;
-        if (wheelWrapRef.current) {
-          wheelWrapRef.current.style.transform = `rotate(${wheelAngleRef.current.toFixed(1)}deg)`;
-        }
-      }
-      raf = requestAnimationFrame(spin);
+    const wheel = wheelWrapRef.current;
+    if (climaxStarted || reducedMotion || !wheel) return;
+    // The server's markup is already turning; carry on from its angle.
+    const began = new DOMMatrix(getComputedStyle(wheel).transform);
+    const from = (Math.atan2(began.b, began.a) * 180) / Math.PI;
+    // Runs on the compositor, so it stays smooth while the page behind is being built.
+    const spin = wheel.animate([{ transform: `rotate(${from}deg)` }, { transform: `rotate(${from + 360}deg)` }], {
+      duration: SPIN_MS,
+      iterations: Infinity,
+    });
+    return () => {
+      wheelAngleRef.current = (from + ((Number(spin.currentTime ?? 0) % SPIN_MS) / SPIN_MS) * 360 + 360) % 360;
+      wheel.style.transform = `rotate(${wheelAngleRef.current.toFixed(1)}deg)`;
+      spin.cancel();
     };
-    raf = requestAnimationFrame(spin);
-    return () => cancelAnimationFrame(raf);
   }, [climaxStarted, reducedMotion]);
 
   // Trigger climax once preload reaches threshold (or finish cleanly under reducedMotion)
   useEffect(() => {
-    if (climaxStarted) return;
-
     if (reducedMotion) {
       if (!complete) return;
       const id = window.setTimeout(() => {
@@ -148,19 +141,22 @@ export function GrandSlamIntro({
       return () => window.clearTimeout(id);
     }
 
-    if (!reachedClimaxThreshold || sheets === undefined) return;
+    // Everything behind the curtain has to be standing before Luffy pulls it away.
+    if (!complete || sheets === undefined) return;
     if (!sheets) {
-      if (complete) completeIntro();
+      completeIntro();
       return;
     }
-    frozenProgressRef.current = Math.max(CLIMAX_TRIGGER_PROGRESS, visualProgressRef.current);
+    if (climaxStarted) return;
+    frozenProgressRef.current = visualProgressRef.current;
+    freezeBehindIntro();
     setClimaxStarted(true);
-  }, [complete, climaxStarted, reachedClimaxThreshold, reducedMotion, sheets]);
+  }, [complete, climaxStarted, reducedMotion, sheets]);
 
   // One sky for the whole intro: paper while loading, then the real thing.
   useEffect(() => {
     const canvas = bgCanvasRef.current;
-    if (!canvas || reducedMotion) return;
+    if (!canvas || reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const sky = createGlStage(canvas, { frag: SKY_ROAD_FRAG, maxDpr: 1.25 });
     skyRef.current = sky;
     return () => {
@@ -173,7 +169,7 @@ export function GrandSlamIntro({
   }, [reducedMotion]);
 
   useEffect(() => {
-    if (climaxStarted) return;
+    if (climaxStarted || reducedMotion) return;
     let raf = 0;
     let previous = 0;
     const began = performance.now();
@@ -196,7 +192,7 @@ export function GrandSlamIntro({
   }, [climaxStarted, isDark, reducedMotion]);
 
   useEffect(() => {
-    if (!climaxStarted || !sheets) return;
+    if (!climaxStarted || !sheets || reducedMotion) return;
     const camera = cameraRef.current;
     const c = fxCanvasRef.current?.getContext("2d");
     const logo = emblemGroupRef.current;
@@ -226,7 +222,10 @@ export function GrandSlamIntro({
     const measure = (): Scene => {
       const w = window.innerWidth,
         h = window.innerHeight;
-      const ratio = getCanvasDpr(1.75);
+      // Keep the cels sharp on small HiDPI displays without allocating a 3x full-screen buffer.
+      const budget = Math.sqrt(5_000_000 / (w * h));
+      const target = sheets.scale < 1 ? Math.min(window.devicePixelRatio || 1, 1.5) : getCanvasDpr(2);
+      const ratio = Math.min(budget, target);
       c.canvas.width = Math.round(w * ratio);
       c.canvas.height = Math.round(h * ratio);
       c.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -247,7 +246,8 @@ export function GrandSlamIntro({
         unit: Math.min(w / 300, h / 395, 2.32),
         fill: frozenProgressRef.current ?? MAX_PRE_IMPACT_PROGRESS,
         dark: isDark,
-        ms: 0,
+        // A theme change can restart this effect after earlier sheets have closed.
+        ms: playhead.current,
       };
     };
     let scene = measure();
@@ -260,10 +260,20 @@ export function GrandSlamIntro({
       raf = 0;
     const frame = (now: number) => {
       if (finishedRef.current) return;
+      if (document.hidden) {
+        previous = now;
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const before = scene.ms;
-      const dt = document.hidden ? 0 : clamp(now - previous, 0, 50);
-      scene.ms += dt * pace(scene.ms);
+      const dt = clamp(now - previous, 0, 50);
+      const next = before + dt * pace(before);
       previous = now;
+      if (!sheets.advance(next)) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      scene.ms = playhead.current = next;
       if (before < SNATCH && scene.ms >= SNATCH) setHatRemoved(true);
       if (before < WIPE && scene.ms >= WIPE) releaseIntroOpaqueGuard();
       paintCut(c, scene, stage, dt);
@@ -275,7 +285,7 @@ export function GrandSlamIntro({
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
     };
-  }, [climaxStarted, isDark, sheets]);
+  }, [climaxStarted, isDark, reducedMotion, sheets]);
 
   const pct = Math.round(clamp(visualProgress) * 100);
 
@@ -290,7 +300,7 @@ export function GrandSlamIntro({
       <div ref={cameraRef} className="absolute inset-0 flex flex-col items-center justify-center will-change-transform">
       <canvas
         ref={bgCanvasRef}
-        className={`pointer-events-none absolute inset-0 z-[1] h-full w-full ${climaxStarted ? "" : isDark ? "bg-[#08050E]" : "bg-[#FCFBF8]"}`}
+        className={`pointer-events-none absolute inset-0 z-[1] h-full w-full ${climaxStarted ? "" : "bg-[var(--intro-paper)]"}`}
         aria-hidden="true"
       />
 
@@ -300,7 +310,7 @@ export function GrandSlamIntro({
           ref={emblemGroupRef}
           className="relative grid h-[270px] w-[270px] place-items-center will-change-transform sm:h-[320px] sm:w-[320px]"
         >
-          <div ref={wheelWrapRef} className="absolute inset-0 grid place-items-center will-change-transform">
+          <div ref={wheelWrapRef} data-intro-wheel="" className="absolute inset-0 grid place-items-center will-change-transform">
             <SunnyShipWheel className="h-[256px] w-[256px] sm:h-[310px] sm:w-[310px]" isDark={isDark} />
           </div>
           <div className="relative z-10">
@@ -321,20 +331,20 @@ export function GrandSlamIntro({
             aria-label="Loading portfolio assets"
             className="relative h-10 w-full overflow-hidden rounded-full border-4 border-[#1B1136]"
             style={{
-              backgroundColor: isDark ? "#F5F2FF" : "#FFFFFF",
-              boxShadow: isDark ? "6px 6px 0 #4C1D95" : "6px 6px 0 #C4B5FD",
+              backgroundColor: "var(--intro-track)",
+              boxShadow: "6px 6px 0 var(--intro-shadow)",
             }}
           >
             <div
               className="relative h-full border-r-[3.5px] border-[#1B1136]"
               style={{
                 width: `${(clamp(visualProgress) * 100).toFixed(1)}%`,
-                backgroundColor: isDark ? "#F59E0B" : "#D91B7A",
+                backgroundColor: "var(--intro-fill)",
               }}
             >
               <div
                 className="h-2.5 w-full border-b-2 border-[#1B1136]"
-                style={{ backgroundColor: isDark ? "#A855F7" : "#FBBF24" }}
+                style={{ backgroundColor: "var(--intro-shine)" }}
               />
             </div>
           </div>
@@ -342,7 +352,7 @@ export function GrandSlamIntro({
             ref={barPctRef}
             className="mt-3 inline-block -skew-x-10 rounded-lg border-[3px] border-[#1B1136] bg-white px-3.5 py-0.5 font-display text-base font-black text-[#1B1136] will-change-transform"
             style={{
-              boxShadow: isDark ? "4px 4px 0 #4C1D95" : "4px 4px 0 #C4B5FD",
+              boxShadow: "4px 4px 0 var(--intro-shadow)",
             }}
           >
             {pct}%

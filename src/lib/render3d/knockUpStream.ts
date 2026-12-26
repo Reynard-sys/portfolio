@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getPerfTier } from "@/lib/perfProfile";
+import { getDetailTier } from "@/lib/perfProfile";
 import { getWaterTexture } from "./noiseTextures";
 import type { RenderTracker } from "./tracker";
 
@@ -182,7 +182,7 @@ export function createKnockUpStream(tracker: RenderTracker): KnockUpStream {
     uPixels: { value: 1000 },
   };
 
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   const rings = tier === "high" ? 48 : tier === "medium" ? 36 : 24;
   const radial = tier === "high" ? 64 : tier === "medium" ? 44 : 32;
   const profile = Array.from({ length: rings + 1 }, (_, i) => {

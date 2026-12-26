@@ -96,12 +96,14 @@ export function strike(c: CanvasRenderingContext2D, bolts: Bolt[], from = 0, to 
   }
 }
 
-const HANDS = "/images/gear5-companion/attack_hands.webp";
-/** Cells of the painted hand sheet: source box, wrist and heading. */
+const HANDS = "/images/gear5-companion/dawn_hands.webp";
+/** Cells of the painted sheet, both seen from the back: source box, and the middle of the cuff the sleeve runs into. */
 const GRIPS = {
-  open: { box: [28, 710, 344, 230], wrist: [80, 884], heading: -0.26 },
-  fist: { box: [430, 728, 292, 210], wrist: [480, 893], heading: -0.24 },
+  fist: { box: [0, 0, 540, 450], wrist: [104, 285] },
+  open: { box: [540, 0, 640, 450], wrist: [646, 285] },
 } as const;
+/** Source pixels that make up one `size`. */
+const HAND_UNIT = 365;
 let sheet: HTMLImageElement | null = null;
 
 export function loadHands() {
@@ -113,15 +115,14 @@ export function loadHands() {
 
 function hand(c: CanvasRenderingContext2D, x: number, y: number, angle: number, size: number, grip: keyof typeof GRIPS) {
   if (!sheet?.complete || !sheet.naturalWidth) return;
-  const { box, wrist, heading } = GRIPS[grip];
+  const { box, wrist } = GRIPS[grip];
   const left = Math.cos(angle) < 0;
-  const scale = size / box[3];
+  const scale = size / HAND_UNIT;
   c.save();
   c.translate(x, y);
   c.rotate(angle);
   // Mirror on the left so both thumbs stay on top.
   c.scale(scale, left ? -scale : scale);
-  c.rotate(-heading);
   c.drawImage(sheet, box[0], box[1], box[2], box[3], box[0] - wrist[0], box[1] - wrist[1], box[2], box[3]);
   c.restore();
 }

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getPerfTier } from "@/lib/perfProfile";
+import { getDetailTier } from "@/lib/perfProfile";
 import { createAtmosphereState, createOcean, createSkyDome, sampleOceanWave } from "@/lib/render3d/atmosphere";
 import { createMerryMast } from "@/lib/render3d/goingMerry";
 import { DECK_HALF, DECK_BEAM, createMerryDeck, deckEdge } from "@/lib/render3d/merryDeck";
@@ -38,7 +38,7 @@ export function mountNakamaSea(
   opts: { dark: boolean; wide: boolean; onLost: () => void; onRestored: () => void }
 ): NakamaSea | null {
   if (typeof window === "undefined" || !window.WebGLRenderingContext) return null;
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({

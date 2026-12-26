@@ -6,7 +6,7 @@ import { SEA_CHART_DATED_EVENTS, SEA_CHART_DEFAULT_TODAY_DAY } from "./portfolio
 import { fireArmamentClang, fireGear5Pop } from "./sakugaHelpers";
 import { OceanWaterEngine, type OceanIslandAnchor } from "./oceanWaterEngine";
 import { AbyssalShadowsController } from "./oceanAbyssalShadows";
-import { drawOrganicSurfaceRipple, type WaterDroplet, type WaterRipple } from "./seaChartRipples";
+import { burstAt, drawSurface, splashAt, trailTo, type WaterDroplet, type WaterRipple } from "./seaChartRipples";
 import {
   buildLane,
   buildPorts,
@@ -18,6 +18,7 @@ import {
   type Lane,
   type Port,
 } from "./seaChartRoute";
+import { SeaChartAdrift } from "./SeaChartAdrift";
 import { SeaChartDialog } from "./SeaChartDialog";
 import { SeaChartPort } from "./SeaChartPort";
 import { SeaChartRouteBar } from "./SeaChartRouteBar";
@@ -54,28 +55,42 @@ function offsetIn(el: HTMLElement, world: HTMLElement) {
   return { x, y };
 }
 
-/**
- * Voyage Sea Chart. CSS lays out the ports, this measures them, plots the
- * ship's lane between them, and sails it as the page scrolls. Scrolling never
- * re-renders React: the loop writes transforms and one custom property.
- */
-export const V6SeaChartSection = memo(function V6SeaChartSection({
-  sectionId,
-  isDark,
-  armamentOn = false,
-  observationOn = false,
-  onHoverReadout,
-}: {
+interface SeaChartProps {
   sectionId: string;
   isDark: boolean;
   armamentOn?: boolean;
   observationOn?: boolean;
   onHoverReadout?: (text: string) => void;
-}) {
+}
+
+const UPCOMING = PORTS.some((port) => !isPast(port, TODAY));
+
+/** The voyage while events lie ahead, and a searching Log Pose on open water when none do. */
+export const V6SeaChartSection = memo(function V6SeaChartSection(props: SeaChartProps) {
+  const [adrift, setAdrift] = useState(!UPCOMING);
+  useEffect(() => {
+    // `npm run dev`, then /voyage?sea=empty, shows the quiet sea without touching the events
+    if (process.env.NODE_ENV !== "production" && new URLSearchParams(location.search).get("sea") === "empty") setAdrift(true);
+  }, []);
+  return adrift ? <SeaChartAdrift sectionId={props.sectionId} isDark={props.isDark} /> : <SeaChartVoyage {...props} />;
+});
+
+/**
+ * Voyage Sea Chart. CSS lays out the ports, this measures them, plots the
+ * ship's lane between them, and sails it as the page scrolls. Scrolling never
+ * re-renders React: the loop writes transforms and one custom property.
+ */
+const SeaChartVoyage = memo(function SeaChartVoyage({
+  sectionId,
+  isDark,
+  armamentOn = false,
+  observationOn = false,
+  onHoverReadout,
+}: SeaChartProps) {
   const [chart, setChart] = useState<Chart>(EMPTY);
   const chartRef = useRef<Chart>(EMPTY);
   const [open, setOpen] = useState<Port | null>(null);
-  const [burstTick, setBurstTick] = useState(0);
+  const sunnyRef = useRef<HTMLSpanElement>(null);
   // Changes only when the ship docks, leaves, or a new day begins
   const [hud, setHud] = useState({ docked: 0, next: 1, day: PORTS[0].dayNumber });
   const hudRef = useRef(hud);
@@ -268,6 +283,16 @@ export const V6SeaChartSection = memo(function V6SeaChartSection({
       typeof window !== "undefined" &&
       window.matchMedia("(pointer: coarse)").matches;
 
+    // Keep the same model and canvas through every Coup de Burst.
+    let sunny: ReturnType<typeof import("./seaChartSunny").mountChartSunny> = null;
+    let disposed = false;
+    let heading = 2.24, targetHeading = heading;
+    void import("./seaChartSunny").then(({ mountChartSunny }) => {
+      if (disposed || !sunnyRef.current) return;
+      sunny = mountChartSunny(sunnyRef.current);
+      sunny?.draw(heading, isDarkRef.current);
+    }).catch(() => { /* The rendered ship remains visible without WebGL. */ });
+
     // Boot WebGL2 Ocean Water Engine & Restrained Underwater Abyssal Shadows
     if (!abyssalShadowsRef.current) {
       abyssalShadowsRef.current = new AbyssalShadowsController();
@@ -359,7 +384,15 @@ export const V6SeaChartSection = memo(function V6SeaChartSection({
       const deltaCamY = prevCamYRef.current === null ? 0 : camY - prevCamYRef.current;
       prevCamYRef.current = camY;
 
-      const moved = Math.hypot(shipWorldX - lastShip.x, shipWorldY - lastShip.y) / dt;
+      const dx = shipWorldX - lastShip.x;
+      const moved = Math.hypot(dx, shipWorldY - lastShip.y) / dt;
+      // Steer into each bend. Keep a three-quarter view at rest and ignore
+      // subpixel corrections once the chart has docked.
+      if (!reduced && lastShip.y && Math.abs(dx) > 0.18) {
+        targetHeading = Math.PI / 2 - Math.sign(dx) * 0.67;
+      }
+      heading += (targetHeading - heading) * (1 - Math.exp(-dt * 7));
+      sunny?.draw(heading, darkNow);
       lastShip.x = shipWorldX;
       lastShip.y = shipWorldY;
       speedRef.current += (moved - speedRef.current) * (1 - Math.exp(-12 * dt));
@@ -467,73 +500,20 @@ export const V6SeaChartSection = memo(function V6SeaChartSection({
           // Coup de Burst radial splash explosion on tap!
           while (splashBurstQueueRef.current > 0) {
             splashBurstQueueRef.current -= 1;
-            ripplesRef.current.push({
-              x: shipWorldX,
-              y: shipWorldY + hull,
-              age: 0,
-              life: 1.85,
-              maxR: 158,
-              alpha: 0.95,
-              seed: Math.random() * 100,
-              squash: 0.38,
-              rings: 2,
-            });
-            const dropCount = isCoarse ? 12 : 18;
-            for (let i = 0; i < dropCount; i++) {
-              const ang = (Math.PI * 2 * i) / dropCount + Math.random() * 0.25;
-              const spd = 65 + Math.random() * 115;
-              dropletsRef.current.push({
-                x: shipWorldX + Math.cos(ang) * 20,
-                y: shipWorldY + hull + Math.sin(ang) * 10,
-                vx: Math.cos(ang) * spd,
-                vy: Math.sin(ang) * spd * 0.65 - 28,
-                size: 3.4 + Math.random() * 3.8,
-                age: 0,
-                life: 0.65 + Math.random() * 0.35,
-              });
-            }
+            burstAt(ripplesRef.current, dropletsRef.current, shipWorldX, shipWorldY + hull, isCoarse ? 12 : 18);
           }
         } else {
           splashBurstQueueRef.current = 0;
         }
 
-        // (B) Render Crisp Broken Concentric Surface Ripple Rings (Catherine pixelfx feel!)
-        for (let i = ripplesRef.current.length - 1; i >= 0; i--) {
-          const rp = ripplesRef.current[i];
-          rp.age += dt;
-          if (rp.age >= rp.life) {
-            ripplesRef.current.splice(i, 1);
-            continue;
-          }
-          const rx = worldOffsetLeft + rp.x;
-          const ry = rp.y - camY;
-          if (ry < -180 || ry > stageH + 180) continue;
-          drawOrganicSurfaceRipple(ctx2d, rx, ry, rp, darkNow);
-        }
-
-        // (C) Render Click & Coup de Burst Water Droplets
-        for (let i = dropletsRef.current.length - 1; i >= 0; i--) {
-          const d = dropletsRef.current[i];
-          d.age += dt;
-          if (d.age >= d.life) {
-            dropletsRef.current.splice(i, 1);
-            continue;
-          }
-          d.x += d.vx * dt;
-          d.y += d.vy * dt;
-          d.vy += 140 * dt;
-          const frac = 1 - d.age / d.life;
-          const dx = worldOffsetLeft + d.x;
-          const dy = d.y - camY;
-
-          ctx2d.beginPath();
-          ctx2d.arc(dx, dy, d.size * (0.45 + frac * 0.65), 0, Math.PI * 2);
-          ctx2d.fillStyle = `rgba(255, 255, 255, ${(frac * 0.92).toFixed(2)})`;
-          ctx2d.fill();
-          ctx2d.strokeStyle = `rgba(125, 211, 252, ${(frac * 0.72).toFixed(2)})`;
-          ctx2d.lineWidth = 1.1;
-          ctx2d.stroke();
-        }
+        // (B) Rings and spray
+        drawSurface(ctx2d, ripplesRef.current, dropletsRef.current, {
+          dt,
+          x: worldOffsetLeft,
+          y: -camY,
+          height: stageH,
+          isDark: darkNow,
+        });
 
         overlayDirty = ripplesRef.current.length > 0 || dropletsRef.current.length > 0;
       }
@@ -592,6 +572,8 @@ export const V6SeaChartSection = memo(function V6SeaChartSection({
     document.addEventListener("visibilitychange", syncRunningState);
 
     return () => {
+      disposed = true;
+      sunny?.dispose();
       running = false;
       if (rafId) cancelAnimationFrame(rafId);
       io?.disconnect();
@@ -617,31 +599,7 @@ export const V6SeaChartSection = memo(function V6SeaChartSection({
     }
     const x = e.clientX - stageRectRef.current.left;
     const y = e.clientY - stageRectRef.current.top;
-    const ptr = pointerRef.current;
-    if (!ptr.active) {
-      ptr.px = x;
-      ptr.py = y;
-    }
-
-    const dist = Math.hypot(x - ptr.px, y - ptr.py);
-    const steps = Math.min(14, Math.floor(dist / 8));
-    const engine = oceanEngineRef.current;
-    if (engine && steps > 0) {
-      const speed = Math.min(1, dist / 55);
-      const strength = (0.14 + 0.28 * speed) / Math.max(1, steps * 0.34);
-      for (let i = 1; i <= steps; i++) {
-        const t = i / steps;
-        const sx = ptr.px + (x - ptr.px) * t;
-        const sy = ptr.py + (y - ptr.py) * t;
-        engine.addDrop(sx, sy, 10.5, strength);
-      }
-      ptr.px = x;
-      ptr.py = y;
-    }
-
-    ptr.x = x;
-    ptr.y = y;
-    ptr.active = true;
+    trailTo(oceanEngineRef.current, pointerRef.current, x, y);
   }, []);
 
   const handleOceanPointerDown = useCallback((e: PointerEvent<HTMLDivElement>) => {
@@ -670,32 +628,7 @@ export const V6SeaChartSection = memo(function V6SeaChartSection({
     const wy = y + camY;
     abyssalShadowsRef.current?.onSurfaceSplash(wx, wy);
 
-    if (ripplesRef.current.length < 28) {
-      ripplesRef.current.push({
-        x: wx,
-        y: wy,
-        age: 0,
-        life: 1.55,
-        maxR: 68,
-        alpha: 0.85,
-        seed: Math.random() * 100,
-        squash: 0.44,
-        rings: 2,
-      });
-    }
-    for (let i = 0; i < 6; i++) {
-      const ang = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
-      const spd = 28 + Math.random() * 44;
-      dropletsRef.current.push({
-        x: wx,
-        y: wy,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd * 0.5 - 38,
-        size: 1.8 + Math.random() * 2.0,
-        age: 0,
-        life: 0.42 + Math.random() * 0.2,
-      });
-    }
+    splashAt(ripplesRef.current, dropletsRef.current, wx, wy);
   }, []);
 
   const handleOceanPointerLeave = useCallback(() => {
@@ -714,7 +647,7 @@ export const V6SeaChartSection = memo(function V6SeaChartSection({
   const handleOpen = useCallback(
     (port: Port, card: Element) => {
       const past = isPast(port, TODAY);
-      if (armamentOn) fireArmamentClang(card, past ? "INSIGHTS · KOKA!" : "EVENT BRIEF · KOKA!");
+      if (armamentOn) fireArmamentClang(card, past ? "LOGBOOK!!" : "NEXT PORT!!");
       else fireGear5Pop(card, { sfxText: past ? "LOGBOOK!!" : "NEXT PORT!!", withBurst: true });
       setOpen(port);
     },
@@ -722,7 +655,11 @@ export const V6SeaChartSection = memo(function V6SeaChartSection({
   );
 
   const handleBurst = useCallback((el: Element) => {
-    setBurstTick((t) => t + 1);
+    const ship = sunnyRef.current;
+    if (ship) {
+      ship.classList.add("animate-g5-boing");
+      for (const animation of ship.getAnimations()) animation.currentTime = 0;
+    }
     splashBurstQueueRef.current += 1;
     fireGear5Pop(el, { sfxText: "COUP DE BURST!", withBurst: true, withDonut: true });
   }, []);
@@ -822,9 +759,9 @@ export const V6SeaChartSection = memo(function V6SeaChartSection({
             <sakuga-tooltip wrap="true" placement="top" text="Coup de Burst!" className="inline-flex">
               <button type="button" onClick={(e) => handleBurst(e.currentTarget)} aria-label="Fire the Thousand Sunny's Coup de Burst">
                 <span ref={shipRockRef} className="block will-change-transform" style={{ transformOrigin: "50% 82%" }}>
-                  <span key={burstTick} className={`block ${burstTick > 0 ? "animate-g5-boing" : ""}`}>
+                  <span ref={sunnyRef} className={styles.sunny} aria-hidden="true">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/images/thousand-sunny.webp" alt="" width={132} height={160} decoding="async" draggable={false} />
+                    <img src="/images/sunny-chart.webp" alt="" width={132} height={160} decoding="async" draggable={false} />
                   </span>
                 </span>
               </button>

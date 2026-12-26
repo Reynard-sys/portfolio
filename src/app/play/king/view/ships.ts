@@ -17,7 +17,7 @@ const SINK_TIME = 1.4;
 /** Ships further than this from the hero are off screen. */
 const FAR = 95;
 const CAPACITY: Record<ShipKind, number> = {
-  merry: 1, heron: 1, night: 1, trader: 8,
+  merry: 1, sunny: 1, trader: 8,
   cutter: 24, brig: 16, mortar: 16, rammer: 16, powder: 16, warship: 10, seaking: 8, turret: 24,
   axehand: 2, gatekeeper: 2, admiral: 2, reynard: 2,
 };
@@ -214,8 +214,14 @@ export function createFleet(scene: THREE.Object3D, quality: Quality) {
     // A wind-up let go kicks the hull back.
     if (v.windup > 0.75 && windup < 0.2) v.kickSpeed -= 7;
     v.windup = windup;
-    v.kickSpeed += (-v.kick * 190 - v.kickSpeed * 15) * f.dt;
-    v.kick += v.kickSpeed * f.dt;
+    // A 100 ms frame makes this spring gain energy and fling the rendered
+    // ship away from its hitbox. Integrate recoil in bounded steps.
+    const steps = Math.max(1, Math.ceil(f.dt * 60));
+    const dt = f.dt / steps;
+    for (let i = 0; i < steps; i++) {
+      v.kickSpeed += (-v.kick * 190 - v.kickSpeed * 15) * dt;
+      v.kick += v.kickSpeed * dt;
+    }
     v.stretch += ((dash ? 1 : 0) - v.stretch) * ease(f.dt, dash ? 30 : 11);
   }
 
@@ -358,12 +364,13 @@ export function createFleet(scene: THREE.Object3D, quality: Quality) {
       foesById.forEach(shove);
     },
     /**
-     * Call once while loading and then render a frame: every kind is built, uploaded and drawn at zero
+     * Call once after the first sync. Only the selected player ship and encounter models need drawing at zero
      * size, so all shaders compile before play. The next `sync` puts things back.
      */
     warm() {
       m.makeScale(0, 0, 0);
       for (const kind of Object.keys(CAPACITY) as ShipKind[]) {
+        if (kind in SHIPS && kind !== captain.kind) continue;
         const sq = squadron(kind);
         sq.begin();
         sq.push(m, 0, 0, 0, 0, 0, 0, WHITE, 0);

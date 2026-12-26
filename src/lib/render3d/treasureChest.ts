@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { getPerfTier, type PerfTier } from "@/lib/perfProfile";
+import { getDetailTier, type PerfTier } from "@/lib/perfProfile";
 import { RIM, type ChestShape } from "./chestShape";
 import { createSurface } from "./surfaces";
 import type { RenderTracker } from "./tracker";
@@ -483,7 +483,7 @@ export const SPRAY_COUNT = 46;
 export function createTreasureChest(
   tracker: RenderTracker,
   shape: ChestShape,
-  tier: PerfTier = getPerfTier()
+  tier: PerfTier = getDetailTier()
 ): TreasureChest {
   const detail = DETAIL_BY_TIER[tier];
   const { w: W, d: D, h: H, arch: A } = shape;

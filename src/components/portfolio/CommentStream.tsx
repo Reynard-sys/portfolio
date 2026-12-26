@@ -1,6 +1,7 @@
 "use client";
 
-import { calm, stageMargin } from "@/lib/calm";
+import { calm } from "@/lib/calm";
+import { useStage } from "@/lib/stages";
 import {
   memo,
   useCallback,
@@ -68,10 +69,10 @@ export const CommentStream = memo(function CommentStream({
   renderNote: (comment: PortfolioComment, front: boolean, size: { w: number; h: number }) => ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const { near, settled } = useStage(rootRef);
   const hostRef = useRef<HTMLDivElement>(null);
   const notes = useRef(new Map<string, HTMLElement>());
   const [size, setSize] = useState({ w: 320, h: 360 });
-  const [near, setNear] = useState(false);
   const [ready, setReady] = useState(false);
 
   const orderMap = useMemo(() => {
@@ -266,6 +267,7 @@ export const CommentStream = memo(function CommentStream({
         if (l.painted && !l.announcedReady) {
           l.announcedReady = true;
           setReady(true);
+          settled();
         }
       }
       // Water never rests, but a still scene draws only when something changes
@@ -339,10 +341,6 @@ export const CommentStream = memo(function CommentStream({
       wake();
     });
     seen.observe(root);
-    const approach = new IntersectionObserver((entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)), {
-      rootMargin: stageMargin(getAmbientFrameIntervalMs() > 0),
-    });
-    approach.observe(root);
     document.addEventListener("visibilitychange", wake);
     motion.addEventListener("change", wake);
     return () => {
@@ -350,7 +348,6 @@ export const CommentStream = memo(function CommentStream({
       l.raf = 0;
       resize.disconnect();
       seen.disconnect();
-      approach.disconnect();
       document.removeEventListener("visibilitychange", wake);
       motion.removeEventListener("change", wake);
     };
@@ -377,6 +374,7 @@ export const CommentStream = memo(function CommentStream({
             wake();
           },
         });
+        if (!sea.current) settled();
         sea.current?.resize(view.current);
         loop.current.painted = false;
         loop.current.announcedReady = false;
@@ -386,6 +384,7 @@ export const CommentStream = memo(function CommentStream({
         console.error("Comments sea failed to start", error);
         sea.current = null;
         host.replaceChildren();
+        settled();
       });
     return () => {
       cancelled = true;
@@ -394,7 +393,7 @@ export const CommentStream = memo(function CommentStream({
       loop.current.announcedReady = false;
       setReady(false);
     };
-  }, [near, wake]);
+  }, [near, wake, settled]);
 
   useEffect(wake, [isDark, wake]);
 

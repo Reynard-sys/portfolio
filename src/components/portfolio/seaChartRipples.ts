@@ -133,3 +133,107 @@ export function drawOrganicSurfaceRipple(
     }
   }
 }
+
+/** A tap on open water: one crisp ring and a few beads. */
+export function splashAt(ripples: WaterRipple[], droplets: WaterDroplet[], x: number, y: number) {
+  if (ripples.length < 28) {
+    ripples.push({ x, y, age: 0, life: 1.55, maxR: 68, alpha: 0.85, seed: Math.random() * 100, squash: 0.44, rings: 2 });
+  }
+  for (let i = 0; i < 6; i++) {
+    const ang = (Math.PI * 2 * i) / 6 + Math.random() * 0.4;
+    const spd = 28 + Math.random() * 44;
+    droplets.push({
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd * 0.5 - 38,
+      size: 1.8 + Math.random() * 2.0,
+      age: 0,
+      life: 0.42 + Math.random() * 0.2,
+    });
+  }
+}
+
+/** The Coup de Burst: a wide ring and a crown of spray round a hull. */
+export function burstAt(ripples: WaterRipple[], droplets: WaterDroplet[], x: number, y: number, dropCount: number) {
+  ripples.push({ x, y, age: 0, life: 1.85, maxR: 158, alpha: 0.95, seed: Math.random() * 100, squash: 0.38, rings: 2 });
+  for (let i = 0; i < dropCount; i++) {
+    const ang = (Math.PI * 2 * i) / dropCount + Math.random() * 0.25;
+    const spd = 65 + Math.random() * 115;
+    droplets.push({
+      x: x + Math.cos(ang) * 20,
+      y: y + Math.sin(ang) * 10,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd * 0.65 - 28,
+      size: 3.4 + Math.random() * 3.8,
+      age: 0,
+      life: 0.65 + Math.random() * 0.35,
+    });
+  }
+}
+
+/** Ages and draws every ring and bead, dropping the finished ones. `x`, `y` place the world on the canvas. */
+export function drawSurface(
+  ctx: CanvasRenderingContext2D,
+  ripples: WaterRipple[],
+  droplets: WaterDroplet[],
+  { dt, x, y, height, isDark }: { dt: number; x: number; y: number; height: number; isDark: boolean }
+) {
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const rp = ripples[i];
+    rp.age += dt;
+    if (rp.age >= rp.life) {
+      ripples.splice(i, 1);
+      continue;
+    }
+    const ry = rp.y + y;
+    if (ry < -180 || ry > height + 180) continue;
+    drawOrganicSurfaceRipple(ctx, rp.x + x, ry, rp, isDark);
+  }
+  for (let i = droplets.length - 1; i >= 0; i--) {
+    const d = droplets[i];
+    d.age += dt;
+    if (d.age >= d.life) {
+      droplets.splice(i, 1);
+      continue;
+    }
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    d.vy += 140 * dt;
+    const frac = 1 - d.age / d.life;
+    ctx.beginPath();
+    ctx.arc(d.x + x, d.y + y, d.size * (0.45 + frac * 0.65), 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255, 255, 255, ${(frac * 0.92).toFixed(2)})`;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(125, 211, 252, ${(frac * 0.72).toFixed(2)})`;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+  }
+}
+
+/** Drags a wake through the water from the pointer's last spot to its new one. */
+export function trailTo(
+  engine: { addDrop: (x: number, y: number, radius: number, strength: number) => void } | null,
+  ptr: { x: number; y: number; px: number; py: number; active: boolean },
+  x: number,
+  y: number
+) {
+  if (!ptr.active) {
+    ptr.px = x;
+    ptr.py = y;
+  }
+  const dist = Math.hypot(x - ptr.px, y - ptr.py);
+  const steps = Math.min(14, Math.floor(dist / 8));
+  if (engine && steps > 0) {
+    const strength = (0.14 + 0.28 * Math.min(1, dist / 55)) / Math.max(1, steps * 0.34);
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      engine.addDrop(ptr.px + (x - ptr.px) * t, ptr.py + (y - ptr.py) * t, 10.5, strength);
+    }
+    ptr.px = x;
+    ptr.py = y;
+  }
+  ptr.x = x;
+  ptr.y = y;
+  ptr.active = true;
+}

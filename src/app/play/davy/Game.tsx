@@ -172,7 +172,7 @@ export default function Davy() {
     <main id="main-content" className={s.root} data-at={view.at}>
       <header className={s.top}>
         {view.at === "home" ? (
-          <Link prefetch={false} href="/play"><ArrowLeft size={18} /> Arcade</Link>
+          <Link prefetch={false} href="/#gl-arcade"><ArrowLeft size={18} /> Arcade</Link>
         ) : view.at === "versus" && view.from !== "duel" ? <span /> : (
           <button onClick={back}><ArrowLeft size={18} /> {view.at === "after" && view.from === "duel" ? "All duels" : inCup ? "Leave run" : "Home"}</button>
         )}

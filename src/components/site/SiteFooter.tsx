@@ -1,8 +1,8 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
 import { PORTFOLIO_NOW_STATUS } from "@/components/portfolio/portfolioData";
+import { PageLink } from "./PageLink";
 import { SITE_PAGES } from "./siteNav";
 
 const LINK = "inline-flex min-h-11 min-w-11 items-center text-[15px] font-semibold text-ink hover:text-accent";
@@ -20,9 +20,9 @@ export const SiteFooter = React.memo(function SiteFooter() {
         <div className="flex flex-col gap-x-10 sm:flex-row sm:flex-wrap">
           <nav aria-label="Footer" className="flex flex-wrap gap-x-5">
             {SITE_PAGES.map(({ href, label }) => (
-              <Link key={href} href={href} className={LINK}>
+              <PageLink key={href} href={href} className={LINK}>
                 {label}
-              </Link>
+              </PageLink>
             ))}
           </nav>
           <div className="flex flex-wrap gap-x-5">

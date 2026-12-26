@@ -1,8 +1,8 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { PageLink } from "./PageLink";
 import { SITE_PAGES } from "./siteNav";
 
 /** Phone navigation: every page one thumb tap away. Its height is --tabbar in globals.css. */
@@ -13,10 +13,10 @@ export const SiteTabBar = React.memo(function SiteTabBar() {
       aria-label="Main"
       className="site-tabbar fixed inset-x-0 bottom-0 z-40 border-t-[3px] border-border-ink bg-canvas sm:hidden"
     >
-      <ul className="grid h-[61px] grid-cols-5">
+      <ul className="grid h-[61px] grid-cols-4">
         {SITE_PAGES.map(({ href, label, icon: Icon }) => (
           <li key={href}>
-            <Link
+            <PageLink
               href={href}
               aria-current={pathname === href ? "page" : undefined}
               className="group flex h-full flex-col items-center justify-center gap-0.5 text-xs font-semibold text-muted aria-[current]:font-bold aria-[current]:text-accent"
@@ -25,7 +25,7 @@ export const SiteTabBar = React.memo(function SiteTabBar() {
                 <Icon className="size-5" aria-hidden="true" />
               </span>
               {label}
-            </Link>
+            </PageLink>
           </li>
         ))}
       </ul>

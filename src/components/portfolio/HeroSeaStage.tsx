@@ -2,49 +2,23 @@
 
 import { calm } from "@/lib/calm";
 import { useEffect, useRef, useState } from "react";
+import { curtained, onCurtain, useStage } from "@/lib/stages";
 
 /**
  * Hero backdrop: the Going Merry under sail on a live Grand Line sea.
- * three.js loads on demand once the intro has cleared, and the WebGL context is
- * released when the hero is well off-screen so the page never holds too many.
+ * It is built behind the loading screen, so the ship is already there when that lifts.
  */
 export function HeroSeaStage({ isDark }: { isDark: boolean }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const isDarkRef = useRef(isDark);
   const wakeRef = useRef<(() => void) | null>(null);
-  const [near, setNear] = useState(false);
+  const { near, settled } = useStage(hostRef);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     isDarkRef.current = isDark;
     wakeRef.current?.();
   }, [isDark]);
-
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-    const root = document.documentElement;
-    let inRange = false;
-    const sync = () => setNear(inRange && root.dataset.introOpaque !== "true");
-    const io = new IntersectionObserver(
-      (entries) => {
-        const entry = entries.at(-1);
-        inRange = Boolean(entry?.isIntersecting);
-        sync();
-      },
-      { rootMargin: "300px 0px" }
-    );
-    io.observe(host);
-    const intro = new MutationObserver(sync);
-    intro.observe(root, {
-      attributes: true,
-      attributeFilter: ["data-intro-opaque"],
-    });
-    return () => {
-      io.disconnect();
-      intro.disconnect();
-    };
-  }, []);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -56,21 +30,28 @@ export function HeroSeaStage({ isDark }: { isDark: boolean }) {
         if (cancelled) return;
         const scene = mountHeroSea(host, {
           isDark: () => isDarkRef.current,
-          onReady: () => setReady(true),
+          onReady: () => {
+            setReady(true);
+            settled();
+          },
         });
-        if (!scene) return;
+        if (!scene) return settled();
         wakeRef.current = scene.wake;
-        stop = scene.dispose;
+        const lifted = onCurtain(() => !curtained() && scene.wake());
+        stop = () => {
+          lifted();
+          scene.dispose();
+        };
       })
       // The CSS sky underneath is a complete fallback
-      .catch(() => undefined);
+      .catch(settled);
     return () => {
       cancelled = true;
       wakeRef.current = null;
       stop?.();
       setReady(false);
     };
-  }, [near]);
+  }, [near, settled]);
 
   return (
     <div

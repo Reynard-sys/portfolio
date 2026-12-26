@@ -158,7 +158,7 @@ const BountyScrollCard = memo(function BountyScrollCard({
                       : "border-border-ink/40 text-punch"
                 }`}
               >
-                {armamentOn ? "HARDENED TARGET" : "UNCLAIMED TARGET"}
+                UNCLAIMED TARGET
               </div>
 
               <h3
@@ -184,20 +184,6 @@ const BountyScrollCard = memo(function BountyScrollCard({
                 {plan.why}
               </p>
 
-              {observationOn && !armamentOn && (
-                <div
-                  className={`mt-3 rounded-lg border border-dashed border-[#D91B7A] px-2.5 py-1.5 font-mono text-[10.5px] ${
-                    isDark ? "bg-[#150E0B]/95" : "bg-white/95"
-                  }`}
-                >
-                  <div className="font-extrabold text-[#F472B6]">
-                    X-RAY · {plan.islandCodename}
-                  </div>
-                  <div className={`mt-0.5 ${isDark ? "text-[#FAF2E1]" : "text-ink"}`}>
-                    Stage: {plan.stage} · {plan.milestones.length} milestones
-                  </div>
-                </div>
-              )}
 
               {/* Latest Crew Tip Preview right on the Bounty Slip */}
               {latestTip && (

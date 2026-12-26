@@ -88,7 +88,7 @@ interface SiteContextValue {
   actionBurst: (el: Element | null, variant?: BurstVariant) => void;
   triggerImpact: (el: Element | null, variant?: BurstVariant, label?: string) => void;
   releaseWave: (el: Element | null) => void;
-  /** Leaves for another page behind a wave, with the Sunny riding it. */
+  /** Leaves for another page in first person, riding the waves on the Going Merry. */
   setSail: (page: SitePage, to?: string) => void;
 }
 
@@ -192,6 +192,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
 
   // Haki details and Gear Third typography can resize cards above the reader.
   const chapterAnchor = useRef<{ section: HTMLElement; top: number } | null>(null);
+
   const rememberChapter = useCallback(() => {
     chapterAnchor.current = null;
     const probe = chapterProbe();
@@ -281,7 +282,9 @@ export function SiteShell({ children }: { children: ReactNode }) {
     }
   };
 
-  const handleShiftGear = (next: GearLevel, el: Element | null) => {
+  const handleShiftGear = (picked: GearLevel, el: Element | null) => {
+    // Picking the gear you are already in drops back to base
+    const next = picked === gearMode ? 0 : picked;
     // Unlock AudioContext on this exact click gesture and begin the seamless
     // crossfade between calm Lofi BGM <-> Drums of Liberation immediately!
     if (drumSound) {
@@ -331,7 +334,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   };
 
 
-  const { crossing, setSail } = useCrossing(pathname, drumSound);
+  const { crossing, setSail, hurry } = useCrossing(pathname, drumSound);
 
   const context = useMemo<SiteContextValue>(
     () => ({
@@ -405,7 +408,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <PowersDock {...powers} />
         <SiteFooter />
         <SiteTabBar />
-        {crossing && <SeaCrossing crossing={crossing} isDark={isDark} />}
+        <SeaCrossing crossing={crossing} isDark={isDark} onHurry={hurry} />
 
         {(selectedProject !== null || selectedEvent !== null) && (
           <V4DetailModals

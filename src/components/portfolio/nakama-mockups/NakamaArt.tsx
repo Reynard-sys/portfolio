@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import type { NakamaEmblemKind, NakamaFriend } from "./nakamaMockData";
+import type { NakamaEmblemKind, NakamaFriend } from "./nakamaCrew";
 
 /**
  * Flat two-tone cel-shaded crew emblem matching OnePieceArt.tsx linework.

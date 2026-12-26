@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import {
   getCanvasDpr,
-  getPerfTier,
+  getDetailTier,
   stepDownPerfTier,
   subscribePerfTier,
   type PerfTier,
@@ -164,7 +164,7 @@ function radialTexture(tracker: ResourceTracker, key: string, stops: Array<[numb
 }
 
 export function createChestScene(opts: { dark: boolean; onLost: () => void }): ChestScene | null {
-  let tier: PerfTier = getPerfTier();
+  let tier: PerfTier = getDetailTier();
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({
@@ -712,7 +712,7 @@ function liteEnvTexture(dark: boolean): THREE.CanvasTexture {
       key.shadow.map?.dispose();
       scene.clear();
       renderer.dispose();
-      renderer.forceContextLoss();
+      if (!lost) renderer.forceContextLoss();
       canvas.remove();
     },
   };

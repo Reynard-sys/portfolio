@@ -87,7 +87,7 @@ function syncDomAttribute(tier: PerfTier) {
 
 export function initPerfProfile(): PerfTier {
   if (!cachedTier) {
-    cachedTier = detectInitialPerfTier();
+    cachedTier = getDetailTier();
   }
   if (!initializedDom) {
     initializedDom = true;
@@ -98,10 +98,22 @@ export function initPerfProfile(): PerfTier {
 
 export function getPerfTier(): PerfTier {
   if (!cachedTier) {
-    cachedTier = detectInitialPerfTier();
+    cachedTier = getDetailTier();
     syncDomAttribute(cachedTier);
   }
   return cachedTier;
+}
+
+let detailTier: PerfTier | null = null;
+
+/**
+ * What the hardware can hold, fixed for the visit. Shapes and materials are built once,
+ * so they follow this and never the live tier: a busy moment while the page loads must
+ * not leave later stages with low-poly models.
+ */
+export function getDetailTier(): PerfTier {
+  detailTier ??= detectInitialPerfTier();
+  return detailTier;
 }
 
 export function setSessionPerfTier(tier: PerfTier): void {

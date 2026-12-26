@@ -1,11 +1,11 @@
 "use client";
 
-import { getPerfTier } from "@/lib/perfProfile";
-import { calm, stageMargin } from "@/lib/calm";
+import { calm } from "@/lib/calm";
+import { useStage } from "@/lib/stages";
+import { prepareVoyage } from "./SeaCrossing";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { spawnOnePieceCallout } from "@/components/portfolio/sakugaHelpers";
 import s from "./LogPose.module.css";
 import type { LogPoseHandle } from "./logPoseScene";
 import { nextPorts } from "./siteNav";
@@ -13,8 +13,8 @@ import { useSite } from "./SiteShell";
 
 /** The mouse has to settle on an island, so crossing one on the way to a picture leaves the view alone. */
 const SETTLE_MS = 90;
-/** How long the ship winds up and leaps before the wave closes over it. */
-const LEAP_MS = 560;
+/** How long the view zooms toward the island before the deck of the Merry takes over. */
+const LEAP_MS = 520;
 
 /**
  * Where to go next, the way the Straw Hats find out: a New World Log Pose whose three
@@ -28,10 +28,10 @@ export function LogPose() {
   const home = pathname === "/";
 
   const [index, setIndex] = useState(1);
-  const [near, setNear] = useState(false);
   const [live, setLive] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const host = useRef<HTMLDivElement | null>(null);
+  const { near, settled } = useStage(host);
   const portEls = useRef<(HTMLElement | null)[]>([]);
   const dialEls = useRef<(HTMLElement | null)[]>([]);
   const scene = useRef<LogPoseHandle | null>(null);
@@ -41,14 +41,6 @@ export function LogPose() {
   const swallow = useRef(false);
   const settle = useRef(0);
   useEffect(() => () => window.clearTimeout(settle.current), []);
-
-  useEffect(() => {
-    const el = host.current;
-    if (!el) return;
-    const io = new IntersectionObserver((entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)), { rootMargin: stageMargin(getPerfTier() === "low") });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
 
   useEffect(() => scene.current?.wake(), [isDark]);
 
@@ -65,19 +57,26 @@ export function LogPose() {
           isDark: () => latest.current.isDark,
           ports: (i) => portEls.current[i],
           dials: (i) => dialEls.current[i],
-          onReady: () => setLive(true),
-          onLost: () => setLive(false),
+          onReady: () => {
+            setLive(true);
+            settled();
+          },
+          onLost: () => {
+            setLive(false);
+            settled();
+          },
         });
+        if (!scene.current) settled();
       })
       // The drawn islands underneath are a complete way to travel
-      .catch(() => undefined);
+      .catch(settled);
     return () => {
       cancelled = true;
       scene.current?.dispose();
       scene.current = null;
       setLive(false);
     };
-  }, [near, ports]);
+  }, [near, ports, settled]);
 
   const steer = (next: number) => {
     if (leaving) return;
@@ -85,6 +84,10 @@ export function LogPose() {
     scene.current?.select(next);
     setHoverReadout(`LOG POSE · ${ports[next].islandName.toUpperCase()}`);
   };
+
+  useEffect(() => {
+    if (live) prepareVoyage();
+  }, [live]);
 
   const depart = (event: MouseEvent<HTMLAnchorElement>, i: number, to = ports[i].href) => {
     if (swallow.current) {
@@ -104,7 +107,6 @@ export function LogPose() {
       return;
     }
     scene.current.launch(i);
-    spawnOnePieceCallout(window.innerWidth / 2, window.innerHeight * 0.5, "COUP DE BURST!", { size: "lg" });
     window.setTimeout(() => setSail(ports[i], to), LEAP_MS);
   };
 
@@ -214,7 +216,7 @@ export function LogPose() {
         <ul key={port.href} className={s.ashore} data-on={i === index || undefined} aria-label={`Inside ${port.label}`}>
           {port.ashore.map(({ shot, title, detail, href }) => (
             <li key={shot}>
-              <Link href={href} draggable={false} onClick={(event) => depart(event, i, href)}>
+              <Link href={href} draggable={false} data-dominion="" className="rubber-card gear-reactive-frame power-frame" onClick={(event) => depart(event, i, href)}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={`/images/ashore/${shot}${isDark ? "-night" : ""}.webp`} alt="" width={560} height={315} loading="lazy" decoding="async" draggable={false} />
                 <strong>{title}</strong>

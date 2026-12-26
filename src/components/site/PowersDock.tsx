@@ -1,9 +1,9 @@
 "use client";
 
-import { Cloud, Flame } from "lucide-react";
 import { usePathname } from "next/navigation";
 import React, { useEffect, useRef, useState } from "react";
 import { PORTFOLIO_GEARS } from "@/components/portfolio/portfolioData";
+import { StrawHatIcon } from "./SiteMarks";
 import { GEAR_EFFECT, HAKI, PANEL_ID, type PowersProps } from "./PowersMenu";
 
 /**
@@ -23,7 +23,7 @@ export const PowersDock = React.memo(function PowersDock({
   const [aside, setAside] = useState(false);
   const gear = PORTFOLIO_GEARS.find((g) => g.level === gearMode);
   const haki = HAKI.find((h) => h.id === activeHaki);
-  const PillIcon = haki?.icon ?? Flame;
+  const PillIcon = haki?.icon;
 
   // The corner belongs to the Log Pose's globes, or any controls marked for it, while they are there
   useEffect(() => {
@@ -105,7 +105,7 @@ export const PowersDock = React.memo(function PowersDock({
             onClick={onToggleCompanion}
             className={companionEnabled ? "bg-accent text-on-accent" : undefined}
           >
-            <Cloud aria-hidden="true" />
+            <StrawHatIcon />
             <span>
               <strong>Play as Luffy</strong>
               {companionEnabled ? "On, tap to stop" : "Run across the page"}
@@ -126,7 +126,7 @@ export const PowersDock = React.memo(function PowersDock({
         className="powers-pill"
         style={gearMode && gear ? { backgroundColor: gear.accentHex, color: "#fff" } : undefined}
       >
-        <PillIcon className={`size-5 ${gearMode || haki ? "" : "text-punch"}`} aria-hidden="true" />
+        {PillIcon && <PillIcon className="size-5" aria-hidden="true" />}
         {gearMode ? `Gear ${gearMode}` : (haki?.label ?? "Powers")}
       </button>
     </>

@@ -1,6 +1,7 @@
 "use client";
 
-import { calm, stageMargin } from "@/lib/calm";
+import { calm } from "@/lib/calm";
+import { useStage } from "@/lib/stages";
 import {
   memo,
   useCallback,
@@ -13,7 +14,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { LockKeyhole, LockKeyholeOpen, Maximize2, Minimize2 } from "lucide-react";
-import { getAmbientFrameIntervalMs, isLowEndDevice } from "@/lib/perfProfile";
+import { getAmbientFrameIntervalMs } from "@/lib/perfProfile";
 import type { PortfolioCertificate } from "./portfolioData";
 import type { ChestScene, VaultState } from "./treasureChestScene";
 import {
@@ -104,6 +105,9 @@ interface Rig extends VaultState {
   settling: boolean;
 }
 
+/** Tries at bringing a lost 3D chest back before the still picture stays. */
+const MAX_REBUILDS = 5;
+
 /**
  * The certificates, kept in a 3D chest. Four hang inside the raised lid. The
  * lid shuts to hide them, or the camera dives in until the chest fills the
@@ -126,11 +130,11 @@ export function TreasureVault({
 }) {
   const [open, setOpen] = useState(true);
   const [deep, setDeep] = useState(false);
-  const [near, setNear] = useState(false);
   const [ready, setReady] = useState(false);
   const [reading, setReading] = useState<number | null>(null);
 
   const stageRef = useRef<HTMLDivElement>(null);
+  const { near, settled } = useStage(stageRef);
   const hostRef = useRef<HTMLDivElement>(null);
   const slotRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -441,15 +445,10 @@ export function TreasureVault({
     };
   }, [deep, layDeep, measure, paintBoard, paintDeep, wake]);
 
-  /* ---- The 3D scene, only while the section is near; pause rAF when off-screen ---- */
+  /* ---- The 3D scene, built ahead of the reader; pause rAF when off-screen ---- */
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    const mountMargin = stageMargin(isLowEndDevice());
-    const mountIo = new IntersectionObserver(
-      (entries) => setNear(Boolean(entries.at(-1)?.isIntersecting)),
-      { rootMargin: mountMargin }
-    );
     const viewIo = new IntersectionObserver(
       (entries) => {
         const visible = Boolean(entries.at(-1)?.isIntersecting);
@@ -468,16 +467,17 @@ export function TreasureVault({
       },
       { rootMargin: "40px 0px" }
     );
-    mountIo.observe(stage);
     viewIo.observe(stage);
     return () => {
-      mountIo.disconnect();
       viewIo.disconnect();
     };
   }, [wake]);
 
   const opened = useRef(false);
   const staged = near || deep;
+  // Browsers take the 3D away when a phone sleeps or too many pages use it, so it is built again
+  const [build, setBuild] = useState(0);
+  const losses = useRef(0);
   useEffect(() => {
     const host = hostRef.current;
     const stage = stageRef.current;
@@ -493,11 +493,27 @@ export function TreasureVault({
       r.lid = r.lidTo;
       paintBoard();
     };
+    let retry = 0;
+    const again = () => {
+      if (document.hidden) document.addEventListener("visibilitychange", again, { once: true });
+      else setBuild((n) => n + 1);
+    };
+    const lost = () => {
+      watch?.disconnect();
+      if (r.waiting) {
+        r.waiting = false;
+        r.lidTo = 1;
+      }
+      drop();
+      settled();
+      if (cancelled || losses.current >= MAX_REBUILDS) return;
+      retry = window.setTimeout(again, 500 * 2 ** losses.current++);
+    };
     Promise.all([import("./treasureChestScene"), calm()])
       .then(async ([{ createChestScene }]) => {
         if (cancelled) return;
-        const scene = createChestScene({ dark: live.current.isDark, onLost: drop });
-        if (!scene) return;
+        const scene = createChestScene({ dark: live.current.isDark, onLost: lost });
+        if (!scene) return lost();
         r.scene = scene;
         scene.attach((live.current.deep && deepHostRef.current) || host);
         measure();
@@ -523,9 +539,13 @@ export function TreasureVault({
         }
         opened.current = true;
         setReady(true);
+        settled();
         wake();
       })
-      .catch((error) => console.error("Treasure chest failed to start", error));
+      .catch((error) => {
+        console.error("Treasure chest failed to start", error);
+        settled();
+      });
     const resize = new ResizeObserver(() => {
       measure();
       if (live.current.deep) layDeep();
@@ -534,6 +554,8 @@ export function TreasureVault({
     resize.observe(stage);
     return () => {
       cancelled = true;
+      window.clearTimeout(retry);
+      document.removeEventListener("visibilitychange", again);
       watch?.disconnect();
       resize.disconnect();
       cancelAnimationFrame(r.raf);
@@ -544,7 +566,7 @@ export function TreasureVault({
       }
       drop();
     };
-  }, [layDeep, measure, paintBoard, staged, swing, wake]);
+  }, [build, layDeep, measure, paintBoard, settled, staged, swing, wake]);
 
   useEffect(() => {
     if (!deep) return;

@@ -1,4 +1,4 @@
-import { getPerfTier } from "@/lib/perfProfile";
+import { getDetailTier } from "@/lib/perfProfile";
 import type { ArcadeGame } from "./arcadeGames";
 
 const BASE_W = 1024;
@@ -105,7 +105,7 @@ export function createWantedPoster(
   initialScore: number,
   onChange: () => void
 ) {
-  const tier = getPerfTier();
+  const tier = getDetailTier();
   // Keep crisp detail while slashing texSubImage2D upload bytes 2x-4x on medium/low devices
   const scale = tier === "low" ? 0.5 : tier === "medium" ? 0.625 : 0.75;
   const canvas = document.createElement("canvas");

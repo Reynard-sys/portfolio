@@ -1,4 +1,4 @@
-import { at, gold, ink, oval, path, white, type Pen, type Point } from "./cel";
+import { at, gold, ink, oval, path, white, type Pen } from "./cel";
 import { clamp, easeOutCubic, lerp } from "./toonHelpers";
 
 export interface Scene {
@@ -22,8 +22,9 @@ const release = (t: number) => beat(t, 2520, 2806);
 
 // The contact point drives both the feet and the surface. Short waves travel
 // left on each push. Their energy collects in a breaker that races back under him.
-function displacement({ ms: t, start, w, unit }: Scene, x: number) {
-  const u = x / start;
+// All samples share the same timeline, wave speeds, and amplitudes.
+function surface(s: Scene) {
+  const { ms: t, start, w, unit } = s;
   const spread = Math.min(start * 0.26, unit * 105);
   const settle = beat(t, 490, 1050);
   const landing = beat(t, 1430, 1800);
@@ -31,29 +32,48 @@ function displacement({ ms: t, start, w, unit }: Scene, x: number) {
   const snap = release(t);
   const pass = beat(t, 2806, 3210);
   const pull = run ** 0.78 * (1 - snap);
-  const hit = (x - start) / spread;
-  let y = -32 * (1 - settle) * Math.cos(12 * settle - (Math.hypot(x - w / 2, spread * 0.4) / spread) * 2);
-  y += 31 * Math.sin(landing * Math.PI * 2) * (1 - landing) ** 2 * bell(hit * 0.72);
-  y += pull * (24 * bell(hit) - 9 * bell(hit - 1.5)) + 6 * Math.sin(9 * Math.PI * run) * bell(hit);
+  const waves: { crest: number; width: number; height: number }[] = [];
   for (let i = 0; i < 3; i++) {
     const travel = clamp((run - i * 0.21) / 0.52);
-    const crest = 1 - (0.89 - i * 0.225) * travel;
-    const strength = Math.sin(Math.PI * travel) ** 0.7 * (1 - snap);
-    y -= strength * (23 + 45 * travel) * bell((u - crest) / (0.11 + travel * 0.055));
+    if (!travel || snap === 1) continue;
+    waves.push({
+      crest: 1 - (0.89 - i * 0.225) * travel,
+      width: 0.11 + travel * 0.055,
+      height: Math.sin(Math.PI * travel) ** 0.7 * (1 - snap) * (23 + 45 * travel),
+    });
   }
   // The main wave leans into the launch, then runs out of the frame.
   const peak = 0.115 + 0.885 * snap ** 1.29 + pass * (w / start + 0.4);
   const force = beat(run, 0.21, 0.99) ** 1.2 * (1 - pass) ** 1.5;
-  const d = (u - peak) / (0.15 + snap * 0.14);
-  const summit = lerp(bell(d), bell(d * d * 0.86), snap * snap);
-  y -= force * ((120 + 24 * Math.sin(run * Math.PI * 3)) * summit - 24 * bell(d - 1.3));
-  y -= 80 * pull * bell((u - 0.408) / 0.128) + 39 * pull * bell((u - 0.666) / 0.095);
-  return y * unit;
+  const amplitude = 120 + 24 * Math.sin(run * Math.PI * 3);
+  const impact = 31 * Math.sin(landing * Math.PI * 2) * (1 - landing) ** 2;
+  const ripple = 6 * Math.sin(9 * Math.PI * run);
+  const expand = easeOutCubic(beat(t, 490, 745));
+
+  return (x: number) => {
+    const u = x / start;
+    const hit = (x - start) / spread;
+    let y = 0;
+    if (settle < 1) y = -32 * (1 - settle) * Math.cos(12 * settle - (Math.hypot(x - w / 2, spread * 0.4) / spread) * 2);
+    if (impact) y += impact * bell(hit * 0.72);
+    if (run) {
+      const bump = bell(hit);
+      y += pull * (24 * bump - 9 * bell(hit - 1.5)) + ripple * bump;
+      for (const wave of waves) y -= wave.height * bell((u - wave.crest) / wave.width);
+      if (force) {
+        const d = (u - peak) / (0.15 + snap * 0.14);
+        const summit = lerp(bell(d), bell(d * d * 0.86), snap * snap);
+        y -= force * (amplitude * summit - 24 * bell(d - 1.3));
+      }
+      if (pull) y -= 80 * pull * bell((u - 0.408) / 0.128) + 39 * pull * bell((u - 0.666) / 0.095);
+    }
+    return lerp(s.barY, s.floor + y * unit, expand);
+  };
 }
 export function ground(s: Scene, x: number) {
   if (s.ms < 490)
     return s.barY + dent(s) - lerp(s.barH * 0.5, 5, Math.max(squash(s.ms), beat(s.ms, 425, 490)));
-  return lerp(s.barY, s.floor + displacement(s, x), easeOutCubic(beat(s.ms, 490, 745)));
+  return surface(s)(x);
 }
 
 function trampoline(c: Pen, s: Scene) {
@@ -114,47 +134,58 @@ export function runway(c: Pen, s: Scene) {
   const strain = beat(t, 1646, 2520) * (1 - release(t));
   const slip = beat(t, 1646, 2520) ** 1.45 * unit * 220 - release(t) ** 2 * unit * 220;
   // Sample once per column, then map every stripe, block and seam through it.
+  const sample = surface(s);
   const count = Math.ceil(width / 7);
   const nodes = Array.from({ length: count + 1 }, (_, i) => {
     const x = lerp(left, right, i / count);
-    const y = ground(s, x);
+    const y = sample(x);
     return { x, y, bulge: (s.floor - y) * 0.11 };
   });
   const reach = depth * 0.6 + unit * 30;
-  function project(x: number, v: number): Point {
+  function column(x: number) {
     const f = clamp((x - left) / width) * count;
     const i = Math.min(count - 1, Math.floor(f));
     const a = nodes[i],
       b = nodes[i + 1];
-    const bend = ((v - 0.5) * expand) / (1 + Math.abs(b.y - a.y) * 0.22);
-    return [
-      x + bend * ((x - w * 0.45) * 0.062 - depth * 0.19 + lerp(a.bulge, b.bulge, f - i)),
-      lerp(a.y, b.y, f - i) + (v - 0.5) * depth * (1 - 0.19 * strain * bell((x - start) / (unit * 86))),
-    ];
+    return {
+      x,
+      y: lerp(a.y, b.y, f - i),
+      slope: 1 + Math.abs(b.y - a.y) * 0.22,
+      shift: (x - w * 0.45) * 0.062 - depth * 0.19 + lerp(a.bulge, b.bulge, f - i),
+      thickness: strain ? 1 - 0.19 * strain * bell((x - start) / (unit * 86)) : 1,
+    };
   }
+  type Column = ReturnType<typeof column>;
+  function line(n: Column, v: number, dy = 0) {
+    const bend = ((v - 0.5) * expand) / n.slope;
+    c.lineTo(n.x + bend * n.shift, n.y + (v - 0.5) * depth * n.thickness + dy);
+  }
+  // Five full-width bands and seven seams share just two grids. Keep the
+  // original spacing and reuse the projection along each vertical slice.
+  const seams = nodes.filter(n => n.x >= -reach && n.x <= w + reach).map(n => column(n.x));
+  const bandLeft = Math.max(left, -reach);
+  const bandRight = Math.min(right, w + reach);
+  const steps = Math.max(1, Math.ceil((bandRight - bandLeft) / 9));
+  const band = Array.from({ length: steps + 1 }, (_, i) => column(lerp(bandLeft, bandRight, i / steps)));
   function patch(from: number, to: number, back: number, front: number, color: string, offset = 0) {
     // The track runs far past both edges; only what is in frame gets drawn
     from = Math.max(from, -reach);
     to = Math.min(to, w + reach);
     if (from >= to) return;
     const steps = Math.max(1, Math.ceil((to - from) / 9));
+    const columns = from === bandLeft && to === bandRight
+      ? band
+      : Array.from({ length: steps + 1 }, (_, i) => column(lerp(from, to, i / steps)));
     c.beginPath();
-    for (let i = 0; i <= steps; i++) c.lineTo(...project(lerp(from, to, i / steps), back));
-    for (let i = steps; i >= 0; i--) {
-      const [x, y] = project(lerp(from, to, i / steps), front);
-      c.lineTo(x, y + offset);
-    }
+    for (let i = 0; i <= steps; i++) line(columns[i], back);
+    for (let i = steps; i >= 0; i--) line(columns[i], front, offset);
     c.closePath();
     c.fillStyle = color;
     c.fill();
   }
   function stripe(v: number, weight: number, color: string, dy = 0) {
     c.beginPath();
-    for (const n of nodes) {
-      if (n.x < -reach || n.x > w + reach) continue;
-      const [x, y] = project(n.x, v);
-      c.lineTo(x, y + dy);
-    }
+    for (const n of seams) line(n, v, dy);
     c.lineWidth = weight;
     c.strokeStyle = color;
     c.stroke();
@@ -188,7 +219,7 @@ export function runway(c: Pen, s: Scene) {
     }
     const mark = finish + unit * 64;
     for (let i = 0; i < 2; i++) {
-      const [x, y] = project(mark + i * unit * 24, 0.5);
+      const { x, y } = column(mark + i * unit * 24);
       at(c, x, y, 0, unit * expand);
       path(c, "M-11 -10 H0 L13 0 -3 10 H-14 L1 0Z", white, 0);
       c.restore();
@@ -205,7 +236,7 @@ export function runway(c: Pen, s: Scene) {
       [right, 1],
     ]) {
       const r = unit * (1 - expand) * 34;
-      at(c, x, ground(s, x), 0, (dir * r) / 30, r / 30);
+      at(c, x, sample(x), 0, (dir * r) / 30, r / 30);
       oval(c, 0, 0, 27, 32, gold, 3);
       path(c, "M-27 1 Q-28 -26 -4 -26 C26 -26 28 18 4 18 C-19 18 -12 -9 0 -9 Q11 -8 6 3", undefined, 4);
       c.restore();

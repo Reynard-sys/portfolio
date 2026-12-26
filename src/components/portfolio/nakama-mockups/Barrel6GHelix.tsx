@@ -23,7 +23,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import type { NakamaFriend } from "./nakamaMockData";
+import type { NakamaFriend } from "./nakamaCrew";
 import { PortfolioSitePreview } from "./PortfolioSitePreview";
 import { barrelOathAudio } from "./barrelOathAudio";
 import {

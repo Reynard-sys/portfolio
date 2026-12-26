@@ -21,7 +21,7 @@ export function speed(c: Pen, s: Scene, x: number, y: number) {
         const dx = (q - 0.5) * s.unit * 330;
         const top = y - (0.2 + f) * h * 0.8;
         at(c, x + dx, top, 8, 1, dive);
-        path(c, `M0 -155 L${i % 4 === 0 ? 4 : 1.5} 0 L0 29Z`, i % 3 ? ink : gold, 0);
+        path(c, i % 4 === 0 ? "M0 -155 L4 0 L0 29Z" : "M0 -155 L1.5 0 L0 29Z", i % 3 ? ink : gold, 0);
         c.restore();
       } else if (q < 0.23 || q > 0.83 || t > 2806) {
         at(c, (1.2 - f * 1.5) * w, q * h, 0, (race * (1 + f) * w) / 1000, race);
@@ -35,7 +35,12 @@ export function speed(c: Pen, s: Scene, x: number, y: number) {
     for (let i = 0; i < 54; i++) {
       c.rotate((360 / 54) * rad);
       const edge = dist * (1.4 - (0.32 + 0.27 * Math.sin(i * 37 + frame * 0.27)) * pulse);
-      path(c, `M${edge} 0 L${w + h} ${i % 3 ? 9 : 35} L${w + h} -2Z`, i % 4 ? white : color, 0);
+      c.beginPath();
+      c.moveTo(edge, 0);
+      c.lineTo(w + h, i % 3 ? 9 : 35);
+      c.lineTo(w + h, -2);
+      c.fillStyle = i % 4 ? white : color;
+      c.fill();
     }
     c.restore();
   }
