@@ -17,12 +17,12 @@ export const ARCADE_GAMES: readonly ArcadeGame[] = [
   {
     id: "king",
     title: "King of the Seas",
-    genre: "Open-sea adventure",
+    genre: "Naval action adventure",
     detail:
-      "Capture three forts, recruit crew, and duel Captain Reynard on the open Grand Line.",
-    art: "/images/arcade-posters/dawn.webp",
-    focus: [0.86, 0.42],
-    scoreKey: "grand-line:sea-world",
+      "Pick your ship, sail through three seas, dodge and parry broadsides, break three Navy strongholds and take the crown.",
+    art: "/images/arcade-posters/king.webp",
+    focus: [0.97, 0.5],
+    scoreKey: "grand-line:king-voyage",
     record: (score) => `฿${score}M bounty`,
     accent: "#D97706",
   },
