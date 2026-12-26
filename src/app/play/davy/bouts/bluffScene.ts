@@ -32,7 +32,7 @@ export class BluffScene extends Scene<Bluff> {
     if (this.stage.inset.right > 0) {
       return { w: 1040, h: 596, top: 18, x: [182, 778], tall: 410, foot: 548, talk: 136, pick: 262, dice: 444, my: [176, 56, 50], cup: 696, notes: [478, 456] };
     }
-    return { w: 980, h: 512, top: 26, x: [158, 802], tall: 424, foot: 548, talk: 142, pick: 270, dice: 446, my: [186, 66, 58], cup: 762, notes: [546, 466] };
+    return { w: 980, h: 512, top: 26, x: [158, 802], tall: 424, foot: 548, talk: 142, pick: 270, dice: 446, my: [186, 66, 58], cup: 762, notes: [516, 466] };
   }
   focus() {
     const { w, h, top } = this.g;

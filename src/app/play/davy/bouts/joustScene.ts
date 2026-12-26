@@ -95,7 +95,7 @@ export class JoustScene extends Scene<Joust> {
         break;
       case "hit":
         this.impact("heavy", x + face * 10, deck - rise[bout.men[other(s)].aim]);
-        fx.word("+1", this.x(other(s)), deck - tall - 44, 42, gold, 0.95);
+        fx.word("+1", this.x(other(s)) + (s ? -110 : 110), deck - tall - 44, 42, gold, 0.95);
         this.flash[s] = 0.07;
         this.squash[s] = 1.14;
         break;
@@ -107,7 +107,7 @@ export class JoustScene extends Scene<Joust> {
         fx.ring(hx, hy, 96, "#c9f4ff");
         fx.shards(hx, hy, 12, 460, "#e9c07a", ink, face > 0 ? 0 : Math.PI, 2);
         // Anchor BLOCKED! above the blocker (never over the buoy) and tint by who blocked.
-        fx.word("BLOCKED!", x, deck - tall + 6, 34, s ? "#9beaff" : "#ffd2a6", 0.95);
+        fx.word("BLOCKED!", x + (s ? -110 : 110), deck - tall + 6, 34, s ? "#9beaff" : "#ffd2a6", 0.95);
         stage.shake(0.3);
         break;
       }

@@ -275,7 +275,6 @@ export class GlyphsScene extends Scene<Glyphs> {
       }
       case "add_start":
         sound.play("ready", 0.55, 1.18);
-        if (s === 0) fx.word("ADD ONE!", 480, this.g.tall ? 148 : this.g.slab.y + this.g.slab.h / 2, 44, gold, 0.65);
         break;
       case "added": {
         const t = this.tileRect(gid);

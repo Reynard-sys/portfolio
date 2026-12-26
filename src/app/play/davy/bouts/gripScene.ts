@@ -98,7 +98,7 @@ export class GripScene extends Scene<Grip> {
       case "swap": sound.play("tick", 0.6, 1.5); break;
       case "surge": sound.play("heave", 0.9); this.squash[s] = 0.9; break;
       case "curl": sound.play("row", 0.6, 1.4); break;
-      case "twist": sound.play("swing", 0.5, 1.3); fx.slash(h.x, h.y, 70, this.face(s) * -0.9); break;
+      case "twist": sound.play("swing", 0.5, 1.3); break;
       case "lock": sound.play("clash", 0.15, 0.6); this.ring = 1; break;
       case "winded": sound.play("gasp"); fx.word("out of breath", x, y - 6, 26, "#a9d8ff"); break;
       case "clash":
