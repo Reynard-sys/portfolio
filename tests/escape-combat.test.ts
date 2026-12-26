@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bodies, makeFoe, moveOf, movesOf, stagger, steady } from "../src/app/play/escape/breakout/foes";
-import { keeperMoves } from "../src/app/play/escape/breakout/keepers";
+import { keeperMoves, pullSlam, useMove } from "../src/app/play/escape/breakout/keepers";
 import { HEAL_COST, Run } from "../src/app/play/escape/breakout/run";
 import { crests, roster, world, type Crest, type Kind } from "../src/app/play/escape/breakout/world";
 
@@ -491,4 +491,28 @@ test("no keeper is ever out of ideas, above it or beside it, near or far", () =>
           });
           assert.ok(open.length >= 1, `${kind} phase ${phase} has nothing at ${gap}px, ${up}px up`);
         }
+});
+
+test("a pull slam draws in a grounded target once, but can be jumped or dashed", (t) => {
+  // Exercise a move through the normal combat loop without assigning it to a live opponent.
+  const moves = movesOf("alpha");
+  moves.pullSlam = pullSlam;
+  t.after(() => { delete moves.pullSlam; });
+  for (const response of ["wait", "jump", "dash", "far"] as const) {
+    const { g, e } = duel("alpha", ["Dash"], response === "far" ? 470 : 330);
+    const start = g.x;
+    g.grace = 0;
+    useMove(e, g, "pullSlam");
+    step(g, {}, 16);
+    assert.equal(g.x, start, "time to read the windup");
+    step(g, {}, 30);
+    assert.equal(g.hp, g.maxHP, "the pull itself is harmless");
+    if (response === "far") assert.equal(g.x, start);
+    else assert.ok(g.x > start + 130, "drawn toward the strike");
+    if (response === "jump") step(g, { jump: true, jumpHeld: true });
+    if (response === "dash") step(g, { dash: true, dir: -1 });
+    step(g, { jumpHeld: response === "jump" }, 38);
+    assert.equal(e.beat, "rest");
+    assert.equal(g.hp, g.maxHP - (response === "wait" ? 1 : 0), response);
+  }
 });

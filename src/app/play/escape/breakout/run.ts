@@ -3191,8 +3191,14 @@ export class Run {
     const arena = this.activeArena;
     if (arena) {
       const left = this.enemies.filter((e) => e.arenaId === arena.id);
-      // The next pack arrives while the last straggler is still standing
-      if (left.length === 1 && !left[0].boss && this.wave < arena.waves.length && !(arena.id === "lift" && this.wave === arena.waves.length - 1) && arena.waves[this.wave - 1].length > 1) {
+      // Ordinary packs overlap. Keep the floor clear for a keeper's entrance
+      // and give Bon Clay's hatch its full window before the last lift wave.
+      const next = arena.waves[this.wave];
+      if (
+        left.length === 1 && !left[0].boss && next && !next.some(isKeeper) &&
+        !(arena.id === "lift" && this.wave === arena.waves.length - 1) &&
+        arena.waves[this.wave - 1].length > 1
+      ) {
         this.waveDelay ||= 0.9;
         this.waveDelay -= dt;
         if (this.waveDelay <= 0) this.nextWave();

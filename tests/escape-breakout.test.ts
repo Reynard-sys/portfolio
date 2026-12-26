@@ -939,3 +939,43 @@ test("a shut West Duct Gate leaves no way down past Sun-Baked Cells", () => {
     assert.ok(g.x > 1080, `he got past the shut gate at ${Math.round(g.x)}`);
   }
 });
+
+test("a boss wave waits for the last guard and keeps the Dark chest locked through the defeat animation", () => {
+  const room = world.arenaById.clash;
+  const chest = world.items.find((item) => item.id === "Dark" && item.need.includes("clear:clash"))!;
+  const g = new Run();
+  g.mark("clear:lift");
+  g.teleport(room.triggerX, room.y + room.h);
+  g.invuln = 30;
+  // Exercise the handoff in isolation with an existing keeper, without changing the live roster.
+  const packs = room.waves.slice(0, 4);
+  g.startArena({ ...room, waves: [...packs, ["alpha"]] });
+  const remaining = () => g.enemies.filter((e) => e.arenaId === room.id);
+  for (let i = 0; i < packs.length; i++) {
+    assert.deepEqual(remaining().map((e) => e.kind), packs[i]);
+    assert.equal(g.activeItem(chest), false);
+    for (const e of remaining().slice(1)) e.hp = 0;
+    tick(g, 65);
+    if (i < packs.length - 1) {
+      assert.equal(g.wave, i + 2, "normal packs still overlap");
+      remaining()[0].hp = 0;
+      tick(g);
+    } else {
+      assert.equal(g.wave, packs.length, "the boss cannot overlap the last pack");
+      remaining()[0].hp = 0;
+      tick(g, 38);
+    }
+  }
+  assert.equal(remaining().length, 1);
+  const boss = remaining()[0];
+  assert.ok(boss.boss && boss.act === "intro");
+  assert.equal(g.activeItem(chest), false);
+  tick(g, 120);
+  boss.hp = 0;
+  tick(g, 30);
+  assert.equal(boss.act, "dying");
+  assert.equal(g.activeItem(chest), false);
+  tick(g, 180);
+  assert.equal(g.activeArena, undefined);
+  assert.equal(g.activeItem(chest), true);
+});

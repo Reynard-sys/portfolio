@@ -58,6 +58,30 @@ const roar: Move = {
   },
 };
 
+/** Draw a grounded target into a low strike. Lock the side before the pull
+ * starts so jumping or dashing past the attacker always beats it. */
+export const pullSlam: Move = {
+  clip: "overhead", wind: 0.96, live: 0.14, rest: 0.88, near: [120, 390], track: 0.32,
+  boxes: () => [[28, -58, 162, 0]],
+  during: (e, g, u) => {
+    if (e.beat !== "wind" || u < 0.32) return;
+    const gap = (g.x - e.x) * e.face;
+    if (g.tickCount % 3 === 0) {
+      g.spawnBurst(e.x + e.face * (135 + roll() * 255), floorAt(e) - 12, 2, "#b59ee9", {
+        angle: e.face > 0 ? Math.PI : 0, spread: 0.12, speed: 490, up: 10, gravity: 0, life: 0.32, kind: "silk",
+      });
+    }
+    // Use normal player movement and wall collision. Ease off before body contact.
+    if (gap <= 94 || gap > 410 || !g.onGround || g.dash || g.claw || g.soar > 0 || g.invuln > 0) return;
+    g.vx = -e.face * Math.min(660, (gap - 94) * 14);
+  },
+  onLive: (e, g) => {
+    const x = e.x + e.face * 95;
+    g.thud(x, floorAt(e), 22, 0.5);
+    g.ring(x, floorAt(e) - 8, "#b59ee9", 68);
+  },
+};
+
 /** Loose stone from the ceiling. The dust falls first and shows where. */
 function rockfall(g: Run, x: number, floor: number, delay: number) {
   g.shoot({ kind: "rock", x, y: floor - 470, dx: 0, dy: 0, r: 20, color: "#b9a08c", life: delay + 1.1, delay, floor, parry: false });
