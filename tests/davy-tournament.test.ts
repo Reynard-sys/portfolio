@@ -110,12 +110,12 @@ test("a streak gets harder, never deals the same bout twice in twelve, and bring
 });
 
 test("saved records survive damage and old formats", () => {
-  for (const bad of [null, "", "null", "7", "[]", "{", '{"medals":4,"met":"x"}', '{"streak":-4,"level":9,"pirate":2.5}'])
+  for (const bad of [null, "", "null", "7", "[]", "{", '{"medals":4,"taught":"x"}', '{"streak":-4,"level":9,"pirate":2.5}'])
     assert.deepEqual(readLog(bad), blankLog());
-  const log = readLog(JSON.stringify({ medals: { blades: 3, ring: 9, nope: 2 }, streak: 6, cups: 0, met: ["blades", "zzz"], pirate: GOLDJAW, level: 1 }));
+  const log = readLog(JSON.stringify({ medals: { blades: 3, ring: 9, nope: 2 }, streak: 6, cups: 0, taught: ["blades", "zzz"], pirate: GOLDJAW, level: 1 }));
   assert.deepEqual(log.medals, { blades: 3 });
   assert.equal(medalCount(log), 3);
-  assert.deepEqual(log.met, ["blades"]);
+  assert.deepEqual(log.taught, ["blades"]);
   assert.equal(log.pirate, 0, "Goldjaw is only playable after a cup");
 });
 

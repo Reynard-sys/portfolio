@@ -10,11 +10,12 @@ import {
   Cup, GOLDJAW, daily, dayOf, LEGS, Log, Streak, blankLog, colors, levels, manner, medalCount, pairs, pirates, pool, readLog, stats,
   type Stat,
 } from "./tournament";
-import { Card, Controls, Figure, Medals, Prop, Stats, emblem } from "./ui";
+import { Card, Figure, Medals, Prop, Stats, emblem } from "./ui";
 import { Portrait } from "./Portrait";
 import s from "./davy.module.css";
 
 const Arena = dynamic(() => import("./Arena"), { ssr: false });
+const Lesson = dynamic(() => import("./Lesson"), { ssr: false });
 const Lab = process.env.NODE_ENV === "production" ? null : dynamic(() => import("./Lab"), { ssr: false });
 const saveKey = "arcade:davy:log";
 /** Read by the arcade page. */
@@ -192,9 +193,9 @@ export default function Davy() {
       ) : view.at === "duels" ? (
         <Duels log={log} write={write} play={duel} />
       ) : view.at === "versus" ? (
-        <Versus match={view.match} known={log.met.includes(view.match.trial)} fight={() => {
+        <Versus match={view.match} known={log.taught.includes(view.match.trial)} fight={() => {
           sound.wake();
-          if (!log.met.includes(view.match.trial)) write((l) => ({ ...l, met: [...l.met, view.match.trial] }));
+          if (!log.taught.includes(view.match.trial)) write((l) => ({ ...l, taught: [...l.taught, view.match.trial] }));
           go({ at: "fight", match: view.match, from: view.from });
         }} />
       ) : view.at === "after" ? (
@@ -279,14 +280,15 @@ function Versus({ match, known, fight }: { match: Match; known: boolean; fight: 
     void import("./Arena");
     void info.load().catch(() => {});
   }, [info]);
+  const [lesson, teach] = useState(!known);
   // Seen it before: the card is a splash and the duel starts by itself.
   const start = useRef(fight);
   start.current = fight;
   useEffect(() => {
-    if (!known) return;
+    if (!known || lesson) return;
     const timer = setTimeout(() => start.current(), 1300);
     return () => clearTimeout(timer);
-  }, [known]);
+  }, [known, lesson]);
   return (
     <section className={s.versus} data-known={known}>
       <div className={s.half} data-side="0">
@@ -298,14 +300,15 @@ function Versus({ match, known, fight }: { match: Match; known: boolean; fight: 
         <div className={s.plate}><strong>{pirates[match.rival][0]}</strong><span>{stats[info.stat]} {pirates[match.rival][info.stat]}</span></div>
         <q>{manner[match.rival].says}</q>
       </div>
-      <div className={s.brief}>
+      {!lesson && <div className={s.brief}>
         {match.note && <span className={s.note}>{match.note}</span>}
         <Prop name={emblem[match.trial]} size={92} />
         <h1>{info.name}</h1>
         <p>{info.goal}</p>
-        {!known && <Controls trial={match.trial} />}
         <button className={s.hot} autoFocus onClick={fight}>Fight <ArrowRight size={20} /></button>
-      </div>
+        <button className={s.quietly} onClick={() => teach(true)}>How to play</button>
+      </div>}
+      {lesson && <Lesson trial={match.trial} player={match.player} rival={match.rival} go={fight} label="Fight" />}
     </section>
   );
 }

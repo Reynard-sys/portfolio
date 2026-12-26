@@ -13,6 +13,15 @@ export type RunnerHooks = {
   done: (won: boolean, reason: string) => void;
 };
 
+/**
+ * Screen clocks wobble by a hair, which made one frame in twenty move one step or three instead of two.
+ * A frame that is nearly a whole number of steps counts as exactly that many.
+ */
+export function steady(real: number) {
+  const steps = Math.round(real / TICK);
+  return steps && Math.abs(real - steps * TICK) < TICK * 0.15 ? steps * TICK : real;
+}
+
 /** Fixed-step loop, opening call, slow motion on the last hit, closing beat. */
 export class Runner {
   private raf = 0;
@@ -71,8 +80,9 @@ export class Runner {
 
   private frame = (now: number) => {
     this.raf = requestAnimationFrame(this.frame);
-    const real = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0;
+    const real = this.last ? steady(Math.min(0.1, (now - this.last) / 1000)) : 0;
     this.last = now;
+    if (real && !this.paused) this.pace(real);
     if (this.paused || !real) {
       if (!this.paused) this.paint(0);
       return;
@@ -81,6 +91,14 @@ export class Runner {
     this.paint(real);
   };
 
+  private slow = 0;
+  /** A screen that keeps missing frames gets a slightly softer picture instead of a stutter. */
+  private pace(real: number) {
+    this.slow = Math.max(0, this.slow + (real > 0.022 ? 1 : -0.35));
+    if (this.slow < 24) return;
+    this.slow = 0;
+    this.stage.soften();
+  }
   private say(word: string) {
     this.word = word;
     this.wordAt = this.scene.now;
@@ -121,7 +139,7 @@ export class Runner {
     }
     this.debt += real * this.speed * settings.speed;
     let guard = 0;
-    while (this.debt >= TICK && guard++ < 24) {
+    while (this.debt >= TICK - 1e-6 && guard++ < 24) {
       this.debt -= TICK;
       const live = this.phase === "live";
       bout.step([live ? (this.pilot?.think() ?? this.hands.read()) : idlePad(), live ? this.mind.think() : idlePad()]);

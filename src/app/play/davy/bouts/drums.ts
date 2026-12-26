@@ -4,9 +4,13 @@ import { Mind } from "../core/mind";
 /** One bar is eight steps, two to a beat. All windows are measured in bout time. */
 export const war = {
   steps: 8,
-  tempo: [104, 150],
-  /** Beats of breath before each lead. */
+  tempo: [94, 152],
+  /** Beats to settle in before a lead: two whole bars to find the pulse at first, a bar while it is new, then half. */
   breath: 2,
+  early: 4,
+  opening: 8,
+  /** Beats between the end of a lead and the first beat of the answer. */
+  handover: 2,
   good: 0.09,
   clean: 0.045,
   breaks: 3,
@@ -14,8 +18,8 @@ export const war = {
   notes: [3, 5, 6, 7],
   fewest: 2,
   /** After this many turns one slip is enough. */
-  sudden: 7,
-  most: 16,
+  sudden: 6,
+  most: 12,
 } as const;
 
 /** 1 is don, 2 is ka, 0 is a rest. */
@@ -56,6 +60,10 @@ export class Drums extends Bout {
   get beat() {
     return 60 / this.bpm;
   }
+  /** Beats before this lead. */
+  get rest() {
+    return this.turn ? (this.turn < 4 ? war.early : war.breath) : war.opening;
+  }
   get step1() {
     return this.beat / 2;
   }
@@ -76,11 +84,11 @@ export class Drums extends Bout {
   protected tick(dt: number) {
     if (!this.live || this.verdict) return;
     this.t += dt;
-    const length = this.phase === "breath" ? this.beat * war.breath : this.bar;
+    const length = this.phase === "breath" ? this.beat * this.rest : this.bar;
     const beat = Math.floor(this.t / this.beat);
     if (beat !== this.lastBeat && this.t < length) {
       this.lastBeat = beat;
-      this.cue("beat", { x: beat, power: this.phase === "breath" ? 0 : 1 });
+      this.cue("beat", { x: beat < 0 ? beat + war.handover : beat, power: this.phase === "breath" || beat < 0 ? 0 : 1 });
     }
     for (const s of [0, 1] as const) {
       if (this.pressed(s, "a", 0.01)) this.strike(s, 1);
@@ -119,7 +127,9 @@ export class Drums extends Bout {
     this.echo = this.phrase.map((want) => ({ want, got: 0, mark: "wait" }));
     this.bonus[leader] = 0;
     this.cue("echo", { side: this.follower });
-    if (this.early) this.answer(0, this.early, -0.04);
+    // A breath to hold the phrase in the head. The pulse carries on through it.
+    this.t -= war.handover * this.beat;
+    this.lastBeat = -9;
     this.early = 0;
   }
   private close() {
@@ -151,17 +161,17 @@ export class Drums extends Bout {
     const { phase, t } = this;
     // The first note of a bar may be a touch early.
     if (phase === "breath") {
-      if (s === this.leader && this.beat * war.breath - t < war.good) this.early = beat;
+      if (s === this.leader && this.beat * this.rest - t < war.good) this.early = beat;
       return;
     }
     if (phase === "lead") {
       if (s === this.leader) {
         const i = Math.round(t / this.step1);
         if (i < war.steps) this.note(i, beat, t - i * this.step1);
-      } else if (this.bar - t < war.good) this.early = beat;
+      }
       return;
     }
-    if (s === this.follower) {
+    if (s === this.follower && t > -war.good) {
       const i = Math.round(t / this.step1);
       if (i < war.steps) this.answer(i, beat, t - i * this.step1);
     }
@@ -280,13 +290,13 @@ export class DrumsMind extends Mind<Drums> {
     const { bout, side, skill } = this;
     if (!bout.live || bout.verdict) return;
     const mine = bout.leader === side ? "breath" : "lead";
-    const length = bout.phase === "breath" ? bout.beat * war.breath : bout.bar;
+    const length = bout.phase === "breath" ? bout.beat * bout.rest : bout.bar;
     // Both parts are settled just before the bar they are played in.
     if (bout.phase === mine && length - bout.t < 0.13 && this.planned !== bout.turn) {
       this.planned = bout.turn;
       const leading = mine === "breath",
         phrase = leading ? this.compose() : this.recall(bout.phrase),
-        start = length - bout.t;
+        start = length - bout.t + (leading ? 0 : war.handover * bout.beat);
       const spread = mix(0.046, 0.025, skill) * (leading ? 0.8 : 1);
       phrase.forEach((beat, i) => {
         if (!beat) return;

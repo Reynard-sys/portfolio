@@ -315,11 +315,11 @@ export type Log = {
   streak: number;
   cups: number;
   /** Bouts already explained once. */
-  met: Trial[];
+  taught: Trial[];
   pirate: number;
   level: number;
 };
-export const blankLog = (): Log => ({ today: { day: "", marks: [] }, medals: {}, streak: 0, cups: 0, met: [], pirate: 0, level: 0 });
+export const blankLog = (): Log => ({ today: { day: "", marks: [] }, medals: {}, streak: 0, cups: 0, taught: [], pirate: 0, level: 0 });
 /** Storage can hold anything: an older version, a hand edit, half a write. Keep only what makes sense. */
 export function readLog(raw: string | null): Log {
   const log = blankLog();
@@ -338,7 +338,7 @@ export function readLog(raw: string | null): Log {
     log.level = whole(saved.level, 2);
     if (saved.today && typeof saved.today.day === "string" && Array.isArray(saved.today.marks))
       log.today = { day: saved.today.day.slice(0, 10), marks: saved.today.marks.slice(0, 3).map(Boolean) };
-    if (Array.isArray(saved.met)) log.met = trialKeys.filter((k) => saved.met!.includes(k));
+    if (Array.isArray(saved.taught)) log.taught = trialKeys.filter((k) => saved.taught!.includes(k));
   } catch {}
   return log;
 }

@@ -48,13 +48,22 @@ export class Stage {
   ) {
     this.pen = canvas.getContext("2d", { alpha: false })!;
   }
+  /** Sharpest picture this machine has kept up with. Shared, so the next duel starts there. */
+  private static most = 2;
   resize(w: number, h: number, dpr: number) {
     this.w = Math.max(1, w);
     this.h = Math.max(1, h);
-    this.dpr = dpr;
+    this.dpr = Math.min(dpr, Stage.most);
+    dpr = this.dpr;
     this.canvas.width = Math.round(this.w * dpr);
     this.canvas.height = Math.round(this.h * dpr);
     this.settled = false;
+  }
+  soften() {
+    if (this.dpr <= 1.25) return;
+    Stage.most = this.dpr = Math.max(1.25, this.dpr - 0.375);
+    this.canvas.width = Math.round(this.w * this.dpr);
+    this.canvas.height = Math.round(this.h * this.dpr);
   }
   shake(amount: number) {
     if (!this.calm) this.trauma = Math.min(1, this.trauma + amount);

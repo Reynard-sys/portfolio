@@ -7,23 +7,34 @@ export const castNames = [
   "rivet", "hex", "claw", "fuse", "polly", "diva", "volt", "goldjaw",
 ] as const;
 
+type Sheet = HTMLImageElement | ImageBitmap;
+/** Kept decoded. A plain image may be thrown out of memory and decoded again mid-fight. */
+async function ready(src: string): Promise<Sheet> {
+  const img = await picture(src);
+  return typeof createImageBitmap === "function" ? createImageBitmap(img).catch(() => img) : img;
+}
+
 type Pose = { face?: number; sx?: number; sy?: number; turn?: number; tone?: string };
 
 /** Loads the drawn pirates and puts them on the canvas by their feet. */
 export class Cast {
-  private sheets = new Map<number, HTMLImageElement>();
+  private sheets = new Map<number, Sheet>();
   private tones = new Map<string, HTMLCanvasElement>();
-  private extras = new Map<string, HTMLImageElement>();
+  private extras = new Map<string, Sheet>();
 
   async load(ids: readonly number[]) {
     await Promise.all([...new Set(ids)].map(async (id) => {
-      if (!this.sheets.has(id)) this.sheets.set(id, await picture(`/arcade/davy/cast/${castNames[id]}.webp`));
+      if (!this.sheets.has(id)) this.sheets.set(id, await ready(`/arcade/davy/cast/${castNames[id]}.webp`));
     }));
   }
   async loadArt(names: readonly string[]) {
     await Promise.all(names.map(async (name) => {
-      if (!this.extras.has(name)) this.extras.set(name, await picture(`/arcade/davy/${name}.webp`));
+      if (!this.extras.has(name)) this.extras.set(name, await ready(`/arcade/davy/${name}.webp`));
     }));
+  }
+  /** Hand every picture to the graphics card before the fight, so none of them arrives in the middle of it. */
+  warm(c: Pen, ids: readonly number[]) {
+    for (const sheet of [...ids.map((id) => this.sheets.get(id)), ...this.extras.values()]) if (sheet) c.drawImage(sheet, 0, 0, 2, 2);
   }
   art(name: string) {
     return this.extras.get(name);
@@ -48,7 +59,8 @@ export class Cast {
     c.translate(x, y);
     if (pose.turn) c.rotate(pose.turn);
     c.scale((pose.face ?? 1) * (pose.sx ?? 1) * k, (pose.sy ?? 1) * k);
-    c.drawImage(pose.tone ? this.toned(id, sheet, pose.tone) : sheet, sx, sy, w, h, -ax, -ay, w, h);
+    if (pose.tone) c.drawImage(this.toned(id, name, sheet, pose.tone, sx, sy, w, h), -ax, -ay, w, h);
+    else c.drawImage(sheet, sx, sy, w, h, -ax, -ay, w, h);
     c.restore();
   }
   /** Whole sheet of loose objects. `size` is the longer side in world units; anchored at its centre. */
@@ -65,15 +77,16 @@ export class Cast {
     c.drawImage(sheet, sx, sy, w, h, -w / 2, -h / 2, w, h);
     c.restore();
   }
-  private toned(id: number, sheet: HTMLImageElement, color: string) {
-    const key = id + color;
+  /** One drawing at a time. Painting the whole sheet on the first hit froze the fight for a third of a second. */
+  private toned(id: number, name: CelName, sheet: Sheet, color: string, sx: number, sy: number, w: number, h: number) {
+    const key = id + name + color;
     let made = this.tones.get(key);
     if (!made) {
       made = document.createElement("canvas");
-      made.width = sheet.width;
-      made.height = sheet.height;
+      made.width = Math.ceil(w);
+      made.height = Math.ceil(h);
       const c = made.getContext("2d")!;
-      c.drawImage(sheet, 0, 0);
+      c.drawImage(sheet, sx, sy, w, h, 0, 0, w, h);
       c.globalCompositeOperation = "source-in";
       c.fillStyle = color;
       c.fillRect(0, 0, made.width, made.height);
@@ -82,6 +95,8 @@ export class Cast {
     return made;
   }
 }
+/** One set of pictures for the fight and its lesson. */
+export const cast = new Cast();
 const loaded = new Map<string, Promise<HTMLImageElement>>();
 export function picture(src: string) {
   let wait = loaded.get(src);

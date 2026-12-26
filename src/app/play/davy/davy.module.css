@@ -198,18 +198,13 @@
 .brief .hot { width: 100%; min-height: 56px; font: 400 21px/1 var(--heavy); }
 .note { position: absolute; top: -18px; padding: 5px 15px; border-radius: 8px; background: var(--ink); color: var(--gold); }
 .versus[data-known="true"] .brief { width: min(360px, 84vw); }
+.root .quietly { padding: 4px 12px; min-height: 34px; background: none; border: 0; box-shadow: none; text-decoration: underline; text-underline-offset: 4px; }
 .marks { display: inline-flex; gap: 5px; margin-left: auto; }
 .marks i { width: 15px; height: 15px; border: 3px solid var(--ink); border-radius: 50%; background: #cbbd94; }
 .marks i[data-mark="won"] { background: #35c46b; }
 .marks i[data-mark="lost"] { background: var(--red); }
 .fanfare .marks i { border-color: var(--paper); }
 .root .advice { max-width: 46ch; padding: 9px 16px; border-radius: 9px; background: #fff9dc; }
-.controls { display: grid; gap: 7px; margin: 3px 0; justify-self: stretch; }
-.controls div { display: grid; grid-template-columns: 76px 1fr; gap: 12px; align-items: center; text-align: left; }
-.controls dt { padding: 4px 8px; text-align: center; border: 2.5px solid var(--ink); border-radius: 7px; background: #fff; font-weight: 800; }
-.controls dt[data-key="a"] { background: var(--red); color: #fff; }
-.controls dt[data-key="b"] { background: #64d3f0; }
-.controls dd { margin: 0; }
 @keyframes slamLeft { from { transform: translateX(-60%); } }
 @keyframes slamRight { from { transform: translateX(60%); } }
 @keyframes pop { from { transform: scale(0.6); opacity: 0; } }

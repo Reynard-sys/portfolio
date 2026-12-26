@@ -1,16 +1,17 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pause, Play, RotateCcw, Volume2, VolumeX, LogOut } from "lucide-react";
+import { CircleHelp, Pause, Play, RotateCcw, Volume2, VolumeX, LogOut } from "lucide-react";
 import { entry, type Trial } from "./bouts/roster";
 import type { BoutOptions } from "./core/bout";
 import type { Temper } from "./core/mind";
-import { Cast } from "./core/cast";
+import { cast } from "./core/cast";
 import { Hands } from "./core/input";
 import { Runner } from "./core/runner";
 import type { Hud, Meter } from "./core/scene";
 import { defaults, loadSettings, saveSettings, settings, speeds, type Settings } from "./core/settings";
 import { sound } from "./core/sound";
 import { Stage, useFonts as adoptFonts } from "./core/stage";
+import Lesson from "./Lesson";
 import { Portrait } from "./Portrait";
 import { pirates } from "./tournament";
 import s from "./arena.module.css";
@@ -28,7 +29,6 @@ export type Match = {
   /** Straight back in: no three-count. */
   quick?: boolean;
 };
-const cast = new Cast();
 const muteKey = "arcade:davy:muted";
 
 type Props = {
@@ -52,6 +52,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     hands = useRef<Hands | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [paused, setPaused] = useState(false);
+  const [lesson, setLesson] = useState(false);
   const [muted, setMuted] = useState(false);
   const [touch, setTouch] = useState(false);
   const [attempt, retry] = useState(0);
@@ -65,6 +66,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
 
   const hold = useCallback((on: boolean) => {
     setPaused(on);
+    if (!on) setLesson(false);
     runner.current?.pause(on);
     if (on) sound.stopBand();
     else {
@@ -140,6 +142,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
       sound.wake();
       sound.heat = 0.2;
       if (!info.quiet) sound.startBand(info.stat - 2);
+      cast.warm(stage.pen, [match.player, match.rival]);
       run.start();
       if (process.env.NODE_ENV !== "production") Object.assign(window, { davy: { bout, scene, stage, run } });
     }, () => live && setState("failed"));
@@ -331,7 +334,8 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
         </div>
       )}
       {paused && (
-        <div className={s.veil} role="dialog" aria-label="Paused" aria-modal="true">
+        <div className={s.veil} role="dialog" aria-label="Paused" aria-modal="true" inert={lesson}>
+         <div className={s.panel}>
           <h2>Paused</h2>
           <dl className={s.keys}>
             {info.move !== "none" && <><dt>{info.move === "x" ? "← →" : info.move === "y" ? "↑ ↓" : "Arrows"}</dt><dd>{info.steer}</dd></>}
@@ -347,10 +351,13 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
           </div>
           <div className={s.row}>
             <button className={s.hot} onClick={() => hold(false)} autoFocus><Play size={18} /> Keep fighting</button>
+            <button onClick={() => setLesson(true)}><CircleHelp size={18} /> How to play</button>
             <button onClick={quit}><LogOut size={18} /> {quitLabel}</button>
           </div>
+         </div>
         </div>
       )}
+      {paused && lesson && <Lesson trial={match.trial} player={match.player} rival={match.rival} go={() => setLesson(false)} label="Back" />}
     </div>
   );
 }

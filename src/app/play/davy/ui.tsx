@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { cels, props, type CelName, type PropName } from "./core/cels";
 import { castNames } from "./core/cast";
-import { entry, type Trial } from "./bouts/roster";
+import type { Trial } from "./bouts/roster";
 import { colors, pirates, stats, type Stat } from "./tournament";
 import { Portrait } from "./Portrait";
 import s from "./davy.module.css";
@@ -109,19 +109,5 @@ export function Card({ id, chosen, disabled, focus, bonus, tag, onClick }: {
       <small className={s.trade}>{tag ?? pirates[id][1]}</small>
       <Stats id={id} focus={focus} bonus={bonus} />
     </button>
-  );
-}
-
-export function Controls({ trial }: { trial: Trial }) {
-  const info = entry(trial);
-  const [touch, set] = useState(false);
-  useEffect(() => set(matchMedia("(pointer: coarse)").matches), []);
-  const move = { x: "← →", y: "↑ ↓", xy: "Arrows", none: "" }[info.move];
-  return (
-    <dl className={s.controls}>
-      {info.move !== "none" && <div><dt>{touch ? "Stick" : move}</dt><dd>{info.steer}</dd></div>}
-      <div><dt data-key="a">{touch ? "Red" : "J"}</dt><dd>{info.a}</dd></div>
-      {info.b && <div><dt data-key="b">{touch ? "Blue" : "K"}</dt><dd>{info.b}</dd></div>}
-    </dl>
   );
 }

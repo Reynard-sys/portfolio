@@ -4,7 +4,8 @@ import { Drums, DrumsMind, war, type Beat } from "../../src/app/play/davy/bouts/
 import { idlePad, type Pad } from "../../src/app/play/davy/core/bout";
 import { fair } from "./fair";
 
-fair({ Game: Drums, Rival: DrumsMind });
+// Slow to start on purpose: nobody should have to catch the first beat cold.
+fair({ Game: Drums, Rival: DrumsMind }, { longest: 90 });
 
 /** Left leads `phrase`, then right answers with `reply`, every stroke `late` seconds off the beat. */
 function exchange(phrase: Beat[], reply: Beat[], late = 0) {
@@ -58,4 +59,12 @@ test("off-beat tricks wear off when they are all you play", () => {
   mind.recall([0, 2, 0, 1, 0, 2, 0, 0]);
   mind.recall([0, 1, 0, 1, 0, 2, 0, 1]);
   assert.ok(mind.weight(trick) < first * 0.85);
+});
+test("there is time to find the pulse, and to breathe before an answer", () => {
+  const bout = new Drums({ seed: "slow" });
+  bout.live = true;
+  while (bout.phase === "breath") bout.step([idlePad(), idlePad()]);
+  assert.ok(bout.time > 5, `first lead after ${bout.time}`);
+  const { bout: played } = exchange([1, 0, 0, 0, 1, 0, 0, 0], []);
+  assert.ok(played.time > 5 + war.handover * played.beat);
 });

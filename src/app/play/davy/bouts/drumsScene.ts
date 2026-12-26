@@ -220,9 +220,9 @@ export class DrumsScene extends Scene<Drums> {
         }
       } else if (bout.broken && e.want) this.token(c, px, laneY, e.want, 0.86, true);
     }
-    if (bout.phase === "breath") {
-      const left = Math.max(1, Math.ceil(war.breath - bout.t / bout.beat));
-      lettering(c, (actor ? "They lead in " : "You lead in ") + left, middle, laneY + 1, 38, darks[actor], { edge: "#fbe7bd", rim: 0 });
+    if (bout.phase === "breath" || bout.t < 0) {
+      const left = Math.max(1, Math.ceil((bout.phase === "breath" ? bout.rest : 0) - bout.t / bout.beat));
+      lettering(c, left > 4 ? "Feel the beat" : (bout.phase === "echo" ? (actor ? "They answer in " : "Play it back in ") : actor ? "They lead in " : "You lead in ") + left, middle, laneY + 1, 38, darks[actor], { edge: "#fbe7bd", rim: 0 });
       return;
     }
     // Playhead.
