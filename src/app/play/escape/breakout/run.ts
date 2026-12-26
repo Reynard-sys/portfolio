@@ -51,6 +51,11 @@ export type Save = {
 export function readSave(raw: string | null): Save | null {
   try {
     const s = JSON.parse(raw ?? "null");
+    // The original Leopard unlock used the fruit class as its save key.
+    if (s?.version === 3 && Array.isArray(s.flags)) {
+      if (s.crest === "Zoan") s.crest = "Leopard";
+      s.flags = s.flags.map((key: unknown) => key === "Zoan" ? "Leopard" : key);
+    }
     if (
       s?.version === 3 &&
       Array.isArray(s.flags) &&
@@ -134,7 +139,7 @@ const NEVER = -1e9;
 export const DYING = 0.95;
 
 /** Seconds an upgrade is held up before its card opens. */
-const CLAIM = 0.95;
+export const CLAIM = 0.95;
 export const PHYSICS = {
   RUN_SPEED: 360,
   SPRINT_SPEED: 580,
@@ -216,11 +221,16 @@ export const keeperNames: Partial<Record<Kind, readonly [string, string]>> = {
   bull: ["Minotaurus", "Jailer Beast of the Starvation Hell"],
   rhino: ["Minorhinoceros", "Jailer Beast"],
   hanny: ["Hannyabal", "Vice Warden of Impel Down"],
+  teach: ["Blackbeard", "Marshall D. Teach · Warlord of the Sea"],
   venom: ["Magellan", "Chief Warden of Impel Down"],
   demon: ["Magellan", "Hell’s Judgment"],
 };
 
 const shotCues: Partial<Record<SceneShot, [number, Cue][]>> = {
+  arrival: [[0.11, "shutter"], [0.43, "slam"]],
+  accusation: [[0.37, "cut"]],
+  grasp: [[0.31, "shade"], [0.61, "bossAttack"]],
+  breakaway: [[0.35, "jump"], [0.72, "slam"]],
   orders: [[0.42, "cut"]],
   card: [[0.24, "relicHum"]],
   descent: [[0.14, "shade"]],
@@ -385,6 +395,7 @@ export class Run {
   throwDip = 0;
   /** How far the camera has tipped up to fit the giant in. */
   giantLift = 0;
+  duelWidth = 0;
   camFocusX = 240;
   camFocusY = 560;
   camFloorY = 560;
@@ -420,7 +431,7 @@ export class Run {
   private taleArena?: ArenaDef;
   panel: "play" | "cell" | "chart" | "end" | "dead" | "boon" = "play";
   /** The upgrade in his hands: held up for a moment, then shown on its card. */
-  claiming?: { id: string; left: number };
+  claiming?: { id: string; left: number; chest?: Item };
   /** When a keeper last dropped one. */
   boonAt = NEVER;
   /** The upgrade he has yet to try. The HUD keeps its keys in view until he does. */
@@ -608,6 +619,8 @@ export class Run {
         return `Lockdown · Wave ${Math.max(1, this.wave)} / ${this.activeArena.waves.length}`;
       return this.zone.goal;
     }
+    if (this.zone.id === "clash" && this.has("clear:clash"))
+      return this.has("Dark") ? "Return east to the lift" : "Claim the Dark Fruit on the west side";
     if (this.abyssActive) {
       return this.y <= 1040 && Math.abs(this.x - world.metrics.abyssSoarX) < 220
         ? "Up + Jump at the golden beacon, and keep holding Up"
@@ -1066,9 +1079,10 @@ export class Run {
   }
 
   /** Held up to the light first. The card waits until he has it. Only where there is a screen to show it on. */
-  private claim(id: string) {
+  private claim(item: Item) {
+    const { id } = item;
     if (!this.tales || !boonOf(id)) return;
-    this.claiming = { id, left: CLAIM };
+    this.claiming = { id, left: CLAIM, chest: item.type === "chest" ? item : undefined };
     this.invuln = Math.max(this.invuln, CLAIM + 0.3);
     this.vx = 0;
     this.notice = 0;
@@ -1077,7 +1091,7 @@ export class Run {
   take(it: Item) {
     const known = this.has(it.id);
     this.receive(it);
-    if (it.type !== "cell" && !known) this.claim(it.id);
+    if (it.type !== "cell" && !known) this.claim(it);
   }
 
   private receive(it: Item) {
@@ -1117,7 +1131,7 @@ export class Run {
     }
     if (it.id.startsWith("meat")) this.hp = this.maxHP;
     if (it.id.startsWith("haki")) this.haki = this.maxHaki;
-    this.effect(it, "#ffe39c", 86, 3);
+    if (!this.tales || it.type !== "chest") this.effect(it, "#ffe39c", 86, 3);
     if (it.id === "Stretch") {
       this.say("Clawline unlocked · Face west and fire again at each gold lock.", 4.8);
       this.cue("relicPickup");
@@ -1174,6 +1188,12 @@ export class Run {
   nextWave() {
     if (!this.activeArena) return;
     const a = this.activeArena;
+    // Hold the last wave until the entrance finishes. The saved scene flag
+    // lets the next tick spawn him and keeps retries free of the interruption.
+    if (a.id === "clash" && a.waves[this.wave]?.includes("teach") && this.tell("teach")) {
+      this.waveDelay = dt;
+      return;
+    }
     const pack = a.waves[this.wave++];
     const baseY = a.id === "lift" ? this.liftY : a.y + a.h;
     pack.forEach((k, i) => {
@@ -1316,7 +1336,7 @@ export class Run {
     if (melee) {
       // A crowd is easy to hit, so it feeds him less than a duel does
       this.gain((riding ? 0.2 : 1) * (this.has("Inazuma") ? 1.2 : 1) * (e.arenaId && !e.boss ? 0.7 : 1) * (braced ? 0.4 : 1) * (e.boss && this.time - this.struckAt < TRADED ? 0.35 : 1));
-      if (this.crest === "Zoan") this.fury = Math.min(5, this.fury + 1);
+      if (this.crest === "Leopard") this.fury = Math.min(5, this.fury + 1);
       touch(this, e);
       if (this.crest === "Dark" && !e.boss) e.x += (this.x - e.x) * 0.24;
     }
@@ -1455,7 +1475,7 @@ export class Run {
     this.clawCD = 0;
     this.squash(0.76, 1.28);
     this.spawnBurst(this.x, this.y, 9, this.fruit.color, { speed: 185, up: 30, kind: "silk", gravity: 180 });
-    if (this.crest === "Zoan") {
+    if (this.crest === "Leopard") {
       this.kick = 0.12;
       this.vx = 410 * this.face;
     }
@@ -1487,7 +1507,7 @@ export class Run {
       this.cool = Math.max(this.cool, 0.34);
       if (light) this.invuln = Math.max(this.invuln, 0.13);
       this.squash(1.28, 0.8);
-    } else if (!aim && !strong && this.crest === "Zoan" && this.onGround && !this.enemies.some((e) => Math.abs(e.y - this.y) < 80 && (e.x - this.x) * this.face > -20 && (e.x - this.x) * this.face < bodies[e.kind].w + 58)) {
+    } else if (!aim && !strong && this.crest === "Leopard" && this.onGround && !this.enemies.some((e) => Math.abs(e.y - this.y) < 80 && (e.x - this.x) * this.face > -20 && (e.x - this.x) * this.face < bodies[e.kind].w + 58)) {
       // Each claw is a step
       this.vx = this.face * 460;
       this.recoil = 0.09;
@@ -3191,8 +3211,14 @@ export class Run {
     const arena = this.activeArena;
     if (arena) {
       const left = this.enemies.filter((e) => e.arenaId === arena.id);
-      // The next pack arrives while the last straggler is still standing
-      if (left.length === 1 && !left[0].boss && this.wave < arena.waves.length && !(arena.id === "lift" && this.wave === arena.waves.length - 1) && arena.waves[this.wave - 1].length > 1) {
+      // Ordinary packs overlap. Keep the floor clear for a keeper's entrance
+      // and give Bon Clay's hatch its full window before the last lift wave.
+      const next = arena.waves[this.wave];
+      if (
+        left.length === 1 && !left[0].boss && next && !next.some(isKeeper) &&
+        !(arena.id === "lift" && this.wave === arena.waves.length - 1) &&
+        arena.waves[this.wave - 1].length > 1
+      ) {
         this.waveDelay ||= 0.9;
         this.waveDelay -= dt;
         if (this.waveDelay <= 0) this.nextWave();

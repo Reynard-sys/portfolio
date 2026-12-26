@@ -1,3 +1,4 @@
+import { flow } from "./liquid";
 import { bake } from "./atmosphere";
 import { dot, type Pen } from "../cel";
 import { pool } from "../prisonArt";
@@ -1661,21 +1662,12 @@ export function drawHazard(c: Pen, hz: Hazard, time: number, reduce: boolean, ph
       dot(c, hz.x + ((i * 97) % hw), hz.y - u * 200, 1.6 + (i % 3) * 0.7, "#ffb95c");
     }
     c.globalAlpha = 1;
-    const mg = c.createLinearGradient(0, hz.y, 0, hz.y + hz.h + 40);
-    mg.addColorStop(0, "#ffe46b");
-    mg.addColorStop(0.28, "#ff601a");
-    mg.addColorStop(1, "#701307");
-    c.fillStyle = mg;
-    c.fillRect(hz.x, hz.y, hw, hz.h + 40);
-    for (let i = 0; i < hw; i += 44) {
-      const wave = reduce ? 0 : Math.sin(i * 0.08 + t * 2.8) * 4;
-      pool(c, hz.x + i + 22, hz.y + 8 + wave, 46, 36, "#ffd24d77");
-      const crust = 10 + Math.abs(Math.sin(hz.x + i * 1.7)) * 11;
-      c.fillStyle = "#4a160bcc";
-      c.beginPath();
-      c.ellipse(hz.x + i + 20, hz.y + 4 + wave * 0.5, crust, 2.6, 0, 0, Math.PI * 2);
-      c.fill();
-    }
+    c.save();
+    c.beginPath();
+    c.rect(hz.x, hz.y - 90, hw, hz.h + 130);
+    c.clip();
+    flow(c, "fire", { left: hz.x, right: hz.x + hw, y: hz.y + 6, bottom: hz.y + hz.h + 40, t: reduce ? 0 : t, scale: 0.5, shallow: hz.h < 60, strip: 12 });
+    c.restore();
     return;
   }
 

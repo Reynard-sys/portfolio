@@ -1,3 +1,4 @@
+import { reels } from "./frames";
 import { world, type Kind } from "./world";
 import type { Run } from "./run";
 import { clamp, helpless, leap, roll, setAct, stagger, stepHeads, useMove, wave, type Box, type Foe, type Head, type Move } from "./foes";
@@ -55,6 +56,26 @@ const roar: Move = {
       g.ring(e.x + e.face * 20, e.y - 96, "#ffe7c4", 300);
       g.addTrauma(0.16);
     }
+  },
+};
+
+/** Draw a grounded target into a low strike. Lock the side before the pull
+ * starts so jumping or dashing past the attacker always beats it. */
+const pullSlam: Move = {
+  call: "Black Vortex!", weight: 3,
+  clip: "overhead", wind: 0.96, live: 0.14, rest: 0.88, near: [120, 390], track: 0.32,
+  boxes: () => [[28, -58, 162, 0]],
+  during: (e, g, u) => {
+    if (e.beat !== "wind" || u < 0.32) return;
+    const gap = (g.x - e.x) * e.face;
+    // Use normal player movement and wall collision. Ease off before body contact.
+    if (gap <= 94 || gap > 410 || !g.onGround || g.dash || g.claw || g.soar > 0 || g.invuln > 0) return;
+    g.vx = -e.face * Math.min(660, (gap - 94) * 14);
+  },
+  onLive: (e, g) => {
+    const x = e.x + e.face * 95;
+    g.thud(x, floorAt(e), 22, 0.5);
+    g.ring(x, floorAt(e) - 8, "#b59ee9", 68);
   },
 };
 
@@ -500,8 +521,86 @@ const judge: Record<string, Move> = {
   },
 };
 
+// Sample the same hand as the renderer, even when the fight is off screen.
+// Lock aim before release. Crossing his back beats the shot.
+function castDarkness(e: Foe, g: Run, shard?: number) {
+  const reel = reels.teach!;
+  const live = (shard === undefined ? reel.clips.cast : reel.clips.liberation)!.live!;
+  const frame = live[Math.min(live.length - 1, Math.floor(e.clock / e.span * live.length))];
+  const [, , , , , , hx, hy] = reel.cels[frame];
+  const x = e.x + hx * e.face, y = e.y + hy, floor = floorAt(e);
+  const range = Math.max(85, (e.mark - x) * e.face);
+  const source = { x, y, owner: e, part: "hand", color: "#b59ee9", floor } as const;
+  if (shard === undefined) {
+    const flight = clamp(range / 535, 0.34, 1.4);
+    g.shoot({ ...source, kind: "shade", dx: e.face * range / flight, dy: (floor - 30 - y) / flight, r: 22, life: flight + 0.45 });
+    return;
+  }
+  // Successive chunks fly higher and land farther away. Integrator adds gravity before moving.
+  const flight = clamp(range / 540, 0.54, 1.05) + shard * 0.085, grav = 1450;
+  g.shoot({ ...source, kind: "wreckage", r: shard === 1 ? 20 : 15, life: flight + 0.35, grav,
+    dx: e.face * (range + (shard - 1) * 64) / flight,
+    dy: (floor - 24 - y) / flight - grav * (flight + 1 / 60) / 2 });
+}
+
+// Blackbeard · a raised palm pulls you in. A shadow on the floor is where
+// the darkness will open. Once his shoulder drops he cannot turn around.
+const teach: Record<string, Move> = {
+  roar,
+  pullSlam,
+  swat: swat("rise", 740, [-56, -219, 84, -68], 0.78),
+  hook: {
+    clip: "thrust", wind: 0.46, live: 0.17, rest: 0.64, near: [0, 142], weight: 3, track: 0.58, parry: true,
+    boxes: () => [[12, -112, 106, -35]],
+    onLive: (e) => { e.vx = e.face * 205; },
+    onRest: (e) => { e.vx = 0; },
+  },
+  smash: {
+    clip: "overhead", wind: 0.69, live: 0.18, rest: 0.88, near: [0, 124], weight: 2, track: 0.51,
+    boxes: () => [[-18, -80, 102, 0]],
+    onLive: (e, g) => {
+      e.crowded = 0;
+      g.thud(e.x + 56 * e.face, floorAt(e), 24, 0.48);
+    },
+  },
+  rush: {
+    clip: "charge", wind: 0.68, live: 0.59, rest: 0.8, near: [170, 1000], weight: 2, track: 0.44,
+    boxes: () => [[-28, -105, 65, -4]],
+    onLive: (e) => { e.vx = e.face * 690; },
+    during: (e, g) => {
+      if (e.beat === "live" && g.tickCount % 6 === 0) g.thud(e.x - e.face * 36, floorAt(e), 4, 0.05);
+    },
+    onRest: (e) => { e.vx *= 0.2; },
+  },
+  darkShot: {
+    clip: "cast", wind: 0.61, live: 0.29, rest: 0.56, near: [180, 850], weight: 3, track: 0.58,
+    onWind: (e, g) => { e.mark = g.x; },
+    during: (e, g, u) => { if (e.beat === "wind" && u < 0.58) e.mark = g.x; },
+    onLive: (e, g) => castDarkness(e, g),
+  },
+  liberation: {
+    clip: "cast", wind: 0.72, live: 0.42, rest: 0.8, near: [185, 850], weight: 4, from: 2, track: 0.48,
+    call: "Liberation!",
+    onWind: (e, g) => { e.mark = g.x; },
+    onLive: (e, g) => { e.count = 1; castDarkness(e, g, 0); },
+    during: (e, g, u) => {
+      if (e.beat === "wind" && u < 0.48) e.mark = g.x;
+      if (e.beat === "live" && e.count < 3 && u >= e.count / 3) castDarkness(e, g, e.count++);
+    },
+  },
+  blackHole: {
+    clip: "cast", wind: 0.92, live: 0.46, rest: 0.74, near: [0, 1000], weight: 3, from: 2, track: 0.1,
+    call: "Black Hole!",
+    onWind: (e, g) => { e.mark = g.x; e.crowded = 0; },
+    onLive: (e, g) => {
+      g.shoot({ kind: "vortex", x: e.mark, y: floorAt(e) - 4, dx: 0, dy: 0, r: 112, h: 62,
+        life: 0.74, color: "#b59ee9", parry: false, pool: true });
+    },
+  },
+};
+
 export const keeperMoves: Partial<Record<Kind, Record<string, Move>>> = {
-  alpha, bull, rhino, hanny, venom: magellan, demon: judge,
+  alpha, bull, rhino, hanny, teach, venom: magellan, demon: judge,
 };
 
 const crashed = (e: Foe, g: Run, act: string, time: number) => {
@@ -524,6 +623,19 @@ function crowding(e: Foe, g: Run, t: number, answer = "shed") {
 }
 
 export const keeperRules: Partial<Record<Kind, Rule>> = {
+  teach: {
+    keep: () => 128,
+    pause: (e) => e.phase === 1 ? 0.48 : 0.32,
+    tick: (e, g, t) => {
+      phase(e, g, 2, 0.5, "Zehahahaha!");
+      crowding(e, g, t, e.phase > 1 ? "blackHole" : "smash");
+    },
+    wall: (e, g) => {
+      if (e.act !== "rush" || e.beat !== "live") return;
+      g.thud(e.x + e.face * 42, floorAt(e), 24, 0.5);
+      setAct(e, "down", 1.05);
+    },
+  },
   alpha: {
     keep: () => 145,
     pause: (e) => (e.phase > 1 ? 0.36 : 0.62) + roll() * 0.16,

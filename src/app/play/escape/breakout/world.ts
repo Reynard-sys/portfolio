@@ -8,8 +8,8 @@ export const crests = {
     art: "Gear Shift",
     hint: "Pistol, Pistol, Stamp. Hold for a Gigant Pistol. Cast: Gatling.",
   },
-  Zoan: {
-    color: "#ffb163",
+  Leopard: {
+    color: "#ffca42",
     reach: 87,
     delay: 0.27,
     bounce: 750,
@@ -58,6 +58,8 @@ export const crests = {
   },
 } as const;
 export type Crest = keyof typeof crests;
+/** Reading order on the two-by-two sheet shared by the pickup and crest menu. */
+export const fruitFrames: readonly string[] = ["Dark", "Light", "Ice", "Leopard"];
 
 export const allies = {
   Buggy: "Reveals cracked walls and hidden treasure",
@@ -122,11 +124,12 @@ export const roster = {
   rhino: [2, 100, 144, 102],
   sphinx: [3, 24, 198, 128],
   hanny: [5, 138, 132, 126],
+  teach: [12, 136, 170, 116],
   venom: [6, 150, 166, 96],
   demon: [6, 175, 192, 118],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type Kind = keyof typeof roster;
-const keepers = new Set<Kind>(["alpha", "bull", "rhino", "sphinx", "hanny", "venom", "demon"]);
+const keepers = new Set<Kind>(["alpha", "bull", "rhino", "sphinx", "hanny", "teach", "venom", "demon"]);
 export const isKeeper = (kind: Kind) => keepers.has(kind);
 
 export type Biome =
@@ -1139,7 +1142,7 @@ function buildWorld(): WorldData {
   });
   plat(3880, 6825, 180, "ledge", { style: "cantilever" });
   plat(4440, 6825, 180, "ledge", { style: "cantilever" });
-  item("chest", "Zoan", 4560, 6960, "Zoan", ["clear:lock"]);
+  item("chest", "Leopard", 4560, 6960, "Leopard", ["clear:lock"]);
   doorway(4760, 6400, 6960, "starvation", { openWhen: ["clear:lock"], look: "portcullis", label: "Lockdown Gate" });
   walls.push([3680, 6360, 80, 400, "starvation"]);
   arenas.push({
@@ -1607,7 +1610,6 @@ function buildWorld(): WorldData {
     flow: "hub",
     arenaId: "forgotten",
   });
-  item("chest", "Dark", 3520, 17920, "Dark", ["clear:forgotten"]);
   // A torn wall hangs into the wing. Kick up its face and on through the well.
   fill(3440, 17360, 80, 440, "eternal");
   doorway(2680, 17360, 17920, "eternal", { breakBy: "wall", id: "wallarm6", hides: { x: 2520, y: 17360, w: 160, h: 560 } });
@@ -1626,7 +1628,7 @@ function buildWorld(): WorldData {
       ["axe", "white", "shield", "axe"],
     ],
     doors: grille(3080, 17160, 360),
-    clearMsg: "The Level 6 watch is down · Dark-Dark Crest unlocked!",
+    clearMsg: "The Level 6 watch is down!",
   });
 
   // 33. The Deepest Cells (Dark-Space Horizontal Clawline/Watch snail Chasm + SILK SOAR UNLOCK!)
@@ -1700,7 +1702,7 @@ function buildWorld(): WorldData {
     y: 12520,
     w: 1040,
     h: 560,
-    goal: "Hold your ground (optional, after the Cargo Lift)",
+    goal: "Defeat Blackbeard for the Dark Fruit (optional)",
     flow: "west",
     arenaId: "clash",
   });
@@ -1717,9 +1719,10 @@ function buildWorld(): WorldData {
       ["axe", "shield"],
       ["guard", "guard", "white", "white"],
       ["axe", "shield", "wolf"],
+      ["teach"],
     ],
     doors: [{ x: 7144, y: 12880, w: 32, h: 200 }],
-    clearMsg: "Blackbeard’s crew pushed back!",
+    clearMsg: "Blackbeard defeated!",
   });
 
   // Shut for the whole climb, so nobody can wait out the venom in here. It opens once the lift is won

@@ -9,6 +9,7 @@ export const BOSS_NAMES: Record<string, string> = {
   rhino: "Minorhinoceros",
   sphinx: "Sphinx",
   hanny: "Hannyabal",
+  teach: "Blackbeard",
   venom: "Magellan",
   demon: "Venom Demon Magellan",
 };

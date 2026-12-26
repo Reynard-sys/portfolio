@@ -1,8 +1,9 @@
+import { onDeck } from "./filmArt";
 import type { Pen } from "../cel";
 import { pool } from "../prisonArt";
 import { looped, reelOf, stamp, stepped } from "./frameArt";
 import { clamp, type Run } from "./run";
-import { crewGo, FAR, FLIGHT, sceneTime, seat } from "./shipArt";
+import { crewGo, deckScale, FLIGHT, sceneTime, seat } from "./shipArt";
 import { cloud, crescent, lick, paint, path, puff, rnd, star, TAU, unit, type V } from "./shotArt";
 import { world, type allies } from "./world";
 
@@ -69,7 +70,7 @@ export function lit(c: Pen, p: Path2D, fill: string, line: number, edge: string,
 const live = (c: Pen, make: (p: Path2D) => void, fill: string, line = LINE, edge = ink) => (line === LINE ? lit(c, path(make), fill, line, edge, 2) : paint(c, path(make), fill, line * 0.7, "", edge));
 
 // ---------------------------------------------------------------- effects
-/** The coat leaves its colour in the air. */
+/** A pink trail follows the pirouette. */
 const bonFront: Draw = (c, m) => {
   const up = hold(m.act, 0.2, 0.8), spin = spinOf(m);
   if (up < 0.3 || m.calm) return;
@@ -79,13 +80,14 @@ const bonFront: Draw = (c, m) => {
   live(c, (p) => { crescent(p, 38, 8, 0.4 + spin, 2.6 + spin, 3.4, 1.6); crescent(p, 31, 6, 3.4 + spin, 5.4 + spin, 2.6, 1.6); }, "#ffd3e8", 0);
   c.restore();
 };
-/** The light catches the raised glass. */
+/** The toast peaks on drawings 17 and 18, before the glass returns to chest height. */
 const inazumaFront: Draw = (c, m) => {
-  const u = (m.act - 0.44) / 0.18;
+  const frame = ((m.act - ON) / (OFF - ON)) * reelOf("inazuma")!.clips.act!.f!.length;
+  const u = (frame - 5) / 2;
   if (u <= 0 || u >= 1) return;
   const r = 11 * Math.sin(u * Math.PI);
   c.save();
-  c.translate(-28, -106);
+  c.translate(frame < 6 ? 32 : 33, -107);
   c.rotate(u * 0.8);
   live(c, (p) => star(p, r, r, 4, 0.2, 3), "#ffffff", 0);
   c.restore();
@@ -107,16 +109,18 @@ const jinbeFront: Draw = (c, m) => {
 type Look = {
   /** Their sheet, how broad they are, and what the gesture throws off. */
   art: string; scale: number; front?: Draw;
+  /** Stand back a little to keep the face in the gap between the middle bars. */
+  inset?: number;
   /** The hand of the signature pose, from the soles. It reaches out past the bars. */
   reach: readonly [x: number, y: number, w: number, h: number];
 };
 const cast: Record<Ally, Look> = {
-  Buggy: { art: "buggy", scale: 0.255, reach: [30, -96, 32, 34] },
-  "Mr. 3": { art: "three", scale: 0.262, reach: [22, -96, 40, 40] },
+  Buggy: { art: "buggy", scale: 0.255, inset: 6, reach: [30, -96, 32, 34] },
+  "Mr. 3": { art: "three", scale: 0.262, inset: 4, reach: [22, -96, 40, 40] },
   "Bon Clay": { art: "bon", scale: 0.258, front: bonFront, reach: [0, 0, 0, 0] },
-  Inazuma: { art: "inazuma", scale: 0.255, front: inazumaFront, reach: [-46, -118, 30, 42] },
+  Inazuma: { art: "inazuma", scale: 0.255, front: inazumaFront, reach: [15, -115, 25, 44] },
   Ivankov: { art: "iva", scale: 0.318, reach: [42, -94, 28, 34] },
-  Jinbe: { art: "jinbe", scale: 0.31, front: jinbeFront, reach: [42, -106, 34, 44] },
+  Jinbe: { art: "jinbe", scale: 0.31, inset: 9, front: jinbeFront, reach: [42, -106, 34, 44] },
 };
 export const crew = Object.keys(cast) as Ally[];
 const PERIOD = 5.4, GESTURE = 2.4;
@@ -185,12 +189,13 @@ function pose(c: Pen, who: Ally, m: Mood, reachOnly: boolean) {
 
 /** One figure, feet at (x, y). `front` draws only what reaches out past the bars. */
 export function drawAlly(c: Pen, who: Ally, x: number, y: number, height: number, t: number, s: Scene, layer: "body" | "front" | "both" = "both") {
-  const { front } = cast[who], m = moodOf(who, t, s), k = height / 100, wide = cast[who].scale / 0.255;
+  const { front, inset = 0 } = cast[who], m = moodOf(who, t, s), k = height / 100, wide = cast[who].scale / 0.255;
   c.save();
   c.translate(x, y);
   if (layer !== "front" && m.air < 0.98) pool(c, 0, 0, height * 0.36 * wide * (1 - m.air * 0.4), height * 0.075, "#04020cd8");
   // They are painted facing right, and turn to whoever they are looking at
   c.scale(m.look < 0 ? -k : k, k);
+  if (layer !== "both") c.translate(-inset, 0);
   if (layer !== "front") pose(c, who, m, false);
   else pose(c, who, m, true);
   if (layer !== "body") front?.(c, m);
@@ -303,12 +308,12 @@ export function drawBoarding(c: Pen, g: Run, spots: V[], reduce: boolean) {
     const go = crewGo(i), leap = unit((t - go) / FLIGHT);
     // From here on the ship carries them
     if (leap >= 1) return;
-    const [dx, dy] = seat(g, i), k = mix(1, FAR, leap);
-    const beat = leap ? flying(leap) : reduce ? 0.9 : jumping(t + i * 0.17), dip = t > go - 0.12 && !leap ? 1 : 0;
+    const [dx, dy] = seat(g, i), k = mix(1, deckScale(g), leap);
+    const dip = t > go - 0.12 && !leap ? 1 : 0;
     c.save();
     c.translate(mix(x, dx, leap), mix(y, dy, leap) - Math.sin(leap * Math.PI) * (118 + (i % 3) * 16));
     c.scale(k * (1 + dip * 0.12), k * (1 - dip * 0.16 + Math.sin(leap * Math.PI) * 0.08));
-    drawAlly(c, crew[i], 0, 0, BIG, 40 + t, { look: 0.9, near: 1, joy: soft((t - 0.1 * i) / 0.2), air: leap ? 1 : 0, beat, still: reduce });
+    onDeck(c, crew[i], 0, 0, BIG, reduce ? 1 : t + i * 0.17, leap > 0);
     c.restore();
   });
 }
@@ -319,11 +324,12 @@ export function drawCrewAboard(c: Pen, g: Run, reduce: boolean) {
     if (!boards(g, crew[i])) continue;
     const age = t - crewGo(i) - FLIGHT;
     if (age < 0) continue;
-    const [x, y] = seat(g, i), squash = Math.exp(-age * 14) * Math.cos(age * 30) * 0.2, beat = reduce || age < 0.16 ? 0.9 : jumping(t + i * 0.23);
+    const [x, y] = seat(g, i), squash = Math.exp(-age * 14) * Math.cos(age * 30) * 0.2;
     c.save();
     c.translate(x, y);
-    c.scale(FAR * (1 + squash), FAR * (1 - squash));
-    drawAlly(c, crew[i], 0, 0, BIG, 40 + t, { look: i < 3 ? 0.9 : 0.5, near: 1, joy: 1, air: 0, beat, still: reduce });
+    const k = deckScale(g);
+    c.scale(k * (1 + squash), k * (1 - squash));
+    onDeck(c, crew[i], 0, 0, BIG, reduce ? 1 : age + i * 0.23);
     c.restore();
   }
 }

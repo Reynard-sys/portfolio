@@ -851,6 +851,23 @@ test("whoever steps off the last bench reaches the pit alive", () => {
   }
 });
 
+test("Leopard opens from the original chest and stays equipped in older Zoan saves", () => {
+  const g = new Run();
+  g.tales = true;
+  g.mark("clear:lock");
+  const chest = world.items.find(it => it.id === "Leopard" && it.type === "chest")!;
+  assert.ok(g.activeItem(chest));
+  g.take(chest);
+  assert.equal(g.claiming?.chest, chest);
+  assert.equal(g.activeItem(chest), false);
+  const old = { ...g.save(), flags: ["Rubber", "clear:lock", "Zoan"], crest: "Zoan" };
+  const back = new Run(readSave(JSON.stringify(old)));
+  assert.equal(back.crest, "Leopard");
+  assert.ok(back.has("Leopard") && !back.has("Zoan"));
+  assert.equal(back.activeItem(chest), false);
+  assert.equal(back.save().crest, "Leopard");
+});
+
 test("a save from an older map loses the rooms that are gone and nothing else", () => {
   const g = new Run();
   g.mark("Dash", "Buggy");
@@ -938,4 +955,51 @@ test("a shut West Duct Gate leaves no way down past Sun-Baked Cells", () => {
     assert.ok(g.y <= 6161 || g.x > 2400, `he got under the duct at ${Math.round(g.x)},${Math.round(g.y)}`);
     assert.ok(g.x > 1080, `he got past the shut gate at ${Math.round(g.x)}`);
   }
+});
+
+test("a boss wave waits for the last guard and keeps the Dark chest locked through the defeat animation", () => {
+  const room = world.arenaById.clash;
+  const chest = world.items.find((item) => item.id === "Dark" && item.need.includes("clear:clash"))!;
+  const g = new Run();
+  g.mark("clear:lift");
+  g.teleport(room.triggerX, room.y + room.h);
+  g.invuln = 30;
+  assert.equal(world.items.filter((item) => item.id === "Dark").length, 1);
+  const packs = [["shield", "wolf"], ["axe", "shield"], ["guard", "guard", "white", "white"], ["axe", "shield", "wolf"]];
+  g.startArena(room);
+  const remaining = () => g.enemies.filter((e) => e.arenaId === room.id);
+  for (let i = 0; i < packs.length; i++) {
+    assert.deepEqual(remaining().map((e) => e.kind), packs[i]);
+    assert.equal(g.activeItem(chest), false);
+    for (const e of remaining().slice(1)) e.hp = 0;
+    tick(g, 65);
+    if (i < packs.length - 1) {
+      assert.equal(g.wave, i + 2, "normal packs still overlap");
+      remaining()[0].hp = 0;
+      tick(g);
+    } else {
+      assert.equal(g.wave, packs.length, "the boss cannot overlap the last pack");
+      remaining()[0].hp = 0;
+      tick(g, 38);
+    }
+  }
+  assert.equal(remaining().length, 1);
+  const boss = remaining()[0];
+  assert.equal(boss.kind, "teach");
+  assert.ok(boss.boss && boss.act === "intro");
+  assert.equal(g.activeItem(chest), false);
+  tick(g, 120);
+  boss.hp = 0;
+  tick(g, 30);
+  assert.equal(boss.act, "dying");
+  assert.equal(g.activeItem(chest), false);
+  tick(g, 180);
+  assert.equal(g.activeArena, undefined);
+  assert.equal(g.activeItem(chest), true);
+  g.teleport(chest.x, chest.y);
+  tick(g, 1, { use: true });
+  assert.ok(g.has("Dark"));
+  assert.equal(g.activeItem(chest), false);
+  const saved = readSave(JSON.stringify(g.save()));
+  assert.ok(saved?.flags.includes("Dark") && saved.flags.includes("clear:clash"));
 });

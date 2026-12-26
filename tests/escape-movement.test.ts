@@ -286,14 +286,14 @@ test("the last beam in the Switchback carries you to the landing and its bench",
 });
 
 test("every keeper makes its entrance in frame, with the hero", () => {
-  for (const [id, kind, flags] of [["alpha", "alpha", []], ["pit", "bull", []], ["cauldron", "venom", ["Double"]], ["duo", "hanny", ["Soar"]], ["gates", "demon", ["Soar"]]] as const)
+  for (const [id, kind, flags] of [["alpha", "alpha", []], ["pit", "bull", []], ["cauldron", "venom", ["Double"]], ["duo", "hanny", ["Soar"]], ["clash", "teach", ["clear:lift"]], ["gates", "demon", ["Soar"]]] as const)
     for (const [side, w, h] of [[0.2, 960, 540], [0.8, 960, 540], [0.2, 540, 540], [0.8, 540, 540]]) {
       const g = new Run();
       g.mark("Key", "Dash", ...flags);
       const a = world.arenaById[id];
       g.teleport(a.x + a.w * side, a.y + a.h);
       followCamera(g, w, h, false, 0);
-      if (!g.activeArena) g.startArena(a);
+      if (!g.activeArena) g.startArena(id === "clash" ? { ...a, waves: a.waves.slice(-1) } : a);
       let seen = 0;
       let all = 0;
       for (let i = 0; i < 180; i++) {

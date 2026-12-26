@@ -10,6 +10,7 @@ export const speakers = {
   jinbe: { name: "Jinbe", title: "Knight of the Sea" },
   magellan: { name: "Magellan", title: "Chief Warden" },
   hanny: { name: "Hannyabal", title: "Vice Warden" },
+  teach: { name: "Blackbeard", title: "Marshall D. Teach" },
   guard: { name: "Prison Guard", title: "Den Den Mushi" },
 };
 export type Speaker = keyof typeof speakers;
@@ -20,6 +21,7 @@ export type Shot =
   | "treatment" | "clock" | "recovery"
   | "cell" | "alarm" | "climbing" | "upward"
   | "shaft" | "wake" | "ledges"
+  | "arrival" | "accusation" | "grasp" | "breakaway"
   | "boat" | "switch" | "gates";
 
 export type Beat = {
@@ -164,7 +166,12 @@ export const scenes: Record<string, Scene> = {
   "fight:clash": talk(
     say("guard", "Blackbeard’s crew broke in! They’re heading for Level 6!"),
     say("luffy", "Blackbeard… He’s the one who handed Ace to the Navy!"),
-    say("iva", "Fight your way past his men if you must. Chase him downstairs and you’ll miss your brother twice.")),
+    say("iva", "His men are buying him time! When he reaches for you, jump clear of the darkness!")),
+  teach: paint("The man who caught Ace",
+    { ...shot("arrival", "Zehahaha! All that racket upstairs… I should’ve known it was you, Straw Hat.", 5.7), who: "teach" },
+    { ...shot("accusation", "You’re Blackbeard. You’re the one who turned Ace over to the Navy!", 4.7), who: "luffy" },
+    { ...shot("grasp", "I was hunting you. Your brother got in my way. Now look what he brought me!", 5.5), who: "teach" },
+    { ...shot("breakaway", "Ace is still alive! And you’re in my way!", 4.6), who: "luffy" }),
   "fight:lift": talk(
     say("guard", "Cargo lift moving! Every squad between here and Level 3, get on that platform!"),
     say("luffy", "Good. They’ll all be chasing us. Everybody else can use the stairs!")),
@@ -219,7 +226,8 @@ export const chapters: readonly (readonly [string, string])[] = [
   ["rescue:Inazuma", "The revolutionary"], ["fight:cauldron", "Magellan"], ["hell:5", "Freezing Hell"],
   ["hell:6", "Newkama Land"], ["cured", "Twenty hours"], ["hell:7", "Eternal Hell"],
   ["fight:forgotten", "The Level 6 watch"], ["rescue:Jinbe", "Ace’s cellmate"], ["empty", "A loose scrap"],
-  ["bell", "Too late"], ["fight:clash", "Blackbeard’s crew"], ["fight:lift", "The cargo lift"],
+  ["bell", "Too late"], ["fight:lift", "The cargo lift"], ["fight:clash", "Blackbeard’s Clash"],
+  ["teach", "The man who caught Ace"],
   ["fight:duo", "Hannyabal’s stand"], ["fight:riot", "The riot"], ["undertow", "The last climb"],
   ["daylight", "The pier"], ["fight:gates", "Hell’s Judgment"],
 ];
@@ -234,7 +242,7 @@ function sceneFor(id: string, g: Run): Scene {
 }
 
 /** Letters a second. */
-export const PACE = 58;
+export const PACE = 38;
 /** Hold for this long to leave a scene. */
 export const HOLD = 0.85;
 /** A blow or jump already on its way must not turn the first page. */

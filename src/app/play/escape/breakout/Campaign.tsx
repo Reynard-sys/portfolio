@@ -16,7 +16,6 @@ import {
   LockKeyhole,
   Map as MapIcon,
   Shield,
-  Skull,
   Sparkles,
   Swords,
   Volume2,
@@ -32,7 +31,7 @@ import { BOSS_NAMES, MiniMap } from "./PrisonMap";
 import { draw, loadArt } from "./draw";
 import { Run, readSave, SAVE, type Save } from "./run";
 import { boonOf } from "./boons";
-import { captives, crests, floorNumber, floors, SOAR_CHARGE, world, type Crest } from "./world";
+import { captives, crests, fruitFrames, floorNumber, floors, SOAR_CHARGE, world, type Crest } from "./world";
 import { GamepadTracker, readGamepads, rumble } from "../gamepad";
 import { soundBank } from "../sound";
 import { ambience } from "./score";
@@ -141,7 +140,9 @@ function BoonCard({ id, pad, close }: { id: string; pad: 0 | 1 | 2; close: () =>
   return (
     <div className={s.boon}>
       <b>{id in crests ? "New crest" : "New ability"}</b>
-      <span className={s.boonSeal}>{id in crests ? <CrestIcon name={id as Crest} /> : <Icon size={46} />}</span>
+      <span className={s.boonSeal}>
+        {id === "Flame" ? <span className={s.vivre} aria-hidden /> : id in crests ? <CrestIcon name={id as Crest} /> : <Icon size={46} />}
+      </span>
       <h2>{boon.name}</h2>
       <p>{boon.line}</p>
       <kbd>
@@ -157,10 +158,13 @@ const boonIcon: Record<string, typeof Zap> = { Dash: ChevronsRight, Dive: ArrowD
 /** The picture on the touch button that does it. */
 const boonButton: Record<string, typeof Zap> = { Dash: ChevronsRight, Dive: Zap, Climb: ArrowUp, Stretch: Anchor, Double: ArrowUp, Soar: Anchor, Ivankov: Zap };
 function CrestIcon({ name }: { name: Crest }) {
-  const Icon = name === "Flame" ? Flame : name === "Light" ? Zap : name === "Dark" ? Skull : Sparkles;
+  const frame = fruitFrames.indexOf(name);
+  const Icon = name === "Flame" ? Flame : Sparkles;
   return (
     <span className={s.fruit} style={{ color: crests[name].color }}>
-      {name === "Rubber" ? (
+      {frame >= 0 ? (
+        <span aria-hidden className={s.fruitArt} style={{ backgroundPosition: `${(frame % 2) * 100}% ${Math.floor(frame / 2) * 100}%` }} />
+      ) : name === "Rubber" ? (
         <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeWidth="3">
           <path d="M19 9C19 4 24 1 29 5M18 10C5 4 0 25 12 30C20 34 30 29 31 20C32 11 20 6 15 14C11 22 21 28 24 20Q25 16 20 17" />
         </svg>
@@ -896,7 +900,7 @@ export default function Campaign() {
             {g && screen === "boon" && g.claiming && <BoonCard id={g.claiming.id} pad={gamepad ? 1 : compact ? 2 : 0} close={resume} />}
             {g && screen === "cell" && (
               <>
-                <b>Den Den Mushi · {g.room.name}</b>
+                <b className={s.restTitle}>Den Den Mushi · {g.room.name}</b>
                 <h2>Devil Fruit crests</h2>
                 <p>
                   {unavailable

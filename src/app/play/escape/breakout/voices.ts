@@ -77,7 +77,7 @@ const strikes: Record<Crest, (k: Kit, w: number) => void> = {
     whoosh(k, 500, 2100 / w, 0.11 * w, 0.3);
     k.tone("sine", 190 / w, 430 / w, 0.09 * w, 0.2, { attack: 0.03 });
   },
-  Zoan: (k, w) => {
+  Leopard: (k, w) => {
     for (const at of [0, 0.028, 0.056]) k.noise("highpass", 3400, 6200, 0.9, 0.045, 0.24, { at });
     k.tone("sawtooth", 130 / w, 75, 0.09 * w, 0.14, { lp: 700 });
   },
@@ -109,7 +109,7 @@ const strongs: Record<Crest, (k: Kit) => void> = {
     sub(k, 160, 0.34, 0.6, 0.18);
     k.noise("lowpass", 1800, 200, 1, 0.26, 0.45, { at: 0.18 });
   },
-  Zoan: (k) => {
+  Leopard: (k) => {
     for (const at of [0, 0.05]) k.noise("bandpass", 900, 400, 3, 0.06, 0.4, { at });
     sub(k, 190, 0.42, 0.65, 0.1);
     k.tone("sine", 62, 58, 0.4, 0.3, { at: 0.1, flutter: 30 });
@@ -148,7 +148,7 @@ const casts: Record<Crest, (k: Kit) => void> = {
       sub(k, 190, 0.07, 0.24, i * 0.062 + 0.035);
     }
   },
-  Zoan: (k) => {
+  Leopard: (k) => {
     for (const at of [0, 0.07, 0.14]) k.tone("sine", 520, 2100, 0.05, 0.2, { at });
     whoosh(k, 800, 4200, 0.3, 0.3, 0.14);
   },

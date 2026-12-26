@@ -1,13 +1,15 @@
+import { drawFruit, drawTreasure, drawVivre, type StoryProps } from "./storyProps";
+import { action } from "./filmArt";
 import { asOne } from "./ink";
 import { pool, sprite, type PrisonArt } from "../prisonArt";
 import { drawBoarding } from "./allyArt";
-import { FAR, FLIGHT, heroGo, sceneTime, seat } from "./shipArt";
+import { deckScale, FLIGHT, heroGo, sceneTime, seat } from "./shipArt";
 import { paintCel, steady } from "../gearFive";
 import { heroCels } from "../heroCels";
 import type { Pen } from "../cel";
 import { crests, SOAR_CHARGE, world, type Crest } from "./world";
 import { bodies } from "./foes";
-import { clamp, GRACE, SPARK, type Run } from "./run";
+import { CLAIM, clamp, GRACE, SPARK, type Run } from "./run";
 import {
   cel, cloud, crescent, crystal, drawEndings, drawnFist, fire, fires, fork, lendHero, lick, murk, paint, path, poly, puff,
   rnd, rubble, smooth, stamp, star, stretchArm, swirl, TAU, tone, unit, wisp, type Tongue, type V,
@@ -100,12 +102,12 @@ const idleHeights = [76, 75, 73, 72, 71, 69, 67, 66, 67, 70, 73, 75];
 const jumpHeights = [51, 69, 84, 72, 66, 60, 72, 69, 74, 66, 56, 65];
 const step = <T,>(age: number, ticks: number, cels: readonly T[]) => cels[clamp(Math.floor(age / TICK / ticks + 0.01), 0, cels.length - 1)];
 /** Crests that fight with an edge rather than a stretched fist. */
-const edged = (crest: Crest) => crest === "Light" || crest === "Ice" || crest === "Zoan";
+const edged = (crest: Crest) => crest === "Light" || crest === "Ice" || crest === "Leopard";
 /** How far the arm is out, tick by tick: there at once, past the mark, then snapped home with a wobble. */
 const snap = [1, 1.06, 1.12, 1.1, 1.04, 1, 1, 0.98, 0.8, 0.56, 0.38, 0.5];
 const reachNow = (g: Run, age: number) => g.reach * step(age, 1, snap);
 
-function drawing(g: Run, m: Mem, leap: number, reduce: boolean): Pose {
+function drawing(g: Run, m: Mem, reduce: boolean): Pose {
   const now = g.time, age = now - g.lastStrike, cast = now - g.lastCast;
   const pose = (sheet: Sheet, index: number, height: number, lift = 0, shift = 0, angle = 0, dir = g.face): Pose =>
     ({ sheet, index, height, lift, shift, angle: reduce ? 0 : angle, dir });
@@ -132,16 +134,9 @@ function drawing(g: Run, m: Mem, leap: number, reduce: boolean): Pose {
     return u < 0.05 ? pose("guard", 4, 72, 0, 0, -0.12, back) : u < 0.17 ? pose("guard", 5, 69, 3, 0, -0.22, back) : pose("guard", 6, 62, 0, 0, 0, back);
   }
   if (now - m.wonAt < 0.2) return pose("guard", now - m.wonAt < 0.1 ? 2 : 3, 70);
-  if (leap > 0) return jump(leap < 0.3 ? 2 : leap < 0.8 ? 6 : 8);
-  // The gates are open: he laughs about it until it is his turn to jump
-  if (g.ending && sceneTime(g) > 0.4 && g.onGround && !g.swing) {
-    if (sceneTime(g) > heroGo - 0.1) return jump(0);
-    const i = 5 + (Math.floor(sceneTime(g) * 9) % 4);
-    return pose("ready", i, idleHeights[i]);
-  }
   if (g.claiming) {
     // Lifted off his heels by what he is holding up
-    const u = clamp(1 - g.claiming.left / 0.95, 0, 1), up = Math.sin(Math.min(1, u * 1.6) * Math.PI * 0.5);
+    const u = clamp(1 - g.claiming.left / CLAIM, 0, 1), up = Math.sin(Math.min(1, u * 1.6) * Math.PI * 0.5);
     if (!g.onGround || u < 0.12) return pose("jump", g.onGround ? 11 : 8, g.onGround ? 65 : 74);
     return pose("jump", 6, 74, 5 + up * 15 + Math.sin(now * 5) * 1.5, 0, Math.sin(now * 3.4) * 0.04);
   }
@@ -286,7 +281,7 @@ function castPose(g: Run, u: number, pose: Make) {
       return u < 0.42 && g.onGround ? pose("jump", 10, u < 0.05 ? 60 : 53) : u < 0.3 ? pose("dash", 10, 76) : undefined;
     case "Gear 5":
       return flying ? (g.onGround ? pose("punch", 7, 67) : pose("return", 11, 62, 4)) : undefined;
-    case "Zoan":
+    case "Leopard":
       return u < 0.2 ? pose("dash", u < 0.03 ? 1 : 2, u < 0.03 ? 60 : 49, 4) : undefined;
   }
 }
@@ -352,7 +347,7 @@ function teachPose(g: Run, age: number, moving: boolean, pose: Make) {
 function lungePose(g: Run, age: number, pose: Make) {
   const d = g.strike, late = age > 0.13;
   switch (g.crest) {
-    case "Zoan":
+    case "Leopard":
       return late ? pose("jump", 10, 56, 0, 0, 0, d) : pose("dash", 2, 50, 7, 0, 0.1, d);
     case "Light":
       return pose("dash", late ? 1 : 2, late ? 62 : 48, late ? 0 : 12, 0, 0, d);
@@ -473,7 +468,7 @@ function sweep(crest: Crest, r: number, ry: number, i: number) {
     const a0 = from + span * tails[i], a1 = from + span * heads[i];
     const arc = (p: Path2D, k: number, thick: number, lag = 0) => crescent(p, r * k, ry * k, a0 + lag, Math.max(a0 + lag + 0.08, a1 - lag * 0.4), thick * w * r, 1.7);
     const color = crests[crest].color;
-    if (crest === "Zoan") {
+    if (crest === "Leopard") {
       paint(g, path((p) => [1, 0.8, 0.6].forEach((k, n) => arc(p, k, 0.12, n * 0.14))), color, 1.8 * w + 0.4, "", "#4a1f08");
       g.fillStyle = "#fff8e6";
       g.fill(path((p) => [0.99, 0.79, 0.59].forEach((k, n) => arc(p, k, 0.055, n * 0.14))));
@@ -555,7 +550,7 @@ function thrust(crest: Crest, r: number, i: number) {
       for (let k = 0; k < 8; k++) crystal(g, tail + (long * k) / 8, 36, -Math.PI / 2 - 0.5, (12 + rnd(k) * 20) * w, 4 * w + 0.5, 1.3);
     }
     if (crest === "Gear 5") cloud(g, Array.from({ length: 9 }, (_, k) => [tail + (long * k) / 11, (k % 2 ? 1 : -1) * 15, (9 + k) * w] as const), 1.6);
-    const claws = crest === "Zoan" ? [-20, -4, 12] : [0];
+    const claws = crest === "Leopard" ? [-20, -4, 12] : [0];
     const color = crest === "Rubber" ? "#e3cdff" : crests[crest].color, edge = tone(crests[crest].color, -0.65);
     paint(g, path((p) => claws.forEach((y) => lick(p, tip, y, Math.PI, long, (claws.length > 1 ? 6 : 10) * w, 0, 0.12))), color, 1.5 * w + 0.4, "", edge);
     g.fillStyle = "#ffffff";
@@ -753,7 +748,7 @@ function drawStrike(c: Pen, g: Run, a: PrisonArt, age: number, reduce: boolean) 
   }
   if (g.strong && g.crest === "Rubber" && !g.aim) return gigantPistol(c, reach, age, i);
   if (edged(g.crest)) {
-    if (g.crest !== "Zoan" && !g.strong && age < 0.2) {
+    if (g.crest !== "Leopard" && !g.strong && age < 0.2) {
       const [x, y, turn] = drive ? [24, -36, 0] : bladeAt(g, age), shrink = 1 - unit((age - 0.14) / 0.06);
       c.save();
       c.translate(x, y);
@@ -762,7 +757,7 @@ function drawStrike(c: Pen, g: Run, a: PrisonArt, age: number, reduce: boolean) 
       stamp(c, swords[g.crest as "Light" | "Ice"](Math.round(g.reach * 0.78)));
       c.restore();
     }
-    if (g.strong && g.crest === "Zoan") return rokuogan(c, g.reach, i);
+    if (g.strong && g.crest === "Leopard") return rokuogan(c, g.reach, i);
     if (i >= SWEEP || drive) return;
     // The string cuts down, then up, then over the top
     c.translate(0, g.aim > 0 ? -28 : -38);
@@ -864,9 +859,9 @@ function burst(crest: Crest, i: number) {
       for (let k = 0; k < 6; k++) crystal(g, 10 - k * 15, 4, -Math.PI / 2 - 0.4, (34 - Math.abs(k - 2) * 5) * (i < 2 ? (i + 1) / 2 : w * 1.25), 5 * w + 0.5, 1.4);
     else {
       // Gear 2 steam, or Gear 5 cloud
-      const steam = back(crest === "Zoan" ? 4 : 8, 1, 1, 1).map(([x, y], k) => [x - k * 4, y, (crest === "Gear 5" ? 15 : 11) * w * (0.7 + rnd(k) * 0.6)] as const);
+      const steam = back(crest === "Leopard" ? 4 : 8, 1, 1, 1).map(([x, y], k) => [x - k * 4, y, (crest === "Gear 5" ? 15 : 11) * w * (0.7 + rnd(k) * 0.6)] as const);
       cloud(g, steam, 1.5);
-      paint(g, path((p) => back(4, 58, 3, 0).forEach((t) => lick(p, ...t))), crest === "Zoan" ? "#ffd9a0" : "#ffd6e6", 0, "#7a4a86");
+      paint(g, path((p) => back(4, 58, 3, 0).forEach((t) => lick(p, ...t))), crest === "Leopard" ? "#ffd9a0" : "#ffd6e6", 0, "#7a4a86");
     }
   });
 }
@@ -937,7 +932,7 @@ function gather(crest: Crest, i: number, ready: boolean) {
     if (crest === "Ice") { for (let k = 0; k < n; k++) { const a = (k / n) * TAU + 0.3; crystal(g, Math.cos(a) * 14, Math.sin(a) * 14, a, (20 + rnd(k) * 12) * k0, 4.5, 1.3); } return; }
     if (crest === "Light") return paint(g, path((p) => star(p, 42 * k0, 42 * k0, 8, 0.36, i)), "#ffe680", 1.4, "", "#8a5208");
     // Air drawn in along converging lines
-    paint(g, path((p) => { for (let k = 0; k < n; k++) { const a = (k / n) * TAU + rnd(k + i), d = 28 + ((i + k) % 3) * 7; lick(p, Math.cos(a) * d, Math.sin(a) * d, a, 15 * k0, 2.6, 0, 0.2); } }), "#ffffff", 0, crest === "Zoan" ? "#e07a28" : "#7a52b8");
+    paint(g, path((p) => { for (let k = 0; k < n; k++) { const a = (k / n) * TAU + rnd(k + i), d = 28 + ((i + k) % 3) * 7; lick(p, Math.cos(a) * d, Math.sin(a) * d, a, 15 * k0, 2.6, 0, 0.2); } }), "#ffffff", 0, crest === "Leopard" ? "#e07a28" : "#7a52b8");
   });
 }
 function drawCharge(c: Pen, g: Run, m: Mem, reduce: boolean) {
@@ -1039,17 +1034,54 @@ function drawPlunge(c: Pen, g: Run, fell: number, reduce: boolean) {
   c.restore();
 }
 /** Light running into the hand that holds it up. */
-function drawClaim(c: Pen, g: Run, reduce: boolean) {
-  const u = unit(1 - g.claiming!.left / 0.95), i = reduce ? 0 : Math.floor(g.time * 18) % 4, y = -96 - u * 16;
-  pool(c, 0, y, 70 + u * 60, 70 + u * 60, "#ffe39ca8");
+function drawClaim(c: Pen, g: Run, reduce: boolean, art: StoryProps) {
+  const { id, chest, left } = g.claiming!;
+  const u = unit(1 - left / CLAIM), i = reduce ? 0 : Math.floor(g.time * 18) % 4;
+  if (chest) {
+    const x = chest.x - g.x, y = chest.y - g.y;
+    drawTreasure(c, art.treasure, x, y, u);
+    if (u < 0.2) return;
+    // First clear the front board, then carry the prize to the raised hand.
+    const lift = unit((u - 0.2) / 0.55), across = unit((u - 0.36) / 0.39);
+    const size = 32 + 18 * lift + (reduce ? 0 : 5 * Math.sin(lift * Math.PI));
+    c.save();
+    if (lift < 0.5) {
+      c.beginPath();
+      c.rect(-180, -240, 360, 240 + y - 24);
+      c.clip();
+    }
+    c.translate(x * (1 - across), y - 12 + (-120 - y) * (1 - (1 - lift) ** 2));
+    if (lift > 0.5) {
+      const shine = (lift - 0.5) * 2;
+      c.save();
+      c.globalAlpha *= shine;
+      c.scale(0.78, 0.78);
+      claimLight(c, i, reduce ? 0 : g.time, shine);
+      c.restore();
+    }
+    if (!drawFruit(c, art.fruits, id, size)) drawBoon(c, 0, 0, size * 0.31, g.time, reduce);
+    c.restore();
+    return;
+  }
+  const y = -96 - u * 16;
   c.save();
   c.translate(0, y);
-  c.rotate(reduce ? 0 : g.time * 0.7);
+  claimLight(c, i, reduce ? 0 : g.time, u);
+  c.restore();
+  const pop = Math.sin(Math.min(1, u * 2) * Math.PI);
+  if (id === "Flame") drawVivre(c, art.vivre, reduce ? 0 : g.time, 0, y - 5, 36 + pop * 9, -0.22 + pop * 0.12);
+  else drawBoon(c, 0, y, 13 + pop * 5, g.time, reduce);
+}
+
+function claimLight(c: Pen, i: number, t: number, u: number) {
+  pool(c, 0, 0, 70 + u * 60, 70 + u * 60, "#ffe39ca8");
+  c.save();
+  c.scale(0.4 + 0.6 * u, 0.4 + 0.6 * u);
+  c.rotate(t * 0.7);
   stamp(c, cel(`claim-rays-${i}`, [-90, -90, 90, 90], (p) => {
     paint(p, path((q) => { for (let k = 0; k < 10; k++) lick(q, 0, 0, (k / 10) * TAU, 46 + ((k + i) % 3) * 15, 4, 0, 0.3); }), "#fff3c4", 0, "#e6a93c");
   }));
   c.restore();
-  drawBoon(c, 0, y, 13 + Math.sin(Math.min(1, u * 2) * Math.PI) * 5, g.time, reduce);
 }
 /** What a keeper was guarding: a knot of light, turning. */
 export function drawBoon(c: Pen, x: number, y: number, r: number, t: number, reduce: boolean) {
@@ -1142,7 +1174,7 @@ function drawParryWon(c: Pen, u: number) {
 }
 
 // ---------------------------------------------------------------- the hero
-export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boolean) {
+export function drawHero(c: Pen, g: Run, a: PrisonArt & StoryProps, _t: number, reduce: boolean) {
   lendHero(a.hero);
   const m = recall(g);
   const leap = g.ending ? clamp((sceneTime(g) - heroGo) / FLIGHT, 0, 1) : 0;
@@ -1160,10 +1192,21 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boole
   c.imageSmoothingQuality = "high";
   const [bowX, bowY] = leap ? seat(g, 6) : [g.x, g.y];
   c.translate(g.x + (bowX - g.x) * leap, g.y + (reduce ? 0 : g.climb) + (bowY - g.y) * leap - Math.sin(leap * Math.PI) * 150);
-  if (leap) c.scale(1 + (FAR - 1) * leap, 1 + (FAR - 1) * leap);
+  if (leap) {
+    const k = 1 + (deckScale(g) - 1) * leap;
+    c.scale(k, k);
+  }
   if (g.onGround && !leap) pool(c, 0, -2, 50, 10, "#000013dd");
 
-  const pose = drawing(g, m, leap, reduce), age = g.time - g.lastStrike;
+  if (g.ending) {
+    const load = clamp((sceneTime(g) - heroGo + 0.24) / 0.24, 0, 1);
+    const frame = leap ? 4 + Math.floor(10 * leap) : Math.floor(3 * load);
+    action(c, "vault", frame, 0, 0, 83);
+    c.restore();
+    return;
+  }
+
+  const pose = drawing(g, m, reduce), age = g.time - g.lastStrike;
   if (m.path.at(-1)?.x !== g.x || m.path.at(-1)?.y !== g.y) {
     m.path.push({ x: g.x, y: g.y, pose });
     if (m.path.length > 10) m.path.shift();
@@ -1175,8 +1218,8 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boole
   if (g.onGround && g.time - m.stopAt < 0.17) drawSkid(c, g.time - m.stopAt, m.stopDir);
   if (g.soarCharge > 0 && g.soar <= 0) drawSoarCharge(c, g, reduce);
   if (g.soar > 0) drawSoar(c, g, reduce);
-  if (g.claiming) drawClaim(c, g, reduce);
-  else if (!g.onGround && g.vy > 455 && !g.dive && !g.claw && !g.dash) drawPlunge(c, g, g.time - recall(g).dropAt, reduce);
+  if (g.claiming && !g.claiming.chest) drawClaim(c, g, reduce, a);
+  if (!g.claiming && !g.onGround && g.vy > 455 && !g.dive && !g.claw && !g.dash) drawPlunge(c, g, g.time - recall(g).dropAt, reduce);
   if (g.dive) drawDive(c, g, reduce);
 
   c.save();
@@ -1189,6 +1232,7 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boole
   drawBody(c, g, a, m, pose, age, reduce);
   c.restore();
 
+  if (g.claiming?.chest) drawClaim(c, g, reduce, a);
   if (g.time - m.ateAt < 0.32) drawFed(c, g.time - m.ateAt);
   if (g.time - m.wonAt < 0.2) {
     c.scale(g.face, 1);
@@ -1198,22 +1242,18 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boole
   drawHaki(c, since, true, reduce);
   c.restore();
 }
-/** Last aboard, first to the bow: he lands on the lion, laughs, and throws a fist at the open sea. */
-export function drawHeroAboard(c: Pen, g: Run, a: PrisonArt, reduce: boolean) {
+/** Last aboard, he lands on the bow and throws a fist at the open sea. */
+export function drawHeroAboard(c: Pen, g: Run, reduce: boolean) {
   const age = sceneTime(g) - heroGo - FLIGHT;
   if (!g.ending || age < 0) return;
-  const pose = (sheet: Sheet, index: number, height: number): Pose => ({ sheet, index, height, lift: 0, shift: 0, angle: 0, dir: 1 });
-  const i = 5 + (Math.floor(age * 9) % 4), up = age > 0.3;
-  const p = age < 0.05 ? pose("jump", 9, 66) : age < 0.13 ? pose("jump", 10, 56) : up ? pose("vertical", 1, 74) : pose("ready", i, idleHeights[i]);
-  const image = sheetOf(a, p.sheet), [x, y] = seat(g, 6);
-  if (!image?.naturalWidth) return;
-  c.save();
-  c.imageSmoothingQuality = "high";
-  c.translate(x, y);
-  c.scale(FAR, FAR);
-  // The arm shoots out past its length, snaps back and keeps pumping
-  paintCel(c, steady(image), 1, p, up ? 50 + 34 * Math.exp(-(age - 0.3) * 9) + (reduce ? 0 : Math.sin(age * 11) * 7) : 0);
-  c.restore();
+  const [x, y] = seat(g, 6);
+  const k = deckScale(g);
+  if (age < 0.17) action(c, "vault", age < 0.1 ? 14 : 15, x, y, 83 * k);
+  else {
+    // The hand is inked into the victory cels, including the overshoot.
+    const frame = reduce ? 15 : 12 + Math.min(3, Math.floor((age - 0.17) * 11));
+    action(c, "rise", frame, x, y, (frame === 15 ? 93 : 84) * k);
+  }
 }
 function drawBody(c: Pen, g: Run, a: PrisonArt, m: Mem, pose: Pose, age: number, reduce: boolean) {
   c.scale(pose.dir, 1);

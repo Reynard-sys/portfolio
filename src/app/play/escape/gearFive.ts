@@ -249,8 +249,10 @@ export function paintCel(c: Pen, src: HTMLImageElement | HTMLCanvasElement, mipS
     const a = up ? fist : body;
     const b = up ? body : fist;
     const sa = a * mipScale, sb = b * mipScale;
-    const top = up ? -28 - reach : -60;
-    const bottom = up ? 0 : reach - 28;
+    // Keep the complete fist outside the body even at the shortest recoil.
+    const span = Math.max(reach + (up ? 28 : 32), scale * (a + b) + 1);
+    const top = up ? -span : -60;
+    const bottom = up ? 0 : top + span;
     const length = bottom - top - scale * (a + b);
     c.drawImage(src, x, y, w, sa, left, top, width, a * scale);
     c.drawImage(src, x, y + sa, w, h - sa - sb, left, top + scale * a - .5, width, length + 1);

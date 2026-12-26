@@ -17,7 +17,7 @@ type Style = {
 };
 export const styles: Record<Crest, Style> = {
   Rubber: { string: [1, 1, 1.6], finish: 1.2, strong: "Gigant Pistol", cast: "Gatling" },
-  Zoan: { string: [0.6, 0.6, 1.1], finish: 1.3, strong: "Rokuogan", cast: "Kamisori" },
+  Leopard: { string: [0.6, 0.6, 1.1], finish: 1.3, strong: "Rokuogan", cast: "Kamisori" },
   Light: { string: [0.66, 0.66, 0.95], finish: 1, strong: "Light-speed Kick", cast: "Yasakani no Magatama" },
   Ice: { string: [0.95, 0.95, 1.2], finish: 1.1, strong: "Ice Partisan", cast: "Pheasant Beak" },
   "Gear 5": { string: [1.15, 1.15, 1.75], finish: 1.15, strong: "Dawn Whip", cast: "Dawn Gigant" },
@@ -75,7 +75,7 @@ export function stepStrike(g: Run) {
       }
     }
     const frozen = e.frozen > 0 && (g.strong || g.combo === 2 || g.lunge);
-    const blow = (g.lunge ? (g.crest === "Light" ? 2.2 : 1.45) : 1) * (frozen ? 2 : 1) * (g.strong ? (g.crest === "Zoan" ? (g.time - g.lastCast < 0.3 ? 2.2 : 3) : g.crest === "Dark" ? 2.8 : 2.2) : g.aim ? 1 : string[g.combo]);
+    const blow = (g.lunge ? (g.crest === "Light" ? 2.2 : 1.45) : 1) * (frozen ? 2 : 1) * (g.strong ? (g.crest === "Leopard" ? (g.time - g.lastCast < 0.3 ? 2.2 : 3) : g.crest === "Dark" ? 2.8 : 2.2) : g.aim ? 1 : string[g.combo]);
     if (frozen) shatter(g, e);
     g.hit(e, g.power * blow, true, g.aim ? Math.sign(e.x - g.x) || g.face : g.strike);
     if (down && !g.onGround) {
@@ -87,7 +87,7 @@ export function stepStrike(g: Run) {
       // Frost holds for a breath where the foot came down
       if (g.crest === "Ice" && !g.platforms.some((p) => p.kind === "ice" && Math.abs(p.x + p.w / 2 - g.x) < 80))
         g.platforms.push({ x: g.x - 46, y: g.y + 6, w: 92, h: 28, kind: "ice", style: "crystal", timer: 0.9 });
-    } else if (!g.aim && !g.dash && !g.lunge && g.crest !== "Zoan") {
+    } else if (!g.aim && !g.dash && !g.lunge && g.crest !== "Leopard") {
       // A blow that lands pushes back, so spacing resets by itself
       g.vx = -g.strike * (g.crest === "Dark" ? 90 : 160);
       g.recoil = 0.06;
@@ -130,7 +130,7 @@ export function strongArt(g: Run) {
     art(g, "vortex", { x: g.x + f * 60, y, r: 52, h: 40, life: 0.24, power: 0, pierce: true });
   } else if (g.crest === "Gear 5") {
     g.squash(1.3, 0.8);
-  } else if (g.crest === "Zoan") {
+  } else if (g.crest === "Leopard") {
     g.vx = f * 260;
     g.recoil = 0.05;
     g.freeze = Math.max(g.freeze, 2);
@@ -139,7 +139,7 @@ export function strongArt(g: Run) {
 
 /** The finisher of a string, for the crests whose finisher leaves the hand. */
 export function finishArt(g: Run) {
-  if (g.crest === "Zoan" && g.fury >= 3)
+  if (g.crest === "Leopard" && g.fury >= 3)
     art(g, "crescent", { x: g.x + g.face * 40, y: g.y - 36, dx: g.face * 720, r: 20, h: 30, life: 0.42, power: 0.8 });
 }
 /** Down-strikes that leave something behind. */
@@ -149,7 +149,7 @@ export function dropArt(g: Run) {
   if (g.crest === "Dark" && !g.onGround) art(g, "vortex", { x: g.x, y: g.y + 40, r: 60, h: 40, life: 0.34, power: 0.35, pierce: true });
   if (g.crest === "Flame" && g.bolts.filter((b) => b.kind === "firefly").length < 6)
     for (const s of [-1, 1]) art(g, "firefly", { x: g.x + s * 20, y: g.y, dx: s * 110, dy: 60, grav: 240, r: 14, life: 0.9, power: 0.45, fire: true });
-  if (g.crest === "Zoan") art(g, "crescent", { x: g.x, y: g.y + 20, dy: 620, dx: g.face * 60, r: 24, h: 16, life: 0.3, power: 0.55 });
+  if (g.crest === "Leopard") art(g, "crescent", { x: g.x, y: g.y + 20, dy: 620, dx: g.face * 60, r: 24, h: 16, life: 0.3, power: 0.55 });
 }
 
 export function castArt(g: Run, aim: number) {
@@ -207,7 +207,7 @@ export function castArt(g: Run, aim: number) {
       art(g, "vortex", { x: g.x + f * 90, y: g.y - 4, r: 150, h: 90, life: 0.72, power: 0.6, pierce: true });
       art(g, "debris", { x: g.x + f * 90, y: g.y - 60, r: 130, h: 110, life: 0.96, delay: 0.7, power: 2.9, pierce: true });
       break;
-    case "Zoan":
+    case "Leopard":
       g.vx = f * 880;
       g.vy = g.onGround ? -120 : -160;
       g.kick = 0.24;

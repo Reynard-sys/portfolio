@@ -190,7 +190,7 @@ const BARE = [0, 0, 0] as const, FULL = [1, 1, 1] as const;
 const VS = `attribute vec2 p;attribute vec2 t;varying vec2 v;void main(){v=t;gl_Position=vec4(p,0.,1.);}`;
 // The sheet is read everywhere and masked after. Reading it only inside a drawing, or only where a pixel is
 // see-through, leaves the GPU to guess how blurred a copy to use along the border, and it drew a faint box there.
-const FS = `precision mediump float;varying vec2 v;uniform sampler2D s;uniform vec4 cell;uniform vec2 px;
+const FS = `precision highp float;varying vec2 v;uniform sampler2D s;uniform vec4 cell;uniform vec2 px;
 uniform float flash,amount,burn,shade,mist;uniform vec2 line;uniform vec3 tint,rim,ink,amb,haze;
 float h(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*43758.5);}
 float n(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);
@@ -403,8 +403,10 @@ class Stage {
       let y = 0;
       let row = 0;
       for (const p of cast) {
-        const side = p.cel ? Math.min(1000, Math.ceil((p.cel.w * p.cel.k + LIP * 2) * density)) : Math.min(1000, Math.ceil(p.height * (1 + PAD * 2) * density));
-        const tall = p.cel ? Math.min(1000, Math.ceil((p.cel.h * p.cel.k + LIP * 2) * density)) : side;
+        // Resolve the fine linework on the large hand-drawn cels before compositing at screen size.
+        const scale = p.cel && p.height >= 145 ? Math.max(1.7, density) : density;
+        const side = p.cel ? Math.min(1000, Math.ceil((p.cel.w * p.cel.k + LIP * 2) * scale)) : Math.min(1000, Math.ceil(p.height * (1 + PAD * 2) * density));
+        const tall = p.cel ? Math.min(1000, Math.ceil((p.cel.h * p.cel.k + LIP * 2) * scale)) : side;
         if (x + side > this.canvas.width) {
           x = 0;
           y += row + 2;

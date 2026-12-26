@@ -1,11 +1,6 @@
 import type { Pen } from "../cel";
-import { heroCels } from "../heroCels";
-import type { PrisonArt } from "../prisonArt";
-import { drawAlly, type Ally } from "./allyArt";
-import { stamp, stampJailer } from "./frameArt";
-import { bendCast, putPuppet, REST, type Puppet } from "./puppet";
-import { rigs } from "./rigs";
-import { lettersShown, type Speaker, type Telling } from "./tale";
+import { expression, portrait, reaction, closeup, flank, type Face } from "./filmArt";
+import { lettersShown, PACE, type Telling } from "./tale";
 
 const TAU = Math.PI * 2;
 const S = Math.sin;
@@ -96,179 +91,79 @@ function chain(c: Pen, x: number, y0: number, y1: number, k: number, sway = 0, c
 
 export { TAU, S, unit, ease, mix, rnd, seg, disc, glow, chain, fill, line };
 
-const sheets = Object.keys(heroCels);
-export function actor(
-  c: Pen,
-  a: PrisonArt,
-  sheet: keyof typeof heroCels,
-  index: number,
-  x: number,
-  y: number,
-  height: number,
-  face = 1,
-) {
-  const img = a.hero[sheets.indexOf(sheet)];
-  if (!img.naturalWidth) return;
-  const [sx, sy, sw, sh] = heroCels[sheet][index];
-  const width = (height * sw) / sh;
-  c.save();
-  c.translate(x, y);
-  c.scale(face, 1);
-  c.drawImage(img, sx, sy, sw, sh, -width / 2, -height, width, height);
-  c.restore();
-}
-
-/** The same drawings as in combat, breathing at the same rate. */
-export function jailer(
-  c: Pen,
-  a: PrisonArt,
-  row: number,
-  cel: number,
-  x: number,
-  y: number,
-  height: number,
-  t: number,
-  speech = 0,
-  face = -1,
-) {
-  c.save();
-  c.translate(x, y);
-  c.scale(face, 1);
-  const drawn = stampJailer(c, row, (["stand", "stride", "raise", "strike"] as const)[cel] ?? "stand", height / rigs[row][cel].scale, t);
-  c.restore();
-  if (drawn || !a.keepers.naturalWidth) return;
-  const breath = S(t * 2.9);
-  const puppet: Puppet = {
-    sheet: a.keepers,
-    sx: cel * 288,
-    sy: row * 288,
-    size: 288,
-    height,
-    rig: rigs[row][cel],
-    tip: [0, 0],
-    bend: {
-      ...REST,
-      chest: breath * 0.045,
-      sy: 1 + breath * 0.013,
-      jaw: speech * 10,
-      arm: S(t * 2.1) * 0.07 - speech * 0.11,
-      head: S(t * 2.4) * 0.07 + speech * 0.08,
-      wing: S(t * 2.7) * 0.13,
-      hem: S(t * 3.1) * 11,
-      lean: breath * 0.035 + speech * 0.048,
-    },
-    wash: { flash: 0, tint: [1, 1, 1], amount: 0, rim: [0.9, 0.5, 0.15], burn: 0, shade: 1 },
-  };
-  bendCast([puppet], Math.min(1.4, Math.abs(c.getTransform().a)));
-  c.save();
-  c.translate(x, y);
-  c.scale(face, 1);
-  putPuppet(c, puppet);
-  c.restore();
-}
-
-const friends: Partial<Record<Speaker, Ally>> = {
-  buggy: "Buggy",
-  three: "Mr. 3",
-  bon: "Bon Clay",
-  inazuma: "Inazuma",
-  iva: "Ivankov",
-  jinbe: "Jinbe",
-};
-const rivals: Record<string, number> = {
-  "fight:alpha": 0,
-  "fight:pit": 4,
-  "fight:gates": 8,
-  "fight:duo": 5,
-  "fight:cauldron": 6,
-  roost: 3,
-};
-
-/** A face-off across the room. Focus crosses the frame on each change of speaker. */
-export function drawExchange(c: Pen, a: PrisonArt, tale: Telling, w: number, h: number, calm: boolean) {
+/** Establish the pair, then cut along the same eyeline for replies. */
+export function drawExchange(c: Pen, tale: Telling, w: number, h: number, calm: boolean) {
   const { scene, beat, id } = tale;
-  const who = scene.beats[beat].who;
+  const { who, text } = scene.beats[beat];
   if (!who) return;
-  const t = calm ? 1.45 : tale.total;
-  const enter = ease(t / 0.38);
-  const age = calm ? 1 : tale.age;
-  const focus = ease(age / 0.26);
   const left = who === "luffy";
-  const lastLeft = !beat ? left : scene.beats[beat - 1].who === "luffy";
-  const pass = mix(Number(lastLeft), Number(left), focus);
-  const partner = left
+  const other = left
     ? (scene.beats
         .slice(0, beat)
         .reverse()
         .find((b) => b.who !== "luffy")?.who ?? scene.beats.find((b) => b.who !== "luffy")?.who)
     : who;
-  const ally = partner && friends[partner];
-  const fighting = id.startsWith("fight:");
-  const opponent = rivals[id] ?? (partner === "magellan" ? 6 : partner === "guard" ? 9 : undefined);
-  const solo = !partner && opponent === undefined;
-  const size = Math.min(328, w * (solo ? 0.98 : 0.53));
-  const distance = solo ? 0 : Math.min(w * 0.25, 265);
-  const y = Math.min(395, 230 + size * 0.5);
-  const speech = lettersShown(tale, calm) < scene.beats[beat].text.length ? Math.abs(S(t * 16) * (0.68 + 0.24 * S(t * 7))) : 0;
+  // Start on the pair. On a reply keep the same screen direction, then
+  // cut to the speaker for a gesture or a quiet look back.
+  const close = !other || w < 650 || beat % 3 !== 0;
+  const age = calm ? 1 : tale.age;
+  const t = calm ? 1 : tale.total;
+  const push = calm ? 0 : ease(age / 2.5);
+  const impact = calm ? 0 : (1 - ease(age / 0.25)) ** 2;
+  const hurt = id === "empty" || id === "hell:6";
+  const happy = id === "rescue:Bon Clay" || id === "fight:riot" || id === "fight:lock";
+  const danger = other === "magellan" || other === "guard" || other === "hanny";
+  const size = close ? Math.min(536, 389 + w * 0.19) + push * 41 : 445 + push * 23;
   c.save();
-  c.fillStyle = "#050619aa";
+  c.fillStyle = "#06092891";
   c.fillRect(0, 0, w, h);
-  // A floor in perspective keeps both sets of feet planted over the moving background.
-  const deck = c.createLinearGradient(0, y - 18, 0, y + 100);
-  deck.addColorStop(0, "#19182a");
-  deck.addColorStop(1, "#060610");
-  c.fillStyle = deck;
-  c.fillRect(0, y - 18, w, h);
-  for (let i = -8; i <= 8; i++) seg(c, w / 2 + 64 * i, y - 18, w / 2 + 192 * i, h, "#5550725c", 2);
-  for (const dy of [-18, -14, 11, 57]) seg(c, 0, y + dy, w, y + dy, "#68607b56", 2);
-  // Streaks and light behind the silhouettes.
-  for (const dir of [-1, 1]) {
-    if (solo && dir > 0) continue;
-    const lit = dir < 0 ? pass : 1 - pass;
-    const x = w / 2 + (distance + (1 - enter) * size * 0.58) * dir;
-    const color = dir < 0 ? "#ffbb55" : ally ? "#48d3ec" : "#fa4755";
+  for (const hero of [true, false]) {
+    const speaking = hero === left;
+    if (close && !speaking) continue;
+    const face: Face | undefined = hero ? (hurt ? "tears" : happy ? "laugh" : "luffy") : other;
+    if (!face) continue;
+    const d = hero ? 1 : -1;
+    const distance = close ? Math.min(Math.max(106, w * 0.223), w * 0.3) : Math.min(w * 0.273, 281);
+    // A gesture leans in by up to 20 and must not bring the cut shoulder with it.
+    const x = flank(w / 2 - d * (distance - push * 13), size - 40, d, w) - d * impact * 21;
+    const color = hero ? "#ffb453" : danger ? "#e14160" : "#4fddff";
+    const shown = speaking ? lettersShown(tale, calm) : 0;
+    const frame = calm ? 0 : expression(t, text, shown, hero ? 2.4 : 1.75);
+    const accent = Math.min(1.5, Math.max(0.42, text.length / PACE - 0.26));
+    const emphatic = /[!?]/.test(text);
+    const gesture = !calm && speaking && !tale.revealed &&
+      (emphatic || beat === 0 || id.startsWith("rescue:") || hurt) && (face !== "luffy" || emphatic);
+    const p = (age - accent) / (emphatic ? 0.64 : 0.87);
+    const beatAt = gesture ? ease(p / 0.55) - ease((p - 0.65) / 0.62) : 0;
+    const answer = speaking ? 0 : ease((age - 0.28) / 0.28) - ease((age - 0.6) / 0.42);
+    const recoil = face === "buggy" || face === "guard" || face === "laugh" ? -1 : 1;
+    const lean = beatAt * recoil * (emphatic ? 19 : 9) - answer * 11;
+    const breath = calm ? 0 : S(t * (hero ? 3.1 : 2.4) + d) * 4;
+    const bottom = (close ? Math.max(492, size * 0.59 + 194) : 496) + breath + impact * 7;
+    glow(c, x, 224, size * 0.79, color, speaking ? 0.68 : 0.24);
     c.save();
-    c.translate(x, y);
-    const scale = 0.87 + 0.13 * lit;
-    c.scale(scale, scale);
-    glow(c, 0, -size * 0.55, size * 0.85, color, 0.23 + lit * 0.46);
-    if (fighting) {
-      c.save();
-      c.scale(dir, 1);
-      for (let i = 0; i < 68; i++) {
-        const outer = size * (0.4 + rnd(i) * 1.65);
-        const dy = (rnd(i + 89) - 0.55) * 520;
-        const p = (rnd(i + 1) + t * 0.6) % 1;
-        c.globalAlpha = (0.12 + lit * 0.36) * S(p * Math.PI);
-        seg(c, outer * (0.46 + p), dy - size * 0.5, outer * (0.6 + p), dy * 1.09 - size * 0.5, color, 0.8 + rnd(i) * 2);
-      }
-      c.restore();
-    }
-    disc(c, 0, 0, size * 0.38, size * 0.026, "#070416ac");
-    c.globalAlpha = 0.58 + lit * 0.42;
-    if (dir < 0) {
-      const hurt = id === "hell:6" || id === "empty";
-      const ready = [0, 1, 2, 3, 4, 5, 6, 7, 7, 7, 8, 9, 10, 11, 0, 0];
-      const frame = ready[Math.floor(t * 6) % ready.length];
-      actor(c, a, hurt ? "guard" : "ready", hurt ? 9 : frame, 0, 0, size * (0.84 + 0.01 * S(t * 4)));
-    } else if (ally) {
-      const tall = ally === "Ivankov" || ally === "Jinbe";
-      drawAlly(c, ally, 0, 0, size * (tall ? 0.71 : 0.9), t, {
-        look: -1,
-        near: 1,
-        speech: left ? 0 : speech,
-        still: calm,
-        act: ally === "Bon Clay" ? 0.08 + 0.045 * S(t * 3) : undefined,
-      });
-    } else if (opponent !== undefined) {
-      // The axe, club or blades come up on the warning, then settle while Luffy answers.
-      const brace = fighting && !calm && !left && age > 0.42 && age < 1.56;
-      const attack = brace && [0, 4, 5, 6, 8].includes(opponent);
-      const cel = attack ? 2 : 0;
-      const recoil = attack ? S((Math.PI * (age - 0.42)) / 1.14) : 0;
-      jailer(c, a, opponent, cel, -size * 0.04 * recoil, 0, size * 0.99 * rigs[opponent][cel].scale, t, left ? 0 : speech);
-    }
+    c.globalAlpha = speaking ? 1 : 0.74;
+    c.translate(x + d * lean, bottom + answer * 6);
+    c.rotate(d * (lean * 0.002 + (calm ? 0 : 0.009 * S(t * 2.6))));
+    if (gesture && p >= 0 && p < 1.35) {
+      reaction(c, face, p > 0.95 ? (1.35 - p) * 1.8 : p, 0, 0, size + 16 * beatAt, d);
+    } else if (!speaking && hero && !happy && !hurt && !calm) {
+      closeup(c, "focus", Math.round(4 * answer + 3 * ease((age - 0.8) / 0.5)), 0, 0, size, d);
+    } else portrait(c, face, frame, 0, 0, size, d);
     c.restore();
   }
+  // Near embers travel faster than the light in the room.
+  for (let i = 0; i < 25; i++) {
+    const p = (rnd(i) + t * (0.08 + rnd(i + 24) * 0.15)) % 1;
+    const x = rnd(i + 7) * w + S(i + t) * 23;
+    c.globalAlpha = 0.72 * S(p * Math.PI);
+    disc(c, x, 435 - 410 * p, 1 + rnd(i) * 2, 1.2, danger ? "#ffc373" : "#b8f5ff");
+  }
+  c.globalAlpha = 1;
+  const fade = c.createLinearGradient(0, 310, 0, 476);
+  fade.addColorStop(0, "#05081900");
+  fade.addColorStop(1, "#04050c");
+  c.fillStyle = fade;
+  c.fillRect(0, 310, w, h - 310);
   c.restore();
 }

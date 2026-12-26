@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bodies, makeFoe, moveOf, movesOf, stagger, steady } from "../src/app/play/escape/breakout/foes";
-import { keeperMoves } from "../src/app/play/escape/breakout/keepers";
+import { keeperMoves, useMove } from "../src/app/play/escape/breakout/keepers";
+import { reels } from "../src/app/play/escape/breakout/frames";
 import { HEAL_COST, Run } from "../src/app/play/escape/breakout/run";
 import { crests, roster, world, type Crest, type Kind } from "../src/app/play/escape/breakout/world";
 
@@ -11,7 +12,7 @@ const step = (g: Run, a: Input = {}, n = 1) => {
 };
 const keepers = Object.keys(keeperMoves) as Kind[];
 const mobs = (Object.keys(roster) as Kind[]).filter((k) => !keepers.includes(k) && k !== "sphinx");
-const homes: Partial<Record<Kind, string>> = { alpha: "alpha", bull: "pit", hanny: "duo", rhino: "duo", venom: "cauldron", demon: "gates" };
+const homes: Partial<Record<Kind, string>> = { alpha: "alpha", bull: "pit", hanny: "duo", rhino: "duo", teach: "clash", venom: "cauldron", demon: "gates" };
 
 /** Face one foe on open ground in its own room, with nobody else about. */
 function duel(kind: Kind, flags: string[] = [], gap = 120) {
@@ -491,4 +492,85 @@ test("no keeper is ever out of ideas, above it or beside it, near or far", () =>
           });
           assert.ok(open.length >= 1, `${kind} phase ${phase} has nothing at ${gap}px, ${up}px up`);
         }
+});
+
+test("a pull slam draws in a grounded target once, but can be jumped or dashed", () => {
+  for (const response of ["wait", "jump", "dash", "far"] as const) {
+    const { g, e } = duel("teach", ["Dash", "clear:lift"], response === "far" ? 470 : 330);
+    const start = g.x;
+    g.grace = 0;
+    useMove(e, g, "pullSlam");
+    step(g, {}, 16);
+    assert.equal(g.x, start, "time to read the windup");
+    step(g, {}, 30);
+    assert.equal(g.hp, g.maxHP, "the pull itself is harmless");
+    if (response === "far") assert.equal(g.x, start);
+    else assert.ok(g.x > start + 130, "drawn toward the strike");
+    if (response === "jump") step(g, { jump: true, jumpHeld: true });
+    if (response === "dash") step(g, { dash: true, dir: -1 });
+    step(g, { jumpHeld: response === "jump" }, 38);
+    assert.equal(e.beat, "rest");
+    assert.equal(g.hp, g.maxHP - (response === "wait" ? 1 : 0), response);
+  }
+});
+
+test("Blackbeard locks the Black Hole warning to the floor and leaves room to escape", () => {
+  const { g, e } = duel("teach", ["clear:lift", "Dash"], 300);
+  g.grace = 0;
+  e.hp = e.max / 2;
+  step(g);
+  assert.equal(e.phase, 2);
+  assert.equal(e.act, "roar");
+  useMove(e, g, "blackHole");
+  const target = g.x;
+  step(g, { dir: 1 }, 30);
+  step(g, {}, 30);
+  const hole = g.bolts.find(b => b.kind === "vortex");
+  assert.ok(hole && !hole.friendly && !hole.parry);
+  assert.equal(hole.x, target);
+  assert.ok(Math.abs(g.x - target) > hole.r);
+  assert.equal(g.hp, g.maxHP);
+});
+
+test("Blackbeard releases darkness and three pieces of wreckage from his palm on either side", () => {
+  for (const face of [-1, 1]) for (const act of ["darkShot", "liberation"]) {
+    const { g, e } = duel("teach", ["clear:lift"], 330);
+    if (face > 0) [e.x, g.x] = [g.x, e.x];
+    e.phase = 2;
+    g.grace = 0;
+    useMove(e, g, act);
+    const reel = reels.teach!, clip = act === "darkShot" ? "cast" : "liberation";
+    const frames = reel.clips[clip]!.live!;
+    const seen = new Set();
+    for (let i = 0; i < 95; i++) {
+      step(g);
+      for (const b of g.bolts) {
+        if (b.owner !== e || seen.has(b)) continue;
+        seen.add(b);
+        assert.equal(e.beat, "live");
+        assert.equal(b.part, "hand");
+        assert.equal(b.kind, act === "darkShot" ? "shade" : "wreckage");
+        assert.equal(Math.sign(b.dx), face);
+        const [, , , , , , x, y] = reel.cels[frames[Math.floor(e.clock / e.span * frames.length)]];
+        assert.ok(Math.abs(b.x - b.dx * b.age - (e.x + face * x)) < 0.01);
+        assert.ok(Math.abs(b.y - b.dy * b.age - (e.y + y)) < 0.01);
+      }
+    }
+    assert.equal(seen.size, act === "darkShot" ? 1 : 3);
+    assert.equal(g.hp, g.maxHP - 1);
+  }
+});
+
+test("missing a charge into the wall knocks Blackbeard down before he gets back up", () => {
+  const { g, e } = duel("teach", ["clear:lift"], 280);
+  g.invuln = 5;
+  g.x = world.arenaById.clash.x + 40;
+  e.x = g.x + 250;
+  useMove(e, g, "rush");
+  step(g, {}, 68);
+  assert.equal(e.act, "down");
+  step(g, {}, 63);
+  assert.equal(e.act, "rise");
+  step(g, {}, 54);
+  assert.equal(e.act, "walk");
 });

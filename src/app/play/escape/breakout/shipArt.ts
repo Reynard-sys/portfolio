@@ -1,24 +1,24 @@
 import type { Pen } from "../cel";
-import { pool } from "../prisonArt";
+import { makeOffscreenCanvas, pool } from "../prisonArt";
 import { clamp, type Run } from "./run";
-import { cloud, lick, paint, path, poly, puff, smooth, unit, type V } from "./shotArt";
+import { path, unit, type V } from "./shotArt";
 
 /*
- * The seized Navy cutter: at anchor behind the pier through the last fight, alongside once the gates are won,
+ * The seized Marine warship: at anchor behind the pier through the last fight, alongside once the gates are won,
  * and away with everybody on deck. The whole ending is timed from here, in seconds since it began,
  * so the leaps and the landings can never disagree about where the ship is.
  */
-const SCENE = 3.8, SAIL = 2.6, SIZE = 1.9;
+const SCENE = 3.8, SAIL = 2.6;
 /** Seconds into the ending, or -1 before it. It holds its last moment behind the results. */
 export const sceneTime = (g: Run) => (g.ending ? SCENE - Math.max(0, g.ending) : -1);
 /** When each of them jumps, and how long they are in the air. The hero is always last. */
 export const FLIGHT = 0.68, heroGo = 1.72;
 export const crewGo = (i: number) => 0.6 + (5 - i) * 0.17;
-/** How big anyone looks on deck, next to the pier. */
-export const FAR = 0.82;
 
-type Berth = { x: number; y: number; tilt: number; pace: number; far: number };
+type Berth = { x: number; y: number; tilt: number; pace: number; far: number; scale: number };
 const berths = new WeakMap<Run, Berth>();
+/** Apply the same perspective to a jumper and the deck they land on. */
+export const deckScale = (g: Run) => 0.82 * (berths.get(g)?.scale ?? 1);
 const soft = (k: number) => { const u = unit(k); return u * u * (3 - 2 * u); };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
@@ -27,9 +27,12 @@ export function moor(g: Run, w: number, t: number): Berth {
   const s = sceneTime(g), beat = t + Math.max(0, s), away = Math.max(0, s - SAIL);
   // At anchor it drifts a little slower than the pier. Then it comes alongside.
   const anchor = 8158 + g.camX * 0.1 + Math.sin(t * 0.2) * 18;
-  const side = clamp(g.x + 125, g.camX + Math.min(240, w * 0.4), g.camX + w - Math.min(250, w * 0.4));
+  const scale = Math.min(1, w / 520);
+  // Accelerate in world space. The camera follows at the bow when the screen is narrow.
+  const side = clamp(g.x + 125 + away * away * 230, g.camX + 240 * scale, g.camX + w - 250 * scale);
   const b = {
-    x: mix(anchor, side, s < 0 ? 0 : soft(s / 0.8)) + away * away * 230,
+    scale,
+    x: mix(anchor, side, s < 0 ? 0 : soft(s / 0.8)),
     y: 542 + Math.sin(beat * 1.4) * 3,
     tilt: Math.sin(beat * 1.1) * 0.008 - soft(away / 0.6) * 0.035,
     far: s < 0 ? 1 : 1 - soft(s / 0.7),
@@ -53,139 +56,135 @@ export function swell(c: Pen, x: number, w: number, floor: number, t: number) {
   c.fillStyle = "#0e2c45";
   c.fill(path((p) => crest(p, floor - 5, 1.3)));
 }
-/** The top of the rail, in the ship's own units. */
-const rail = (x: number) => (x < 56 ? -13 - 8 * ((x + 24) / 80) ** 2 * (x < -24 ? 1 : 0.2) : -13.2 - ((x - 56) / 56) ** 1.4 * 17);
-/** Six places from the stern forward, and his own on top of the bowsprit. World units, soles on the deck. */
-export function seat(g: Run, i: number): V {
-  const b = berths.get(g) ?? moor(g, 960, g.time), lx = i > 5 ? 115 : -84 + i * 34, ly = i > 5 ? -46 : rail(lx) + 3;
-  return [b.x + (lx * Math.cos(b.tilt) - ly * Math.sin(b.tilt)) * SIZE, b.y + (lx * Math.sin(b.tilt) + ly * Math.cos(b.tilt)) * SIZE];
+// Coordinates on the 1150 × 720 ship drawing. The origin travels along the waterline.
+const SCALE = 0.42, CENTER = 575, WATER = 626;
+const stations = [273, 412, 478, 544, 702, 852];
+
+/** Same landing marks for the cutscenes and the playable pier. The hero stands on the forecastle. */
+export function deckSpot(i: number): V {
+  const bow = i === stations.length;
+  return [((bow ? 1060 : stations[i]) - CENTER) * SCALE, ((bow ? 395 : 518) - WATER) * SCALE];
 }
 
-/** 1 while it lies out in the rain behind the fight, 0 once it is the thing to look at. */
-let haze = 0;
-const dimmed = new Map<string, string>();
-/** Every colour of the ship goes through the night air first. */
-function air(color: string) {
-  const step = Math.round(haze * 12), key = color + step;
-  if (!step) return color;
-  let out = dimmed.get(key);
-  if (!out) {
-    const n = parseInt(color.slice(1), 16), k = (step / 12) * 0.62;
-    dimmed.set(key, (out = `rgb(${Math.round(mix(n >> 16, 34, k))},${Math.round(mix((n >> 8) & 255, 46, k))},${Math.round(mix(n & 255, 84, k))})`));
+export function seat(g: Run, i: number): V {
+  const b = berths.get(g) ?? moor(g, 960, g.time), [x, y] = deckSpot(i);
+  return [b.x + (x * Math.cos(b.tilt) - y * Math.sin(b.tilt)) * b.scale, b.y + (x * Math.sin(b.tilt) + y * Math.cos(b.tilt)) * b.scale];
+}
+
+export type ShipArt = { hull: HTMLImageElement; spray: HTMLImageElement };
+
+export function loadShipArt(): ShipArt {
+  function sheet(name: string) {
+    const image = new Image();
+    image.decoding = "async";
+    image.src = `/arcade/escape/story/${name}.webp`;
+    return image;
   }
-  return out;
+  return { hull: sheet("warship"), spray: sheet("wake") };
 }
-const INK = "#120c16";
-const live = (c: Pen, make: (p: Path2D) => void, fill: string, line = 0.9) => paint(c, path(make), air(fill), line, "", air(INK));
-function sail(c: Pen, x: number, top: number, w: number, h: number, fat: number) {
-  const cloth = path((p) => {
-    p.moveTo(x - w, top);
-    p.lineTo(x + w, top);
-    p.quadraticCurveTo(x + w + fat, top + h * 0.5, x + w * 1.08, top + h);
-    p.quadraticCurveTo(x + fat * 0.7, top + h - 5, x - w * 1.08, top + h);
-    p.quadraticCurveTo(x - w + fat * 0.8, top + h * 0.5, x - w, top);
-    p.closePath();
-  });
-  paint(c, cloth, air("#e4d8bd"), 0.9, "", air(INK));
-  c.save();
-  c.clip(cloth);
-  c.fillStyle = air("#a99c92");
-  c.fill(path((p) => { p.moveTo(x - w * 1.2, top); p.lineTo(x - w * 0.62, top); p.quadraticCurveTo(x - w * 0.55 + fat, top + h * 0.5, x - w * 0.7, top + h); p.lineTo(x - w * 1.3, top + h); }));
-  c.fillStyle = air("#c9bca6");
-  c.fillRect(x - w * 1.2, top, w * 2.6, 3);
-  c.restore();
-  live(c, (p) => p.roundRect(x - w - 4, top - 2, w * 2 + 8, 3, 1.4), "#6b4128", 0.7);
+
+// Only the distant ship wears the rain haze. Bake it once at the size needed behind the fight.
+const mist = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+function inRain(img: HTMLImageElement) {
+  const cached = mist.get(img);
+  if (cached) return cached;
+  const layer = makeOffscreenCanvas(920, 576), g = layer?.getContext("2d");
+  if (!layer || !g) return img;
+  g.drawImage(img, 0, 0, layer.width, layer.height);
+  g.globalCompositeOperation = "source-atop";
+  const veil = g.createLinearGradient(0, 0, 0, layer.height);
+  veil.addColorStop(0, "#28255188");
+  veil.addColorStop(1, "#164472aa");
+  g.fillStyle = veil;
+  g.fillRect(0, 0, layer.width, layer.height);
+  mist.set(img, layer);
+  return layer;
 }
-/** A naval ensign on the wind-filled mainsail. */
-function ensign(c: Pen, x: number, y: number) {
+
+/** The signal streams aft. Its free end rises as the ship gathers speed. */
+function pennant(c: Pen, t: number, pace: number, far: number) {
+  const length = 94 + pace * 30, phase = Math.floor(t * 12) * 0.55;
   c.save();
-  c.translate(x, y);
-  c.fillStyle = c.strokeStyle = air("#183a61");
-  c.lineWidth = 2;
+  c.translate(608, 16);
+  c.strokeStyle = "#301d27";
+  c.lineWidth = 5;
   c.beginPath();
-  for (const side of [-1, 1]) {
-    c.moveTo(0, 0);
-    c.quadraticCurveTo(side * 7, -14, side * 20, -7);
-    c.quadraticCurveTo(side * 6, -10, 0, 3);
+  c.moveTo(0, 0);
+  c.lineTo(0, -47);
+  c.stroke();
+  c.fillStyle = "#e9a464";
+  c.fillRect(-1, -47, 2, 47);
+  const edge = (i: number) => (i / 12) * (14 - 20 * pace + Math.sin(phase - i * 0.51) * 14);
+  c.beginPath();
+  for (let i = 0; i <= 12; i++) c.lineTo(-length * i / 12, -43 + edge(i));
+  c.lineTo(-length * 0.72, -29 + edge(9));
+  for (let i = 12; i >= 0; i--) c.lineTo(-length * i / 12, -14 + edge(i));
+  c.closePath();
+  c.lineWidth = 2.2;
+  c.lineJoin = "round";
+  c.stroke();
+  const silk = c.createLinearGradient(0, 0, -length, 0);
+  for (let i = 0; i <= 12; i++) {
+    const fold = Math.cos(phase - i * 0.51);
+    silk.addColorStop(i / 12, `hsl(355 67% ${35 + fold * 11 - far * 10}%)`);
   }
+  c.fillStyle = silk;
   c.fill();
-  c.font = "900 8px Georgia, serif";
-  c.textAlign = "center";
-  c.fillText("MARINE", 0, 12);
+  c.beginPath();
+  for (let i = 0; i <= 12; i++) c.lineTo(-length * i / 12, -42 + edge(i));
+  c.lineWidth = 1.8;
+  c.strokeStyle = "#ffb37e9c";
+  c.stroke();
   c.restore();
 }
-/** Draws the ship, with `aboard` painting whoever is on deck behind its rail and `atBow` whoever sits on the bow. The pen is in world units. */
-export function drawShip(c: Pen, b: Berth, t: number, aboard: () => void, atBow: () => void) {
-  haze = b.far;
-  const place = (draw: () => void) => {
+
+/** The crew is painted between the rigging and the near gunwale. All callbacks use world coordinates. */
+export function drawShip(c: Pen, art: ShipArt, b: Berth, t: number, aboard: () => void, atBow: () => void) {
+  const { hull } = art;
+  if (!hull.naturalWidth) return;
+  const place = () => {
     c.save();
     c.translate(b.x, b.y);
     c.rotate(b.tilt);
-    c.scale(SIZE, SIZE);
-    draw();
-    c.restore();
+    c.scale(SCALE * b.scale, SCALE * b.scale);
+    c.translate(-CENTER, -WATER);
+    c.imageSmoothingQuality = "high";
   };
-  const wave = Math.sin(t * 2.3), fat = 4 + b.pace * 9 + wave * 0.8;
-  place(() => {
-    for (const [x, top] of [[-52, -112], [22, -132]]) live(c, (p) => p.roundRect(x - 2, top, 4, -top - 6, 1), "#6b4128", 0.8);
-    // Pennant, then canvas
-    live(c, (p) => lick(p, 22, -129, Math.PI + Math.sin(t * 3) * 0.12, 24 + b.pace * 6, 4.4, Math.sin(t * 5) * 4, 0.3), "#c22f2c", 0.7);
-    sail(c, -52, -108, 21, 44, fat * 0.8);
-    sail(c, 22, -120, 32, 62, fat);
-    ensign(c, 22 + fat * 0.75, -94);
-    live(c, (p) => { p.moveTo(50, -116); p.quadraticCurveTo(74 + fat, -72, 104, -38); p.quadraticCurveTo(72, -52, 62, -54); p.closePath(); }, "#cfc2a8", 0.8);
-    // Elevated quarterdeck and signal mast
-    live(c, (p) => poly(p, [[-109, -41], [-70, -41], [-71, -12], [-106, -14]]), "#ddd9cc");
-    for (let i = 0; i < 4; i++) live(c, (p) => p.rect(-104 + i * 8, -37, 6, 7), "#254770");
-    live(c, (p) => p.rect(-112, -44, 44, 4), "#274974");
-    for (const x of [-106, -95, -84, -73]) live(c, (p) => p.rect(x, -51, 1, 7), "#ddd9cc");
-    live(c, (p) => p.rect(-107, -52, 36, 1), "#ddd9cc");
-  });
+  place();
+  pennant(c, t, b.pace, b.far);
+  if (b.far < 1) c.drawImage(hull, 0, 0, 1150, 720);
+  if (b.far > 0) {
+    const alpha = c.globalAlpha;
+    c.globalAlpha *= b.far;
+    c.drawImage(inRain(hull), 0, 0, 1150, 720);
+    c.globalAlpha = alpha;
+  }
+  for (const x of [58, 168]) {
+    const radius = 31 + 3 * Math.sin(t * 4 + x);
+    pool(c, x, 358, radius, radius, "#ffac4466");
+  }
+  c.restore();
   aboard();
-  place(() => {
-    const hull = path((p) => {
-      p.moveTo(-112, -24);
-      p.quadraticCurveTo(-60, -11, 0, -12);
-      p.quadraticCurveTo(66, -10, 112, -31);
-      p.quadraticCurveTo(104, 12, 72, 28);
-      p.lineTo(-82, 28);
-      p.quadraticCurveTo(-104, 8, -112, -24);
-      p.closePath();
-    });
-    paint(c, hull, air("#e3dccf"), 1, "", air(INK));
+  place();
+  if (!b.far) {
+    // Cover the soles without repainting the shrouds behind the crew.
     c.save();
-    c.clip(hull);
-    c.fillStyle = air("#24456e");
-    c.fill(path((p) => { p.moveTo(-120, 2); p.quadraticCurveTo(0, 14, 112, -4); p.lineTo(112, 40); p.lineTo(-120, 40); }));
-    c.strokeStyle = air("#2c1716");
-    c.lineWidth = 0.7;
     c.beginPath();
-    for (const y of [-3, 5, 13, 21]) { c.moveTo(-116, y - 8); c.quadraticCurveTo(0, y + 6, 112, y - 14); }
-    c.stroke();
-    c.strokeStyle = air("#5080a0");
-    c.lineWidth = 3.4;
-    c.beginPath();
-    c.moveTo(-112, -22);
-    c.quadraticCurveTo(-60, -9, 0, -10);
-    c.quadraticCurveTo(66, -8, 112, -29);
-    c.stroke();
+    c.rect(240, 514, 680, 42);
+    c.clip();
+    c.drawImage(hull, 0, 0, 1150, 720);
     c.restore();
-    for (const x of [-60, -24, 12, 46]) {
-      live(c, (p) => p.ellipse(x, 1, 4.2, 4.2, 0, 0, 7), "#5080a0", 0.7);
-      c.fillStyle = air("#26121a");
-      c.fill(path((p) => p.ellipse(x, 1, 2.6, 2.6, 0, 0, 7)));
-    }
-    live(c, (p) => poly(p, [[88,-22],[101,-46],[127,-46],[126,-39],[115,-38],[104,-10]]), "#315980");
-    live(c, (p) => p.rect(100, -48, 28, 4), "#ffe4a1");
-    for (const x of [-75, -39, -3, 31, 65]) {
-      live(c, (p) => p.rect(x, -9, 13, 7), "#172237");
-      live(c, (p) => p.ellipse(x + 7, -4, 4, 4, 0, 0, 7), "#5b6176");
-    }
-    if (b.pace > 0.02) {
-      const k = b.pace;
-      cloud(c, [0, 1, 2, 3, 4].map((i) => [-84 - i * 17 * k, 6 - (i % 2) * 3, (9 - i * 1.3) * k] as const), 0.9);
-      cloud(c, [0, 1, 2].map((i) => [84 + i * 9, 5 - i * 5 - Math.abs(Math.sin(t * 9 + i)) * 3, (7.5 - i * 1.8) * k] as const), 0.9);
-    }
-  });
+  }
+  // Twelve drawings, with the stern trailing the bow by half a cycle.
+  if (art.spray.naturalWidth && b.pace > 0) {
+    c.globalAlpha *= b.pace;
+    const frame = Math.floor(t * 15) % 12;
+    const foam = (i: number, x: number, width: number) => {
+      c.drawImage(art.spray, (i % 3) * 256, Math.floor(i / 3) * 102, 256, 102, x, WATER - width * 0.35, width, width * 0.4);
+    };
+    foam(frame, 825, 300);
+    foam((frame + 6) % 12, -148, 250);
+  }
+  c.restore();
   atBow();
 }
