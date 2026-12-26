@@ -4,8 +4,8 @@ import { Late } from "./late";
 
 export const planks = {
   rounds: 3,
-  cols: 8,
-  rows: 5,
+  cols: 7,
+  rows: 6,
   /** Seconds to cross one plank, and the pause before a held stick takes the next. */
   step: 0.15,
   /** Seconds a plank carries someone standing still: at the start of a round, and late in it. */
@@ -46,7 +46,7 @@ export type Hopper = {
   stun: number;
 };
 const hopper = (side: Side): Hopper => {
-  const x = side ? planks.cols - 2 : 1, y = 2;
+  const x = side ? planks.cols - 2 : 1, y = side ? 3 : 2;
   return { x, y, fromX: x, fromY: y, act: "stand", t: 0, id: 0, fx: side ? -1 : 1, fy: 0, cool: 0, spring: 0, stun: 0 };
 };
 export const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
@@ -81,7 +81,7 @@ export class Planks extends Bout {
     this.deck = Array.from({ length: planks.cols * planks.rows }, () => ({ life: 1, iron: false, wear: 0, doom: 0, wave: 0, gone: false, goneAt: 0 }));
     // Four iron-bound planks, mirrored through the middle so neither end is richer.
     for (let made = 0; made < 2;) {
-      const x = 1 + Math.floor(this.random() * 3), y = Math.floor(this.random() * planks.rows), a = this.at(x, y)!, b = this.at(planks.cols - 1 - x, planks.rows - 1 - y)!;
+      const x = Math.floor(this.random() * 3), y = Math.floor(this.random() * planks.rows), a = this.at(x, y)!, b = this.at(planks.cols - 1 - x, planks.rows - 1 - y)!;
       if (a.iron || (x === 1 && y === 2)) continue;
       for (const p of [a, b]) { p.iron = true; p.life = 2; }
       made++;
@@ -216,6 +216,11 @@ export class Planks extends Bout {
     }
     return 0;
   }
+  /** Where a push sends them. The lip of the deck catches a long slide, so it is gaps that kill, and standing on the last plank. */
+  slide(x: number, y: number, dx: number, dy: number, far: number = planks.shove.push) {
+    const n = far > 1 && !this.at(x + dx * far, y + dy * far) && this.floor(x + dx, y + dy) ? 1 : far;
+    return { x: x + dx * n, y: y + dy * n };
+  }
   private shove(side: Side) {
     const m = this.men[side], foe = this.men[other(side)], n = foe.act === "leap" || foe.act === "fall" ? 0 : this.reach(m, foe);
     m.cool = planks.shove.recover + planks.shove.cooldown;
@@ -247,7 +252,8 @@ export class Planks extends Bout {
     const m = this.men[side];
     if (!dx && !dy) dx = side ? 1 : -1;
     m.stun = 0;
-    this.go(side, m.x + dx * far, m.y + dy * far, "pushed");
+    const to = this.slide(m.x, m.y, dx, dy, far);
+    this.go(side, to.x, to.y, "pushed");
     m.fx = -dx; m.fy = -dy;
   }
   private fall(side: Side) {
@@ -282,6 +288,8 @@ export class PlanksMind extends Mind<Planks> {
   private ready = 0;
   private stay = 0.4;
   private flee = 0;
+  /** How close to the crack they let it get. Now and then a rookie forgets to look down. */
+  private margin = 0.3;
 
   constructor(bout: Planks, side: Side, skill: number, temper: Temper, seed: string) {
     super(bout, side, skill, temper, seed);
@@ -304,8 +312,8 @@ export class PlanksMind extends Mind<Planks> {
   }
   /** A step is only as good as the one after it. Seeing that far is what separates a captain. */
   private ahead(x: number, y: number, foe: Hopper) {
-    const now = this.worth(x, y, foe), me = this.bout.men[this.side], from = this.bout.at(me.x, me.y)!;
-    if (now < -10 || !this.knows(0.1, 1)) return now;
+    const { skill } = this, now = this.worth(x, y, foe), me = this.bout.men[this.side], from = this.bout.at(me.x, me.y)!;
+    if (now < -10 || !this.chance(skill * skill)) return now;
     const was = from.doom;
     if (from.life <= 1) from.doom = 1;
     let next = -20;
@@ -316,7 +324,7 @@ export class PlanksMind extends Mind<Planks> {
   private worth(x: number, y: number, foe: Hopper) {
     const { bout, skill } = this, p = bout.at(x, y);
     if (!p || p.gone) return -99;
-    const mine = this.spread(x, y, Math.round(mix(3, 11, skill))), theirs = this.spread(foe.x, foe.y, 11);
+    const mine = this.spread(x, y, Math.round(mix(2, 11, Math.sqrt(skill)))), theirs = this.spread(foe.x, foe.y, 11);
     let room = 0;
     // Floor I can reach first is mine. That is the whole game; a rookie only counts what is close.
     for (const [key, d] of mine) { const q = theirs.get(key); room += q === undefined || d < q ? 1 : d === q ? 0.5 : mix(0.8, 0.1, skill); }
@@ -328,11 +336,14 @@ export class PlanksMind extends Mind<Planks> {
     const dx = x - foe.x, dy = y - foe.y;
     if ((!dx || !dy) && Math.abs(dx + dy) <= planks.shove.reach && !foe.cool) {
       const sx = Math.sign(dx), sy = Math.sign(dy);
-      if (!bout.floor(x + sx * 2, y + sy * 2)) value -= 7 * skill;
+      const to = bout.slide(x, y, sx, sy);
+      if (!bout.floor(to.x, to.y)) value -= 7 * skill;
     }
     // On the line with my shoulder ready and a gap behind them is how you win.
-    if ((!dx || !dy) && Math.abs(dx + dy) <= planks.shove.reach && this.bout.men[this.side].cool < 0.3)
-      value += (bout.floor(foe.x - Math.sign(dx) * 2, foe.y - Math.sign(dy) * 2) ? 1 : 6) * mix(0.3, 1, skill) * (0.5 + this.temper.bold);
+    if ((!dx || !dy) && Math.abs(dx + dy) <= planks.shove.reach && this.bout.men[this.side].cool < 0.3) {
+      const to = bout.slide(foe.x, foe.y, -Math.sign(dx), -Math.sign(dy));
+      value += (bout.floor(to.x, to.y) ? 1 : 6) * mix(0.3, 1, skill) * (0.5 + this.temper.bold);
+    }
     return value;
   }
   protected plan() {
@@ -347,13 +358,14 @@ export class PlanksMind extends Mind<Planks> {
     }
     const foe = this.eyes.see(this.lag);
     // Arms going back with me on the line: get off it.
-    if (foe.act === "wind" && this.notice("wind", foe.id) && this.knows(0.35, 0.9)) {
+    if (foe.act === "wind" && this.notice("wind", foe.id) && this.chance(mix(0.2, 0.97, Math.sqrt(skill)))) {
       const dx = me.x - foe.x, dy = me.y - foe.y;
       if ((!dx || !dy) && Math.abs(dx + dy) <= planks.shove.reach) { this.flee = this.clock + 0.35; this.ready = Math.min(this.ready, this.clock + mix(0.09, 0.0, skill)); }
     }
     if (me.act !== "stand" && me.act !== "slip") {
       if (me.act !== "wind") { this.pad.x = this.pad.y = 0; }
       this.ready = Math.max(this.ready, this.clock + 0.02);
+      if (this.notice("landed", me.id)) this.margin = this.chance(0.13 * (1 - skill) ** 2) ? 0.02 : mix(0.44, 0.28, skill);
       this.stay = bout.bear(side) * mix(0.12, 0.68, Math.sqrt(skill) * 0.7 + temper.patient * 0.3) * (0.75 + this.random() * 0.5);
       return;
     }
@@ -365,11 +377,11 @@ export class PlanksMind extends Mind<Planks> {
       this.ready = this.clock + mix(0.17, 0.05, skill) * (0.7 + 0.6 * this.random());
     };
     // Shove when it drops them, or when they have dawdled.
-    if (!fleeing && !me.cool && me.act === "stand" && left > planks.shove.wind + 0.12 && foe.act !== "leap") {
+    if (!fleeing && !me.cool && me.act === "stand" && left > mix(0.4, 0.88, Math.sqrt(skill)) && foe.act !== "leap") {
       const dx = foe.x - me.x, dy = foe.y - me.y, n = Math.abs(dx) + Math.abs(dy), sx = Math.sign(dx), sy = Math.sign(dy);
       if ((!dx || !dy) && n && bout.reach({ ...me, fx: sx, fy: sy }, foe) === n) {
-        const drops = !bout.floor(foe.x + sx * 2, foe.y + sy * 2);
-        if (this.notice("line", foe.id * 7 + me.id) && !(foe.act === "wind" && this.knows(0.3, 0.95)) && this.chance(drops ? mix(0.35, 0.95, skill) : 0.15 + 0.5 * temper.bold)) {
+        const to = bout.slide(foe.x, foe.y, sx, sy), drops = !bout.floor(to.x, to.y);
+        if (this.notice("line", foe.id * 7 + me.id) && !(foe.act === "wind" && this.knows(0.3, 0.95)) && this.chance(drops ? mix(0.2, 0.95, Math.sqrt(skill)) : (0.25 + 0.6 * temper.bold) * mix(0.45, 1, Math.sqrt(skill)))) {
           this.pad.x = sx; this.pad.y = sy;
           this.after(0.02, () => this.tap("a"));
           this.after(0.12, () => { this.pad.x = this.pad.y = 0; });
@@ -379,18 +391,18 @@ export class PlanksMind extends Mind<Planks> {
     }
     const hurry = fleeing || here.wave > 0 || here.gone;
     // A careful pirate wrings each plank dry before moving on. A rookie fidgets.
-    if (!hurry && here.wear < Math.min(this.stay, bout.bear(side) - mix(0.42, 0.3, skill)) && left > 0.3) return;
+    if (!hurry && here.wear < Math.min(this.stay, bout.bear(side) - this.margin) && left > this.margin) return;
     let best = -1e9, pick: [number, number, boolean] | null = null;
     for (const [dx, dy] of ways) {
       const x = me.x + dx, y = me.y + dy;
       if (bout.floor(x, y) && !(foe.x === x && foe.y === y)) {
-        let v = this.ahead(x, y, foe) + this.random() * mix(13, 0.7, Math.sqrt(skill));
+        let v = this.ahead(x, y, foe) + this.random() * mix(14, 0.4, skill ** 0.65);
         if (fleeing && (x === foe.x || y === foe.y)) v -= 9;
         if (v > best) { best = v; pick = [dx, dy, false]; }
       }
       if (!me.spring && bout.floor(me.x + dx * 2, me.y + dy * 2) && !(foe.x === me.x + dx * 2 && foe.y === me.y + dy * 2)) {
         // The leap is a way out: only worth spending when it is clearly better.
-        const v = this.ahead(me.x + dx * 2, me.y + dy * 2, foe) - mix(1, 5, skill) + this.random() * mix(13, 0.7, Math.sqrt(skill));
+        const v = this.ahead(me.x + dx * 2, me.y + dy * 2, foe) - mix(1, 5, skill) + this.random() * mix(14, 0.4, skill ** 0.65);
         if (v > best) { best = v; pick = [dx, dy, true]; }
       }
     }

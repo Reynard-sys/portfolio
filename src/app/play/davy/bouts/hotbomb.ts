@@ -8,12 +8,18 @@ export const deck = {
   run: 345,
   /** The bomb is heavy: whoever carries it can be caught. */
   carry: 262,
-  wind: 0.14,
+  wind: 0.08,
+  /** Holding A past wind ramps throw distance from short toss to full-deck arc. */
+  charge: 0.36,
+  throwMin: 115,
+  throwMax: 620,
   blasts: 3,
-  purse: 120,
+  purse: 145,
+  /** Gold spilled when a blast catches you. */
+  spill: 18,
   /** Gold a second while holding: cool, in the red, and while it swells. */
   pay: [7, 14, 24],
-  swat: { from: 0.09, live: 0.16, rest: 0.27, reach: 112 },
+  swat: { from: 0.09, live: 0.16, rest: 0.27, reach: 114 },
   arm: { live: 0.24, rest: 0.26 },
   stolen: 0.42,
   stagger: 0.75,
@@ -23,6 +29,11 @@ export const deck = {
   swell: 0.75,
   clock: 75,
 } as const;
+
+/** Distance a throw covers for a given wind-up duration. Shared with the scene's aiming arc. */
+export function throwDist(windTime: number) {
+  return mix(deck.throwMin, deck.throwMax, sat((windTime - deck.wind) / deck.charge));
+}
 
 export type Act = "free" | "swat" | "arm" | "wind" | "rest" | "stagger" | "blown" | "win";
 export class Sailor {
@@ -68,6 +79,8 @@ export type Bomb = {
   most: number;
   swell: number;
   moves: number;
+  /** Increments on every throw or swat so watchers can tell distinct flights apart. */
+  flight: number;
 };
 
 export class HotBomb extends Bout {
@@ -106,7 +119,7 @@ export class HotBomb extends Bout {
       most = safe + mix(2.4, 1.5, k);
     this.count++;
     this.hiddenEnd = mix(safe + 0.15, most, this.random()) + deck.swell;
-    this.bomb = { state: "drop", x, h: 420, a: x, b: x, t: 0, time: 0.75, peak: 0, from: 420, owner: null, by: null, age: 0, safe, most, swell: 0, moves: 0 };
+    this.bomb = { state: "drop", x, h: 420, a: x, b: x, t: 0, time: 0.75, peak: 0, from: 420, owner: null, by: null, age: 0, safe, most, swell: 0, moves: 0, flight: 0 };
     this.cue("light", { x });
   }
 
@@ -143,13 +156,19 @@ export class HotBomb extends Bout {
       case "wind":
         m.face = foe.x >= m.x ? 1 : -1;
         if (!mine) return m.set("free");
-        // Holding the throw is a threat you can walk around with.
+        // Pressing B cancels the throw as a feint to bait an early swat.
+        if (m.t > 0.06 && this.pressed(m.side, "b", 0.08)) {
+          m.set("rest", 0.12);
+          this.cue("feint", { side: m.side, x: m.x });
+          return;
+        }
+        // Holding A charges throw distance while shuffling slowly.
         if (m.t > deck.wind && pad.a) {
-          go(deck.carry * 0.55);
+          go(deck.carry * 0.48);
           m.face = foe.x >= m.x ? 1 : -1;
         }
         if (m.t >= deck.wind && !pad.a) {
-          this.send(m, foe.x + steer * 150, false);
+          this.send(m, m.x + m.face * throwDist(m.t), false);
           m.set("rest", 0.18);
         }
         return;
@@ -193,9 +212,9 @@ export class HotBomb extends Bout {
       this.stop(0.09);
       return;
     }
-    if (b.owner !== null || b.state === "drop" || b.by === m.side && b.state === "fly") return;
+    if (b.owner !== null || b.state === "drop" || (b.by === m.side && b.state === "fly")) return;
     const gap = (b.x - m.x) * m.face;
-    if (gap < -34 || gap > deck.swat.reach || b.h > 205) return;
+    if (gap < -34 || gap > deck.swat.reach || b.h > 220) return;
     m.done = true;
     b.moves++;
     this.send(m, foe.x, true);
@@ -213,12 +232,13 @@ export class HotBomb extends Bout {
       land = clamp(to, deck.edge, deck.wide - deck.edge),
       far = Math.abs(land - m.x);
     // Long enough to be answered at any range, and a little shorter with every swat.
-    b.time = Math.max(0.46, (0.44 + far * 0.0006) * 0.94 ** b.moves);
+    b.time = Math.max(0.46, (swat ? 0.4 + far * 0.0005 : 0.44 + far * 0.0006) * 0.94 ** b.moves);
     b.a = m.x + m.face * 30;
     b.from = 118;
     b.b = land;
-    b.peak = 90 + far * 0.24;
+    b.peak = swat ? 62 + far * 0.16 : 92 + far * 0.24;
     b.t = 0;
+    b.flight++;
     b.state = "fly";
     b.owner = null;
     b.by = m.side;
@@ -253,7 +273,7 @@ export class HotBomb extends Bout {
       if (k < 1) return;
       if (b.state === "fly" && b.by !== null) {
         const foe = this.men[other(b.by)];
-        if (Math.abs(foe.x - b.x) < deck.touch + 20 && foe.act !== "blown") return this.take(foe, "stuck");
+        if (Math.abs(foe.x - b.x) < deck.touch + 22 && foe.act !== "blown") return this.take(foe, "stuck");
       }
       b.state = "lie";
       b.t = 0;
@@ -275,6 +295,7 @@ export class HotBomb extends Bout {
     this.wait = 1.05;
     for (const m of hurt) {
       this.score[other(m.side)]++;
+      m.gold = Math.max(0, m.gold - deck.spill);
       const way = Math.sign(m.x - b.x) || -m.face;
       m.vx = way * 420;
       m.set("blown", 0.85);
@@ -284,8 +305,15 @@ export class HotBomb extends Bout {
       over = p >= deck.blasts || q >= deck.blasts;
     this.stop(over ? 0.2 : 0.12);
     this.cue("blow", { x: b.x, y: b.h, power: over ? 1 : 0.7, side: hurt.length === 1 ? hurt[0].side : undefined, text: hurt.length === 2 ? "both" : hurt.length ? "one" : "none" });
-    if (over) return this.finish(p === q ? (this.men[0].gold >= this.men[1].gold ? 0 : 1) : p > q ? 0 : 1, `${p}–${q} in blasts`);
-    if (this.clock <= 0) this.finish(this.men[0].gold + 25 * p >= this.men[1].gold + 25 * q ? 0 : 1, "Richer at the bell");
+    if (over) {
+      const winner: Side = p !== q ? (p > q ? 0 : 1) : this.men[0].gold !== this.men[1].gold ? (this.men[0].gold > this.men[1].gold ? 0 : 1) : this.random() < 0.5 ? 0 : 1;
+      return this.finish(winner, `${p}–${q} in blasts`);
+    }
+    if (this.clock <= 0) {
+      const a = this.men[0].gold + 25 * p,
+        c = this.men[1].gold + 25 * q;
+      this.finish(a !== c ? (a > c ? 0 : 1) : this.random() < 0.5 ? 0 : 1, "Richer at the bell");
+    }
   }
   private finish(winner: Side, reason: string) {
     this.men[winner].set("win");
@@ -294,7 +322,7 @@ export class HotBomb extends Bout {
   }
 }
 
-type View = { x: number; act: Act; owner: Side | null; heat: number; bx: number; state: string };
+type View = { x: number; way: number; act: Act; owner: Side | null; heat: number; bx: number; state: string };
 /** Wants the bomb while it is cool and wants you to have it when it is not. */
 export class HotBombMind extends Mind<HotBomb> {
   private late = new Late<View>();
@@ -315,7 +343,7 @@ export class HotBombMind extends Mind<HotBomb> {
     const { bout, me } = this,
       b = bout.bomb,
       foe = bout.men[other(this.side)];
-    this.late.push({ x: foe.x, act: foe.act, owner: b?.owner ?? null, heat: bout.heat, bx: b?.x ?? deck.wide / 2, state: b?.state ?? "none" });
+    this.late.push({ x: foe.x, way: foe.way, act: foe.act, owner: b?.owner ?? null, heat: bout.heat, bx: b?.x ?? deck.wide / 2, state: b?.state ?? "none" });
     if (!bout.live || bout.verdict) return;
     if (!b) {
       this.want = null;
@@ -333,28 +361,41 @@ export class HotBombMind extends Mind<HotBomb> {
       gap = seen.x - me.x,
       far = Math.abs(gap),
       mine = b.owner === this.side;
-    if (foe.act === "arm" && this.notice("arm", foe.id)) this.arms = Math.min(1, this.arms + 0.3);
+    if (!mine && this.pad.a) this.pad.a = false;
+    if (seen.act === "arm" && this.notice("arm", foe.id)) this.arms = Math.min(1, this.arms + 0.3);
 
     if (mine) {
       const hot = b.age - b.safe;
-      if (this.notice("got", foe.id * 1000 + bout.count * 10 + b.moves)) this.next = Math.max(this.next, this.clock + 0.08);
-      if (me.act === "wind") return;
+      if (this.notice("got", bout.count * 100 + b.flight)) this.next = Math.max(this.next, this.clock + 0.08);
       const panic = seen.heat === 2 && seen.owner === this.side;
-      if (panic && this.notice("panic", bout.count * 10 + b.moves) && this.knows(0.55, 0.97)) return this.hurl(0);
-      if (hot > this.nerve && !this.busy && this.clock > this.next) {
-        this.next = this.clock + 0.3;
+      if (me.act === "wind") {
+        // Release immediately if it starts swelling mid-charge.
+        if (panic && this.knows(0.4, 0.98)) {
+          this.forget();
+          this.pad.a = false;
+        }
+        return;
+      }
+      if (panic && me.act === "free" && this.notice("panic", bout.count * 100 + b.flight) && this.knows(0.4, 0.98)) {
+        this.forget();
+        return this.hurl(seen.x, true);
+      }
+      if (hot > this.nerve && me.act === "free" && !this.busy && this.clock > this.next) {
+        this.next = this.clock + mix(0.36, 0.2, this.skill);
         // Close is hard to dodge, but too close catches both of you.
-        if (far > 330 && hot < this.nerve + 0.5) this.walk(seen.x);
+        if (far > mix(390, 310, this.skill) && hot < this.nerve + 0.45) this.walk(seen.x);
         else {
-          const lead = foe.way && this.knows(0.15, 0.7) ? foe.way : 0;
-          return this.hurl(lead);
+          const lead = seen.way && this.knows(0.08, 0.9) ? seen.way * mix(85, 165, this.skill) : 0;
+          return this.hurl(seen.x + lead, false);
         }
       }
-      // Cool: keep it away from them.
+      // Cool: keep it away from them; skilled carriers stiff-arm when the rival rushes into steal range.
       if (hot < 0 && far < 175 && me.act === "free" && this.clock > this.next && !this.busy) {
-        this.next = this.clock + mix(0.5, 0.26, this.skill) * (0.7 + 0.8 * this.random());
-        if (far < 150 && this.chance(mix(0.25, 0.62, this.skill) * (0.6 + 0.8 * this.temper.patient))) return this.tap("b");
-        if (this.chance(0.09 + 0.2 * this.temper.sly)) return this.hurl(gap > 0 ? -1 : 1);
+        this.next = this.clock + mix(0.58, 0.22, this.skill) * (0.7 + 0.7 * this.random());
+        const rushing = seen.way !== 0 && Math.sign(seen.way) !== Math.sign(gap || 1);
+        const wantArm = rushing ? mix(0.2, 0.88, this.skill) : mix(0.14, 0.42, this.skill);
+        if (far < 142 && this.chance(wantArm * (0.65 + 0.7 * this.temper.patient))) return this.tap("b");
+        if (this.chance(0.05 + 0.14 * this.temper.sly)) return this.hurl(seen.x - Math.sign(gap || 1) * 140, false);
       }
       if (hot < this.nerve) {
         const cornered = me.x < 130 || me.x > deck.wide - 130;
@@ -369,27 +410,32 @@ export class HotBombMind extends Mind<HotBomb> {
     this.want = null;
     // --- In the air, coming here.
     if (b.state === "fly" && b.by !== this.side) {
-      if (this.notice("fly", bout.count * 100 + b.moves * 10 + (b.t < 0.1 ? 1 : 2) + Math.round(b.a)) && !this.busy) {
+      if (this.notice("fly", bout.count * 100 + b.flight) && !this.busy) {
         const wait = this.reaction();
         const due = b.time - b.t,
           to = b.b,
-          keep = bout.heat === 0 && this.knows(0.5, 0.96);
+          keep = seen.heat === 0 && this.knows(0.42, 0.98);
         this.after(Math.min(wait, due), () => {
           if (this.bout.bomb !== b || b.state !== "fly") return;
           if (keep) return void (this.next = this.clock);
-          const left = b.time - b.t;
-          if (this.chance(mix(0.3, 0.6, this.skill) * (0.7 + 0.6 * this.temper.bold))) {
-            const slip = (this.random() + this.random() - 1) * mix(0.2, 0.09, this.skill);
-            this.after(Math.max(0, left - 0.17 + slip), () => this.tap("b"));
+          const left = b.time - b.t,
+            off = me.x - to,
+            miss = Math.abs(off),
+            swatRate = mix(0.16, 0.88, this.skill ** 1.15) * (0.75 + 0.5 * this.temper.bold);
+          // Only swat if it will actually pass within reach; otherwise stay clear of the landing spot.
+          if (miss < deck.swat.reach - 8 && this.chance(swatRate)) {
+            const slip = (this.random() + this.random() - 1) * mix(0.24, 0.035, this.skill);
+            this.after(Math.max(0, left - 0.16 + slip), () => this.tap("b"));
             this.pad.x = 0;
-          } else {
-            // Step off the landing spot; dead centre, run for the open side.
-            const off = me.x - to,
-              open = me.x < deck.wide / 2 ? 1 : -1,
-              way = Math.abs(off) < 22 ? open : Math.sign(off),
+          } else if (miss < deck.blast + 28) {
+            // Step off the landing spot and outside blast range; dead centre, run for the open side.
+            const open = me.x < deck.wide / 2 ? 1 : -1,
+              way = miss < 22 ? open : Math.sign(off),
               room = way > 0 ? deck.wide - deck.edge - me.x : me.x - deck.edge;
-            this.pad.x = room > 70 || !this.knows(0.4, 0.95) ? way : -way;
-            this.after(left + 0.3, () => (this.pad.x = 0));
+            this.pad.x = room > 80 || !this.knows(0.32, 0.96) ? way : -way;
+            this.after(left + 0.25, () => (this.pad.x = 0));
+          } else {
+            this.pad.x = 0;
           }
         });
         if (keep) this.after(wait, () => this.walk(to));
@@ -403,46 +449,49 @@ export class HotBombMind extends Mind<HotBomb> {
       if (seen.heat === 0 || (b.age - b.safe < 0.35 && this.temper.bold > 0.6)) {
         this.walk(seen.x, 60);
         if (far < deck.swat.reach + 14 && this.clock > this.next && me.act === "free") {
-          this.next = this.clock + mix(0.62, 0.34, this.skill) * (0.6 + this.random());
+          this.next = this.clock + mix(0.7, 0.26, this.skill) * (0.6 + this.random());
           // Someone who always blocks can be waited out.
-          if (seen.act === "arm" || (this.arms > 0.5 && this.knows(0.1, 0.7) && this.chance(0.5))) {
+          if (seen.act === "arm" || (this.arms > 0.5 && this.knows(0.08, 0.85) && this.chance(0.6))) {
             this.arms *= 0.75;
-            this.after(0.3, () => far < 160 && this.tap("b"));
+            this.after(0.3, () => Math.abs(this.late.see(this.lag).x - me.x) < 160 && this.tap("b"));
           } else this.tap("b");
         }
       } else {
         // Get clear, but not into a corner where there is nowhere left to dodge.
         const away = -Math.sign(gap || 1),
           room = away > 0 ? deck.wide - me.x : me.x;
-        this.pad.x = far < 340 && room > 120 ? away : far < 150 && this.knows(0.3, 0.9) ? -away : 0;
+        this.pad.x = far < 350 && room > 120 ? away : far < 160 && this.knows(0.28, 0.94) ? -away : 0;
       }
       return;
     }
     // --- Loose on the deck.
-    const hot = bout.heat;
-    if (hot === 0 || (hot === 1 && b.age - b.safe < 0.3 && this.chance(0.5))) this.walk(b.state === "drop" ? b.b : seen.state === "none" ? me.x : b.x, 6);
+    const hot = seen.heat;
+    if (hot === 0 || (hot === 1 && b.age - b.safe < 0.3 && this.chance(0.45))) this.walk(b.state === "drop" ? b.b : seen.state === "none" ? me.x : seen.bx, 6);
     else {
       // A hot one on the planks belongs to whoever slaps it first. Step up, but never onto it.
       const off = b.x - me.x,
         near = Math.abs(off),
         dare = hot === 1 && b.age - b.safe < 0.5 + 1.1 * this.temper.bold;
       if (dare && b.state === "lie" && near < deck.swat.reach - 6 && this.clock > this.next) {
-        this.next = this.clock + 0.6;
+        this.next = this.clock + mix(0.68, 0.42, this.skill);
         this.pad.x = 0;
-        this.after(mix(0.16, 0.05, this.skill), () => this.tap("b"));
-      } else if (dare && b.state === "lie" && this.knows(0.35, 0.95)) this.pad.x = near > 96 ? Math.sign(off) : near < 66 ? -Math.sign(off) : 0;
-      else this.pad.x = near < 210 ? (Math.abs(off) < 4 ? (me.x < deck.wide / 2 ? 1 : -1) : -Math.sign(off)) : 0;
+        this.after(mix(0.2, 0.03, this.skill), () => this.tap("b"));
+      } else if (dare && b.state === "lie" && this.knows(0.25, 0.96)) this.pad.x = near > 96 ? Math.sign(off) : near < 66 ? -Math.sign(off) : 0;
+      else this.pad.x = near < (this.knows(0.25, 0.96) ? 215 : 155) ? (Math.abs(off) < 4 ? (me.x < deck.wide / 2 ? 1 : -1) : -Math.sign(off)) : 0;
     }
   }
-  /** Wind up, sometimes hold the threat, then let go with a lead. */
-  private hurl(lead: number) {
+  /** Hold A long enough to arc the bomb onto `target`, with human scatter. */
+  private hurl(target: number, hurry: boolean) {
+    const scatter = (this.random() + this.random() - 1) * mix(165, 16, this.skill ** 1.1);
+    const aim = clamp(target + scatter, deck.edge, deck.wide - deck.edge);
+    const dist = Math.abs(aim - this.me.x);
+    const k = sat((dist - deck.throwMin) / (deck.throwMax - deck.throwMin));
+    // When swelling, cut the charge short rather than blowing up mid-wind.
+    const hold = deck.wind + 0.01 + (hurry ? Math.min(k, 0.5) : k) * deck.charge;
     this.pad.a = true;
     this.pad.x = 0;
-    const bluff = lead && this.chance(0.3 * this.temper.sly) ? 0.25 : 0;
-    this.after(deck.wind + 0.02 + bluff, () => {
-      this.pad.x = lead;
+    this.after(hold, () => {
       this.pad.a = false;
-      this.after(0.05, () => (this.pad.x = 0));
     });
   }
 }

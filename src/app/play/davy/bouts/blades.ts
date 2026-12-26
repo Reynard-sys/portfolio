@@ -399,6 +399,11 @@ export class BladesMind extends Mind<Blades> {
     const [name, count] = entries.sort((p, q) => q[1] - p[1])[0];
     return count / total > 0.42 ? name : null;
   }
+  /** True only when the other fighter is doing almost nothing but swinging cut after cut. */
+  private spammingCut() {
+    const total = this.habits.cut + this.habits.guard + this.habits.heavy + this.habits.dash;
+    return this.habits.cut > 2.2 && total > 0 && this.habits.cut / total > 0.78;
+  }
 
   protected plan(dt: number) {
     const { me, foe, bout } = this;
@@ -427,54 +432,71 @@ export class BladesMind extends Mind<Blades> {
     }
     // Only a cut that actually comes out is a cut: until then it might become a heavy.
     if (foe.act === "cut" && foe.t > blade.cut.wind && this.notice("cut", foe.id)) this.learn("cut");
-    if (me.act === "guard" && foe.act === "stagger" && this.notice("riposte", foe.id) && this.knows(0.3, 1.1))
+    if (me.act === "guard" && foe.act === "stagger" && this.notice("riposte", foe.id) && (this.spammingCut() ? this.knows(0.55, 1.2) : this.knows(0.3, 1.1)))
       this.after(mix(0.16, 0.05, this.skill), () => {
         this.pad.b = false;
-        this.cut();
+        if (Math.abs(this.foe.x - this.me.x) < blade.reach - 4) this.cut();
+        else this.chase(0.28);
       });
-    // Coming out of a hit, a sensible fighter covers up first.
+    // Coming out of a hit, a sensible fighter covers up first (or backdashes if guard would break).
     if (me.act === "hurt" && this.notice("cover", me.id) && gap < 260 && this.knows(0.3, 0.88)) {
       this.forget();
       this.pad = { x: 0, y: 0, a: false, b: false };
-      this.after(Math.max(0, me.hold - 0.06), () => this.guard(0.42));
+      this.after(Math.max(0, me.hold - 0.06), () => (this.me.poise <= 32 ? this.dash(-1) : this.guard(0.42)));
     }
     // An exhausted swing is an invitation.
     if (foe.winded && (foe.act === "cut" || foe.act === "chain" || foe.act === "heavy") && this.notice("winded", foe.id))
       this.after(this.reaction(), () => {
+        const d = Math.abs(this.foe.x - this.me.x);
         const live = this.foe.act === "cut" && this.foe.t < blade.cut.wind + blade.effort.slow + blade.cut.live;
-        if (me.free && live && this.knows(0.25, 1)) {
-          this.guard(0.2);
-          this.after(0.24, () => this.chase(0.4));
-        } else if (!live) this.chase(0.4);
+        if (me.free && live && d < blade.reach + 36 && this.knows(0.25, 1)) {
+          if (this.me.poise > 32) {
+            this.guard(0.22);
+            this.after(0.24, () => this.chase(0.45));
+          } else {
+            this.dash(-1);
+          }
+        } else if (!live && d < blade.reach + 115) this.chase(0.45);
       });
     // Someone walking straight in can be met: this is anticipation, not reaction.
     if (foe.act === "walk" && foe.dir > 0 && gap < blade.reach + 70 && me.free && this.notice("walkin", foe.id) && this.knows(0.25, 0.8)) {
       const read = this.favourite();
-      if (read === "cut" || (read !== "heavy" && this.chance(0.3 + 0.4 * this.temper.patient))) this.guard(0.4);
+      if ((read === "cut" || (read !== "heavy" && this.chance(0.3 + 0.4 * this.temper.patient))) && me.poise > 32) this.guard(0.4);
       else this.cut();
     }
     // A cut that missed leaves them open: punish it if this pirate is the type.
     if ((foe.act === "cut" || foe.act === "heavy") && this.notice("whiff", foe.id)) {
       const id = foe.id;
       this.after(this.reaction(0.2), () => {
-        if (this.foe.id === id && !this.foe.struck && this.knows(0.25, 0.92)) this.chase(0.3);
+        const d = Math.abs(this.foe.x - this.me.x);
+        const reach = this.foe.act === "heavy" || this.foe.winded ? blade.reach + 100 : blade.reach + 42;
+        if (this.foe.id === id && !this.foe.struck && d < reach && this.knows(0.25, 0.92)) this.chase(0.3);
       });
     }
     if (me.touched && me.act === "cut" && this.notice("chain", me.id) && this.knows(0.25, 0.8))
       this.after(0.1, () => this.cut());
 
     if (this.clock < this.hunt && me.free) {
+      // Do not walk face-first into a cut-spammer's next swing.
+      if (foe.act === "cut" && !foe.struck && gap < blade.reach + 34 && this.spammingCut() && this.knows(0.45, 1.2)) {
+        this.hunt = 0;
+        if (me.poise > 32) this.guard(0.5);
+        else this.dash(-1);
+        return;
+      }
       this.walk(1);
-      if (gap < blade.reach + 14) {
+      if (gap < blade.reach + 4) {
         this.hunt = 0;
         this.cut();
       }
       return;
     }
     if (this.busy || !me.free) return;
-    // Someone who only ever swings gets met by a raised blade, and answered.
-    if (gap < blade.reach + 34 && this.habits.cut > 1.8 && this.favourite() === "cut" && foe.act !== "stagger" && this.notice("mash", foe.id) && this.knows(0.2, 1.1)) {
-      this.guard(0.62);
+    // Someone who only ever swings gets met by a raised blade (or a backdash if low on breath), and answered.
+    const cutSpam = this.spammingCut();
+    if (gap < blade.reach + 40 && this.habits.cut > 1.8 && this.favourite() === "cut" && foe.act !== "stagger" && foe.act !== "hurt" && (!cutSpam || foe.act === "cut" || gap < blade.reach + 22) && this.notice("mash", foe.id) && (cutSpam ? this.knows(0.65, 1.3) : this.knows(0.2, 1.1))) {
+      if (me.poise > 32) this.guard(0.55);
+      else this.dash(-1);
       return;
     }
     // --- Footwork.

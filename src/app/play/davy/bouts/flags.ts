@@ -245,8 +245,11 @@ export class FlagsMind extends Mind<Flags> {
       this.after(think * 0.6, () => (this.target = best.col));
     } else this.after(0.18, () => (this.target = best.col));
     const act = () => {
+      if (this.bout.phase !== "aim" || this.bout.turn !== this.side) return;
       if (this.bout.cursor[this.side] !== best.col) return this.after(0.05, act);
-      this.after(0.07, () => this.tap(best.knock ? "b" : "a"));
+      this.after(0.07, () => {
+        if (this.bout.phase === "aim" && this.bout.turn === this.side) this.tap(best.knock ? "b" : "a");
+      });
     };
     this.after(think, act);
   }
@@ -254,21 +257,23 @@ export class FlagsMind extends Mind<Flags> {
     const { bout, side, skill } = this,
       foe = other(side),
       board = new Board(bout.columns.map((c) => c.map((f) => f.side)));
+    // Sight climbs sharply from Rookie to Rival, then sharpens into Captain.
+    const sharp = 1 - (1 - sat(skill)) ** 2.2;
     // One glance per turn: a column overlooked now stays overlooked until the next look.
-    this.blind = Array.from({ length: rack.cols }, () => !this.knows(0.34, 0.985));
+    this.blind = Array.from({ length: rack.cols }, () => !this.chance(mix(0.24, 0.99, sharp)));
     const moves: Move[] = [];
     for (let col = 0; col < rack.cols; col++) {
       if (board.tall[col] < rack.rows) moves.push({ col, knock: false });
-      if (bout.knocks[side] && board.tall[col] > 1 && this.knows(0.3, 1)) moves.push({ col, knock: true });
+      if (bout.knocks[side] && board.tall[col] > 1 && this.chance(mix(0.2, 1, sharp))) moves.push({ col, knock: true });
     }
     const depth = skill < 0.3 ? 1 : skill < 0.75 ? 2 : 3,
-      noise = mix(13, 1.2, skill);
+      noise = mix(17, 1.0, sharp);
     return moves
       .map((m) => {
         const next = board.copy(),
           points = next.play(m, side, bout.need);
         // A rookie sometimes does not see their own line waiting either.
-        const seen = points[side] && !this.knows(0.7, 1) ? 0 : 1;
+        const seen = points[side] && !this.chance(mix(0.52, 1, sharp)) ? 0 : 1;
         let value = (points[side] * seen - points[foe]) * 120;
         if (seen && bout.score[side] + points[side] >= rack.goal) value += 5000;
         else value -= later * this.reply(next, foe, depth, -1e9, 1e9, true);

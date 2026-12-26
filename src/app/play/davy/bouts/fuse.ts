@@ -16,7 +16,7 @@ export const crate = {
   /** A good player saves the look for about this many cords. */
   near: 8,
   /** Chance that any one cord is knotted. */
-  knots: 0.22,
+  knots: 0.17,
   /** The spark takes this long to reach the powder. */
   spark: 0.5,
   blast: 2.2,
@@ -200,21 +200,41 @@ export class FuseMind extends Mind<Fuse> {
   private step = 0;
 
   private look() {
-    const { bout, side } = this,
+    const { bout, side, skill } = this,
       n = bout.cords.length;
-    // The better the player, the further back from the trigger they start to count.
+    if (n <= 1) return { cut: 0, hold: 1, n };
+    // The better the player, the deeper they read the knots they uncovered.
     const ahead: boolean[] = [];
-    for (const c of bout.cords.slice(0, n - 1)) {
+    const depth = skill < 0.75 ? 1 : crate.sees;
+    for (const c of bout.cords.slice(0, Math.min(n - 1, depth))) {
       if (!bout.seen[side].has(c.id)) break;
       ahead.push(c.knot);
     }
-    const blur = mix(0.3, 0.02, this.skill) * (n > mix(3, 12, this.skill) ? 2 : 1);
+    const blur = mix(0.22, 0.006, skill);
     const off = () => (this.random() - 0.5) * 2 * blur;
-    // Nerves: some cuts are not thought about at all.
-    if (this.chance(0.55 * (1 - this.skill) ** 2)) return { cut: this.random(), hold: this.random(), n };
-    // A rookie counts cords and forgets the knots.
-    if (!this.knows(0.3, 1)) return { cut: Number(n % 4 !== 1) + off(), hold: Number(n % 4 === 1) + off(), n };
-    return { cut: drop(n, bout.cuts, ahead, true, true) + off(), hold: choose(n, 0, ahead, false) + off(), n };
+    // Captain: full exact tree from the start of the crate down to the trigger.
+    if (skill >= 0.75) {
+      return { cut: drop(n, bout.cuts, ahead, true, true) + off(), hold: choose(n, 0, ahead, false) + off(), n };
+    }
+    // Rookie: avoids the red cord and usually cuts at n=2, but gets nervous at 3-4 and plays by feel above 4.
+    if (skill < 0.3) {
+      if (ahead.length && ahead[0] && this.chance(0.45)) {
+        // Sees a knot right under the blade: a rookie knows cutting at n=2 would drag the trigger.
+        if (n === 2) return { cut: 0, hold: 1, n };
+      }
+      if (n === 2) return { cut: this.chance(0.84) ? 1 : 0, hold: 0.5, n };
+      if (n <= 4) return { cut: this.chance(0.55) ? 1 : 0, hold: 0.5, n };
+      return { cut: 0.5 + (this.random() - 0.5) * 0.6, hold: 0.5, n };
+    }
+    // Rival: finishes n<=4 cleanly, respects an immediate seen knot, stops at n=5 most of the time, plays feel above 5.
+    if (ahead.length) {
+      // Immediate knot read (1 cord deep): handles n<=4 traps accurately, misses deeper knot chains.
+      if (n <= 5) return { cut: drop(n, bout.cuts, ahead, true, true) + off(), hold: choose(n, 0, ahead, false) + off(), n };
+    }
+    if (n <= 4) return { cut: 1, hold: 0, n };
+    if (n === 5) return { cut: this.chance(0.42) ? 1 : 0, hold: 0.5, n };
+    if (n <= 7) return { cut: this.chance(0.62) ? 1 : 0, hold: 0.5, n };
+    return { cut: 0.52 + (this.random() - 0.5) * 0.5, hold: 0.5, n };
   }
 
   protected plan() {
@@ -228,22 +248,28 @@ export class FuseMind extends Mind<Fuse> {
     this.step = 1;
     const { n } = this.look();
     if (!bout.cuts) {
-      const near = n <= mix(9, crate.near, this.skill) && n > 2 && !bout.seen[side].has(bout.cords[Math.min(n - 2, crate.sees - 2)].id),
-        early = this.chance(0.12 * this.temper.sly);
-      if (bout.peeks[side] && ((near && this.knows(0.45, 0.9)) || early)) {
+      // Captains save the peek for the endgame strike zone (n <= 7); rookies peek too early or forget.
+      const peekAt = this.skill < 0.3 ? 11 : this.skill < 0.75 ? 9 : 7;
+      const near = n <= peekAt && n > 2 && !bout.seen[side].has(bout.cords[Math.min(n - 2, crate.sees - 2)].id),
+        early = this.skill < 0.65 && this.chance(0.12 * this.temper.sly * (1 - this.skill));
+      if (bout.peeks[side] && ((near && this.knows(0.3, 0.98)) || early)) {
         this.after(0.4 + this.random() * 0.45, () => {
+          if (this.bout.phase !== "turn" || this.bout.turn !== this.side) return;
           this.tap("b");
           this.after(0.3, () => this.fret());
-          this.after(crate.peek + 0.1, () => (this.step = 0));
         });
         return;
       }
-      return this.after(0.5 + this.random() * (n < 7 ? 0.8 : 0.4), () => this.tap("a"));
+      return this.after(0.5 + this.random() * (n < 7 ? 0.8 : 0.4), () => {
+        if (this.bout.phase === "turn" && this.bout.turn === this.side) this.tap("a");
+      });
     }
     const { cut, hold } = this.look();
     // Ties and guesses lean on temper: the bold keep cutting.
-    const more = cut + (this.temper.bold - this.temper.patient) * 0.08 > hold;
-    this.after(this.reaction() + this.random() * mix(0.5, 0.3, this.skill), () => this.tap(more ? "a" : "b"));
+    const more = cut + (this.temper.bold - this.temper.patient) * mix(0.08, 0.015, this.skill) > hold;
+    this.after(this.reaction() + this.random() * mix(0.5, 0.3, this.skill), () => {
+      if (this.bout.phase === "turn" && this.bout.turn === this.side) this.tap(more ? "a" : "b");
+    });
   }
   /** What they saw shows in the hands, unless this pirate is a good liar. */
   private fret() {
