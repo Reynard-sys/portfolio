@@ -1,32 +1,19 @@
 /* The title pictures are shots of the game's own world */
-.scene.scene:before { background-image: url(/arcade/king/title.webp); background-position: 72% center; }
+.scene.scene:before { background-image: url(/arcade/king/title.webp); background-position: 50% center; }
 .root[data-night="true"] .scene.scene:before { background-image: url(/arcade/king/title-night.webp); filter: none; }
-.scene.scene[data-ship="sunny"]:before { background-image: url(/arcade/king/title-sunny.webp); background-position: 75% center; }
+.scene.scene[data-ship="sunny"]:before { background-image: url(/arcade/king/title-sunny.webp); }
 .root[data-night="true"] .scene.scene[data-ship="sunny"]:before { background-image: url(/arcade/king/title-sunny-night.webp); }
 .scene.scene:after { background: linear-gradient(90deg, #06254fb8, #06254f70 34%, transparent 56%), linear-gradient(0deg, #04203fa6, transparent 26%); }
 .root[data-night="true"] .scene.scene:after { background: linear-gradient(90deg, #120c36b8, #120c3670 34%, transparent 56%), linear-gradient(0deg, #0c0a2ca6, transparent 26%); }
-/* Fit Sunny beside the cards on tablets. Extend the sky and sea into the remaining space. */
-@media (min-width: 741px) and (aspect-ratio > 4/5) and ((max-aspect-ratio: 10/7) or (max-width: 1000px)) {
-  .scene[data-ship="sunny"] { background: linear-gradient(#2a9ee6 50%, #092853 50%); }
-  .root[data-night="true"] .scene[data-ship="sunny"] { background: linear-gradient(#302f77 50%, #180e36 50%); }
-  .scene.scene[data-ship="sunny"]:before {
-    height: min(100%, 69vw);
-    margin-block: auto;
-    mask-image: linear-gradient(transparent, black 10%, black 88%, transparent);
-  }
-  @media (max-width: 1000px) {
-    .scene.scene[data-ship="sunny"]:before { height: min(100%, 54vw); background-position: 68% center; }
-  }
+@media (max-width: 1000px) {
+  .scene.scene:before { background-position: 34% center; }
 }
 @media (max-width: 740px), (max-aspect-ratio: 4/5) {
   /* The ship above the title, fading into the page */
   .root.root { --page: #0a2c57; background: var(--page); }
   .root.root[data-night="true"] { --page: #180e36; }
-  .scene.scene:before { background-size: auto 390px; background-position: right -6px top -24px; }
-  .root .scene.scene:after, .root[data-night="true"] .scene.scene:after { background: linear-gradient(to bottom, transparent 215px, var(--page) 352px); }
-  .scene[data-ship="sunny"] { --sunny-height: max(306px, 100vw / 3, min(62vw, 100dvh - 650px)); }
-  .scene.scene[data-ship="sunny"]:before { height: var(--sunny-height); background-size: cover; background-position: 87% top; }
-  .root .scene.scene[data-ship="sunny"]:after { background: linear-gradient(to bottom, transparent calc(var(--sunny-height) - 80px), var(--page) var(--sunny-height)); }
+  .scene.scene:before { background-size: max(100%, 693px) auto; background-position: 72% -16px; }
+  .root .scene.scene:after, .root[data-night="true"] .scene.scene:after { background: linear-gradient(to bottom, transparent max(215px, 33vw), var(--page) max(352px, 51vw)); }
   .root section:first-child { padding-top: 196px; }
 }
 .wanted.wanted { background-size: cover; background-position: center; filter: sepia(.45) contrast(1.05); }
