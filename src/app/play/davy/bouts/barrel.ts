@@ -56,9 +56,12 @@ export class Barrel extends Bout {
     this.swell.way = this.random() < 0.5 ? -1 : 1;
     this.spin = this.swell.way * 60;
   }
+  /** How soaked the wood is, 0 to 1. The wetter it gets, the harder it pulls you off. */
+  get wet() {
+    return sat((this.since - barrel.slope.from) / (barrel.slope.to - barrel.slope.from));
+  }
   get slope() {
-    const { calm, wild, from, to } = barrel.slope;
-    return mix(calm, wild, sat((this.since - from) / (to - from)));
+    return mix(barrel.slope.calm, barrel.slope.wild, this.wet);
   }
   private set(m: Roller, act: Act) {
     m.act = act;

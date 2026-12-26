@@ -25,7 +25,7 @@ export class BarrelScene extends Scene<Barrel> {
   private rock = 0;
 
   focus() {
-    return this.stage.h > this.stage.w ? { x: -318, y: -290, w: 640, h: 570 } : { x: -430, y: -306, w: 860, h: 562 };
+    return this.stage.h > this.stage.w ? { x: -318, y: -290, w: 640, h: 570 } : { x: -430, y: -326, w: 860, h: 582 };
   }
   spot(s: Side) {
     const p = this.feet(s);
@@ -53,6 +53,7 @@ export class BarrelScene extends Scene<Barrel> {
         fx.puff(at.x, at.y, 6, 14, 180);
         fx.word("TURN!", at.x, at.y - tall + 8, 38, s ? danger : gold, 0.6);
         this.rock = 12;
+        fx.drops(near.x + Math.sign(bout.spin) * R, sea - 40, 12, 380);
         this.squash[s] = 0.84;
         break;
       case "land": sound.play("thud", 0.5); fx.puff(at.x, at.y, 3, 11, 90); this.squash[s] = 0.86; break;
@@ -131,9 +132,22 @@ export class BarrelScene extends Scene<Barrel> {
     }
     for (const t of [0.24, 0.72, 0.98]) for (const [w, tone] of [[27, ink], [18, hoop], [6, hoopLight]] as const)
       shape(c, null, w, () => c.arc(near.x + deep.x * t, y + deep.y * t, R - 5, tilt - Math.PI / 2, tilt + Math.PI / 2), tone);
+    // Water creeps in from both sides as the round goes on: that is how far the wood has turned slick.
+    const top = -Math.PI / 2, soak = this.bout.phase === "fight" ? 0.5 * this.bout.wet : 0;
+    if (soak > 0.02) {
+      const brim = (k: number) => top + lean * 1.12 - soak + Math.sin(this.now * 3 + k * 9) * 0.03;
+      shape(c, waterLight, 4, () => {
+        const pts: [number, number][] = [];
+        for (let k = 0; k <= 1.001; k += 0.125) pts.push([near.x + deep.x * k + Math.cos(brim(k)) * R, y + deep.y * k + Math.sin(brim(k)) * R]);
+        for (let k = 1; k >= -0.001; k -= 0.25) pts.push([near.x + deep.x * k + Math.cos(top + lean * 1.12) * R, y + deep.y * k + Math.sin(top + lean * 1.12) * R]);
+        poly(c, pts);
+      }, "#1d6fb0");
+    }
     // End cap: it carries the skull, so the turn can be read from across the room.
     shape(c, hoop, 6, () => c.arc(near.x, y, R, 0, 7));
     shape(c, null, 4, () => c.arc(near.x, y, R - 7, -2.6, -0.8), hoopLight);
+    if (soak > 0.02) for (const k of [-1, 1]) for (const [w, tone] of [[20, ink], [12, this.bout.wet > 0.7 ? danger : waterLight]] as const)
+      shape(c, null, w, () => c.arc(near.x, y, R - 4, top + k * lean * 1.12, top + k * (lean * 1.12 - soak), k > 0), tone);
     shape(c, cap, 5, () => c.arc(near.x, y, R - 17, 0, 7));
     c.save();
     c.beginPath();

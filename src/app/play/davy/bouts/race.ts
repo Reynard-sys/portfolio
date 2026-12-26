@@ -20,7 +20,7 @@ export const race = {
   hit: { reach: 104, safe: 1 },
   current: { push: 150, long: 460 },
   surge: { push: 250, least: 0.34, burn: 0.72 },
-  wake: { near: 120, far: 620, fill: 0.34, push: 48 },
+  wake: { near: 120, far: 900, fill: 0.34, push: 48 },
   bump: 1.1,
   bell: 75,
 } as const;

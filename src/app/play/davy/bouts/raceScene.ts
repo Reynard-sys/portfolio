@@ -77,7 +77,7 @@ export class RaceScene extends Scene<Race> {
   focus() {
     const w = this.wide, short = this.stage.h < 460;
     // Leave clean open water below lane 2 for the beat ring so it never covers obstacles or clips the bottom.
-    return { x: this.camera, y: horizon - (short ? 26 : 54), w, h: short ? 584 : 562 };
+    return { x: this.camera, y: horizon - (short ? 84 : 54), w, h: short ? 642 : 562 };
   }
   spot(s: Side) {
     const b = this.bout.boats[s];
@@ -107,7 +107,7 @@ export class RaceScene extends Scene<Race> {
       case "crab":
         if (!mine) break;
         sound.play("bad", 0.4, 1.2);
-        fx.word(power ? "late" : "early", b.x, y - 178, 26, "#a9d8ff", 0.5);
+        fx.word(power ? "LATE" : "EARLY", b.x, y - 178, 30, "#a9d8ff", 0.5);
         break;
       case "turn": if (mine) sound.play("swing", 0.25, 0.8); fx.puff(b.x - 60, y + 6, 3, 10, 90, foam, light); break;
       case "wake": if (mine) sound.play("gulp", 0.4); break;
@@ -115,7 +115,8 @@ export class RaceScene extends Scene<Race> {
       case "current": if (mine) sound.play("dash", 0.4, 0.8); break;
       case "surge":
         sound.play("heave", 1);
-        fx.puff(b.x - 100, y, 9, 20, 200, foam, light);
+        fx.puff(b.x - 100, y, 12, 26, 260, foam, light);
+        fx.drops(b.x - 110, y, 14, 420);
         fx.streaks(b.x - 60, y - 50, 8, Math.PI, 150);
         if (mine) stage.kick(0.03);
         break;
@@ -217,8 +218,10 @@ export class RaceScene extends Scene<Race> {
   /** The slick a hull leaves behind: sit in it to fill your surge. */
   private wake(c: Pen, b: Boat, s: Side) {
     const y = at(laneY, b.y) + 6, k = at(depth, b.y), fast = sat((b.v + b.extra) / 500), long = race.wake.far * (0.35 + 0.65 * fast);
-    shape(c, "#4aa6e2", 0, () => poly(c, [[b.x - 70, y - 15 * k], [b.x - long, y - 30 * k], [b.x - long + 60, y], [b.x - long, y + 30 * k], [b.x - 70, y + 15 * k]]));
-    c.strokeStyle = this.bout.boats[other(s)].drafting ? paper : light;
+    // The slick you could ride is the bright one, edged in gold while you are on it.
+    const riding = this.bout.boats[other(s)].drafting;
+    shape(c, s ? (riding ? "#a5e3ff" : "#6cc0f0") : "#4aa6e2", s && riding ? 5 : 0, () => poly(c, [[b.x - 70, y - 15 * k], [b.x - long, y - 30 * k], [b.x - long + 60, y], [b.x - long, y + 30 * k], [b.x - 70, y + 15 * k]]), gold);
+    c.strokeStyle = riding ? paper : light;
     c.lineWidth = 5;
     c.beginPath();
     for (let i = 0; i < 6; i++) {
@@ -270,6 +273,13 @@ export class RaceScene extends Scene<Race> {
     c.drawImage(front, 0, 0);
     this.oar(c, b);
     c.restore();
+    if (!s && !this.bout.verdict && !b.surging && b.surge >= race.surge.least) {
+      // Enough for a burst: the button floats at the stern, and bounces once the burst is a full one.
+      const full = b.surge >= 0.98, bx = b.x - 128 * k * 1.15, by = y - 34 - (full ? Math.abs(Math.sin(this.now * 7)) * 12 : 0);
+      shape(c, full ? gold : "#64d3f0", 4, () => c.arc(bx, by, full ? 21 : 16, 0, 7));
+      if (this.stage.names.b === "Blue") shape(c, "#2a86e8", 3, () => c.arc(bx, by, 8, 0, 7));
+      else lettering(c, this.stage.names.b, bx, by + 1, full ? 22 : 17, ink, { rim: 0 });
+    }
     // Bow wave: covers the cut waterline and grows with speed.
     const fast = sat((b.v + b.extra) / 560), w = 118 * k;
     shape(c, light, 3, () => {
@@ -380,7 +390,8 @@ export class RaceScene extends Scene<Race> {
       goal: 0,
       meters: [meter(me), meter(boats[1])],
       middle: me.x >= boats[1].x ? "1st" : "2nd",
-      hint: time < 5 ? "Press {A} when the hoop meets the ring." : me.surge > 0.96 && !me.surging ? "Surge is full. Press {B}!" : me.drafting && time < 25 ? "In their wake. Surge is filling." : undefined,
+      hint: time < 5 ? "Press {A} when the hoop meets the ring." : me.surge > 0.96 && !me.surging ? "Surge is full. Press {B}!" : me.drafting && time < 25 ? "In their wake. Surge is filling."
+        : me.x < boats[1].x - 160 && time < 30 ? "Get behind them. Their wake fills your surge." : undefined,
     };
   }
 }
