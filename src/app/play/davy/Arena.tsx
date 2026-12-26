@@ -163,7 +163,11 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     function draw(h: Hud, score: [number, number]) {
       const at = bar.current;
       if (!at) return;
-      put("mid", h.middle, () => middle.current && (middle.current.textContent = h.middle));
+      put("mid", h.middle, () => {
+        if (!middle.current) return;
+        middle.current.textContent = h.middle;
+        middle.current.dataset.long = String(h.middle.length > 4);
+      });
       put("hint", h.hint ?? "", () => hint.current && (hint.current.textContent = h.hint ?? ""));
       for (const side of [0, 1] as const) {
         meter(at.querySelector(`[data-meter="${side}0"]`), h.meters[side][0], "m" + side + "0");
