@@ -373,7 +373,7 @@ export class CardsMind extends Mind<Cards> {
     });
 
     const best = Math.max(...scores);
-    const heat = captain ? 0.05 : 0.7;
+    const heat = captain ? 0.25 : 0.7;
     const weights = scores.map((s) => Math.exp((s - best) / heat));
     let roll = this.random() * weights.reduce((n, w) => n + w, 0);
     return hand[Math.max(0, weights.findIndex((w) => (roll -= w) <= 0))];

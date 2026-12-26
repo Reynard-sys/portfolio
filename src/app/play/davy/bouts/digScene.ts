@@ -2,8 +2,8 @@ import type { Cue, Side } from "../core/bout";
 import { backdrop } from "../core/backdrop";
 import { Cast, CelName, idleLoop, runLoop } from "../core/cast";
 import { Hud, Scene } from "../core/scene";
-import { Pen, blue, ease, gold, ink, lettering, mix, paper, red, sat, shape, wave } from "../core/stage";
-import { Dig, DigMind, Heat, cellAt, middle, sand } from "./dig";
+import { Pen, blue, ease, gold, ink, lettering, mix, paper, poly, red, sat, shape, wave } from "../core/stage";
+import { Dig, DigMind, Heat, cellAt, middle, sand, squash } from "./dig";
 import { kit } from "./roster";
 
 const wide = sand.cols * sand.cw,
@@ -95,7 +95,7 @@ export class DigScene extends Scene<Dig> {
         sound.play("gasp");
         fx.star(x, y - 28, 54, paper, gold);
         fx.ring(x, y - 28, 72, gold);
-        fx.word("CHEST!", x, y - 70, 50, gold, 0.9);
+        fx.word("CHEST!", x, y - 158, 50, gold, 0.9);
         fx.puff(x, y - 6, 9, 14, 170, "#fff0c4", "#d9a85c");
         stage.shake(0.38);
         break;
@@ -232,12 +232,13 @@ export class DigScene extends Scene<Dig> {
     c.restore();
     shape(c, "#d9a65d", 3, () => c.ellipse(at.x, at.y + 10, 30, 8, 0, 0, Math.PI));
   }
+  /** Progress runs round the hole at their feet, on the sand, where the eyes already are. */
   private ring(c: Pen, x: number, y: number, k: number, tone: string) {
-    for (const [w, t, e] of [[13, ink, 1], [7, "#4a4260", 1], [7, tone, k]] as const) {
+    for (const [w, t, e] of [[14, ink, 1], [7, "#fff0c4", 1], [7, tone, k]] as const) {
       c.lineWidth = w;
       c.strokeStyle = t;
       c.beginPath();
-      c.arc(x, y, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * e);
+      c.ellipse(x, y, 50, 19, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * e);
       c.stroke();
     }
   }
@@ -263,22 +264,28 @@ export class DigScene extends Scene<Dig> {
     else if (m.moving) cel = runLoop[Math.floor(this.stride[s]) % 8];
     const h = this.squash[s];
     shape(c, "#0c10244d", 0, () => c.ellipse(mx, m.y + 2, 34, 8, 0, 0, 7));
+    if (m.act === "dig" || m.act === "haul") this.ring(c, mx, m.y + 3, sat(m.t / (m.act === "dig" ? this.bout.digTime(s) : sand.haul)), m.act === "haul" ? gold : s ? blue : red);
     // Whose pirate is whose stays clear even when both are the same colour.
-    shape(c, null, 4, () => c.ellipse(mx, m.y + 2, 37, 10, 0, 0, 7), s ? blue : red);
+    else shape(c, null, 4, () => c.ellipse(mx, m.y + 2, 37, 10, 0, 0, 7), s ? blue : red);
     this.cast.draw(c, this.players[s], cel, x, m.y + y, tall, { face, sx: 1 / h, sy: h, turn, tone: this.flash[s] > 0 ? paper : undefined });
     if (m.act === "dig")
       this.cast.prop(c, "shovel", mx + face * mix(30, 40, beat), m.y - mix(46, 24, beat), 62, { face: -face, turn: face * mix(-0.9, 0.5, beat) });
-    if (m.act === "dig" || m.act === "haul") {
-      const otherM = this.bout.men[s ? 0 : 1];
-      const bothBusy = (otherM.act === "dig" || otherM.act === "haul") && Math.abs(mx - (otherM.x + this.spread[s ? 0 : 1])) < 44;
-      const rx = mx + (bothBusy ? (mx < otherM.x + this.spread[s ? 0 : 1] ? -16 : 16) : 0);
-      this.ring(c, rx, m.y - tall - 20, sat(m.t / (m.act === "dig" ? this.bout.digTime(s) : sand.haul)), m.act === "haul" ? gold : s ? blue : red);
-    }
     if (m.act === "stun") for (let i = 0; i < 3; i++) {
       const a = this.now * 7 + (i * Math.PI * 2) / 3;
       shape(c, gold, 2.5, () => c.ellipse(mx + Math.cos(a) * 26, m.y - tall - 2 + Math.sin(a) * 7, 5, 5, 0, 0, 7));
     }
     if (!s && this.bout.time > 0.7 && this.bout.time < 5 && m.act !== "dig") lettering(c, "YOU", mx, m.y - tall - 16, 22, paper);
+  }
+  /** The shoulder is down and the line is fixed: this is where they are about to go. Drawn over both, or the target would hide it. */
+  private lunge(c: Pen, s: Side) {
+    const m = this.bout.men[s];
+    if (m.act !== "shove" || m.t >= sand.shove.wind) return;
+    const long = 58 + 34 * sat(m.t / sand.shove.wind);
+    c.save();
+    c.translate(m.x + this.spread[s], m.y - 26);
+    c.rotate(Math.atan2(m.fy * squash, m.fx));
+    shape(c, s ? "#ff5a2b" : gold, 5, () => poly(c, [[26, -10], [long, -10], [long, -24], [long + 30, 0], [long, 24], [long, 10], [26, 10]]));
+    c.restore();
   }
   private tide(c: Pen) {
     if (this.wash > 1.5) return;
@@ -343,6 +350,7 @@ export class DigScene extends Scene<Dig> {
         py = Math.max(-72, mix(this.prize.y - 20, m.y - tall - 44, out) - Math.sin(k * Math.PI) * 32);
       this.cast.prop(c, "chestOpen", mix(this.prize.x, mx, out), py, 84, { turn: Math.sin(this.now * 8) * 0.06 });
     }
+    if (this.bout.phase === "hunt") for (const s of [0, 1] as const) this.lunge(c, s);
     this.fx.draw(c);
   }
   hud(): Hud {

@@ -36,7 +36,8 @@ export class CardsScene extends Scene<Cards> {
     return { x: mid - w / 2, y: top, w, h };
   }
   spot(side: Side) {
-    return { x: this.g.x[side], y: 270 };
+    // Lean toward the winner without losing the prize in the middle.
+    return { x: mid + (this.g.x[side] - mid) * 0.5, y: 270 };
   }
   private does(side: Side, cel: CelName, squash = 1.06) {
     this.act[side] = cel;

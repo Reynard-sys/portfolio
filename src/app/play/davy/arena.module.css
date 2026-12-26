@@ -116,7 +116,7 @@
   font-weight: 800;
   color: #fff;
   paint-order: stroke;
-  -webkit-text-stroke: 3px var(--ink);
+  -webkit-text-stroke: 4.5px var(--ink);
   white-space: nowrap;
 }
 .side[data-side="1"] .meter span { text-align: right; }

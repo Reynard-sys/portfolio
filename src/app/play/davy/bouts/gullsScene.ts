@@ -98,7 +98,8 @@ export class GullsScene extends Scene<Gulls> {
       case "beaten":
         sound.play("clash", 0.6);
         fx.star(x, y, 56);
-        fx.word("TOO SLOW!", x, y - 62, 34, s ? gold : red, 0.8);
+        // Only your own misses are news. Theirs show on them.
+        if (!s) fx.word("TOO SLOW!", x, y - 128, 34, red, 0.6);
         stage.shake(0.3);
         this.flash[s] = 0.07;
         this.squash[s] = 1.2;
@@ -157,11 +158,14 @@ export class GullsScene extends Scene<Gulls> {
     c.translate(x + Math.sin(this.now * 70) * j * 3, y);
     c.scale(k * (1 + j * 0.07), k * (1 - j * 0.08));
     shape(c, "#0c10244d", 0, () => c.ellipse(4, 0, 64, 15, 0, 0, 7));
+    // The last stretch is played on golden barrels, hopping in turn.
+    const gilt = this.bout.frenzy && !this.bout.verdict;
+    if (gilt) c.translate(0, -Math.max(0, Math.sin(this.now * 9 + i * 0.7)) * 7);
     const hasParrot = p.bird === "parrot" && p.state === "up";
     shape(c, "#2a1830", 5, () => c.ellipse(0, -60, 47, 15, 0, 0, 7), hasParrot ? red : ink);
     this.bird(c, p);
     // The front wall hides whatever is still inside.
-    shape(c, "#b36f3c", 5, () => {
+    shape(c, gilt ? "#ffc63d" : "#b36f3c", 5, () => {
       c.moveTo(-47, -60);
       c.bezierCurveTo(-60, -40, -58, -14, -42, 0);
       c.quadraticCurveTo(0, 15, 42, 0);
@@ -169,7 +173,7 @@ export class GullsScene extends Scene<Gulls> {
       c.bezierCurveTo(40, -40, -40, -40, -47, -60);
       c.closePath();
     });
-    c.fillStyle = "#8a4f2c";
+    c.fillStyle = gilt ? "#e0942a" : "#8a4f2c";
     c.beginPath();
     c.moveTo(47, -57);
     c.bezierCurveTo(58, -40, 56, -14, 41, -1);

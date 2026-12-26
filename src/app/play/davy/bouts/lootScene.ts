@@ -201,6 +201,8 @@ export class LootScene extends Scene<Loot> {
     c.stroke();
     c.setLineDash([]);
     this.cast.prop(c, "chestOpen", b.x, b.y - 34 - this.hop[s] * 10, 88 * (1 + this.hop[s] * 0.12), { face: s ? -1 : 1 });
+    // Double pay stays on show for the whole rush.
+    if (this.bout.rush && !this.bout.verdict) lettering(c, "2x", b.x, b.y - 96 - Math.abs(Math.sin(this.now * 6)) * 7, 40, gold);
     // The heap is the score you can see from across the room.
     for (let i = 0; i < n; i++) {
       const a = i * 2.4,
@@ -331,6 +333,7 @@ export class LootScene extends Scene<Loot> {
     if (bout.rush && !bout.sudden && bout.clock > hold.rush - 3) hint = "Banking pays double!";
     else if (bout.clock > hold.bell - 9) hint = me.sack.length ? "Take it to your chest." : "Grab the loot.";
     else if (bout.clock > hold.bell - 24 && foe.load >= 4) hint = "They are loaded. Press {A} to tackle!";
+    else if (bout.clock > hold.bell - 24 && me.load >= 6) hint = "Too heavy? {B} drops a piece.";
     return { goal: 99, meters: [side(me), side(foe)], middle: bout.sudden ? "!" : String(Math.ceil(bout.clock)), hint };
   }
 }
