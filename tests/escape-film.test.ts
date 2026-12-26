@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { paintCel } from "../src/app/play/escape/gearFive";
-import { expression } from "../src/app/play/escape/breakout/filmArt";
+import { expression, flank } from "../src/app/play/escape/breakout/filmArt";
 import { drawVivre, restPose } from "../src/app/play/escape/breakout/storyProps";
 
 test("the vertical arm always leaves space between body and knuckles, even on recoil", () => {
@@ -75,4 +75,17 @@ test("the Vivre Card uses all eight cels and keeps the same paper anchor across 
     assert.deepEqual([x, y, w, h], [(i % 4) * 256, i % 8 < 4 ? 0 : 256, 256, 256]);
     assert.deepEqual(dest, calls[0].slice(4));
   });
+});
+
+test("a close-up never shows where its drawing stops, from a phone to an ultrawide", () => {
+  for (const w of [250, 320, 720, 960, 1290, 1920]) {
+    for (const size of [380, 445, 536, 618]) {
+      for (let x = -w; x <= w * 2; x += 40) {
+        assert.ok(flank(x, size, 1, w) - size / 2 <= -14);
+        assert.ok(flank(x, size, -1, w) + size / 2 >= w + 14);
+      }
+      // Anyone already close enough to the side is left alone.
+      assert.equal(flank(-20, size, 1, w), -20);
+    }
+  }
 });

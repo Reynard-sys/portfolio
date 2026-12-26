@@ -227,6 +227,10 @@ export const keeperNames: Partial<Record<Kind, readonly [string, string]>> = {
 };
 
 const shotCues: Partial<Record<SceneShot, [number, Cue][]>> = {
+  arrival: [[0.11, "shutter"], [0.43, "slam"]],
+  accusation: [[0.37, "cut"]],
+  grasp: [[0.31, "shade"], [0.61, "bossAttack"]],
+  breakaway: [[0.35, "jump"], [0.72, "slam"]],
   orders: [[0.42, "cut"]],
   card: [[0.24, "relicHum"]],
   descent: [[0.14, "shade"]],
@@ -1184,6 +1188,12 @@ export class Run {
   nextWave() {
     if (!this.activeArena) return;
     const a = this.activeArena;
+    // Hold the last wave until the entrance finishes. The saved scene flag
+    // lets the next tick spawn him and keeps retries free of the interruption.
+    if (a.id === "clash" && a.waves[this.wave]?.includes("teach") && this.tell("teach")) {
+      this.waveDelay = dt;
+      return;
+    }
     const pack = a.waves[this.wave++];
     const baseY = a.id === "lift" ? this.liftY : a.y + a.h;
     pack.forEach((k, i) => {

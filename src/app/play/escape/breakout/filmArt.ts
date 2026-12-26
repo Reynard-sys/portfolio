@@ -2,9 +2,10 @@ import type { Pen } from "../cel";
 import type { Speaker } from "./tale";
 import type { Ally } from "./allyArt";
 
-type Face = Speaker | "laugh" | "tears";
-type Motion = "rise" | "vault" | "rescue" | "pack" | "duel" | "deck";
+export type Face = Speaker | "laugh" | "tears";
+type Motion = "incursion" | "rise" | "vault" | "rescue" | "pack" | "duel" | "deck";
 const faces = {
+  teach: ["teach", 0],
   luffy: ["captain", 0],
   laugh: ["captain", 1],
   guard: ["watch", 0],
@@ -18,8 +19,16 @@ const faces = {
   inazuma: ["crew", 0],
   jinbe: ["crew", 1],
 } as const satisfies Record<Face, [string, number]>;
-type Insert = "focus" | "cry" | "rage";
-type Sheet = Insert | (typeof faces)[Face][0] | Motion;
+type Insert = "teach" | "focus" | "cry" | "rage";
+type Sheet = "revolt" | "wardens" | "resolve" | Insert | (typeof faces)[Face][0] | Motion;
+// The action at the end of a line is a second take, drawn separately from speech.
+const gestures = {
+  luffy: ["resolve", 0], laugh: ["resolve", 1], guard: ["resolve", 2], tears: ["resolve", 3],
+  buggy: ["revolt", 0], three: ["revolt", 1], bon: ["revolt", 2], iva: ["revolt", 3],
+  magellan: ["wardens", 0], hanny: ["wardens", 1], inazuma: ["wardens", 2], jinbe: ["wardens", 3],
+  teach: ["teach", 1],
+} as const satisfies Record<Face, [Sheet, number]>;
+
 const cast = new Map<Sheet, HTMLImageElement>();
 
 // Start behind the title, after the gameplay sheets. No per-frame decoding
@@ -40,6 +49,11 @@ export function loadCast() {
       "pack",
       "duel",
       "deck",
+      "teach",
+      "incursion",
+      "resolve",
+      "revolt",
+      "wardens",
       "cry",
       "rage",
     ] as const) {
@@ -69,16 +83,29 @@ function cel(c: Pen, sheet: Sheet, index: number, x: number, feet: number, size:
 export function expression(t: number, text: string, shown: number, phase: number) {
   if ((t + phase) % 3.47 < 0.105) return 1;
   if (!shown || shown >= text.length) return 0;
-  const chunk = text.slice(shown - (shown % 5), shown - (shown % 5) + 5);
-  if (/[,.…?]/.test(chunk)) return 0;
-  const cycle = Math.floor(shown / 5);
-  if (cycle % 3 === 2) return 0;
-  return /[!aAoO]/.test(chunk) || cycle % 4 === 1 ? 3 : 2;
+  const chunk = text.slice(Math.max(0, shown - 2), shown + 2);
+  if (/[,.…?]/.test(chunk) || /[bmp]/i.test(text[shown - 1])) return 0;
+  if (/\s/.test(text[shown - 1])) return 0;
+  return /[!aAoO]/.test(chunk) ? 3 : 2;
 }
 
 export function portrait(c: Pen, who: Face, frame: number, x: number, bottom: number, size: number, dir = 1) {
   const [sheet, row] = faces[who];
   cel(c, sheet, row * 4 + frame, x, bottom, size, dir);
+}
+
+/** The drawings stop behind the shoulder. Keep that edge outside the frame, however wide it is. */
+export function flank(x: number, size: number, dir: number, w: number) {
+  const edge = size / 2 - 14;
+  return dir > 0 ? Math.min(x, edge) : Math.max(x, w - edge);
+}
+
+/** The accents are on twos and threes. Leave time at either end for the eyes to settle. */
+export function reaction(c: Pen, who: Face, progress: number, x: number, bottom: number, size: number, dir = 1) {
+  const [sheet, row] = gestures[who];
+  if (!cast.get(sheet)?.naturalWidth) return portrait(c, who, 0, x, bottom, size, dir);
+  const i = progress < 0.19 ? 0 : progress < 0.36 ? 1 : progress < 0.54 ? 2 : 3;
+  cel(c, sheet, row * 4 + i, x, bottom, size, dir);
 }
 
 /** Eight-drawing close-ups with independent timing for holds and reactions. */

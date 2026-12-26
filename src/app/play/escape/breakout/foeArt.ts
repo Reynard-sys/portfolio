@@ -425,7 +425,7 @@ export function stageFoes(c: Pen, g: Run, sheet: HTMLImageElement, view: readonl
   const crowd: Puppet[] = [];
   onStage = [];
   if (!sheet.naturalWidth) return;
-  for (const kind of coming(g)) for (const name of wardrobe(kind)) if (reelOf(name)) kind === "sphinx" ? keepSheet(name) : bringSheet(sheetOf(name));
+  bringFoes(g);
   for (const e of g.enemies) {
     if (e.x < x1 - 80 || e.x > x2 + 80 || e.y < y1 - 60 || e.y > y2 + 200 || (e.act === "dying" && e.beat === "rest")) continue;
     onStage.push(e);
@@ -438,6 +438,15 @@ export function stageFoes(c: Pen, g: Run, sheet: HTMLImageElement, view: readonl
   bendCast(crowd, c.getTransform().a);
 }
 const dead = new WeakMap<object, Puppet>();
+
+function bringFoes(g: Run) {
+  for (const kind of coming(g)) for (const name of wardrobe(kind)) if (reelOf(name)) kind === "sphinx" ? keepSheet(name) : bringSheet(sheetOf(name));
+}
+/** A scene hides the room. Use the time to finish loading whoever steps out of it. */
+export function awaitFoes(c: Pen, g: Run) {
+  bringFoes(g);
+  bendCast([], c.getTransform().a);
+}
 
 /** Who is near enough to need their drawings soon, and whoever waits in the next arena. */
 function coming(g: Run) {

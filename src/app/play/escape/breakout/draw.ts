@@ -27,7 +27,7 @@ import { inkMarks } from "./tale";
 import { drawForeground, drawLife, drawLifeBehind } from "./life";
 import { loadFrames } from "./frameArt";
 import { ABYSS_FLOOR, trailAt } from "./escapes";
-import { drawFoes, drawJudgment, drawSphinx, drawSurge, stageFoes } from "./foeArt";
+import { awaitFoes, drawFoes, drawJudgment, drawSphinx, drawSurge, stageFoes } from "./foeArt";
 import { drawHero, drawHeroAboard, drawRings, drawSparks, drawBoon } from "./heroArt";
 import { drawShot } from "./shotArt";
 import { drawRock, drawSupport, syncWalls } from "./rock";
@@ -826,6 +826,7 @@ export function draw(
 
 function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number, alpha: number) {
   enterRoom(g.tale?.scene.kind === "paint" ? undefined : g.zone.biome);
+  if (g.tale && g.tale.scene.kind !== "mark") awaitFoes(c, g);
   if (g.tale?.scene.kind === "paint") return drawPainting(c, g, a, g.tale, w, h, reduce);
   if (g.tale?.scene.kind === "talk") return drawConversation(c, g, a, g.tale, w, h, reduce);
   const t = reduce ? 0 : g.time + g.taleTime;

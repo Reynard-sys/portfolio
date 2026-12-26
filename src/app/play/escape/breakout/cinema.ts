@@ -6,7 +6,8 @@ import type { Run } from "./run";
 import { deckSpot, drawShip, type ShipArt } from "./shipArt";
 import type { Shot, Telling } from "./tale";
 import { drawExchange, chain, disc, ease, fill, glow, line, mix, rnd, S, seg, TAU, unit } from "./taleArt";
-import { action, closeup, onDeck, portrait } from "./filmArt";
+import * as film from "./filmArt";
+import { action, flank, onDeck } from "./filmArt";
 import { floors } from "./world";
 
 type Plate = "prison" | "cell" | "ice" | "shaft";
@@ -144,11 +145,13 @@ function vivre(f: Frame, x: number, y: number, k: number, angle: number) {
   drawVivre(f.c, f.a.vivre, f.t, x, y + S(f.t * 3) * k * 6, 120 * k, angle + S(f.t * 2.5) * 0.09);
 }
 
-function notice({ c, cx, k, t, u }: Frame) {
+function notice({ c, w, cx, k, t, u }: Frame) {
   const fly = ease(u / 0.24),
     stamp = ease((u - 0.35) / 0.08);
+  // Clear the guard's face when he leans in beside it.
+  const aside = ease((u - 0.66) / 0.1) * Math.max(0, 660 - w / 2);
   c.save();
-  c.translate(cx + (1 - fly) * 216, 231 - 455 * (1 - fly) + 4 * S(t * 2.3));
+  c.translate(cx + (1 - fly) * 216 - aside, 231 - 455 * (1 - fly) + 4 * S(t * 2.3));
   c.rotate(-0.08 + (1 - fly) * 1.5 + 0.018 * S(t * 1.9));
   c.scale(k, k);
   const sheet = c.createLinearGradient(-156, -124, 130, 112);
@@ -205,7 +208,11 @@ function ship(f: Frame, x: number, y: number, k: number, aboard: boolean) {
         });
     },
     () => {
-      if (aboard) action(c, "rise", 15, ...deckSpot(6), 85);
+      if (aboard) {
+        const salute = t % 3;
+        const pose = salute < 0.48 ? Math.floor(4 * salute / 0.48) : salute < 2.25 ? 3 : Math.floor(4 * (3 - salute) / 0.75);
+        action(c, "rise", 12 + Math.min(3, pose), ...deckSpot(6), 85);
+      }
     },
   );
   c.restore();
@@ -228,6 +235,10 @@ function blizzard(f: Frame, close: boolean) {
       c.restore();
     }
     glow(c, cx, 348, 240 * k, "#ffc059", 0.22 + open * 0.65);
+    if (u > 0.42) {
+      const entry = ease((u - 0.42) / 0.32);
+      reaction(f, "inazuma", (u - 0.52) * 2.9, cx + mix(w * 0.62, w * 0.19, entry), 526, 438 + 71 * entry, -1);
+    }
   } else {
     const run = unit(u / 0.56);
     const x = cx + k * mix(-Math.min(490, w * 0.64), -56, run);
@@ -261,7 +272,7 @@ function blizzard(f: Frame, close: boolean) {
     if (u > 0.78) {
       backdrop(f, "ice", 1.56, 0.18);
       shade(c, w, h, "#1420447d");
-      portrait(c, "bon", delivery(t), cx - 0.1 * w, 528, 489 + (u - 0.78) * 246);
+      closeup(f, "cry", Math.floor(4.99 * ease((u - 0.78) / 0.19)), cx - 0.1 * w, 528, 489 + (u - 0.78) * 246);
     }
   }
   shade(c, w, h, "#56ccff12");
@@ -271,8 +282,9 @@ function blizzard(f: Frame, close: boolean) {
 /** Track a series of wall kicks. The landing that arrests the flood is held for a beat. */
 function climb(f: Frame, kind: "venom" | "fire", drop = false) {
   const { c, w, h, u, t, cx, k } = f;
-  const fall = drop ? ease(u / 0.46) : 1;
-  const climb = drop ? ease((u - 0.49) / 0.51) * 2 : ease(u) * 3.96;
+  const fall = drop ? unit(u / 0.46) ** 2 : 1;
+  // Evenly spaced takeoffs, then a short compression before each change of direction.
+  const climb = drop ? unit((u - 0.49) / 0.51) * 2 : u * 3.96;
   backdrop(f, kind === "fire" ? "shaft" : 7, 1.4, 0, mix(-0.38, 0.42, fall) - climb * 0.18);
   const stride = Math.floor(climb),
     phase = climb - stride,
@@ -306,6 +318,12 @@ function climb(f: Frame, kind: "venom" | "fire", drop = false) {
   const x = cx + side * 92 * k * (leap * 2 - 1);
   const y = floor - (1 - fall) * 280 - 510 * leap * (1 - leap) + (phase - leap) * 128;
   const pose = fall < 1 ? Math.floor(10 + fall * 3) : leap < 1 ? Math.floor(4 + 9 * leap) : phase < 0.9 ? 14 : 3;
+  if (!f.calm && leap < 0.55 && fall === 1) {
+    for (let i = 0; i < 8; i++) {
+      const d = (i - 3) * 6, start = x - side * k * leap * 175;
+      seg(c, start + d * k, y + 42, start + d * k - side * (12 + 38 * leap), y + 69 + rnd(i) * 45, "#ffe6c666", 1.4);
+    }
+  }
   action(c, "vault", pose, x, y, 110 * k, side);
   const level = drop ? mix(535, 304, ease((u - 0.45) / 0.48)) : 375 - 50 * phase + 18 * S(t);
   glow(c, cx, level + 90, 370, kind === "fire" ? "#ff5823" : "#b345ea", 0.72);
@@ -360,7 +378,7 @@ function gate(f: Frame) {
         : u < 0.8
           ? 4 + Math.floor(2.99 * ease((u - 0.69) / 0.08))
           : 7;
-    closeup(c, "cry", goodbye, cx * 0.39 - Math.max(0, 109 - w * 0.2), 526, 470 + 17 * reply);
+    closeup(f, "cry", goodbye, cx * 0.39 - Math.max(0, 109 - w * 0.2), 526, 470 + 17 * reply);
     seg(c, cx * 1.06, 0, cx * 0.73, h, "#ffe5a2", 7);
     c.restore();
     // His answer arrives on the other end of the line.
@@ -374,7 +392,7 @@ function gate(f: Frame) {
     c.lineTo(cx * 0.73 + 2, h);
     c.clip();
     portrait(
-      c,
+      f,
       "tears",
       u < 0.78 ? 0 : delivery(t),
       cx * (1.52 + (1 - reply) * 0.38) + Math.max(0, 148 - w * 0.23),
@@ -410,10 +428,128 @@ function stage({ c, cx, w, h, t, k }: Frame, y: number, color: string) {
   disc(c, cx, y + 1, 221 * k, 11, "#100e2399");
 }
 
+// Close-ups over a painted room. Each keeps the back of its drawing off screen.
+type Closing = [frame: number, x: number, bottom: number, size: number, dir?: number];
+const portrait = (f: Frame, who: film.Face, ...[i, x, y, size, dir = 1]: Closing) =>
+  film.portrait(f.c, who, i, flank(x, size, dir, f.w), y, size, dir);
+const reaction = (f: Frame, who: film.Face, ...[p, x, y, size, dir = 1]: Closing) =>
+  film.reaction(f.c, who, p, flank(x, size, dir, f.w), y, size, dir);
+const closeup = (f: Frame, sheet: Parameters<typeof film.closeup>[1], ...[i, x, y, size, dir = 1]: Closing) =>
+  film.closeup(f.c, sheet, i, flank(x, size, dir, f.w), y, size, dir);
+
 // Mouth shapes for acted lines that run independently of the captions.
 const delivery = (t: number) => [0, 2, 3, 2, 0, 2, 3, 3, 2, 0, 0][Math.floor(t * 12) % 11];
 
+// Teach stays on the right side of the axis. The reach comes across the
+// screen from the actual palm positions on the twelve attack drawings.
+function darkHand(f: Frame, beat: number, x: number, feet: number, size: number, reach: number) {
+  const { c, t, k } = f;
+  const hand = [[146, 177], [225, 111], [239, 97], [247, 83], [232, 92], [209, 113], [200, 121], [124, 132]];
+  const [hx, hy] = hand[beat - 8];
+  const px = x + size * (0.5 - hx / 314), py = feet - size * (1 - hy / 314);
+  c.save();
+  c.translate(px, py);
+  for (let n = 0; n < 8; n++) {
+    const p = (t * 1.8 + n * 0.37) % 1;
+    const a = -0.08 + n * 0.115, len = (90 + 365 * p) * k * reach;
+    const y = len * a + 18 * S(n + t * 8);
+    const curl = (n % 2 ? -1 : 1) * (42 + 35 * S(t * 5 + n)) * reach;
+    c.beginPath();
+    c.moveTo(3, 0);
+    c.bezierCurveTo(-len * 0.35, curl, -len * 0.72, y - curl, -len, y);
+    c.bezierCurveTo(-len * 0.69, y - curl + 7, -len * 0.33, curl + 42 * reach, 3, 0);
+    c.globalAlpha = (1 - p ** 3) * reach;
+    c.strokeStyle = "#b383e6";
+    c.lineWidth = 2;
+    c.stroke();
+    c.fillStyle = n % 3 ? "#0d0619" : "#301543";
+    c.fill();
+  }
+  c.restore();
+  action(c, "incursion", beat, x, feet, size, -1);
+  // Stone chips accelerate inwards, the heavy pieces lag behind the dust.
+  for (let i = 0; i < 37; i++) {
+    const v = 1 - (rnd(i) + t * (0.74 + rnd(i + 1))) % 1;
+    const r = (2 + 7 * rnd(i + 2)) * reach * k;
+    const dx = px - k * (v * (190 + 387 * rnd(i + 7)));
+    const dy = mix(py, feet, v * v) + 51 * S(Math.PI * v) * S(i * 39);
+    c.save();
+    c.translate(dx, dy);
+    c.rotate(7 * v + i);
+    c.scale(r, r);
+    fill(c, "M-1,-0.6 L0,-1 L1,0 L0.7,1 L-1,0.4Z", "#140e25");
+    fill(c, "M-1,-0.6 L0,-1 L1,0 L-0.3,-0.2Z", "#b497d7");
+    c.restore();
+  }
+}
+
+function encounter(f: Frame, shot: "arrival" | "accusation" | "grasp" | "breakaway") {
+  const { c, w, h, k, cx, t, u } = f;
+  const push = ease(u);
+  const distance = Math.min(w * 0.23, 206);
+  backdrop(f, "cell", 1.15 + 0.27 * push, 0.32 - 0.64 * push, 0.12);
+  shade(c, w, h, "#0e071c70");
+  glow(c, cx + distance, 190, 336, "#8455d1", 0.47);
+  if (shot === "arrival" && u < 0.44) {
+    stage(f, 371, "#956bbd");
+    const step = t * 5, walk = ease(u / 0.41);
+    const x = cx + mix(w * 0.49, 55 * k, walk);
+    const bob = 6 * Math.abs(S(step * Math.PI / 2));
+    disc(c, x, 372, 123 * k, 10, "#070416ad");
+    action(c, "incursion", u > 0.38 ? 4 : [0, 1, 2, 3, 2, 1][Math.floor(step) % 6], x, 373 - bob, (210 + 126 * walk) * k, -1);
+    for (let i = 0; i < 4; i++) chain(c, (i - 0.18 - u * 1.42) * w * 0.49, -80, 599, 2.6, 4 * S(t), "#080616");
+  } else if (shot === "arrival" || (shot === "grasp" && u < 0.31)) {
+    const laugh = shot === "arrival" && t < 3.66;
+    const cel = laugh ? [4, 5, 6, 7, 6, 6, 7, 5][Math.floor((t - 2.49) * 10) % 8] : delivery(t);
+    const size = Math.min(513 + 45 * u, w * 0.69 + 262) + (laugh ? 8 * S(t * 16) : 0);
+    closeup(f, "teach", cel, cx + Math.min(0.27 * w, 240), 543 + (laugh ? 6 * S(t * 16) : 0), size, -1);
+  } else if (shot === "accusation") {
+    const heat = ease((u - 0.33) / 0.14);
+    glow(c, cx - distance, 247, 345, "#e65533", 0.29 + heat * 0.54);
+    const x = cx - Math.min(162, w * 0.31) + 24 * heat;
+    const scale = Math.min(1, 0.61 + w / 1620);
+    if (u < 0.38) closeup(f, "focus", Math.floor(7.99 * ease(u / 0.37)), x, 523, (493 + 120 * u) * scale);
+    else if (u < 0.72) portrait(f, "luffy", delivery(t), x, 533, (565 + 30 * heat) * scale);
+    else reaction(f, "luffy", ease((u - 0.72) / 0.24), x, 530, (525 + 48 * push) * scale);
+    sparks(f);
+  } else {
+    const dodge = shot === "breakaway";
+    const snatch = dodge ? ease((u - 0.09) / 0.36) : ease((u - 0.39) / 0.25);
+    const air = dodge ? unit((u - 0.34) / 0.39) : 0;
+    const reach = dodge ? 1 - snatch : snatch;
+    const pull = dodge ? 0.49 + snatch * 0.49 - 0.93 * air : snatch * 0.49;
+    const x = cx + distance * 0.81;
+    const y = 367, hero = cx - distance + distance * pull;
+    const beat = dodge ? 12 + Math.floor(snatch * 3.99) : 8 + Math.floor(4.99 * snatch);
+    stage(f, y, "#ba79f7");
+    darkHand(f, beat, x, y, (294 + 14 * snatch + 3 * S(5 * t)) * k, reach);
+    disc(c, hero, y + 2, 52 * k, 6, "#090415aa");
+    const height = 164 * S(Math.PI * air);
+    if (air > 0) action(c, "vault", Math.min(15, Math.floor(air * 15) + 2), hero, y - height, 169 * k);
+    else action(c, "rise", Math.floor(3.99 * pull), hero, y, 158 * k);
+    if (dodge && u > 0.83) {
+      backdrop(f, "cell", 1.5, -0.22);
+      glow(c, cx, 181, 307, "#d85924", 0.5);
+      reaction(f, "luffy", (u - 0.83) * 6, cx - Math.min(135, w * 0.33), 523, Math.min(552, w * 0.5 + 271));
+      sparks(f);
+    }
+    if (dodge && u > 0.72) {
+      const land = ease((u - 0.72) / 0.24);
+      c.globalAlpha = 1 - land;
+      for (let i = 0; i < 17; i++) {
+        const dx = (rnd(i) - 0.5) * 258 * land * k;
+        disc(c, hero + dx, y - 34 * land * rnd(1 + i), 17 * k, 8, "#c9bad9");
+      }
+      c.globalAlpha = 1;
+    }
+  }
+}
+
 const paintings: Record<Shot, (f: Frame) => void> = {
+  arrival: f => encounter(f, "arrival"),
+  accusation: f => encounter(f, "accusation"),
+  grasp: f => encounter(f, "grasp"),
+  breakaway: f => encounter(f, "breakaway"),
   prison(f) {
     const { c, w, h, u, t, cx, k } = f;
     const zoom = 1 + ease(u) * 0.16;
@@ -438,7 +574,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     backdrop(f, 4, 1.22, 0.24 * S(f.t * 0.4));
     shade(f.c, f.w, f.h, "#160a15a3");
     if (f.u > 0.7)
-      portrait(f.c, "guard", delivery(f.t), f.cx + Math.min(264, f.w * 0.37), 523, 467 + 135 * (f.u - 0.7), -1);
+      reaction(f, "guard", (f.u - 0.7) * 5, f.cx + Math.min(249, f.w * 0.24), 523, 467 + 135 * (f.u - 0.7), -1);
     if (f.u <= 0.7 || f.w > 790) notice(f);
     sparks(f);
   },
@@ -460,7 +596,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     // head again as the current carries the paper toward the horizon.
     const look = ending ? 4 + Math.floor(3.99 * pull) : Math.floor(4.99 * pull);
     closeup(
-      c,
+      f,
       "focus",
       look,
       cx - Math.min(225, w * 0.49) - narrow * 43,
@@ -473,7 +609,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
   },
   descent(f) {
     const { c, w, h, u, cx, k } = f;
-    const scroll = ease(u) * 5;
+    const scroll = (0.6 * u + 0.4 * ease(u)) * 5;
     for (let i = 0; i < 6; i++) {
       const y = (i - scroll) * h;
       if (Math.abs(y) >= h) continue;
@@ -499,6 +635,11 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     c.fillText(level + "   /   " + floors[level === 6 ? 7 : level].toUpperCase(), cx, 133, w * 0.84);
     c.restore();
     const air = S(Math.PI * u);
+    for (let i = 0; i < 35; i++) {
+      const y = h - h * ((rnd(i) + f.t * (0.84 + rnd(i + 2))) % 1);
+      const x = cx + (i % 2 ? -1 : 1) * (95 * k + rnd(i + 3) * 0.44 * w);
+      seg(c, x, y, x, y - 97 * air * rnd(i + 1), "#b4daf552", i % 3 ? 1 : 2);
+    }
     action(c, "vault", Math.floor(5 + ease(u) * 7.99), cx + 34 * k * S(u * TAU), 327 + air * 31, (166 + 39 * air) * k);
     vivre(f, cx + 45 * k, 338 + air * 14, 0.23 * k, 0.25);
   },
@@ -510,7 +651,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
       hit = ease((u - 0.43) / 0.15);
     const high = 209 + rise * 65;
     if (u < 0.27) {
-      closeup(c, "rage", Math.floor(7.99 * ease((u - 0.065) / 0.162)), cx + w * 0.15, 539, 504 + 255 * u, -1);
+      closeup(f, "rage", Math.floor(7.99 * ease((u - 0.065) / 0.162)), cx + w * 0.15, 539, 504 + 255 * u, -1);
       sparks(f);
       return;
     }
@@ -548,7 +689,8 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     const x = cx - 69 * k;
     glow(c, x, 280, 214, "#e664fc", 0.26 + 0.36 * pulse);
     action(c, "duel", 8 + Math.floor(7.99 * ease((u - 0.23) / 0.32)), cx + 90 * k, 369, k * 278, -1);
-    action(c, "rise", u < 0.46 ? 7 : u < 0.58 ? 8 : 7, x, 366, k * 191);
+    const shudder = u < 0.42 ? 0 : Math.exp(-6 * (u - 0.42)) * S((u - 0.42) * 81);
+    action(c, "rise", shudder > 0.28 ? 9 : shudder > 0.04 ? 8 : 7, x, 366 - shudder * 9, k * 191);
     for (let i = 0; i < 38; i++) {
       const p = unit((u - 0.36 - rnd(i) * 0.32) * 3.2);
       const angle = i * 2.4 + p * 2;
@@ -594,7 +736,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
       disc(c, x, top + 51 * k, 30 * k, 37 * k, "#110e21");
       seg(c, x, top + 42, x + d * 36 * k, top - 25 + S(7 * t) * 17, "#110e21", 16 * k);
     }
-    if (u > 0.54) portrait(c, "bon", delivery(t), cx - Math.min(w * 0.34, 221), 526, 465 + 138 * (u - 0.54));
+    if (u > 0.54) portrait(f, "bon", delivery(t), cx - Math.min(w * 0.34, 221), 526, 465 + 138 * (u - 0.54));
   },
   recovery(f) {
     const { c, cx, w, h, u, t, k } = f;
@@ -606,7 +748,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     const leap = S(Math.PI * progress);
     glow(c, cx, 252, 210, "#ffdf82", 0.32 + leap * 0.53);
     if (u > 0.78) {
-      portrait(c, "iva", delivery(t), cx + w * 0.12, 519, 477 + 220 * (u - 0.78), -1);
+      reaction(f, "iva", (u - 0.78) * 5.4, cx + w * 0.12, 519, 477 + 220 * (u - 0.78), -1);
     } else {
       action(c, "duel", 8 + Math.floor((1 - progress) * 6), cx + 147 * k, 360, 231 * k, -1);
       action(c, "rescue", 12 + Math.round(3 * progress), cx - 150 * k, 360, 203 * k);
@@ -628,6 +770,10 @@ const paintings: Record<Shot, (f: Frame) => void> = {
         c.ellipse(x, 360, (p - 0.52) * 100, (p - 0.52) * 18, 0, 0, TAU);
         c.stroke();
       }
+    }
+    if (u > 0.48) {
+      const look = ease((u - 0.51) / 0.34);
+      closeup(f, "focus", 4 + Math.floor(3.99 * look), cx - Math.min(212, w * 0.46), 543, 444 + look * 97);
     }
     const pull = ease((u - 0.32) / 0.58);
     vivre(f, cx + k * (112 - 97 * pull), 342 - 212 * pull, 0.45 * k, -0.62 + pull * 0.9);
@@ -677,7 +823,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     surge(f, 555 - 166 * ease(f.u), "fire");
     if (f.u > 0.72)
       closeup(
-        f.c,
+        f,
         "focus",
         Math.floor(4 * ease((f.u - 0.73) / 0.18)),
         f.cx - 0.18 * f.w,
@@ -696,7 +842,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     surge(f, 368, "sea");
     if (f.u > 0.69 && boards(f.g, "Buggy")) {
       const x = f.cx + Math.min(f.w * 0.27, 255);
-      portrait(f.c, "buggy", delivery(f.t), x, 520, 454 + 190 * (f.u - 0.69), -1);
+      reaction(f, "buggy", (f.u - 0.69) * 3.76, x, 520, 454 + 190 * (f.u - 0.69), -1);
     }
   },
   switch(f) {
@@ -707,7 +853,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     const reveal = ease((u - 0.53) / 0.34);
     const flick = ease((u - 0.76) / 0.2);
     if (u < 0.23) {
-      portrait(c, "magellan", delivery(f.t), cx - 0.14 * w, 528, 461 + 280 * u);
+      portrait(f, "magellan", delivery(f.t), cx - 0.14 * w, 528, 461 + 280 * u);
       return;
     }
     if (flick < 0.5) action(c, "duel", Math.floor(7.99 * ease((u - 0.25) / 0.21)), cx - 106 * k, 367, 284 * k);
@@ -721,7 +867,7 @@ const paintings: Record<Shot, (f: Frame) => void> = {
       }
       glow(c, cx - 67 * k, 225, 160 * k, "#ffecfa", S(flick * Math.PI));
     }
-    action(c, "duel", 0, cx + mix(0.5 * w + 168, 127 * k, reveal), 372, 312 * k, -1);
+    action(c, "duel", Math.floor(3.99 * reveal), cx + mix(0.5 * w + 168, 127 * k, reveal), 372 - 6 * Math.abs(S(reveal * TAU)), 312 * k, -1);
     const x = cx - 34 * k,
       end = ease((u - 0.31) / 0.15);
     shadePanel(c, cx, 359, k);
@@ -741,6 +887,11 @@ function shadePanel(c: Pen, x: number, y: number, k: number) {
   c.restore();
 }
 
+const contacts: Partial<Record<Shot, number>> = {
+  venom: 0.51, ice: 0.63, treatment: 0.42, recovery: 0.73, climbing: 0.26,
+  arrival: 0.43, accusation: 0.37, grasp: 0.61, breakaway: 0.72, wake: 0.46, switch: 0.43,
+};
+
 export function drawPainting(c: Pen, g: Run, a: Art, tale: Telling, w: number, h: number, calm: boolean) {
   const { shot, secs = 6 } = tale.scene.beats[tale.beat];
   if (!shot) return;
@@ -750,6 +901,15 @@ export function drawPainting(c: Pen, g: Run, a: Art, tale: Telling, w: number, h
   c.save();
   c.lineJoin = c.lineCap = "round";
   shade(c, w, h, "#060915");
+  // A short physical jolt at contact, separate from the much slower camera move.
+  const contact = contacts[shot];
+  const after = contact === undefined ? -1 : (u - contact) * secs;
+  const jolt = !calm && after >= 0 ? Math.exp(-after * 10) : 0;
+  const zoom = calm ? 1 : 1 + 0.035 * ease(u) + 0.042 * jolt;
+  c.save();
+  c.translate(w / 2 + jolt * 8 * S(after * 60), h / 2 + jolt * 6 * S(after * 84));
+  c.scale(zoom, zoom);
+  c.translate(-w / 2, -h / 2);
   paintings[shot]({
     c,
     a,
@@ -763,6 +923,7 @@ export function drawPainting(c: Pen, g: Run, a: Art, tale: Telling, w: number, h
     calm,
     ending: tale.id.startsWith("end:"),
   });
+  c.restore();
   const veil = c.createLinearGradient(0, 362, 0, 479);
   veil.addColorStop(0, "#04050c00");
   veil.addColorStop(1, "#04050c");
@@ -813,7 +974,13 @@ export function drawConversation(c: Pen, g: Run, a: Art, tale: Telling, w: numbe
   const frame = { c, g, a, w, h, cx: w / 2, k: Math.min(1, w / 426), u: 0, t, calm, ending: false };
   c.save();
   shade(c, w, h, "#07132a");
-  backdrop(frame, room, 1.1 + 0.035 * S(t * 0.7), 0.16 * S(t * 0.21));
+  const direction = tale.scene.beats[tale.beat].who === "luffy" ? 1 : -1;
+  const pan = ease((calm ? 1 : tale.age) / 2.5);
+  backdrop(frame, room, 1.12 + 0.08 * pan, direction * (0.21 - 0.12 * pan));
+  if (room === 5) sparks(frame, true);
+  if (room === 7 || room === 3) {
+    for (const side of [-1, 1]) chain(c, frame.cx + side * w * 0.42 + direction * 35 * pan, -30, h, 1.6, 6 * S(t), "#08091d");
+  }
   if (room === 4 || room === 1) sparks(frame);
   drawExchange(c, tale, w, h, calm);
   c.restore();

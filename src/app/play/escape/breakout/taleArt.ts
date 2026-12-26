@@ -1,6 +1,6 @@
 import type { Pen } from "../cel";
-import { expression, portrait } from "./filmArt";
-import { lettersShown, type Telling } from "./tale";
+import { expression, portrait, reaction, closeup, flank, type Face } from "./filmArt";
+import { lettersShown, PACE, type Telling } from "./tale";
 
 const TAU = Math.PI * 2;
 const S = Math.sin;
@@ -103,6 +103,8 @@ export function drawExchange(c: Pen, tale: Telling, w: number, h: number, calm: 
         .reverse()
         .find((b) => b.who !== "luffy")?.who ?? scene.beats.find((b) => b.who !== "luffy")?.who)
     : who;
+  // Start on the pair. On a reply keep the same screen direction, then
+  // cut to the speaker for a gesture or a quiet look back.
   const close = !other || w < 650 || beat % 3 !== 0;
   const age = calm ? 1 : tale.age;
   const t = calm ? 1 : tale.total;
@@ -118,19 +120,36 @@ export function drawExchange(c: Pen, tale: Telling, w: number, h: number, calm: 
   for (const hero of [true, false]) {
     const speaking = hero === left;
     if (close && !speaking) continue;
-    const face = hero ? (hurt ? "tears" : happy ? "laugh" : "luffy") : other;
+    const face: Face | undefined = hero ? (hurt ? "tears" : happy ? "laugh" : "luffy") : other;
     if (!face) continue;
     const d = hero ? 1 : -1;
-    const distance = close ? Math.min(102, w * 0.25) : Math.min(w * 0.273, 281);
-    const x = w / 2 - d * (distance + impact * 21 - push * 13);
+    const distance = close ? Math.min(Math.max(106, w * 0.223), w * 0.3) : Math.min(w * 0.273, 281);
+    // A gesture leans in by up to 20 and must not bring the cut shoulder with it.
+    const x = flank(w / 2 - d * (distance - push * 13), size - 40, d, w) - d * impact * 21;
     const color = hero ? "#ffb453" : danger ? "#e14160" : "#4fddff";
-    const frame = calm ? 0 : expression(t, text, speaking ? lettersShown(tale, calm) : 0, hero ? 2.4 : 1.75);
-    const breath = calm ? 0 : S(t * 3.1 + d) * 3;
+    const shown = speaking ? lettersShown(tale, calm) : 0;
+    const frame = calm ? 0 : expression(t, text, shown, hero ? 2.4 : 1.75);
+    const accent = Math.min(1.5, Math.max(0.42, text.length / PACE - 0.26));
+    const emphatic = /[!?]/.test(text);
+    const gesture = !calm && speaking && !tale.revealed &&
+      (emphatic || beat === 0 || id.startsWith("rescue:") || hurt) && (face !== "luffy" || emphatic);
+    const p = (age - accent) / (emphatic ? 0.64 : 0.87);
+    const beatAt = gesture ? ease(p / 0.55) - ease((p - 0.65) / 0.62) : 0;
+    const answer = speaking ? 0 : ease((age - 0.28) / 0.28) - ease((age - 0.6) / 0.42);
+    const recoil = face === "buggy" || face === "guard" || face === "laugh" ? -1 : 1;
+    const lean = beatAt * recoil * (emphatic ? 19 : 9) - answer * 11;
+    const breath = calm ? 0 : S(t * (hero ? 3.1 : 2.4) + d) * 4;
     const bottom = (close ? Math.max(492, size * 0.59 + 194) : 496) + breath + impact * 7;
     glow(c, x, 224, size * 0.79, color, speaking ? 0.68 : 0.24);
     c.save();
     c.globalAlpha = speaking ? 1 : 0.74;
-    portrait(c, face, frame, x, bottom, size, d);
+    c.translate(x + d * lean, bottom + answer * 6);
+    c.rotate(d * (lean * 0.002 + (calm ? 0 : 0.009 * S(t * 2.6))));
+    if (gesture && p >= 0 && p < 1.35) {
+      reaction(c, face, p > 0.95 ? (1.35 - p) * 1.8 : p, 0, 0, size + 16 * beatAt, d);
+    } else if (!speaking && hero && !happy && !hurt && !calm) {
+      closeup(c, "focus", Math.round(4 * answer + 3 * ease((age - 0.8) / 0.5)), 0, 0, size, d);
+    } else portrait(c, face, frame, 0, 0, size, d);
     c.restore();
   }
   // Near embers travel faster than the light in the room.
