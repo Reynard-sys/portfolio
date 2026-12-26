@@ -6,6 +6,7 @@ import { ARENA, GATES, ISLES, ROCKS, START } from "../src/app/play/king/sim/map"
 import { IDLE, Sea, STEP, type Controls } from "../src/app/play/king/sim/sea";
 import { ENCOUNTERS, LOOT, REFITS, type RelicId } from "../src/app/play/king/sim/story";
 import { DASH, GUARD } from "../src/app/play/king/sim/tuning";
+import { loadVoyage } from "../src/app/play/king/store";
 import { Bot, duel, route, SKILLS, voyage } from "./king-bot";
 
 const run = (sea: Sea, seconds: number, c: Partial<Controls> = {}) => {
@@ -125,6 +126,44 @@ test("a saved voyage continues with everything it had", () => {
   assert.deepEqual(next.save(), sea.save());
   assert.equal(next.gates[0], true);
   assert.equal(next.hero.hp, next.hero.maxHp);
+});
+test("Thousand Sunny stays selected after sinking and reloading, with the same handling as Merry", () => {
+  const sunny = new Sea("ships", "supernova", null, "sunny");
+  const merry = new Sea("ships");
+  const bot = new Bot(SKILLS.regular, "ships");
+  for (let i = 0; i < 180; i++) {
+    const input = bot.controls(sunny);
+    sunny.step(input);
+    merry.step(input);
+  }
+  assert.deepEqual(sunny.hero, { ...merry.hero, ship: "sunny" });
+  sunny.hurt(99, { x: 0, y: 0 });
+  assert.equal(sunny.phase, "sunk");
+  sunny.retry();
+  const save = JSON.parse(JSON.stringify(sunny.save()));
+  assert.equal(save.ship, "sunny");
+  assert.equal(new Sea(save.seed, save.difficulty, save).hero.ship, "sunny");
+  delete save.ship;
+  assert.equal(new Sea(save.seed, save.difficulty, save).hero.ship, "merry");
+});
+test("retired ships keep all voyage progress on Going Merry in both save slots", () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const save = { ...new Sea("old-voyage").save(), coins: 42, sunk: 8, ship: "merry" };
+  const daily = "2026-12-27";
+  const slots = new Map<string, string>();
+  try {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (key: string) => slots.get(key) } });
+    for (const ship of ["heron", "night", "sunny", "merry", "unknown"]) {
+      for (const date of ["", daily]) {
+        slots.set(date ? "king:daily" : "king:voyage", JSON.stringify({ version: 1, daily: date, save: { ...save, ship } }));
+        const expected = ship === "sunny" ? { ...save, ship } : save;
+        assert.deepEqual(loadVoyage(date), ship === "unknown" ? null : expected);
+      }
+    }
+  } finally {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
 });
 test("losing costs gold but never progress", () => {
   const sea = calm();
@@ -290,7 +329,7 @@ test("gold can be spent on the ship after sinking", () => {
   assert.ok(!sea.buy("guns"), "not at sea");
 });
 test("Reynard stays at the last mark he was beaten to, and the ship never changes", () => {
-  const sea = later(["shells", "enies", "marineford"], { ship: "heron" });
+  const sea = later(["shells", "enies", "marineford"], { ship: "sunny" });
   sea.callBoss("reynard", { x: ARENA.x, y: ARENA.y });
   sea.phase = "sail";
   const boss = sea.boss! as ReturnType<typeof sea.spawn>;
@@ -301,5 +340,5 @@ test("Reynard stays at the last mark he was beaten to, and the ship never change
   assert.equal(sea.boss!.phase, 2);
   const again = new Sea("x", "supernova", sea.save());
   assert.equal(again.mark, 0.5);
-  assert.equal(again.hero.ship, "heron");
+  assert.equal(again.hero.ship, "sunny");
 });

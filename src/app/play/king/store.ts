@@ -35,21 +35,25 @@ export const saveSettings = (s: Settings) => write("king:settings", s);
 
 const VERSION = 1;
 const slot = (daily: string) => (daily ? "king:daily" : "king:voyage");
-type Slot = { version: number; daily: string; save: Save };
+type StoredSave = Omit<Save, "ship"> & { ship?: Save["ship"] | "heron" | "night" };
+type Slot = { version: number; daily: string; save: StoredSave };
 /** A damaged save must not take the title screen down with it. */
-function sound(v: Save | undefined): v is Save {
+function sound(v: StoredSave | undefined): v is Save {
   const isle = (id: unknown) => ISLES.some((i) => i.id === id);
   const all = (list: unknown, ok: (x: string) => boolean) => Array.isArray(list) && list.every((x) => typeof x === "string" && ok(x));
   return !!v && typeof v === "object" && typeof v.seed === "string" && v.difficulty in DIFFICULTY && isle(v.port)
     && [v.seconds, v.bounty, v.coins, v.deaths, v.sunk, v.hits ?? 0, v.parries ?? 0, v.perfects ?? 0].every((n) => Number.isFinite(n) && n >= 0)
     && all(v.captured, isle) && all(v.freed, isle) && all(v.visited, isle) && all(v.cleared, () => true)
     && all(v.crew, (c) => c in CREW) && all(v.fruits, (f) => f in FRUITS) && v.fruits.includes(v.fruit) && all(v.relics, (r) => r in RELICS)
-    && (v.ship === undefined || v.ship in SHIPS) && (v.mark === undefined || v.mark === 1 || REYNARD_MARKS.includes(v.mark))
+    && (v.ship === undefined || Object.hasOwn(SHIPS, v.ship)) && (v.mark === undefined || v.mark === 1 || REYNARD_MARKS.includes(v.mark))
     && !!v.refits && Object.entries(v.refits).every(([k, n]) => k in REFITS && Number.isInteger(n) && n >= 0 && n <= REFITS[k as keyof typeof REFITS].cost.length);
 }
 export function loadVoyage(daily: string): Save | null {
   const s = read<Slot>(slot(daily));
-  return s?.version === VERSION && s.daily === daily && sound(s.save) ? s.save : null;
+  if (s?.version !== VERSION || s.daily !== daily) return null;
+  // Retired ships differed only in appearance. Keep the voyage and use the default hull.
+  if (s.save?.ship === "heron" || s.save?.ship === "night") s.save.ship = "merry";
+  return sound(s.save) ? s.save : null;
 }
 export const saveVoyage = (sea: Sea, daily: string) => write(slot(daily), { version: VERSION, daily, save: sea.save() } satisfies Slot);
 export function clearVoyage(daily: string) {

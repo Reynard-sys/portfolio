@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createGoingMerry } from "@/lib/render3d/goingMerry";
 import { CELL, type Cell } from "./ship-atlas";
-import type { Kit } from "./ship-kit";
+import { resample, type Kit } from "./ship-kit";
 
 /**
  * Brings the site's own Going Merry into the fleet. That model is a 55k triangle close-up; here it
@@ -71,19 +71,6 @@ function weld(p: THREE.BufferAttribute, tris: number[], cell: number) {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(at, 3));
   g.setIndex(index);
-  return g;
-}
-
-/** The same sheet of cloth with fewer rows and columns. */
-function resample(source: THREE.BufferGeometry, cols: number, rows: number) {
-  const { widthSegments: w, heightSegments: h } = (source as THREE.PlaneGeometry).parameters;
-  const g = new THREE.PlaneGeometry(1, 1, cols, rows);
-  const p = g.attributes.position, from = source.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const c = Math.round(((i % (cols + 1)) / cols) * w), r = Math.round((Math.floor(i / (cols + 1)) / rows) * h);
-    const j = r * (w + 1) + c;
-    p.setXYZ(i, from.getX(j), from.getY(j), from.getZ(j));
-  }
   return g;
 }
 

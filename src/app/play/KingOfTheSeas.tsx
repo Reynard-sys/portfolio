@@ -60,6 +60,7 @@ export default function KingOfTheSeas() {
     setWon(false);
   }
   const end = run && won ? verdict(run.sea) : null;
+  const featured = run?.sea.hero.ship ?? (!sure && shelf.voyage ? shelf.voyage.ship ?? "merry" : ship);
   function finish() {
     if (!run) return;
     if (!record(verdict(run.sea).total, run.daily)) setIssue("This browser blocks storage, so the score was not saved.");
@@ -75,7 +76,7 @@ export default function KingOfTheSeas() {
     );
   return (
     <main id="main-content" className={`${s.root} ${k.root}`} data-night={dark} data-playing={!!end}>
-      <div className={`${s.scene} ${k.scene}`} />
+      <div className={`${s.scene} ${k.scene}`} data-ship={featured} />
       <header className={s.bar}>
         <Link prefetch={false} href="/#gl-arcade" className={s.back}><ArrowLeft size={18} /> Arcade</Link>
         <div className={s.logo}><ShipWheel size={28} /><span>Grand Line Arcade</span></div>
@@ -110,7 +111,7 @@ export default function KingOfTheSeas() {
                     <label key={id} data-on={ship === id}>
                       <input type="radio" name="ship" checked={ship === id} onChange={() => setShip(id)} />
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={`/arcade/king/ship-${id}.webp`} alt="" width={120} height={90} />
+                      <img src={`/arcade/king/ship-${id}.webp`} alt="" width={400} height={240} />
                       <b>{SHIPS[id]}</b>
                     </label>
                   ))}

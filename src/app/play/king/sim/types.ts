@@ -98,7 +98,7 @@ export type Hull = Vec & {
   /** Seconds left of the white hit flash. */
   flash: number;
 };
-export type ShipId = "merry" | "heron" | "night";
+export type ShipId = "merry" | "sunny";
 export type Hero = Hull & {
   /** Chosen on the title screen and kept for the whole voyage. */
   ship: ShipId;
