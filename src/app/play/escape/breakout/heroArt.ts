@@ -1,7 +1,7 @@
 import { asOne } from "./ink";
 import { pool, sprite, type PrisonArt } from "../prisonArt";
 import { drawBoarding } from "./allyArt";
-import { FAR, FLIGHT, heroGo, sceneTime, seat } from "./shipArt";
+import { deckScale, FLIGHT, heroGo, sceneTime, seat } from "./shipArt";
 import { paintCel, steady } from "../gearFive";
 import { heroCels } from "../heroCels";
 import type { Pen } from "../cel";
@@ -1160,7 +1160,10 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boole
   c.imageSmoothingQuality = "high";
   const [bowX, bowY] = leap ? seat(g, 6) : [g.x, g.y];
   c.translate(g.x + (bowX - g.x) * leap, g.y + (reduce ? 0 : g.climb) + (bowY - g.y) * leap - Math.sin(leap * Math.PI) * 150);
-  if (leap) c.scale(1 + (FAR - 1) * leap, 1 + (FAR - 1) * leap);
+  if (leap) {
+    const k = 1 + (deckScale(g) - 1) * leap;
+    c.scale(k, k);
+  }
   if (g.onGround && !leap) pool(c, 0, -2, 50, 10, "#000013dd");
 
   const pose = drawing(g, m, leap, reduce), age = g.time - g.lastStrike;
@@ -1198,7 +1201,7 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt, _t: number, reduce: boole
   drawHaki(c, since, true, reduce);
   c.restore();
 }
-/** Last aboard, first to the bow: he lands on the lion, laughs, and throws a fist at the open sea. */
+/** Last aboard, he lands on the bow and throws a fist at the open sea. */
 export function drawHeroAboard(c: Pen, g: Run, a: PrisonArt, reduce: boolean) {
   const age = sceneTime(g) - heroGo - FLIGHT;
   if (!g.ending || age < 0) return;
@@ -1210,7 +1213,8 @@ export function drawHeroAboard(c: Pen, g: Run, a: PrisonArt, reduce: boolean) {
   c.save();
   c.imageSmoothingQuality = "high";
   c.translate(x, y);
-  c.scale(FAR, FAR);
+  const k = deckScale(g);
+  c.scale(k, k);
   // The arm shoots out past its length, snaps back and keeps pumping
   paintCel(c, steady(image), 1, p, up ? 50 + 34 * Math.exp(-(age - 0.3) * 9) + (reduce ? 0 : Math.sin(age * 11) * 7) : 0);
   c.restore();

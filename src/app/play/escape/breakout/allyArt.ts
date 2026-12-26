@@ -2,7 +2,7 @@ import type { Pen } from "../cel";
 import { pool } from "../prisonArt";
 import { looped, reelOf, stamp, stepped } from "./frameArt";
 import { clamp, type Run } from "./run";
-import { crewGo, FAR, FLIGHT, sceneTime, seat } from "./shipArt";
+import { crewGo, deckScale, FLIGHT, sceneTime, seat } from "./shipArt";
 import { cloud, crescent, lick, paint, path, puff, rnd, star, TAU, unit, type V } from "./shotArt";
 import { world, type allies } from "./world";
 
@@ -307,7 +307,7 @@ export function drawBoarding(c: Pen, g: Run, spots: V[], reduce: boolean) {
     const go = crewGo(i), leap = unit((t - go) / FLIGHT);
     // From here on the ship carries them
     if (leap >= 1) return;
-    const [dx, dy] = seat(g, i), k = mix(1, FAR, leap);
+    const [dx, dy] = seat(g, i), k = mix(1, deckScale(g), leap);
     const beat = leap ? flying(leap) : reduce ? 0.9 : jumping(t + i * 0.17), dip = t > go - 0.12 && !leap ? 1 : 0;
     c.save();
     c.translate(mix(x, dx, leap), mix(y, dy, leap) - Math.sin(leap * Math.PI) * (118 + (i % 3) * 16));
@@ -326,7 +326,8 @@ export function drawCrewAboard(c: Pen, g: Run, reduce: boolean) {
     const [x, y] = seat(g, i), squash = Math.exp(-age * 14) * Math.cos(age * 30) * 0.2, beat = reduce || age < 0.16 ? 0.9 : jumping(t + i * 0.23);
     c.save();
     c.translate(x, y);
-    c.scale(FAR * (1 + squash), FAR * (1 - squash));
+    const k = deckScale(g);
+    c.scale(k * (1 + squash), k * (1 - squash));
     drawAlly(c, crew[i], 0, 0, BIG, 40 + t, { look: i < 3 ? 0.9 : 0.5, near: 1, joy: 1, air: 0, beat, still: reduce });
     c.restore();
   }

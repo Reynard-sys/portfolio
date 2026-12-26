@@ -2,13 +2,13 @@ import type { Pen } from "../cel";
 import type { PrisonArt } from "../prisonArt";
 import { drawAlly, boards, crew } from "./allyArt";
 import type { Run } from "./run";
-import { drawShip } from "./shipArt";
+import { deckSpot, drawShip, type ShipArt } from "./shipArt";
 import type { Shot, Telling } from "./tale";
 import { drawExchange, actor, jailer, chain, disc, ease, fill, glow, line, mix, rnd, S, seg, TAU, unit } from "./taleArt";
 import { floors } from "./world";
 
 type Plate = "prison" | "cell" | "ice" | "shaft";
-type Art = PrisonArt & { depths: HTMLImageElement };
+type Art = PrisonArt & { depths: HTMLImageElement; navy: ShipArt };
 type Frame = {
   c: Pen;
   a: Art;
@@ -213,16 +213,17 @@ function ship(f: Frame, x: number, y: number, k: number, aboard: boolean) {
   c.scale(k, k);
   drawShip(
     c,
-    { x: 0, y: 0, tilt: 0, far: 0, pace: 0.96 },
+    a.navy,
+    { x: 0, y: 0, tilt: 0, far: 0, pace: 0.96, scale: 1 },
     t,
     () => {
       if (aboard)
         crew.forEach((name, i) => {
-          if (boards(g, name)) drawAlly(c, name, -154 + 57 * i, -20, 54, t, { look: S(t + i), near: 1, still: f.calm });
+          if (boards(g, name)) drawAlly(c, name, ...deckSpot(i), 54, t, { look: S(t + i), near: 1, still: f.calm });
         });
     },
     () => {
-      if (aboard) actor(c, a, "ready", Math.floor(t * 4) % 12, 214, -89, 68);
+      if (aboard) actor(c, a, "ready", Math.floor(t * 4) % 12, ...deckSpot(6), 68);
     },
   );
   c.restore();
@@ -631,7 +632,10 @@ const paintings: Record<Shot, (f: Frame) => void> = {
   ledges: (f) => climb(f, "fire"),
   boat(f) {
     backdrop(f, "prison", 1.1, 0.3 - f.u * 0.6);
-    ship(f, f.cx + (f.u - 0.5) * f.w * 0.35, 367, f.k * 1.08, true);
+    // Keep both ends in shot when the crew is on deck, even in portrait.
+    const size = Math.min(1.08, f.w / 520);
+    const travel = Math.min(f.w * 0.35, f.w - 470 * size);
+    ship(f, f.cx + (f.u - 0.5) * travel, 367, size, true);
     surge(f, 368, "sea");
   },
   switch(f) {

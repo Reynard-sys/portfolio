@@ -2,7 +2,7 @@ import { drawWatchSnail } from "./snailArt";
 import { enterRoom } from "./ink";
 import { loadPrisonArt, pool, sprite } from "../prisonArt";
 import { drawCaptive, drawCrewAboard, drawCamps, drawFreed, type Ally } from "./allyArt";
-import { drawShip, moor, sceneTime, swell } from "./shipArt";
+import { drawShip, loadShipArt, moor, sceneTime, swell } from "./shipArt";
 import { paintCel } from "../gearFive";
 import { heroCels } from "../heroCels";
 import { dot, type Pen } from "../cel";
@@ -36,7 +36,7 @@ export function loadArt() {
   loadFrames();
   const depths = new Image();
   depths.src = "/arcade/escape/depths.webp";
-  return { ...loadPrisonArt(true), depths };
+  return { ...loadPrisonArt(true), navy: loadShipArt(), depths };
 }
 type Art = ReturnType<typeof loadArt>;
 
@@ -93,7 +93,7 @@ function drawSiren(c: Pen, x: number, y: number, t: number, reduce: boolean) {
 
 /** The ship and whoever is aboard, in world units. */
 function navyShip(c: Pen, g: Run, a: Art, w: number, t: number, reduce: boolean) {
-  drawShip(c, moor(g, w, t), t + Math.max(0, sceneTime(g)), () => {
+  drawShip(c, a.navy, moor(g, w, t), t + Math.max(0, sceneTime(g)), () => {
     if (g.ending) drawCrewAboard(c, g, reduce);
   }, () => drawHeroAboard(c, g, a, reduce));
 }
@@ -131,7 +131,7 @@ function landscape(c: Pen, g: Run, a: Art, w: number, h: number, t: number, elap
         line(c, 0, 0, 0, h, gold, 4);
         c.restore();
       }
-      // The Sunny lies just past the pier, and takes everyone away at the end
+      // The captured warship lies just past the pier, and takes everyone away at the end
       c.save();
       c.translate(-g.camX, -g.camY);
       if (sceneTime(g) < 0.7) navyShip(c, g, a, w, t, reduce);
