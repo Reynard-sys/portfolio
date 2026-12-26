@@ -93,15 +93,22 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     loadSettings();
     const stage = new Stage(surface, calm || !settings.shake);
     const mine = (hands.current = new Hands(window));
-    mine.onDevice = (d) => setTouch((now) => (d === "touch" ? true : d === "keys" || d === "pad" ? false : now));
+    const label = (d: "keys" | "touch" | "pad") => (stage.names = d === "keys" ? { a: "J", b: "K" } : d === "pad" ? { a: "A", b: "B" } : { a: "Red", b: "Blue" });
+    label(matchMedia("(pointer: coarse)").matches ? "touch" : "keys");
+    mine.onDevice = (d) => {
+      label(d);
+      setTouch(d === "touch");
+    };
     const fit = () => {
       const box = holder.getBoundingClientRect(),
-        tall = box.height > box.width;
+        tall = box.height > box.width,
+        // Sideways phones: thumbs cover the lower corners, so the action stays between them.
+        thumbs = !tall && holder.dataset.touch === "true" && box.height < 560;
       stage.inset = {
         top: (bar.current?.offsetHeight ?? 60) + 6,
-        right: 0,
+        right: thumbs ? 128 : 0,
         bottom: tall ? (deck.current?.offsetHeight ?? 0) : 0,
-        left: 0,
+        left: thumbs ? (holder.dataset.swap === "true" ? 128 : 96) : 0,
       };
       stage.resize(box.width, box.height, Math.min(devicePixelRatio || 1, 2));
     };
@@ -157,7 +164,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
       put(key + "h", String(!!m.hot), () => (el.dataset.hot = String(!!m.hot)));
       put(key + "l", m.label, () => {
         el.setAttribute("aria-label", m.label);
-        el.dataset.label = m.label;
+        el.firstElementChild!.textContent = m.label;
       });
     };
     function draw(h: Hud, score: [number, number]) {
@@ -279,8 +286,8 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
                 <strong>{pirates[side ? match.rival : match.player][0]}</strong>
                 <span className={s.pips} data-score={side} role="img" />
               </div>
-              <div className={s.meter} data-meter={side + "0"} role="meter" aria-valuemin={0} aria-valuemax={100} hidden />
-              <div className={s.meter} data-meter={side + "1"} data-thin role="meter" aria-valuemin={0} aria-valuemax={100} hidden />
+              <div className={s.meter} data-meter={side + "0"} role="meter" aria-valuemin={0} aria-valuemax={100} hidden><span /></div>
+              <div className={s.meter} data-meter={side + "1"} data-thin role="meter" aria-valuemin={0} aria-valuemax={100} hidden><span /></div>
             </div>
           </div>
         ))}

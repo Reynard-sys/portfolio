@@ -162,6 +162,7 @@ export class Runner {
       if (size > 1) lettering(c, this.word, stage.w / 2, stage.inset.top + (stage.h - stage.inset.top - stage.inset.bottom) * 0.42, size, this.word === "FIGHT!" ? gold : paper, { edge: ink, tilt: -0.05 });
     }
     const hud = scene.hud();
+    if (hud.hint) hud.hint = this.stage.keyed(hud.hint);
     this.goal = hud.goal;
     this.hooks.hud(hud, this.bout.score);
   }

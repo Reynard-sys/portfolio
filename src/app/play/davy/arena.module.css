@@ -64,7 +64,7 @@
 }
 .side[data-side="0"] .face { outline: 3px solid var(--red); }
 .side[data-side="1"] .face { outline: 3px solid #2f8df5; }
-.stack { flex: 1; min-width: 0; }
+.stack { flex: 1; min-width: 0; padding: 4px 9px 7px; border-radius: 10px; background: var(--ink); }
 .name {
   display: flex;
   align-items: center;
@@ -97,15 +97,29 @@
 .meter {
   --v: 1;
   --tone: #35c46b;
-  height: 17px;
+  height: 19px;
   margin-top: 4px;
   border: 3px solid var(--ink);
   border-radius: 6px;
-  background: #12162fa6;
+  background: #3b4068;
   overflow: hidden;
   position: relative;
 }
-.meter[data-thin] { height: 11px; width: 70%; }
+.meter[data-thin] { height: 17px; width: 74%; }
+/* The bar says what it is. Every duel measures something different. */
+.meter span {
+  position: absolute;
+  z-index: 1;
+  inset: 0 7px;
+  font-size: 11.5px;
+  line-height: 13px;
+  font-weight: 800;
+  color: #fff;
+  paint-order: stroke;
+  -webkit-text-stroke: 3px var(--ink);
+  white-space: nowrap;
+}
+.side[data-side="1"] .meter span { text-align: right; }
 .side[data-side="1"] .meter[data-thin] { margin-left: auto; }
 .meter::before {
   content: "";
@@ -310,8 +324,9 @@
   .name { flex-wrap: wrap; gap: 3px 7px; }
   .name strong { font-size: 13px; }
   .pips i { width: 11px; height: 11px; border-width: 2px; }
-  .meter { height: 13px; }
-  .meter[data-thin] { height: 9px; }
+  .meter { height: 17px; }
+  .meter[data-thin] { height: 15px; width: 86%; }
+  .meter span { font-size: 10px; line-height: 11px; inset: 0 4px; }
   .middle { font-size: 24px; min-width: 42px; }
   .middle[data-long="true"] { font-size: 14px; line-height: 1.6; -webkit-text-stroke-width: 5px; }
   .pips { gap: 3px; }

@@ -21,6 +21,12 @@ export class Stage {
   x = 0;
   y = 0;
   /** Part of the screen the HUD and touch controls leave free. */
+  /** What the two buttons are called on the device in hand: J and K, A and B, or Red and Blue. */
+  names = { a: "J", b: "K" };
+  /** Write {A} and {B} in any text and the player reads the right button. */
+  keyed(text: string) {
+    return text.replace(/\{A\}/g, this.names.a).replace(/\{B\}/g, this.names.b);
+  }
   inset: Inset = { top: 0, right: 0, bottom: 0, left: 0 };
   /** Seconds of presentation time. Never stops for hit-stop. */
   now = 0;
@@ -89,7 +95,7 @@ export class Stage {
   }
   /** World transform on. Everything until `close` is in world units. */
   open() {
-    page.top = this.inset.top * (this.pen.canvas.height / Math.max(1, this.h));
+    page.top = (this.inset.top + 34) * (this.pen.canvas.height / Math.max(1, this.h));
     page.wide = this.pen.canvas.width;
     const { pen: c } = this;
     const s = this.trauma * this.trauma,
