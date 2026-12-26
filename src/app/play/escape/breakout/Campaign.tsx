@@ -71,7 +71,7 @@ const keys = [
   ["Pass a spring", "Hold ↓", "Hold ↓"],
   ["Interact / Rest", "R", "↑"],
   ["Strike · hold to charge Rubber", "J", "X"],
-  ["Pogo (Foes / Saws / Wingmoulds)", "↓ + J", "↓ + X"],
+  ["Pogo (Foes / Saws / Watch snails)", "↓ + J", "↓ + X"],
   ["Parry", "E", "LB"],
   ["Heal · hold", "F", "B"],
   ["Crest skill", "K", "RB"],
@@ -341,7 +341,7 @@ function Hud({ g, gamepad, compact }: { g: Run; gamepad: boolean; compact: boole
       )}
       {g.learning && !prompt && !g.notice && boonOf(g.learning) && (
         <div className={s.prompt}>
-          <kbd>{boonOf(g.learning)!.how[gamepad ? 1 : compact ? 2 : 0]}</kbd> {boonOf(g.learning)!.name}
+          New move · {boonOf(g.learning)!.name} <kbd>{boonOf(g.learning)!.how[gamepad ? 1 : compact ? 2 : 0]}</kbd>
         </div>
       )}
       {!g.learning && !prompt && !g.notice && g.time < g.crestTill && <div className={s.prompt}>Equip your new crest at a snail</div>}

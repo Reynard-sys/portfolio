@@ -4,7 +4,6 @@ import {
   CRUMBLE_SECONDS,
   crests,
   depthAtY,
-  flies,
   flipState,
   floorNumber,
   floors,
@@ -28,6 +27,7 @@ import {
   type Solid,
   type Zone,
 } from "./world";
+import { ABYSS_FLOOR, HALFWAY, CHASE_ENDS, CHASE_PACE, CHASE_WAKES, VENOM_PACE, chaseTrail, trailAt, trailOf } from "./escapes";
 import type { Input, Cue } from "../engine";
 import { bodies, clamp, helpless, makeFoe, moveOf, setAct, stagger, steady, stepFoe, type Foe } from "./foes";
 import { begin, catchUp, dueTale, inkMarks, scenes, stepTelling, type InkMark, type Shot as SceneShot, type Telling } from "./tale";
@@ -108,7 +108,7 @@ export type ClawState = {
   targetY: number;
   /** Where the hand visibly takes hold. The pull itself stays level. */
   gripY: number;
-  kind: "ring" | "enemy" | "orb" | "wingmould" | "wall" | "air";
+  kind: "ring" | "enemy" | "orb" | "watchSnail" | "wall" | "air";
   enemy?: Foe;
   hazardKey?: string;
   timer: number;
@@ -118,7 +118,7 @@ export type ClawState = {
 export type ClawTarget = {
   x: number;
   y: number;
-  kind: "ring" | "enemy" | "orb" | "wingmould";
+  kind: "ring" | "enemy" | "orb" | "watchSnail";
   enemy?: Foe;
   hazardKey?: string;
 };
@@ -190,8 +190,19 @@ const TRADED = 2.4;
 export { clamp };
 const near = (a: Point, b: Point, w = 72, h = 70) => Math.abs(a.x - b.x) < w && Math.abs(a.y - b.y) < h;
 
-/** A hunter that hurries when you are far ahead and savours it when you are not. */
-const hunt = (lead: number, pace: number) => pace * (lead > 400 ? 2 : lead > 270 ? 1.4 : lead < 130 ? 0.6 : 1);
+/** A head out of the venom, or a tendril out of the dark. */
+export type Surge = { x: number; at: number; room: number };
+export const SURGE = { warn: 0.72, up: 0.16, hold: 0.3, gone: 1.75, reach: 300 };
+export function surgeHeight(q: Surge, time: number) {
+  const u = time - q.at - SURGE.warn;
+  if (u <= 0) return 0;
+  if (u < SURGE.up) return q.room * Math.sin((u / SURGE.up) * Math.PI * 0.5);
+  const back = (u - SURGE.up - SURGE.hold) / (SURGE.gone - SURGE.warn - SURGE.up - SURGE.hold);
+  return q.room * (back <= 0 ? 1 : 1 - Math.min(1, back) ** 2);
+}
+
+/** A rising flood keeps up with a climb, then creeps. A crossing gains no height, so the lead is all the time there is. */
+const flood = (lead: number, pace: number) => pace * (lead > 400 ? 2 : lead > 300 ? 1.2 : lead > 150 ? 0.75 : 0.42);
 
 function approach(cur: number, target: number, maxDelta: number): number {
   if (cur < target) return Math.min(target, cur + maxDelta);
@@ -207,7 +218,6 @@ export const keeperNames: Partial<Record<Kind, readonly [string, string]>> = {
   hanny: ["Hannyabal", "Vice Warden of Impel Down"],
   venom: ["Magellan", "Chief Warden of Impel Down"],
   demon: ["Magellan", "Hell’s Judgment"],
-  tally: ["The Tallyman", "Clerk of Eternal Hell"],
 };
 
 const shotCues: Partial<Record<SceneShot, [number, Cue][]>> = {
@@ -234,8 +244,8 @@ export const story: Record<string, string> = {
   vault: "A voice above the cells is asking for news of Whitebeard.",
   landing: "Navy orders · Pull every ship away from the prison.",
   station: "The prisoners are passing wax keys from hand to hand.",
-  kennels: "Strike down on the wings to bounce and refresh your dash.",
-  bridge: "The Sphinx is awake. Blue ledges buy you time.",
+  kennels: "Strike down on the watch snails to bounce and refresh your dash.",
+  bridge: "The Sphinx is awake. Run!",
   shaft: "Venom rising. Swing between the rings and kick off the outer walls.",
   threshold: "Rest here before the furnace shaft.",
   bulkhead: "Outrun the rising lava. Daylight is above.",
@@ -246,10 +256,13 @@ export const JOLT = 0.42;
 export const SPARK = 0.16;
 /** Which thing each blow key belongs to. */
 export const HIT_KEY: Partial<Record<string, string>> = {
-  ring: "ring", orb: "orb", wingmould: "wm", saw: "saw", retract: "ret", spikes: "spk", "ice-pit": "spk",
+  ring: "ring", orb: "orb", watchSnail: "wm", saw: "saw", retract: "ret", spikes: "spk", "ice-pit": "spk",
 };
 type Jolt = { dx: number; dy: number; life: number };
 type Spark = { x: number; y: number; angle: number; color: string; life: number; size: number };
+
+/** Seconds of safety after a return to safe ground, counted from his first move. */
+export const GRACE = 0.8;
 
 export class Run {
   zone: Zone = world.zoneById.dock;
@@ -315,7 +328,7 @@ export class Run {
   trail: Point[] = [];
   orbPulses = new Map<string, number>();
   springPulses = new Map<string, number>();
-  wingPulses = new Map<string, number>();
+  snailPulses = new Map<string, number>();
   /** Things just struck: they flinch, flash and settle. */
   jolts = new Map<string, Jolt>();
   /** Where a blow landed, drawn as a star for a few frames. */
@@ -345,11 +358,19 @@ export class Run {
 
   // Chases (Sphinx on bridge, Rising Venom in Lockdown Shaft, Escape the Abyss in Bulkhead!)
   sphinxActive = false;
-  sphinxX = world.metrics.sphinxStartX;
+  /** How far along its trail the beast has come, and where that puts it. */
+  sphinxS = 0;
+  sphinxX = chaseTrail[0].x;
+  sphinxY = chaseTrail[0].y;
   venomActive = false;
   venomY = world.metrics.venomStartY;
   abyssActive = false;
+  /** Whether this climb has already given its two hearts. */
+  private winded = false;
   abyssY = world.metrics.abyssStartY;
+  /** Heads and tendrils striking up out of whatever is rising. */
+  surges: Surge[] = [];
+  private surgeIn = 2;
   respite = 0;
   chaseProgress = 0;
 
@@ -417,6 +438,8 @@ export class Run {
 
   // Combat & Silksong Traversal State
   invuln = 0;
+  /** Set by a return to safe ground. It waits for his first move, then nothing can hurt him until it runs out. */
+  grace = 0;
   hurt = 0;
   parry = 0;
   parryCD = 0;
@@ -465,6 +488,13 @@ export class Run {
   skillFlash = 0;
   struck = new Set<Foe>();
   pogoStruck = new Set<string>();
+  /** This swing has already thrown him back up: one blow, one bounce. */
+  pogoed = false;
+  /** Bounces off a keeper since he last stood on the floor for a moment. */
+  hops = 0;
+  private footing = 0;
+  /** One hang in the air to eat for every time he has something under him. Letting go spends it. */
+  private airMeal = true;
   pending: Partial<Controls> = {};
   ending = 0;
   private skip = false;
@@ -786,7 +816,7 @@ export class Run {
     this.particles = [];
     this.orbPulses.clear();
     this.springPulses.clear();
-    this.wingPulses.clear();
+    this.snailPulses.clear();
     this.jolts.clear();
     this.sparks = [];
     this.streak = this.fresh = this.kickX = this.kickY = 0;
@@ -794,7 +824,9 @@ export class Run {
     this.wave = 0;
     this.waveDelay = 0;
     this.sphinxActive = false;
-    this.sphinxX = world.metrics.sphinxStartX;
+    this.setSphinx(0);
+    this.surges = [];
+    this.surgeIn = 2;
     this.venomActive = false;
     this.venomY = world.metrics.venomStartY;
     this.abyssActive = false;
@@ -824,7 +856,7 @@ export class Run {
       const extra = ["clash", "lift", "riot"].includes(arenaId) ? this.count("arm") : 0;
       if (extra > 0) e.hp = e.max = Math.round(e.max * (1 + extra * 0.15) * 10) / 10;
     }
-    if (!e.boss && !flies(kind)) {
+    if (!e.boss) {
       e.y -= 260 + i * 46;
       setAct(e, "notice", 0.62 + i * 0.12);
     }
@@ -910,6 +942,7 @@ export class Run {
     this.scaleY = 1;
     this.tilt = 0;
     this.invuln = 0.8;
+    this.grace = GRACE;
     this.zone = zoneAt(this.x, this.y);
     this.lastFloor = this.zone.floor;
     this.seen.add(this.zone.id);
@@ -932,7 +965,13 @@ export class Run {
     this.caught = 0;
   }
 
-  /** Recover onto the last breather / solid ledge after hitting spikes/lava/pit/rising hazard. */
+  /** The drop into the Abyss is so long that he falls faster than anywhere else. */
+  private get maxFall() {
+    const shaft = this.zone.id === "throat" && this.y > 2700 && this.x < (this.y > 9240 ? 9810 : 9330);
+    return shaft && !this.abyssActive ? 1500 : PHYSICS.MAX_FALL;
+  }
+
+  /** Recover onto the last checkpoint or solid ledge after hitting spikes/lava/pit/rising hazard. */
   recover() {
     // Safe ground has to still be ground. Failing that, wake at the last snail.
     const { x: lx, y: ly } = this.ledge;
@@ -944,7 +983,7 @@ export class Run {
     }
     this.x = this.ledge.x;
     this.y = this.ledge.y;
-    this.on = this.platforms.find((p) => p.kind === "rest" && p.y === this.y && this.x >= p.x && this.x <= p.x + p.w);
+    this.on = this.platforms.find((p) => p.y === this.y && this.x >= p.x && this.x <= p.x + p.w);
     this.onGround = true;
     this.lastGroundTick = this.tickCount;
     this.fallStartY = this.y;
@@ -970,10 +1009,13 @@ export class Run {
     this.scaleX = 1;
     this.scaleY = 1;
     this.invuln = 1.05;
+    this.grace = GRACE;
     this.veil = 1;
     this.respite = 1.45;
     for (const p of this.platforms) if (p.kind === "crumble") p.timer = undefined;
-    if (this.sphinxActive) this.sphinxX = Math.max(this.sphinxX, this.x + 390);
+    if (this.sphinxActive) this.setSphinx(Math.min(this.sphinxS, trailOf(this.x, this.y) - 430));
+    this.surges = [];
+    this.surgeIn = 2.4;
     if (this.venomActive) this.venomY = Math.max(this.venomY, this.y + 410);
     if (this.abyssActive) this.abyssY = Math.max(this.abyssY, this.y + 420);
   }
@@ -1143,7 +1185,7 @@ export class Run {
       const spot = near ? (this.x < a.x + a.w / 2 ? this.x + 190 + i * 24 : this.x - 190 - i * 24) : sx;
       // A keeper's entrance has to fit a phone held upright
       const at = isKeeper(k) ? clamp(spot, this.x - 360, this.x + 360) : spot;
-      const sy = flies(k) ? baseY - 145 : baseY;
+      const sy = baseY;
       this.enter(k, at, sy, a.id, i);
     });
     this.waveDelay = 0;
@@ -1261,6 +1303,10 @@ export class Run {
     // A keeper on its guard shrugs off part of a blow and gives him little to live on. Its recovery is the time to strike
     const braced = melee && e.boss && e.beat !== "rest" && e.act !== "stagger" && e.act !== "down";
     if (braced) n *= 0.75;
+    // Riding its head is worth less every time
+    const riding = melee && e.boss && this.aim > 0 && e.act !== "stagger" && e.act !== "down" && this.hops >= 2;
+    if (riding) n *= 0.4;
+    if (melee && e.boss && e.act !== "stagger" && Math.abs(e.x - this.x) < 175) e.crowded++;
     e.hp -= n;
     e.flash = 0.13;
     e.hitAt = this.time;
@@ -1269,7 +1315,7 @@ export class Run {
     const { heft, h } = bodies[e.kind];
     if (melee) {
       // A crowd is easy to hit, so it feeds him less than a duel does
-      this.gain((this.has("Inazuma") ? 1.2 : 1) * (e.arenaId && !e.boss ? 0.7 : 1) * (braced ? 0.4 : 1) * (e.boss && this.time - this.struckAt < TRADED ? 0.35 : 1));
+      this.gain((riding ? 0.2 : 1) * (this.has("Inazuma") ? 1.2 : 1) * (e.arenaId && !e.boss ? 0.7 : 1) * (braced ? 0.4 : 1) * (e.boss && this.time - this.struckAt < TRADED ? 0.35 : 1));
       if (this.crest === "Zoan") this.fury = Math.min(5, this.fury + 1);
       touch(this, e);
       if (this.crest === "Dark" && !e.boss) e.x += (this.x - e.x) * 0.24;
@@ -1364,7 +1410,7 @@ export class Run {
 
   corpse(e: Foe) {
     const dir = this.time - e.hitAt < 0.3 ? e.hitDir : -e.face;
-    this.corpses.push({ foe: { ...e, heads: [] }, x: e.x, y: e.y, vx: dir * (210 + Math.random() * 120), vy: -330, spin: dir * (5 + Math.random() * 4), angle: 0, life: 0.95, floor: flies(e.kind) ? e.y + 260 : e.base.y });
+    this.corpses.push({ foe: { ...e, heads: [] }, x: e.x, y: e.y, vx: dir * (210 + Math.random() * 120), vy: -330, spin: dir * (5 + Math.random() * 4), angle: 0, life: 0.95, floor: e.base.y });
     this.spawnBurst(e.x, e.y - 34, 10, "#fff0cf", { speed: 220, up: 80, kind: "silk", gravity: 160, life: 0.5 });
   }
   /** The last breath of a keeper. */
@@ -1393,6 +1439,7 @@ export class Run {
   }
 
   bounce(mult = 1, key = "foe", x = this.x, y = this.y + 14) {
+    this.pogoed = true;
     this.dash = this.dashCarry = this.soar = 0;
     this.claw = undefined;
     this.dive = false;
@@ -1426,6 +1473,7 @@ export class Run {
     this.lastStrike = this.time;
     this.struck.clear();
     this.pogoStruck.clear();
+    this.pogoed = false;
     this.cue("slash");
     this.lunge = !aim && !strong && (this.dash > 0 || this.sprint || this.tickCount - this.dashedAt < 11);
     if (this.lunge) {
@@ -1549,15 +1597,20 @@ export class Run {
     stepStrike(this);
     const down = this.aim > 0;
 
-    // Silksong Down-Strike Pogo off Void Orbs, Wingmoulds, Patrolling Sawblades & Spikes!
-    if (down && !this.onGround) {
+    // Silksong Down-Strike Pogo off Void Orbs, Watch snails, Patrolling Sawblades & Spikes!
+    // What hangs over the thorns is met before the thorns, and only one of them answers.
+    // The rest are still parried: they cannot bite during the same blow.
+    for (const floor of [false, true]) {
+      if (!down || this.onGround) break;
       for (const h of world.hazards) {
+        if ((h.type === "retract" || h.type === "spikes" || h.type === "ice-pit") !== floor) continue;
         if (h.type === "orb") {
           const key = `orb:${h.x}:${h.y}`;
           if (this.pogoStruck.has(key)) continue;
           const dy = h.y - (this.y - 16);
           if (Math.abs(h.x - this.x) < 72 && dy > -34 && dy < this.reach + 22) {
             this.pogoStruck.add(key);
+            if (this.pogoed) continue;
             this.orbPulses.set(key, 0.42);
             this.bounce(1.06, key, h.x, h.y);
             this.gain(0.6);
@@ -1565,14 +1618,15 @@ export class Run {
             this.cue("crystal");
             break;
           }
-        } else if (h.type === "wingmould") {
+        } else if (h.type === "watchSnail") {
           const key = `wm:${h.x}:${h.y}`;
           if (this.pogoStruck.has(key)) continue;
           const pos = hazardPos(h, this.time);
           const dy = pos.y - (this.y - 16);
           if (Math.abs(pos.x - this.x) < 76 && dy > -38 && dy < this.reach + 24) {
             this.pogoStruck.add(key);
-            this.wingPulses.set(key, 0.36);
+            if (this.pogoed) continue;
+            this.snailPulses.set(key, 0.36);
             this.bounce(1.08, key, pos.x, pos.y - 10);
             this.gain(0.5);
             this.spawnBurst(pos.x, pos.y, 11, "#fff2c6", { speed: 220, up: 70, kind: "spark", gravity: 140 });
@@ -1587,6 +1641,7 @@ export class Run {
           const dy = pos.y - (this.y - 14);
           if (Math.abs(pos.x - this.x) < rad + 26 && dy > -26 && dy < this.reach + rad * 0.65) {
             this.pogoStruck.add(key);
+            if (this.pogoed) continue;
             this.bounce(1.04, key, pos.x, pos.y - (h.r ?? 28));
             this.spawnBurst(pos.x, pos.y - (h.r ?? 28), 12, "#ffe69c", { speed: 250, up: 110, kind: "spark" });
             this.cue("clink");
@@ -1599,17 +1654,19 @@ export class Run {
           const hw = h.w ?? 80;
           if (this.x + 30 > h.x && this.x - 30 < h.x + hw && h.y >= this.y - 18 && h.y - this.y < this.reach + 8) {
             this.pogoStruck.add(key);
+            if (this.pogoed) continue;
             this.bounce(0.98, key, this.x, h.y);
             this.spawnBurst(this.x, h.y, 9, "#ffe29c", { speed: 210, up: 90, kind: "spark" });
             this.cue("clink");
             break;
           }
-        } else if (h.type === "spikes" || h.type === "ice-pit") {
+        } else if ((h.type === "spikes" && !h.dir) || h.type === "ice-pit") {
           const key = `spk:${h.x}:${h.y}`;
           if (this.pogoStruck.has(key)) continue;
           const hw = h.w ?? 60;
           if (this.x + 30 > h.x && this.x - 30 < h.x + hw && h.y >= this.y - 18 && h.y - this.y < this.reach + 6) {
             this.pogoStruck.add(key);
+            if (this.pogoed) continue;
             this.bounce(0.96, key, this.x, h.y);
             this.spawnBurst(this.x, h.y, 8, "#ffe29c", { speed: 210, up: 90, kind: "spark" });
             this.cue("clink");
@@ -1733,7 +1790,7 @@ export class Run {
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
       const dx = (e.x - this.x) * d;
-      const ey = e.y - (flies(e.kind) ? 16 : 36);
+      const ey = e.y - 36;
       const dy = Math.abs(ey - rayY);
       if (dx >= 28 && dx <= maxReach && dy <= PHYSICS.CLAW_BAND_Y) {
         const score = dx + dy * 1.4;
@@ -1745,8 +1802,8 @@ export class Run {
     }
 
     for (const h of world.hazards) {
-      if (h.type !== "ring" && h.type !== "orb" && h.type !== "wingmould") continue;
-      const pos = h.type === "wingmould" ? hazardPos(h, this.time) : h;
+      if (h.type !== "ring" && h.type !== "orb" && h.type !== "watchSnail") continue;
+      const pos = h.type === "watchSnail" ? hazardPos(h, this.time) : h;
       const dx = (pos.x - this.x) * d;
       const dy = Math.abs(pos.y - rayY);
       if (dx >= 24 && dx <= maxReach && dy <= PHYSICS.CLAW_BAND_Y + 8) {
@@ -1757,7 +1814,7 @@ export class Run {
             x: pos.x,
             y: pos.y,
             kind: h.type,
-            hazardKey: h.type === "wingmould" ? `wm:${h.x}:${h.y}` : `${h.type}:${h.x}:${h.y}`,
+            hazardKey: h.type === "watchSnail" ? `wm:${h.x}:${h.y}` : `${h.type}:${h.x}:${h.y}`,
           };
         }
       }
@@ -1851,8 +1908,8 @@ export class Run {
         cl.tipX = cl.targetX;
         cl.phase = "pull";
         cl.pluck = 1;
-        if (cl.kind === "ring" || cl.kind === "orb" || cl.kind === "wingmould") {
-          const col = cl.kind === "ring" ? "#ffdf78" : cl.kind === "wingmould" ? "#fff2c6" : "#d88aff";
+        if (cl.kind === "ring" || cl.kind === "orb" || cl.kind === "watchSnail") {
+          const col = cl.kind === "ring" ? "#ffdf78" : cl.kind === "watchSnail" ? "#fff2c6" : "#d88aff";
           this.impact(cl.hazardKey ?? "", cl.tipX, cl.gripY, cl.dir, 0, col, 4);
           this.cue("clawLatch", this.streak);
           this.spawnBurst(cl.tipX, cl.gripY, 10, col, {
@@ -1862,7 +1919,7 @@ export class Run {
             gravity: 160,
           });
           if (cl.kind === "orb" && cl.hazardKey) this.orbPulses.set(cl.hazardKey, 0.45);
-          if (cl.kind === "wingmould" && cl.hazardKey) this.wingPulses.set(cl.hazardKey, 0.42);
+          if (cl.kind === "watchSnail" && cl.hazardKey) this.snailPulses.set(cl.hazardKey, 0.42);
         } else if (cl.kind === "enemy" && cl.enemy && cl.enemy.hp > 0) {
           this.hit(cl.enemy, this.power * 0.65, false);
           this.impact("foe", cl.tipX, cl.tipY, cl.dir, 0, "#ffd0a0", 4);
@@ -1929,10 +1986,10 @@ export class Run {
       this.clawCD = 0.1;
       this.squash(0.78, 1.26);
       this.spawnBurst(this.x, this.y - 24, 10, "#ffe494", { speed: 200, up: 60, kind: "silk", gravity: 120 });
-    } else if (cl.kind === "orb" || cl.kind === "wingmould") {
-      this.vy = cl.kind === "wingmould" ? -780 : -760;
+    } else if (cl.kind === "orb" || cl.kind === "watchSnail") {
+      this.vy = cl.kind === "watchSnail" ? -780 : -760;
       this.vx = cl.dir * 300;
-      if (cl.kind === "wingmould") this.gain(1.0);
+      if (cl.kind === "watchSnail") this.gain(1.0);
       this.cut = false;
       this.clawVault = 0.14;
       this.airDash = this.double = this.airClaw = true;
@@ -1992,7 +2049,7 @@ export class Run {
     return true;
   }
 
-  private setLedge(deck: Platform | Solid, preferredX: number) {
+  private setLedge(deck: { x: number; y: number; w: number }, preferredX: number) {
     // Give a recovering player somewhere to stand without auto-launching.
     let x = clamp(preferredX, deck.x + 36, deck.x + deck.w - 36);
     const spring = springs.find((h) => h.y === deck.y && Math.abs(h.x - x) < 72);
@@ -2010,13 +2067,40 @@ export class Run {
     if (!deadly) this.ledge = { x, y: deck.y };
   }
 
-  private restAt(deck: Platform) {
-    this.setLedge(deck, deck.x + deck.w / 2);
-    this.respite = 2.2;
-    if (!this.notice) this.say("Sanctuary Breather", 0.9);
+  /** The hidden checkpoint under his feet, if there is one. */
+  private get check() {
+    return world.checks.find((k) => Math.abs(k.y - this.y) < 6 && this.x > k.x - HALF_W && this.x < k.x + k.w + HALF_W);
+  }
+
+  private setSphinx(s: number) {
+    this.sphinxS = Math.max(0, s);
+    const at = trailAt(this.sphinxS);
+    this.sphinxX = at.x;
+    this.sphinxY = at.y;
+  }
+
+  /** What is rising strikes at whoever stays near it. The surface boils first, exactly where the blow will land. */
+  private stepSurges(surface: number) {
+    this.surges = this.surges.filter((q) => this.time - q.at < SURGE.gone);
+    this.surgeIn -= dt;
+    if (this.surgeIn <= 0 && surface - this.y < 470) {
+      this.surgeIn = 1.9 - this.chaseProgress * 0.6;
+      const x = this.x + clamp(this.vx * 0.55, -190, 190);
+      // It cannot pass through a floor
+      let room: number = SURGE.reach;
+      for (const s of world.solids)
+        if (s.bedrock && x > s.x - 16 && x < s.x + s.w + 16 && s.y + s.h <= surface && s.y + s.h > surface - room) room = surface - s.y - s.h;
+      if (room > 90 && !world.solids.some((s) => s.bedrock && x > s.x && x < s.x + s.w && surface - 10 > s.y && surface - 10 < s.y + s.h)) this.surges.push({ x, at: this.time, room });
+    }
+    for (const q of this.surges) {
+      const tall = surgeHeight(q, this.time);
+      if (tall > 40 && Math.abs(this.x - q.x) < 34 && this.y > surface - tall) this.damage(1, true, false, q.x);
+    }
   }
 
   move(a: Controls) {
+    // Hands full: only a dash gets him out of a meal in the air
+    if (this.focus > 0 && !this.onGround) a = { ...a, dir: 0, jump: false };
     const dir = a.dir ?? 0;
     const aim = a.aim ?? 0;
     const jumpHeld = Boolean(a.jumpHeld);
@@ -2048,7 +2132,8 @@ export class Run {
     // 3. Silk Soar. Up + Claw on solid ground, or Up + Jump on a golden beacon, held until it is wound tight
     if (this.onSoarBeacon && aim < 0 && this.soar <= 0 && (this.tickCount - this.lastJumpPressTick <= PHYSICS.BUFFER_TICKS || a.cast || a.claw)) this.beam = true;
     if (!this.onSoarBeacon || aim >= 0 || this.soar > 0) this.beam = false;
-    const winding = this.soar <= 0 && !a.dash && !this.hurt && (this.beam || (this.onGround && this.hasSoar && aim < 0 && Boolean(a.clawHeld || a.claw)));
+    const winding = this.soar <= 0 && !a.dash && !this.hurt && (this.beam || (this.onGround && this.hasSoar && !this.zone.escape && aim < 0 && Boolean(a.clawHeld || a.claw)));
+    if (this.zone.escape && !this.beam && this.onGround && this.hasSoar && aim < 0 && a.claw && this.notice <= 0) this.say("The ground won’t hold here · Only the golden beams can launch you", 2.6);
     if (winding) {
       const before = this.soarCharge;
       this.soarCharge += dt;
@@ -2311,8 +2396,11 @@ export class Run {
     }
 
     let grav = 0;
+    // Eating in the air: no drift, no fall
+    const hung = this.focus > 0 && !this.onGround && this.dash <= 0;
+    if (hung) this.vx = this.vy = 0;
     const wallSlide = this.wallDir !== 0 && this.has("Climb") && !this.onGround && this.vy > 0 && dir === this.wallDir;
-    if (!this.soar && this.dash <= 0 && !this.inUpdraft) {
+    if (!this.soar && this.dash <= 0 && !this.inUpdraft && !hung) {
       if (this.dive) {
         this.vy = 1120;
       } else {
@@ -2321,7 +2409,7 @@ export class Run {
           grav *= PHYSICS.APEX_GRAV_MULT;
         }
         // First half-step of velocity integration (platformer refs §1)
-        this.vy = Math.min(wallSlide ? PHYSICS.WALL_SLIDE_MAX : PHYSICS.MAX_FALL, this.vy + 0.5 * grav * dt);
+        this.vy = Math.min(wallSlide ? PHYSICS.WALL_SLIDE_MAX : this.maxFall, this.vy + 0.5 * grav * dt);
       }
     }
 
@@ -2404,7 +2492,6 @@ export class Run {
     const prevVy = this.vy;
     let nextY = this.y + this.vy * dt;
     const wasOnGround = this.onGround;
-    const prevPlat = this.on;
     this.onGround = false;
     this.on = undefined;
     let landedSolid: Solid | undefined;
@@ -2454,8 +2541,14 @@ export class Run {
       const cap =
         this.wallDir !== 0 && this.has("Climb") && this.vy > 0 && dir === this.wallDir
           ? PHYSICS.WALL_SLIDE_MAX
-          : PHYSICS.MAX_FALL;
+          : this.maxFall;
       this.vy = Math.min(cap, this.vy + 0.5 * grav * dt);
+    }
+
+    if (this.zone.escape && !this.onGround) {
+      // Going over a hidden checkpoint counts. Nobody stops to touch the ground in the middle of a chase
+      const over = world.checks.find((k) => k.w <= 420 && this.y <= k.y && this.y > k.y - 170 && this.x > k.x && this.x < k.x + k.w);
+      if (over) this.setLedge(over, over.x + over.w / 2);
     }
 
     if (this.onGround) {
@@ -2464,9 +2557,9 @@ export class Run {
       this.lastWallTick = NEVER;
       this.lastGroundTick = this.tickCount;
       if (this.on?.kind === "crumble" && this.on.timer === undefined) this.on.timer = CRUMBLE_SECONDS;
-      if (this.on?.kind === "rest" && this.on !== prevPlat) {
-        this.restAt(this.on);
-      } else if (landedSolid && landedSolid.w >= 120 && !landedSolid.openWhen && !landedSolid.breakBy) {
+      const check = this.check;
+      if (check) this.setLedge(check, check.w > 420 ? this.x : check.x + check.w / 2);
+      else if (!this.zone.escape && landedSolid && landedSolid.w >= 120 && !landedSolid.openWhen && !landedSolid.breakBy) {
         this.setLedge(landedSolid, this.x);
       }
 
@@ -2512,20 +2605,16 @@ export class Run {
     this.respite = Math.max(0, this.respite - dt);
 
     for (const h of world.hazards) {
-      if (h.type === "ring" || h.type === "orb" || h.type === "updraft" || h.type === "soar" || h.type === "wingmould")
+      if (h.type === "ring" || h.type === "orb" || h.type === "updraft" || h.type === "soar" || h.type === "watchSnail")
         continue;
       if (h.type === "spring") {
         if (holdDown || (h.need && !this.has(h.need))) continue;
         const hw = (h.w ?? 68) * 0.68;
         if (this.springCD <= 0 && Math.abs(this.x - h.x) <= hw && Math.abs(this.y - h.y) <= 32 && this.vy >= -140 && !this.soar) {
-          // A spring can catch the feet just before the deck does. Honor
-          // the sanctuary even when the player chains the launch directly.
-          if (!this.onGround) {
-            const rest = this.platforms.find((p) =>
-              p.kind === "rest" && p.y === h.y && h.x >= p.x && h.x <= p.x + p.w,
-            );
-            if (rest) this.restAt(rest);
-          }
+          // A spring can catch the feet just before the deck does. The
+          // checkpoint counts even when the player chains the launch directly.
+          const check = world.checks.find((k) => k.y === h.y && h.x >= k.x && h.x <= k.x + k.w);
+          if (check) this.setLedge(check, check.x + check.w / 2);
           this.dash = this.dashCarry = this.clawVault = 0;
           this.claw = undefined;
           this.lastGroundTick = this.lastWallTick = NEVER;
@@ -2583,10 +2672,13 @@ export class Run {
         if (
           this.x + HALF_W > h.x &&
           this.x - HALF_W < h.x + (h.w ?? 80) &&
-          this.y > h.y + 4 &&
-          this.y - BODY_H < h.y + h.h
+          this.y > h.y + (h.dir ? 8 : 4) &&
+          this.y - BODY_H < h.y + h.h - (h.dir === "down" ? 8 : 0)
         ) {
-          this.damage(1, h.type === "lava", true);
+          // Fresh from a checkpoint, wall thorns do nothing and a pit only puts him back
+          if (this.grace <= 0) this.damage(1, h.type === "lava", true);
+          else if (h.dir) continue;
+          else this.recover();
           return;
         }
         continue;
@@ -2601,47 +2693,49 @@ export class Run {
           const by = h.y + ((u - 0.42) / 0.58) * h.h;
           if (near(this, { x: h.x, y: by }, 34, 42)) this.damage(1, true);
         }
-      } else if (
-        (h.type === "vent" || h.type === "laser") &&
-        u > 0.61 &&
-        Math.abs(this.x - h.x) < 24 &&
-        this.y <= h.y + 44 &&
-        this.y > h.y - h.h
-      ) {
-        this.damage(1, h.type === "vent");
       }
     }
 
-    // 1. Sphinx Chase on Level 2 Crumbling Bridge
+    // 1. The Sphinx. It follows the tunnels, so every turn you take it takes behind you
     const m = world.metrics;
-    if (this.zone.id === "bridge" && this.x < m.sphinxTriggerX && this.x > m.sphinxEndX) {
+    const gone = trailOf(this.x, this.y);
+    if (this.zone.id === "bridge" && gone > CHASE_WAKES && gone < CHASE_ENDS) {
       if (!this.sphinxActive) {
         this.sphinxActive = true;
-        this.sphinxX = m.sphinxStartX;
+        this.setSphinx(0);
+        this.cue("roar");
+        this.addTrauma(0.6);
         this.say(story.bridge, 3.6);
       }
-      this.chaseProgress = clamp((m.sphinxTriggerX - this.x) / (m.sphinxTriggerX - m.sphinxEndX), 0, 1);
+      this.chaseProgress = clamp((gone - CHASE_WAKES) / (CHASE_ENDS - CHASE_WAKES), 0, 1);
       if (!this.respite) {
-        // She lopes, gathers herself with a snarl, then bounds
+        // It lopes, gathers itself with a snarl, then bounds. Far behind, it stops playing with its food
         const beat = this.time % 3.1;
         if (beat < dt) this.cue("roar");
         const bound = beat > 0.45 && beat < 1.05 ? 235 : 0;
-        const lead = this.sphinxX - this.x;
-        const pace = (315 + this.chaseProgress * 40 + bound) * (lead < 150 ? 0.72 : 1);
-        this.sphinxX = Math.min(this.sphinxX - pace * dt, this.x + 340);
-        // A blue ledge is a promise: the beast paces at its edge until you leave
-        if (this.on?.kind === "rest") this.sphinxX = Math.max(this.sphinxX, this.x + 190);
+        const lead = gone - this.sphinxS;
+        const pace = (CHASE_PACE + this.chaseProgress * 45 + bound) * (lead < 150 ? 0.76 : 1 + clamp((lead - 360) / 260, 0, 1));
+        const before = trailAt(this.sphinxS);
+        const after = trailAt(this.sphinxS + pace * dt);
+        // Down a shaft it simply lets go
+        this.setSphinx(this.sphinxS + (after.falls ? Math.max(pace, 860) : after.leaps ? pace * 0.7 : pace) * dt);
+        if (before.falls && !after.falls) {
+          this.addTrauma(0.55);
+          this.cue("slam");
+          this.spawnBurst(this.sphinxX, this.sphinxY, 26, "#cbb79a", { speed: 330, up: 150, size: 5, life: 0.7, kind: "dust", gravity: 620 });
+        }
       }
-      if (this.sphinxX < this.x + 52) {
+      if (gone - this.sphinxS < 52) {
         this.damage(1, false, true);
         return;
       }
-    } else if (this.zone.floor !== 2 || this.x <= m.sphinxEndX) {
+    } else if (this.zone.floor !== 2 || gone >= CHASE_ENDS) {
       this.sphinxActive = false;
     }
 
     // 2. Rising Purple Venom Chase in Act II Lockdown Switchback (fair diagonal-climb pacing!)
-    if (this.zone.id === "shaft" && this.has("Flame")) {
+    // Once the lift is won the venom has drained away, and the shaft can be walked again
+    if (this.zone.id === "shaft" && this.has("Flame") && !this.has("clear:lift")) {
       if (!this.venomActive) {
         this.venomActive = true;
         this.venomY = Math.max(this.y + 420, m.venomStartY);
@@ -2649,27 +2743,26 @@ export class Run {
       }
       this.chaseProgress = clamp((m.venomStartY - this.y) / (m.venomStartY - m.venomTopY), 0, 1);
       if (!this.respite) {
-        this.venomY = Math.min(this.venomY - hunt(this.venomY - this.y, 84 + this.chaseProgress * 40) * dt, this.ledge.y + 430);
+        this.venomY = Math.min(this.venomY - flood(this.venomY - this.y, VENOM_PACE + this.chaseProgress * 10) * dt, Math.max(this.camFloorY, this.y) + 500);
+        this.stepSurges(this.venomY);
       }
       if (this.y > this.venomY) {
         this.damage(1, true, true);
         return;
       }
-    } else if (this.zone.id !== "clash") {
-      // The side vault pauses the climb. It never empties the shaft.
-      this.venomActive = false;
-    }
+    } else this.venomActive = false;
 
     // 3. CLIMAX · SILKSONG "ESCAPE THE ABYSS" RISING VOID-MAGMA & TENDRIL ERUPTION!
     const inAbyssZones = this.zone.id === "threshold" || this.zone.id === "throat" || this.zone.id === "bulkhead";
     // It wakes under your feet at the bottom, or the moment you leave the last bench
     const wakes =
       this.zone.id === "bulkhead" ||
-      (this.zone.id === "throat" && this.x >= m.abyssTriggerX && this.y > 4900) ||
+      (this.zone.id === "throat" && this.x >= m.abyssTriggerX && this.y > ABYSS_FLOOR - 260) ||
       (this.zone.id === "threshold" && this.x > 9780 && this.y < 2150);
     if (!this.has("escaped:abyss") && inAbyssZones && (this.abyssActive || wakes)) {
       if (!this.abyssActive) {
         this.abyssActive = true;
+        this.winded = this.y < HALFWAY - 200;
         this.abyssY = this.y + 380;
         this.addTrauma(0.65);
         this.cue("roar");
@@ -2677,11 +2770,18 @@ export class Run {
         this.say("The Abyss erupts · Climb for daylight", 4.5);
       }
       this.chaseProgress = clamp((m.abyssStartY - this.y) / (m.abyssStartY - m.abyssTopY), 0, 1);
+      if (!this.winded && this.onGround && this.zone.id === "throat" && this.y <= HALFWAY) {
+        // Halfway up, and the only mercy there is
+        this.winded = true;
+        this.respite = 1.3;
+        this.hp = Math.min(this.maxHP, this.hp + 2);
+        this.say("Second wind · Two hearts back", 2.4);
+        this.cue("heal");
+        this.effect(this, "#77ffe7", 99);
+      }
       if (!this.respite) {
-        // The straight climb can be hurried. Crossings at one height leave no way to outrun it.
-        const plain = 58 + this.chaseProgress * 36;
-        const riseRate = this.zone.id === "throat" ? hunt(this.abyssY - this.y, plain + 26) : plain;
-        this.abyssY = Math.min(this.abyssY - riseRate * dt, Math.max(this.ledge.y, this.y) + 380);
+        this.abyssY = Math.min(this.abyssY - flood(this.abyssY - this.y, this.zone.id === "bulkhead" ? 50 : 58 + this.chaseProgress * 10) * dt, Math.max(this.camFloorY, this.y) + 420);
+        this.stepSurges(this.abyssY);
       }
       // Ambient Abyssal embers rising from below!
       if (this.tickCount % 3 === 0) {
@@ -2856,6 +2956,10 @@ export class Run {
       "floorBannerTimer",
     ] as const)
       this[key] = Math.max(0, this[key] - dt);
+    if (this.grace > 0 && (this.grace < GRACE || !this.onGround || Math.abs(this.vx) > 1)) {
+      this.grace = Math.max(0, this.grace - dt);
+      this.invuln = Math.max(this.invuln, this.grace);
+    }
     this.trauma = Math.max(0, this.trauma - 2.8 * dt);
     for (const [k, j] of this.jolts) if ((j.life -= dt) <= 0) this.jolts.delete(k);
     this.fresh = Math.max(0, this.fresh - dt);
@@ -2881,9 +2985,9 @@ export class Run {
       if (v - dt <= 0) this.springPulses.delete(k);
       else this.springPulses.set(k, v - dt);
     }
-    for (const [k, v] of this.wingPulses) {
-      if (v - dt <= 0) this.wingPulses.delete(k);
-      else this.wingPulses.set(k, v - dt);
+    for (const [k, v] of this.snailPulses) {
+      if (v - dt <= 0) this.snailPulses.delete(k);
+      else this.snailPulses.set(k, v - dt);
     }
 
     // Update moving (vertical + horizontal ferry!), crumbling & temporary ice platforms
@@ -2966,17 +3070,26 @@ export class Run {
     this.charge = a.hit ? this.charge + dt : 0;
     this.held = a.hit;
 
-    if (a.heal && !a.hit && this.hp < this.maxHP && this.haki >= HEAL_COST && this.time - this.struckAt >= WINDED && !this.claw && !this.soar && !this.dash) {
-      // A bind: brief, costly, and lost to any blow. In the air he sinks slowly while it lasts, so it is no hiding place.
+    this.footing = this.onGround ? this.footing + 1 : 0;
+    if (this.footing > 14) this.hops = 0;
+    if (this.onGround || this.wallDir || this.claw || this.pogoed) this.airMeal = true;
+    const eating = this.focus > 0;
+    if (a.heal && (this.onGround || eating || this.airMeal) && !a.hit && this.hp < this.maxHP && this.haki >= HEAL_COST && this.time - this.struckAt >= WINDED && !this.claw && !this.soar && !this.dash) {
+      // A bind: brief, costly, and lost to any blow. In the air everything stops and he hangs there until it is done.
       this.focus += dt;
-      this.vx *= 0.72;
-      if (!this.onGround) this.vy = Math.min(this.vy, 210);
+      this.vx = this.onGround ? this.vx * 0.72 : 0;
+      if (!this.onGround) {
+        this.vy = 0;
+        this.airMeal = false;
+      }
       if (this.tickCount % 3 === 0)
         this.spawnBurst(this.x, this.y - 32, 2, "#8dffe9", { speed: 150, up: 20, kind: "silk", gravity: -90, life: 0.32 });
       if (this.focus >= this.healTime) {
         this.haki -= HEAL_COST;
         this.hp = Math.min(this.maxHP, this.hp + 2);
         this.focus = 0;
+        // Paid for, so another may follow it
+        this.airMeal = true;
         this.cue("heal");
         this.effect(this, "#77ffe7", 99);
       }

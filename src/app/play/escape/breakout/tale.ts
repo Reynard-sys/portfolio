@@ -10,7 +10,6 @@ export const speakers = {
   jinbe: { name: "Jinbe", title: "Knight of the Sea" },
   magellan: { name: "Magellan", title: "Chief Warden" },
   hanny: { name: "Hannyabal", title: "Vice Warden" },
-  tally: { name: "The Tallyman", title: "Clerk of Eternal Hell" },
   guard: { name: "Prison Guard", title: "Den Den Mushi" },
 };
 export type Speaker = keyof typeof speakers;
@@ -69,11 +68,11 @@ export const scenes: Record<string, Scene> = {
     shot("cell", "The card points up. While Luffy fought the poison for twenty hours, the Navy took Ace away in the lift.", 6.2),
     shot("alarm", "His warship is already bound for Marineford. If Luffy wants to reach his brother alive, he’ll need a ship too.", 6.7, true),
     shot("climbing", "Luffy frees an old enemy, Crocodile, who blasts a way through the ceiling. Magellan’s venom rises below.", 6.4),
-    shot("upward", "Launch up the chimney east of the cell. Keep climbing. The blue ledges slow the venom for a few seconds.", 6.2)),
+    shot("upward", "Launch up the chimney east of the cell. Keep climbing. The venom never stops, and it bites.", 6.2)),
   undertow: paint("The last climb",
     shot("shaft", "Above the furnace shaft, the Navy is pulling its ships away from the pier. The escapees need to catch just one.", 7),
     shot("wake", "The only way to the surface starts with a drop. Hit the bottom and lava will surge up the shaft after you.", 6.8, true),
-    shot("ledges", "Land on the blue ledges to buy time. Bounce off the wings and ride the hot air up to the golden beacon.", 6.6)),
+    shot("ledges", "Don’t stand still on anything. Bounce off the snails and ride the hot air up to the golden beacon.", 6.6)),
   "end:all": escape(true),
   "end:some": escape(false),
 
@@ -82,10 +81,10 @@ export const scenes: Record<string, Scene> = {
     say("luffy", "They heard me already?!")),
   "hell:2": talk(
     say("guard", "Let the wolves out. I want every cage in Wild Beast Hell shaking."),
-    say("luffy", "Those little wings spring right back up when I hit ’em from above. I can bounce across!")),
+    say("luffy", "Those little snails spring right back up when I hit ’em from above. I can bounce across!")),
   roost: talk(
     say("luffy", "Did somebody just yell “noodles”?"),
-    say("guard", "The Sphinx is awake! Clear the bridge! Run west and get to the blue ledges!")),
+    say("guard", "The Sphinx is awake! Clear the bridge! Run, and don’t look back!")),
   "hell:3": talk(
     say("luffy", "They keep people here without food? How long?"),
     say("guard", "Starvation Hell gets all its heat from the floor below. Don’t let him open the way down."),
@@ -105,7 +104,7 @@ export const scenes: Record<string, Scene> = {
     { ...shot("recovery", "You’re Dragon’s son?! I serve with him! We’re coming too, Straw Hat. East tunnel, Level 6!", 6.5), who: "iva" }),
   "hell:7": talk(
     say("iva", "Eternal Hell. The Government buries people here and strikes their names from history."),
-    say("iva", "The clerk keeps his books in the wing below. Ace’s cell is east."),
+    say("iva", "The Level 6 watch holds the wing below. Ace’s cell is east."),
     say("luffy", "ACE! Can you hear me?!")),
   empty: talk(
     say("luffy", "Ace? Hey… I came all this way. You can come out now."),
@@ -158,10 +157,10 @@ export const scenes: Record<string, Scene> = {
     say("magellan", "And how will you hit me? Every drop on my skin is poison."),
     say("luffy", "Three heads… Jump the low ones, let the high ones pass. When he stops puffing up, I’ll get a punch in.")),
   "fight:forgotten": talk(
-    say("tally", "A name, please. Speak clearly. This is the last time anyone will hear it."),
-    say("luffy", "Portgas D. Ace! I want to see him!"),
-    say("tally", "Visitors go in the same book. Hold still for the quill."),
-    say("luffy", "It sweeps low. I can jump it! Gotta keep moving when those beads start falling.")),
+    say("guard", "Intruder on Level 6! This floor doesn’t exist, and neither does anybody who sees it!"),
+    say("luffy", "I’m looking for Ace! Tell me which cell he’s in!"),
+    say("guard", "Let the wolves out! All of them!"),
+    say("luffy", "Fine. I’ll knock you all down and look for him myself!")),
   "fight:clash": talk(
     say("guard", "Blackbeard’s crew broke in! They’re heading for Level 6!"),
     say("luffy", "Blackbeard… He’s the one who handed Ace to the Navy!"),
@@ -204,7 +203,7 @@ export const inkMarks: InkMark[] = [
     text: "Two sets of tracks ended at a wall of solid ice. The men on watch swear they heard someone count to four and a trumpet come in." },
   { id: "smith", x: 700, y: 15160, title: "Tonight’s programme", by: "Newkama Land",
     text: "A dance for the ones who vanished from their cells. A feast for whoever just came in out of the snow. If a guard asks, we’re all still missing." },
-  { id: "short", x: 3840, y: 17000, title: "A blacked-out register", by: "The Tallyman",
+  { id: "short", x: 3840, y: 17000, title: "A blacked-out register", by: "Level 6 watch",
     text: "One Warlord refused the call to arms. One commander of Whitebeard’s second division awaits transfer. Someone has scratched two names through the ink. Jinbe. Ace." },
   { id: "rusk", x: 7240, y: 5000, title: "Standing orders", by: "Gate control",
     text: "Only the warden may order the Gates of Justice opened. Check his face through the observation slit. Voice identification alone is insufficient." },
@@ -219,7 +218,7 @@ export const chapters: readonly (readonly [string, string])[] = [
   ["fight:lock", "Lockdown"], ["fight:pit", "Minotaurus"], ["hell:4", "Blazing Hell"],
   ["rescue:Inazuma", "The revolutionary"], ["fight:cauldron", "Magellan"], ["hell:5", "Freezing Hell"],
   ["hell:6", "Newkama Land"], ["cured", "Twenty hours"], ["hell:7", "Eternal Hell"],
-  ["fight:forgotten", "The Tallyman"], ["rescue:Jinbe", "Ace’s cellmate"], ["empty", "A loose scrap"],
+  ["fight:forgotten", "The Level 6 watch"], ["rescue:Jinbe", "Ace’s cellmate"], ["empty", "A loose scrap"],
   ["bell", "Too late"], ["fight:clash", "Blackbeard’s crew"], ["fight:lift", "The cargo lift"],
   ["fight:duo", "Hannyabal’s stand"], ["fight:riot", "The riot"], ["undertow", "The last climb"],
   ["daylight", "The pier"], ["fight:gates", "Hell’s Judgment"],

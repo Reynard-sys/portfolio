@@ -2,6 +2,7 @@ import type { Pen } from "../cel";
 import { heroCels } from "../heroCels";
 import type { PrisonArt } from "../prisonArt";
 import { drawAlly, type Ally } from "./allyArt";
+import { stamp, stampJailer } from "./frameArt";
 import { bendCast, putPuppet, REST, type Puppet } from "./puppet";
 import { rigs } from "./rigs";
 import { lettersShown, type Speaker, type Telling } from "./tale";
@@ -10,8 +11,7 @@ const TAU = Math.PI * 2;
 const S = Math.sin;
 const BONE = "#e9e2d0",
   INK = "#1b2350",
-  LAMP = "#ffb454",
-  BRASS = "#8d6f3c";
+  LAMP = "#ffb454";
 const unit = (n: number) => Math.max(0, Math.min(1, n));
 const ease = (n: number) => {
   const u = unit(n);
@@ -63,33 +63,6 @@ function glow(c: Pen, x: number, y: number, r: number, color: string, a = 1) {
   c.globalAlpha *= unit(a);
   c.fillStyle = g;
   c.fillRect(x - r, y - r, r * 2, r * 2);
-  c.restore();
-}
-// ---------------------------------------------------------------- The Tallyman
-function tallyHead(c: Pen, t: number, talk: number) {
-  for (let i = -4; i <= 4; i++) {
-    c.save();
-    c.translate(i * 9, 8);
-    c.rotate(i * 0.17 + S(t * 1.4 + i) * 0.035);
-    fill(c, "M-9,-16 L9,-14 L11,34 L-10,36 Z", i % 2 ? "#c9bc9c" : "#aa9c7e");
-    line(c, "M-6,-6 L7,-5 M-6,2 L6,3 M-6,10 L7,11 M-6,18 L4,19", "#4b3f4a", 1.2);
-    c.restore();
-  }
-  c.save();
-  c.translate(0, -12);
-  c.rotate(S(t * 0.8) * 0.03 + (talk ? S(t * 7) * 0.012 : 0));
-  fill(c, "M-10,-92 C-10,-104 10,-104 10,-92 L7,-84 L-7,-84 Z", "#5f4826");
-  fill(c, "M-15,-86 C-34,-78 -31,-42 -39,-18 L-47,-2 L47,-2 L39,-18 C31,-42 34,-78 15,-86 Z", BRASS);
-  fill(c, "M-15,-86 C-34,-78 -31,-42 -39,-18 L-47,-2 L-16,-2 C-14,-32 -18,-66 -4,-86 Z", "#5a4223");
-  fill(c, "M20,-82 C28,-70 25,-42 31,-20 L35,-8 L42,-10 L39,-18 C31,-42 34,-78 20,-82 Z", "#dcb469");
-  line(c, "M-34,-28 Q0,-20 34,-28 M-39,-12 Q0,-4 39,-12", "#3c2a17", 2.4);
-  line(c, "M-26,-72 L-20,-58 L-25,-48 M30,-6 L25,-19", "#3c2a17", 1.7);
-  // One slit. The light behind it flickers as he speaks.
-  const lit = 0.72 + (talk ? 0.28 * Math.abs(S(t * 12)) : 0.1 * S(t * 2));
-  glow(c, 6, -48, 48, LAMP, lit * 0.7);
-  fill(c, "M-22,-53 Q6,-61 33,-52 L32,-46 Q6,-53 -21,-46 Z", "#160d10");
-  c.globalAlpha *= lit;
-  fill(c, "M-15,-52 Q8,-58 29,-51 L28,-48 Q8,-54 -14,-48.5 Z", "#ffe0a0");
   c.restore();
 }
 // ---------------------------------------------------------------- Notes in the world
@@ -145,7 +118,7 @@ export function actor(
   c.restore();
 }
 
-/** The same joint rigs as in combat. The idle pose here responds to syllables and the other speaker. */
+/** The same drawings as in combat, breathing at the same rate. */
 export function jailer(
   c: Pen,
   a: PrisonArt,
@@ -158,7 +131,12 @@ export function jailer(
   speech = 0,
   face = -1,
 ) {
-  if (!a.keepers.naturalWidth) return;
+  c.save();
+  c.translate(x, y);
+  c.scale(face, 1);
+  const drawn = stampJailer(c, row, (["stand", "stride", "raise", "strike"] as const)[cel] ?? "stand", height / rigs[row][cel].scale, t);
+  c.restore();
+  if (drawn || !a.keepers.naturalWidth) return;
   const breath = S(t * 2.9);
   const puppet: Puppet = {
     sheet: a.keepers,
@@ -282,10 +260,6 @@ export function drawExchange(c: Pen, a: PrisonArt, tale: Telling, w: number, h: 
         still: calm,
         act: ally === "Bon Clay" ? 0.08 + 0.045 * S(t * 3) : undefined,
       });
-    } else if (partner === "tally") {
-      c.translate(0, -size * 0.26);
-      c.scale(size / 160, size / 160);
-      tallyHead(c, t, speech);
     } else if (opponent !== undefined) {
       // The axe, club or blades come up on the warning, then settle while Luffy answers.
       const brace = fighting && !calm && !left && age > 0.42 && age < 1.56;

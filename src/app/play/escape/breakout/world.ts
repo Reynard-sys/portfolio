@@ -1,3 +1,4 @@
+import { ABYSS_FLOOR, buildAscent, buildChase, buildShaft, buildThroat } from "./escapes";
 export const crests = {
   Rubber: {
     color: "#c7a0ff",
@@ -70,7 +71,7 @@ export const allies = {
 export const kit = {
   Dash: "Dash across gaps (Shift / RT)",
   Climb: "Hold into a wall, then jump to kick off",
-  Stretch: "Clawline · Horizontal harpoon (Q / LT) to zip across rings, Wingmoulds & foes",
+  Stretch: "Clawline · Horizontal harpoon (Q / LT) to zip across rings, watch snails & foes",
   Dive: "Down + Cast in the air to smash stone",
   Double: "Jump again in midair",
   Burst: "Cast with Up to stun nearby enemies",
@@ -114,7 +115,6 @@ export const roster = {
   guard: [9, 6, 76, 86],
   shield: [10, 9, 86, 62],
   wolf: [11, 6, 72, 162],
-  bat: [12, 4, 54, 134],
   white: [1, 8, 78, 92],
   axe: [0, 13, 92, 74],
   alpha: [0, 108, 136, 95],
@@ -124,19 +124,10 @@ export const roster = {
   hanny: [5, 138, 132, 126],
   venom: [6, 150, 166, 96],
   demon: [6, 175, 192, 118],
-  // Drawn in code by tideArt.ts, so they have no row on the keeper sheet
-  wick: [20, 8, 96, 70],
-  toll: [21, 13, 78, 54],
-  silt: [22, 8, 70, 96],
-  veil: [23, 5, 60, 110],
-  tally: [24, 200, 190, 84],
 } as const satisfies Record<string, readonly [number, number, number, number]>;
 export type Kind = keyof typeof roster;
-const keepers = new Set<Kind>(["alpha", "bull", "rhino", "sphinx", "hanny", "venom", "demon", "tally"]);
+const keepers = new Set<Kind>(["alpha", "bull", "rhino", "sphinx", "hanny", "venom", "demon"]);
 export const isKeeper = (kind: Kind) => keepers.has(kind);
-export const flies = (kind: Kind) => kind === "bat" || kind === "veil";
-/** Built by the Undertow, and drawn joint by joint in code. */
-export const isTide = (kind: Kind) => roster[kind][0] >= 20;
 
 export type Biome =
   | "dock"
@@ -184,7 +175,6 @@ export type PlatformStyle =
   | "outcrop"
   | "truss"
   | "crystal"
-  | "shrine"
   | "crumble"
   | "lift";
 
@@ -193,7 +183,7 @@ export type Platform = {
   y: number;
   w: number;
   h: number;
-  kind: "ledge" | "rest" | "crumble" | "ice" | "edge" | "lift" | "flip";
+  kind: "ledge" | "crumble" | "ice" | "edge" | "lift" | "flip";
   style?: PlatformStyle;
   biome?: Biome;
   timer?: number;
@@ -213,8 +203,6 @@ export type Hazard = {
   w?: number;
   h: number;
   type:
-    | "vent"
-    | "laser"
     | "icicle"
     | "ring"
     | "orb"
@@ -223,7 +211,7 @@ export type Hazard = {
     | "boulder"
     | "saw"
     | "retract"
-    | "wingmould"
+    | "watchSnail"
     | "spring"
     | "spikes"
     | "lava"
@@ -238,9 +226,14 @@ export type Hazard = {
   vy?: number;
   /** Milestone that arms it. */
   need?: string;
+  /** Spikes: the way the points face. Up when left out. */
+  dir?: "down" | "left" | "right";
 };
 
-/** Smooth cosine-eased track position for patrolling Sawblades & Wingmoulds (White Palace / Cogwork Core). */
+/** Unmarked ground a fall puts you back on. Nothing shows it: only a Den Den Mushi is a place to rest. */
+export type Check = { x: number; y: number; w: number };
+
+/** Smooth cosine-eased track position for patrolling Sawblades & Watch snails (White Palace / Cogwork Core). */
 export function hazardPos(h: Hazard, time: number): Point {
   if (h.x2 === undefined && h.y2 === undefined) return { x: h.x, y: h.y };
   const period = h.period ?? 3.2;
@@ -362,6 +355,10 @@ export type Zone = {
   openSky?: boolean;
   flow: "down" | "up" | "east" | "west" | "hub";
   arenaId?: string;
+  /** An escape: a fall returns you to the last hidden checkpoint, never to the ledge you just left. */
+  escape?: boolean;
+  /** Its tunnels are cut by hand, so the room is not hollowed out first. */
+  cut?: boolean;
 };
 
 export type Cavity = {
@@ -379,10 +376,6 @@ export type WorldMetrics = {
   liftTopY: number;
   liftExitX: number;
   bypassX: number;
-  sphinxStartX: number;
-  sphinxTriggerX: number;
-  sphinxEndX: number;
-  sphinxFloorY: number;
   roostSphinx: Point;
   venomStartY: number;
   venomTopY: number;
@@ -426,6 +419,7 @@ export type WorldData = {
   landmarks: Landmark[];
   enemies: EnemySpawn[];
   arenas: ArenaDef[];
+  checks: Check[];
   arenaById: Record<string, ArenaDef>;
   cells: { zone: Zone; item: Item }[];
   metrics: WorldMetrics;
@@ -507,6 +501,7 @@ function buildWorld(): WorldData {
   const landmarks: Landmark[] = [];
   const enemies: EnemySpawn[] = [];
   const arenas: ArenaDef[] = [];
+  const checks: Check[] = [];
   let enemySeq = 0;
 
   function carve(x: number, y: number, w: number, h: number, biome: Biome, openSky = false) {
@@ -545,7 +540,7 @@ function buildWorld(): WorldData {
 
   function addZone(z: Zone) {
     zones.push(z);
-    carve(z.x, z.y, z.w, z.h, z.biome, z.openSky);
+    if (!z.cut) carve(z.x, z.y, z.w, z.h, z.biome, z.openSky);
     return z;
   }
 
@@ -585,6 +580,20 @@ function buildWorld(): WorldData {
     });
   }
 
+  /** A hidden checkpoint on a floor or a deck. */
+  function check(x: number, y: number, w: number) {
+    checks.push({ x, y, w });
+  }
+  /** An ordinary deck that also remembers you. */
+  function stop(x: number, y: number, w: number, extra: Partial<Platform> = {}) {
+    plat(x, y, w, "ledge", extra);
+    check(x, y, w);
+  }
+  /** Spikes on a ceiling or a wall. */
+  function thorns(x: number, y: number, w: number, h: number, dir: "down" | "left" | "right") {
+    hazards.push({ x, y, w, h, dir, type: "spikes" });
+  }
+
   function pit(x: number, y: number, w: number, type: "spikes" | "lava" | "ice-pit" | "abyss", h = 44) {
     hazards.push({ x, y, w, h, type });
   }
@@ -592,8 +601,6 @@ function buildWorld(): WorldData {
     x: number,
     y: number,
     type:
-      | "vent"
-      | "laser"
       | "icicle"
       | "ring"
       | "orb"
@@ -602,7 +609,7 @@ function buildWorld(): WorldData {
       | "boulder"
       | "saw"
       | "retract"
-      | "wingmould"
+      | "watchSnail"
       | "spring",
     h = 135,
     extra: number | Partial<Hazard> = {},
@@ -616,12 +623,12 @@ function buildWorld(): WorldData {
   function retract(x: number, y: number, w: number, period = 2.8, phaseOffset = 0) {
     hazards.push({ x, y, w, h: 28, period, phaseOffset, type: "retract" });
   }
-  function wingmould(x: number, y: number, x2?: number, y2?: number, period = 3.4, phaseOffset = 0) {
+  function watchSnail(x: number, y: number, x2?: number, y2?: number, period = 3.4, phaseOffset = 0) {
     hazards.push({
       x,
       y,
       h: 44,
-      type: "wingmould",
+      type: "watchSnail",
       ...(x2 !== undefined ? { x2, y2: y2 ?? y, period, phaseOffset } : {}),
     });
   }
@@ -646,6 +653,7 @@ function buildWorld(): WorldData {
   function foe(zoneId: string, kind: Kind, x: number, y: number) {
     enemies.push({ id: `e${++enemySeq}`, kind, x, y, zoneId });
   }
+  const kit = { addZone, carve, fill, plat, stop, check, pit, thorns, haz, saw, retract, watchSnail, spring, sign };
   function landmark(
     kind: LandmarkKind,
     x: number,
@@ -718,7 +726,7 @@ function buildWorld(): WorldData {
   carve(2000, 720, 240, 1000, "crimson");
   // Once below the shaft a missed ferry should restart here, within sight
   // of the first thorns, without replaying the descent from Anchorworks.
-  plat(2100, 1400, 150, "rest", { biome: "crimson" });
+  stop(2100, 1400, 150, { biome: "crimson" });
   sign(2040, 652, "↓ The Crimson Watch");
   carve(2640, 80, 280, 480, "crimson");
   fill(2800, 640, 120, 80, "crimson");
@@ -739,7 +747,7 @@ function buildWorld(): WorldData {
     flow: "east",
   });
   foe("block", "shield", 3260, 560);
-  foe("block", "bat", 3520, 380);
+  foe("block", "guard", 3520, 560);
   item("ally", "Buggy", 3680, 560);
   doorway(3920, 40, 560, "crimson", { breakBy: "wall", id: "wallmeat1", hides: { x: 4040, y: 40, w: 160, h: 520 } });
   item("stat", "meat1", 4120, 560, "Hidden Meat", ["wallmeat1"]);
@@ -771,17 +779,10 @@ function buildWorld(): WorldData {
   plat(2300, 1760, 250, "ledge", { style: "archBridge" });
   retract(2345, 1734, 80, 2.8, 0); // a full leap clears it, a short one has to wait
   sign(2080, 1652, "↓ Strike down to bounce");
-  // The gorge gate behind the landing: a sentry and the bat that wakes him
+  // The gorge gate behind the landing
   foe("watch", "guard", 1720, 1720);
-  foe("watch", "bat", 1790, 1650);
-  // Wings beside the long lines: the crossing and the fight are one thing
-  foe("forge", "bat", 5400, 9760);
-  foe("lab", "bat", 4660, 10640);
-  foe("vault", "bat", 4580, 16830);
-  foe("snow", "bat", 1700, 13330);
-  foe("watch", "bat", 3330, 1560);
   haz(2715, 1740, "orb", 44);
-  plat(2900, 1800, 170, "rest");
+  stop(2900, 1800, 170);
   plat(3200, 1820, 160, "ledge", {
     style: "truss",
     motionX: { base: 3200, range: 60, period: 3.6 },
@@ -834,8 +835,6 @@ function buildWorld(): WorldData {
     flow: "east",
     arenaId: "alpha",
   });
-  plat(5300, 1395, 170, "ledge", { style: "cantilever" });
-  plat(5860, 1395, 170, "ledge", { style: "cantilever" });
   doorway(6080, 920, 1520, "crimson", { openWhen: ["Key"], look: "door", label: "Warden Key Door" });
   arenas.push({
     id: "alpha",
@@ -876,14 +875,13 @@ function buildWorld(): WorldData {
   // Across the drop, a shelf for whoever trusts the new dash. A miss only lands you where you were going.
   plat(7020, 1400, 140, "ledge", { style: "outcrop", biome: "crimson" });
   item("stat", "haki3", 7095, 1400, "Haki Fragment");
-  foe("gap", "bat", 7010, 1270);
   sign(6300, 1452, "Jump, then dash →");
   sign(6720, 1452, "↓ Level 2");
   carve(6800, 1520, 360, 1400, "beast");
 
   // ============================================================================
   // ACT I · LEVEL 2: WILD BEAST HELL (y = 2,240 .. 5,720 · −150m → −270m)
-  // Signature Toys: Horizontal Moving Timber Ferries, Invincible Wingmoulds,
+  // Signature Toys: Horizontal Moving Timber Ferries, Invincible Watch snails,
   // Low-Ceiling Dash Tunnels & HIGH-INTENSITY Sphinx Crumbling Bridge Chase!
   // ============================================================================
   // 08. Drop-In Kennels
@@ -900,16 +898,16 @@ function buildWorld(): WorldData {
     goal: "Cross the kennels to the west",
     flow: "west",
   });
-  // One wing over a gap you could jump anyway, then the same bounce where you need it
+  // One snail over a gap you could jump anyway, then the same bounce where you need it
   fill(6600, 2920, 560, 200, "beast");
   pit(6360, 3076, 240, "spikes");
-  wingmould(6480, 2945);
+  watchSnail(6480, 2945);
   fill(6200, 2920, 160, 200, "beast");
   pit(5760, 3076, 440, "spikes");
-  wingmould(5985, 2945);
+  watchSnail(5985, 2945);
   fill(5640, 2920, 120, 200, "beast");
   foe("kennels", "wolf", 6700, 2920);
-  sign(6640, 2852, "← Jump, then strike down on the wings");
+  sign(6640, 2852, "← Jump, then strike down on the snails");
 
   // 09. Beastmaster Hub
   addZone({
@@ -934,7 +932,6 @@ function buildWorld(): WorldData {
   fill(5120, 2960, 240, 80, "beast");
   foe("beast", "guard", 5240, 2960);
   foe("beast", "wolf", 5400, 3040);
-  foe("beast", "bat", 5330, 2760);
   // The Beast-Well and its timber gondola
   carve(4080, 3040, 400, 720, "beast");
   plat(4120, 3440, 180, "ledge", {
@@ -960,7 +957,7 @@ function buildWorld(): WorldData {
   carve(3960, 2240, 200, 560, "beast");
   foe("pens", "shield", 3420, 2760);
   foe("pens", "wolf", 3200, 2760);
-  foe("pens", "bat", 3330, 2600);
+  foe("pens", "guard", 3300, 2760);
   item("ally", "Mr. 3", 3000, 2760);
   item("switch", "Short12", 3720, 2760, "Level 1 Shortcut Lever");
   // The shortcut lift: a spring straight up through the Level 1 hatch
@@ -968,7 +965,7 @@ function buildWorld(): WorldData {
   doorway(2760, 2240, 2760, "beast", { breakBy: "wall", id: "wallhaki2", hides: { x: 2600, y: 2240, w: 160, h: 520 } });
   item("stat", "haki2", 2680, 2760, "Haki Fragment", ["wallhaki2"]);
 
-  // 11. Shattered Aviary (2,640px Horizontal Wingmould & Moving Ferry Cavern!)
+  // 11. Shattered Aviary (2,640px Horizontal Watch snail & Moving Ferry Cavern!)
   addZone({
     id: "aviary",
     name: "Shattered Aviary",
@@ -979,33 +976,31 @@ function buildWorld(): WorldData {
     y: 3320,
     w: 2640,
     h: 1080,
-    goal: "Bounce west along the wings to learn Wall Climb",
+    goal: "Bounce west along the snails to learn Wall Climb",
     flow: "down",
   });
   fill(3520, 3760, 960, 160, "beast");
-  // Two wings that rise and fall in turn: leave when the near one climbs.
-  wingmould(3330, 3660, 3330, 3740, 3.2, 0);
-  wingmould(3090, 3700, 3090, 3780, 3.2, 0.5);
+  // Two snails that rise and fall in turn: leave when the near one climbs.
+  watchSnail(3330, 3660, 3330, 3740, 3.2, 0);
+  watchSnail(3090, 3700, 3090, 3780, 3.2, 0.5);
   foe("aviary", "guard", 3780, 3760);
-  foe("aviary", "bat", 3700, 3600);
   fill(2360, 3920, 680, 160, "beast");
   item("chest", "Climb", 2680, 3920, "Wall Climb");
-  // Optional high Hidden Meat reached by Wingmould pogo-chain + Wall-Kick!
-  wingmould(2300, 3800);
+  // Optional high Hidden Meat reached by Watch snail pogo-chain + Wall-Kick!
+  watchSnail(2300, 3800);
   plat(2040, 3665, 195, "ledge", { style: "outcrop" });
   item("stat", "meat2", 2135, 3665, "Hidden Meat");
-  // A missed wing can always climb back out: three rock shelves
+  // A missed snail can always climb back out: three rock shelves
   plat(2350, 4255, 140, "ledge", { style: "outcrop" });
   plat(2150, 4115, 160, "ledge", { style: "outcrop" });
   plat(1960, 3995, 160, "ledge", { style: "outcrop" });
   foe("aviary", "wolf", 2700, 4400);
-  foe("aviary", "bat", 2560, 4240);
   // Home under the ridge: the same beat, three times over thorns
-  plat(2900, 4260, 200, "rest");
+  stop(2900, 4260, 200);
   pit(3130, 4356, 680, "spikes");
-  wingmould(3290, 4105, 3290, 4155, 3.2, 0);
-  wingmould(3530, 4105, 3530, 4155, 3.2, 0.5);
-  wingmould(3770, 4105, 3770, 4155, 3.2, 0);
+  watchSnail(3290, 4105, 3290, 4155, 3.2, 0);
+  watchSnail(3530, 4105, 3530, 4155, 3.2, 0.5);
+  watchSnail(3770, 4105, 3770, 4155, 3.2, 0);
   doorway(4000, 3920, 4400, "beast", { openWhen: ["Climb"], look: "seal", label: "Wall Climb" });
   lintel(5600, 2440, 2920, "beast", 280, 80);
   sign(3880, 4332, "East · Sphinx Roost →");
@@ -1021,54 +1016,18 @@ function buildWorld(): WorldData {
     y: 3960,
     w: 1200,
     h: 680,
-    goal: "Rest here, then drop east and run west",
+    goal: "Rest here, then kick up the east wall",
     flow: "down",
   });
   carve(4360, 3960, 200, 440, "beast");
   fill(4480, 4400, 200, 240, "beast");
   fill(4680, 4520, 160, 120, "beast");
   cell("2B", 4980, 4640);
-  sign(5280, 4572, "↓ Sphinx Chase");
-  carve(5320, 4640, 360, 760, "beast");
+  sign(5314, 4572, "Wall Climb ↑");
+  sign(5400, 4252, "↓ Sphinx Chase");
 
-  // 13. The Crumbling Bridge (HIGH-INTENSITY 4,680px HORIZONTAL CHASE — Path of Pain / Silksong Sprint!)
-  addZone({
-    id: "bridge",
-    name: "The Crumbling Bridge",
-    floor: 2,
-    scene: 2,
-    biome: "beast",
-    x: 1000,
-    y: 4920,
-    w: 4680,
-    h: 800,
-    goal: "Run west and don’t stop",
-    flow: "west",
-  });
-  fill(5240, 5400, 440, 320, "beast");
-  pit(1520, 5676, 3720, "spikes");
-  // Beat 1: Crumbling viaduct + Low-Ceiling Horizontal Dash Tunnel!
-  plat(4920, 5360, 220, "crumble");
-  foe("bridge", "bat", 5000, 5190);
-  fill(4540, 4920, 300, 280, "beast"); // Low carved rock arch (y=5200 ceiling -> 160px tight horizontal dash tunnel!)
-  plat(4480, 5360, 360, "ledge", { style: "archBridge" });
-  retract(4610, 5334, 98, 2.2, 0);
-  // Beat 2: one wing between you and the first breather
-  plat(4280, 5360, 200, "crumble");
-  wingmould(4060, 5400);
-  plat(3680, 5380, 240, "rest"); // Chase Breather #1!
-  // Beat 3: two bounces
-  wingmould(3480, 5405);
-  haz(3240, 5400, "orb", 44);
-  plat(2760, 5380, 290, "rest"); // Chase Breather #2!
-  // Beat 4: three bounces, then the edge into Level 3
-  wingmould(2560, 5405);
-  wingmould(2320, 5405);
-  wingmould(2080, 5405);
-  plat(1520, 5380, 420, "ledge");
-  fill(1360, 5400, 160, 320, "beast");
-  sign(1440, 5332, "↓ Level 3");
-  carve(1000, 5400, 360, 1560, "starvation");
+  // 13. The Crumbling Bridge
+  buildChase(kit);
 
   // ============================================================================
   // ACT I · LEVEL 3: STARVATION HELL (y = 5,840 .. 8,400 · −290m → −420m)
@@ -1090,7 +1049,7 @@ function buildWorld(): WorldData {
     flow: "west",
   });
   foe("baked", "guard", 1900, 6960);
-  foe("baked", "bat", 1840, 6800);
+  foe("baked", "wolf", 1780, 6960);
   item("ally", "Bon Clay", 1600, 6960);
   carve(1160, 6560, 200, 400, "starvation");
   doorway(1240, 6400, 6960, "starvation", { breakBy: "wall", id: "wallarm1" });
@@ -1126,7 +1085,7 @@ function buildWorld(): WorldData {
   plat(460, 6540, 160, "ledge", { style: "truss", biome: "starvation" });
   fill(620, 6200, 40, 200, "starvation");
   // Upper West Override Balcony (x: 620..1000, y=6160) + Return Duct to Dustbowl!
-  plat(620, 6160, 380, "rest");
+  stop(620, 6160, 380);
   item("switch", "West", 840, 6160, "West Override");
   carve(1000, 5840, 1760, 320, "starvation");
   carve(2440, 6160, 320, 240, "starvation");
@@ -1135,7 +1094,7 @@ function buildWorld(): WorldData {
   fill(1000, 6160, 360, 80, "starvation");
   fill(1240, 6240, 120, 160, "starvation");
   foe("dust", "shield", 2060, 6160);
-  foe("dust", "bat", 1960, 6010);
+  foe("dust", "guard", 1940, 6160);
 
   lintel(2200, 6360, 6960, "starvation", 320, 80);
 
@@ -1157,10 +1116,10 @@ function buildWorld(): WorldData {
   sign(2980, 6892, "↓ Center Pit · Minotaurus");
   carve(2800, 6960, 360, 840, "starvation");
   gate(2800, 6960, 360, 64, "starvation", { openWhen: ["West", "East"], look: "hatch", label: "Middle Door · Two Levers" });
-  // The loft over the blast door. One wing climbs to it: stay on its back all the way up.
+  // The loft over the blast door. One snail climbs to it: stay on its back all the way up.
   carve(2800, 6160, 400, 120, "starvation");
   carve(2900, 6280, 160, 80, "starvation");
-  wingmould(2980, 6830, 2980, 6400, 6.4);
+  watchSnail(2980, 6830, 2980, 6400, 6.4);
   item("stat", "arm3", 3140, 6280, "Armament Infusion");
 
   // 17. Lockdown Cell-Block
@@ -1193,14 +1152,14 @@ function buildWorld(): WorldData {
     waves: [
       ["guard", "guard"],
       ["wolf", "wolf"],
-      ["shield", "bat"],
-      ["axe", "shield", "bat"],
+      ["shield", "guard"],
+      ["axe", "shield", "guard"],
     ],
     doors: [{ x: 3704, y: 6760, w: 32, h: 200 }],
     clearMsg: "Lockdown cleared · East Cogwork Gauntlet open!",
   });
 
-  // 18. East Cogwork Gauntlet (WIDE 1,640px × 1,120px Sawblade + Wingmould + HORIZONTAL CLAWLINE UNLOCK!)
+  // 18. East Cogwork Gauntlet (WIDE 1,640px × 1,120px Sawblade + Watch snail + HORIZONTAL CLAWLINE UNLOCK!)
   addZone({
     id: "east",
     name: "East Cogwork Gauntlet",
@@ -1219,7 +1178,7 @@ function buildWorld(): WorldData {
   plat(5180, 6840, 180, "ledge", { style: "truss" });
   retract(5210, 6814, 110, 2.6, 0);
   saw(5440, 6850, 5660, 6850, 2.5, 28); // Pogoable patrolling horizontal saw!
-  wingmould(5550, 6670);
+  watchSnail(5550, 6670);
   plat(5720, 6820, 165, "ledge", {
     style: "truss",
     motionX: { base: 5790, range: 95, period: 3.4 },
@@ -1230,16 +1189,16 @@ function buildWorld(): WorldData {
   plat(6040, 6580, 180, "ledge", { style: "truss", biome: "starvation" });
   plat(6230, 6450, 190, "ledge", { style: "truss", biome: "starvation" });
   plat(5930, 6310, 170, "ledge", { style: "truss", biome: "starvation" });
-  plat(6170, 6160, 310, "rest", { biome: "starvation" });
+  stop(6170, 6160, 310, { biome: "starvation" });
   item("chest", "Stretch", 6340, 6160, "Clawline");
   sign(6215, 6048, "← Clawline again at each lock");
   // SAFE HORIZONTAL CLAWLINE TEACHING GALLERY (6060 → 4840, y=6100): 3 gleaming rings straight to East Override!
   haz(5860, 6110, "ring", 44);
   haz(5580, 6110, "ring", 44);
-  wingmould(5320, 6110);
-  plat(4840, 6160, 360, "rest");
+  watchSnail(5320, 6110);
+  stop(4840, 6160, 360);
   item("switch", "East", 5000, 6160, "East Override");
-  // Optional high Hidden Meat reached by Wingmould pogo!
+  // Optional high Hidden Meat reached by Watch snail pogo!
   plat(5480, 5990, 190, "ledge", { style: "cantilever" });
   item("stat", "meat3", 5575, 5990, "Hidden Meat");
   // Overhead Return Duct straight back into Dustbowl Hub!
@@ -1247,8 +1206,8 @@ function buildWorld(): WorldData {
   carve(3200, 6160, 320, 240, "starvation");
   doorway(4720, 5840, 6160, "starvation", { openWhen: ["East"], look: "portcullis", label: "East Duct Gate" });
   plat(4120, 6140, 520, "ledge");
-  foe("dust", "wick", 3820, 6160);
-  foe("dust", "bat", 3900, 6010);
+  foe("dust", "guard", 3820, 6160);
+  foe("dust", "wolf", 3940, 6160);
 
   // 19. Minotaurus Pit
   addZone({
@@ -1265,8 +1224,6 @@ function buildWorld(): WorldData {
     flow: "down",
     arenaId: "pit",
   });
-  plat(2460, 8260, 180, "ledge", { style: "cantilever" });
-  plat(3320, 8260, 180, "ledge", { style: "cantilever" });
   carve(2800, 8400, 360, 840, "blazing");
   gate(2800, 8400, 360, 80, "starvation", {
     breakBy: "smash",
@@ -1289,7 +1246,7 @@ function buildWorld(): WorldData {
   // ============================================================================
   // ACT I · LEVEL 4: BLAZING HELL (y = 9,240 .. 11,480 · −440m → −580m)
   // Signature Toys: Deep Docks Lava Clawline Relays, Horizontal Lava Ferries &
-  // Path-of-Pain Prism-Laser Low-Ceiling Dash Labyrinth!
+  // Low-Ceiling Dash Labyrinth!
   // ============================================================================
   // 20. Magma Hub
   addZone({
@@ -1308,9 +1265,8 @@ function buildWorld(): WorldData {
   cell(4, 2600, 9840);
   sign(2980, 9772, "↓ Boiling Cauldron · Magellan");
   // Three jets that fire in turn and march at you. Follow the last one out.
-  for (const x of [3240, 3330, 3420]) haz(x, 9840, "vent", 135);
-  foe("magma", "toll", 3570, 9840);
-  foe("magma", "bat", 3530, 9680);
+  foe("magma", "shield", 3570, 9840);
+  foe("magma", "guard", 3500, 9840);
   carve(2800, 9840, 360, 1000, "blazing");
   gate(2800, 9840, 360, 64, "blazing", { openWhen: ["Double"], look: "seal", label: "Cauldron Chute (Double Jump)" });
 
@@ -1332,7 +1288,7 @@ function buildWorld(): WorldData {
   fill(2000, 9960, 240, 320, "blazing");
   pit(1480, 10180, 520, "lava", 100);
   // Up to the high shelf on the bounce, the lock and the wind; home the same way.
-  wingmould(1800, 9870);
+  watchSnail(1800, 9870);
   haz(1560, 9750, "ring", 44);
   plat(1100, 9700, 150, "ledge", { style: "truss" });
   fill(840, 10160, 400, 120, "blazing");
@@ -1341,8 +1297,7 @@ function buildWorld(): WorldData {
   carve(1240, 11120, 240, 920, "freezing");
   gate(1240, 10160, 240, 48, "blazing", { openWhen: ["Short45"], look: "hatch", label: "Thermal Shortcut (Level 5)" });
   haz(1360, 12600, "updraft", 2970, 160); // it leaks up through the hatch and lifts the block above
-  foe("sear", "wick", 1200, 10160);
-  foe("sear", "bat", 1290, 10010);
+  foe("sear", "guard", 1200, 10160);
   item("ally", "Inazuma", 1150, 10160);
   doorway(960, 9520, 10160, "blazing", { breakBy: "wall", id: "wallhaki4", hides: { x: 840, y: 9520, w: 120, h: 640 } });
   item("stat", "haki4", 900, 10160, "Haki Fragment", ["wallhaki4"]);
@@ -1370,16 +1325,16 @@ function buildWorld(): WorldData {
   haz(4200, 9850, "ring", 44);
   haz(4620, 9850, "ring", 44);
   fill(4760, 9960, 200, 320, "blazing");
-  // Second: three wings
+  // Second: three snails
   pit(4960, 10180, 900, "lava", 100);
-  wingmould(5160, 9985);
-  wingmould(5400, 9985);
-  wingmould(5640, 9985);
+  watchSnail(5160, 9985);
+  watchSnail(5400, 9985);
+  watchSnail(5640, 9985);
   fill(5860, 9960, 200, 320, "blazing");
   // Third: both together, with a blade for the last bounce
   pit(6060, 10180, 800, "lava", 100);
   haz(6290, 9850, "ring", 44);
-  wingmould(6500, 9985);
+  watchSnail(6500, 9985);
   saw(6695, 10005, 6745, 10005, 2.4, 24);
   fill(6960, 9960, 120, 320, "blazing");
   item("chest", "Double", 7015, 9960, "Double Jump");
@@ -1411,29 +1366,28 @@ function buildWorld(): WorldData {
   });
   fill(6780, 10760, 300, 240, "mirror");
   sign(6980, 10692, "← The long way home", true);
-  // A low hall with one prism to read
+  // A low hall
   fill(6360, 10360, 360, 200, "mirror");
   pit(6340, 10920, 440, "lava", 80);
   plat(6430, 10760, 240, "ledge", { style: "truss", biome: "mirror" });
-  haz(6550, 10760, "laser", 190);
   fill(6140, 10760, 200, 240, "mirror");
-  // Ring, wing, ring
+  // Ring, snail, ring
   pit(5160, 10920, 980, "lava", 80);
   haz(5900, 10650, "ring", 44);
-  wingmould(5690, 10785);
+  watchSnail(5690, 10785);
   haz(5330, 10650, "ring", 44);
   fill(4980, 10760, 180, 240, "mirror");
   // Wing, orb, ring, home
   pit(4040, 10920, 940, "lava", 80);
-  wingmould(4780, 10785);
+  watchSnail(4780, 10785);
   haz(4540, 10780, "orb", 44);
   haz(4190, 10650, "ring", 44);
   fill(3760, 10760, 280, 240, "mirror");
   item("chest", "Light", 3900, 10760, "Light");
   carve(3160, 10560, 600, 200, "mirror");
   sign(3560, 10692, "← Boiling Cauldron");
-  foe("lab", "silt", 3440, 10760);
-  foe("lab", "bat", 3500, 10620);
+  foe("lab", "axe", 3440, 10760);
+  foe("lab", "guard", 3560, 10760);
 
   // 24. The Boiling Cauldron (Magellan Phase 1 Boss Chamber)
   addZone({
@@ -1450,8 +1404,6 @@ function buildWorld(): WorldData {
     flow: "down",
     arenaId: "cauldron",
   });
-  plat(2480, 11320, 180, "ledge", { style: "truss" });
-  plat(3300, 11320, 180, "ledge", { style: "truss" });
   carve(2800, 11960, 360, 400, "freezing");
   carve(2800, 11480, 360, 480, "blazing");
   gate(2800, 11480, 360, 64, "blazing", { openWhen: ["clear:cauldron"], look: "hatch", label: "Cauldron Floor" });
@@ -1487,7 +1439,7 @@ function buildWorld(): WorldData {
     flow: "west",
   });
   foe("frozen", "white", 3440, 12920);
-  foe("frozen", "toll", 3540, 12920);
+  foe("frozen", "shield", 3540, 12920);
   // They are guarding something: the far wall is only packed ice
   doorway(3760, 12360, 12920, "freezing", { breakBy: "wall", id: "wallhaki6", hides: { x: 3880, y: 12360, w: 160, h: 560 } });
   carve(3880, 12360, 160, 560, "freezing");
@@ -1510,9 +1462,6 @@ function buildWorld(): WorldData {
   });
   plat(2140, 12720, 320, "ledge", { style: "archBridge" });
   cell(5, 2320, 12960);
-  // The roost on the bridge never comes down to the bench
-  foe("glacier", "bat", 2170, 12500);
-  foe("glacier", "veil", 2480, 12500);
 
   // 27. Blizzard Pass (Mount Fay Horizontal Flip-Platform Cascade + Glacial Updraft Climb — ZERO zig-zag spam!)
   addZone({
@@ -1531,7 +1480,7 @@ function buildWorld(): WorldData {
   carve(1840, 12440, 240, 520, "freezing");
   pit(1000, 14036, 960, "ice-pit");
   // Three falls of the same hinge: two beats, a crossing, three beats.
-  plat(1700, 13080, 260, "rest");
+  stop(1700, 13080, 260);
   plat(1400, 13170, 170, "flip", { style: "crystal", flipPeriod: 3.6, flipOffset: 0 });
   plat(1150, 13270, 170, "flip", { style: "crystal", flipPeriod: 3.6, flipOffset: 1.8 });
   // A shelf of ice roofs the lower hall, so no missed hinge falls straight to the
@@ -1540,8 +1489,8 @@ function buildWorld(): WorldData {
   fill(1040, 13600, 440, 40, "freezing");
   pit(1060, 13556, 400, "ice-pit");
   haz(1390, 13430, "ring", 44);
-  wingmould(1590, 13550);
-  plat(1750, 13780, 190, "rest");
+  watchSnail(1590, 13550);
+  stop(1750, 13780, 190);
   plat(1490, 13850, 170, "flip", { style: "crystal", flipPeriod: 3.6, flipOffset: 0 });
   plat(1230, 13900, 170, "flip", { style: "crystal", flipPeriod: 3.6, flipOffset: 2.4 });
   plat(970, 13950, 170, "flip", { style: "crystal", flipPeriod: 3.6, flipOffset: 1.5 });
@@ -1552,7 +1501,7 @@ function buildWorld(): WorldData {
   plat(1440, 12860, 175, "ledge", { style: "crystal" });
   item("stat", "meat5", 1588, 12860, "Hidden Meat");
   haz(1260, 12930, "orb", 44);
-  wingmould(1260, 12780);
+  watchSnail(1260, 12780);
 
   // 28. Frostbyte Cavern (Horizontal Ice-Ferry + Thermal Shortcut Lever!)
   addZone({
@@ -1570,7 +1519,7 @@ function buildWorld(): WorldData {
   });
   item("chest", "Ice", 880, 12600, "Ice");
   foe("frost", "white", 900, 12600);
-  foe("frost", "bat", 960, 12430);
+  foe("frost", "wolf", 980, 12600);
   item("switch", "Short45", 1500, 12600, "Level 4 Shortcut Lever");
   doorway(680, 12040, 12600, "freezing", { breakBy: "wall", id: "wallhaki5", hides: { x: 560, y: 12040, w: 120, h: 560 } });
   item("stat", "haki5", 622, 12600, "Haki Fragment", ["wallhaki5"]);
@@ -1601,7 +1550,7 @@ function buildWorld(): WorldData {
 
   // ============================================================================
   // ACT I · LEVEL 6: ETERNAL HELL (y = 16,120 .. 17,920 · −820m → −950m)
-  // Signature Toys: Dark-Space Abyssal Wingmould & Clawline Relay Chains +
+  // Signature Toys: Dark-Space Abyssal Watch snail & Clawline Relay Chains +
   // SILK SOAR UNLOCK (W + Q on ground — Authentic Silksong Act 3 Abyss Art!)
   // ============================================================================
   // 30. Abyssal Drop-In
@@ -1621,8 +1570,7 @@ function buildWorld(): WorldData {
   fill(1720, 16560, 600, 320, "eternal");
   fill(2320, 16680, 180, 200, "eternal");
   fill(2500, 16780, 180, 100, "eternal");
-  foe("abyss", "silt", 2600, 16760);
-  foe("abyss", "bat", 2520, 16560);
+  foe("abyss", "white", 2600, 16760);
 
   // 31. Eternal Hub (Clean Updraft well to Forgotten Wing — NO staggeredShaft!)
   addZone({
@@ -1641,10 +1589,8 @@ function buildWorld(): WorldData {
   cell(6, 2880, 16880);
   sign(3260, 16812, "↓ Forgotten Wing", true);
   carve(3080, 16880, 360, 480, "eternal");
-  wingmould(3260, 17280);
-  wingmould(3260, 17040);
-  foe("eternal", "bat", 3230, 16640);
-  foe("eternal", "veil", 3400, 16700);
+  watchSnail(3260, 17280);
+  watchSnail(3260, 17040);
 
   // 32. Forgotten Wing
   addZone({
@@ -1657,7 +1603,7 @@ function buildWorld(): WorldData {
     y: 17360,
     w: 1240,
     h: 560,
-    goal: "Beat the Tallyman",
+    goal: "Beat the Level 6 watch",
     flow: "hub",
     arenaId: "forgotten",
   });
@@ -1674,16 +1620,16 @@ function buildWorld(): WorldData {
     h: 560,
     triggerX: 3140,
     waves: [
-      ["bat", "bat", "bat"],
-      ["wick", "wick"],
-      ["toll", "veil", "silt"],
-      ["tally"],
+      ["wolf", "wolf", "wolf"],
+      ["guard", "shield", "guard"],
+      ["axe", "white", "white"],
+      ["axe", "white", "shield", "axe"],
     ],
     doors: grille(3080, 17160, 360),
-    clearMsg: "The Tallyman’s count is broken · Dark-Dark Crest unlocked!",
+    clearMsg: "The Level 6 watch is down · Dark-Dark Crest unlocked!",
   });
 
-  // 33. The Deepest Cells (Dark-Space Horizontal Clawline/Wingmould Chasm + SILK SOAR UNLOCK!)
+  // 33. The Deepest Cells (Dark-Space Horizontal Clawline/Watch snail Chasm + SILK SOAR UNLOCK!)
   addZone({
     id: "vault",
     name: "The Deepest Cells",
@@ -1700,9 +1646,9 @@ function buildWorld(): WorldData {
   fill(3680, 17000, 260, 120, "eternal");
   carve(3940, 17120, 1080, 240, "eternal");
   pit(3940, 17120, 1080, "abyss", 240);
-  // Ring, wing, ring across open dark
+  // Ring, snail, ring across open dark
   haz(4280, 16890, "ring", 44);
-  wingmould(4485, 17025);
+  watchSnail(4485, 17025);
   haz(4840, 16890, "ring", 44);
   fill(5020, 17000, 300, 120, "eternal");
   // High mezzanine where Jinbe waits, a double jump up
@@ -1733,94 +1679,15 @@ function buildWorld(): WorldData {
   item("story", "Flame", 6120, 17200, "Vivre Card");
   cell("6B", 6520, 17200);
   sign(7560, 17132, "↑ Soar up the chimney");
-  foe("ace", "wick", 6960, 17200);
+  foe("ace", "guard", 6960, 17200);
   foe("ace", "white", 7120, 17200);
-  foe("ace", "bat", 7060, 17030);
+  foe("ace", "wolf", 7040, 17200);
   // Golden Silk-Soar Launch Beacon straight UP into Act II Lockdown Switchback (NO passive wind!)
   haz(7560, 17200, "soar", 900, { w: 160, top: 16260 });
   gate(7200, 16400, 720, 64, "alert", { openWhen: ["Flame", "Soar"], look: "seal", label: "Red Alert Chimney Seal" });
 
-  // ============================================================================
-  // ACT II · HIGH-INTENSITY LOCKDOWN SWITCHBACK (x = 7,200 .. 8,800, y = 9,280 .. 16,440)
-  // 1,600px-WIDE 6-SECTOR DIAGONAL ASCENDING CHASE! Every horizontal move climbs UPWARD
-  // away from the rising purple venom (~220 px/s player climb vs 62–94 px/s venom — 100% doable!).
-  // ZERO passive updrafts — pure Clawline, Wingmould, Saw-Pogo, Wall-Kick & Silk Soar flow!
-  // ============================================================================
-  addZone({
-    id: "shaft",
-    name: "Lockdown Switchback",
-    floor: 8,
-    scene: 7,
-    biome: "alert",
-    x: 7200,
-    y: 9280,
-    w: 1600,
-    h: 7160,
-    goal: "Climb. Blue ledges hold the venom back",
-    flow: "up",
-  });
-  // --- SECTOR 1 (y: 16260 → 15220 · EASTWARD Clawline + Saw-Pogo!) ---
-  plat(7240, 16260, 260, "ledge", { biome: "alert" });
-  haz(7680, 16120, "ring", 44);
-  wingmould(7940, 15980);
-  haz(8180, 15790, "ring", 44);
-  saw(8060, 16040, 8340, 16040, 2.4, 24);
-  plat(8440, 15660, 320, "rest", { biome: "alert" }); // Sector 1 Sanctuary!
-  // Kick up the outer wall to the next sector
-
-  // --- SECTOR 2 · the wing ladder. Four bounces that double back on themselves ---
-  plat(8300, 15240, 330, "ledge", { style: "truss", biome: "alert" });
-  wingmould(8080, 15140);
-  wingmould(7870, 15050);
-  wingmould(8070, 14960);
-  wingmould(7860, 14870);
-  plat(7560, 14740, 140, "crumble", { biome: "alert" });
-  plat(7220, 14500, 280, "rest", { biome: "alert" }); // Sector 2 Sanctuary!
-  haz(7360, 14500, "soar", 620, { w: 140, top: 13880 });
-  sign(7360, 14430, "↑ Soar from the ledge");
-
-  // --- SECTOR 3 · the relay. A lock, a moving deck, then back over your own path ---
-  plat(7460, 13880, 240, "ledge", { style: "truss", biome: "alert" });
-  haz(8010, 13780, "ring", 44);
-  plat(8170, 13660, 170, "ledge", {
-    style: "truss",
-    motionX: { base: 8200, range: 60, period: 3.2 },
-    biome: "alert",
-  });
-  wingmould(8070, 13540);
-  wingmould(8270, 13440);
-  plat(8440, 13260, 320, "rest", { biome: "alert" }); // Sector 3 Sanctuary!
-
-  // --- SECTOR 4 · the laser shelf, then a glide of wings down its far side ---
-  plat(8300, 12840, 330, "ledge", { style: "truss", biome: "alert" });
-  plat(7940, 12720, 260, "ledge", { style: "truss", biome: "alert" });
-  haz(8070, 12720, "laser", 160);
-  wingmould(7760, 12620);
-  wingmould(7580, 12530, 7680, 12530, 3.2);
-  plat(7200, 13080, 260, "rest", { biome: "alert" }); // Optional detour shelf into Blackbeard's Clash!
-  sign(7320, 13012, "← Blackbeard’s Clash (Dark Crest)", true);
-  plat(7220, 12360, 280, "rest", { biome: "alert" }); // Sector 4 Sanctuary!
-  spring(7320, 12360, -1860, 160); // Rockets cleanly up to Sector 5 (11840)!
-
-  // --- SECTOR 5 · a running jump in, and the last lock pulls you out ---
-  plat(7440, 11840, 260, "ledge", { biome: "alert" });
-  haz(8090, 11700, "ring", 44);
-  wingmould(8280, 11690);
-  wingmould(8080, 11600);
-  haz(8370, 11480, "ring", 44);
-  plat(8420, 11340, 320, "rest", { biome: "alert" }); // Sector 5 Sanctuary!
-
-  // --- SECTOR 6 · everything the shaft has taught, in one breath ---
-  plat(8280, 10780, 350, "ledge", { style: "truss", biome: "alert" });
-  haz(8030, 10640, "ring", 44);
-  wingmould(7840, 10640);
-  wingmould(8040, 10550);
-  wingmould(7840, 10460);
-  haz(7560, 10340, "ring", 44);
-  plat(7220, 10240, 300, "rest", { biome: "alert" }); // Sector 6 Launch Altar!
-  // Final Silk-Soar / Wingmould breach straight up into Security Landing (y: 9240)!
-  carve(7200, 8680, 280, 600, "alert");
-  haz(7410, 10240, "soar", 1000, { w: 150, top: 9240 });
+  // ACT II · the Lockdown Switchback
+  buildShaft(kit);
 
   // 36. Blackbeard's Clash (optional mid-switchback vault!)
   addZone({
@@ -1833,7 +1700,7 @@ function buildWorld(): WorldData {
     y: 12520,
     w: 1040,
     h: 560,
-    goal: "Hold your ground (optional)",
+    goal: "Hold your ground (optional, after the Cargo Lift)",
     flow: "west",
     arenaId: "clash",
   });
@@ -1847,15 +1714,17 @@ function buildWorld(): WorldData {
     triggerX: 6760,
     waves: [
       ["shield", "wolf"],
-      ["axe", "toll"],
-      ["bat", "veil", "white", "white"],
+      ["axe", "shield"],
+      ["guard", "guard", "white", "white"],
       ["axe", "shield", "wolf"],
     ],
     doors: [{ x: 7144, y: 12880, w: 32, h: 200 }],
     clearMsg: "Blackbeard’s crew pushed back!",
   });
 
+  // Shut for the whole climb, so nobody can wait out the venom in here. It opens once the lift is won
   walls.push([7120, 12520, 80, 360, "eternal"]);
+  gate(7120, 12880, 80, 200, "alert", { openWhen: ["clear:lift"], look: "seal", label: "Blackbeard’s Clash · win the Cargo Lift first" });
 
   // 37. Security Landing & Physical Cargo Lift Shaft
   addZone({
@@ -1875,7 +1744,6 @@ function buildWorld(): WorldData {
   // The sentry box: he holds the block and will not step off it
   fill(7760, 9160, 240, 80, "alert");
   foe("landing", "shield", 7880, 9160);
-  foe("landing", "bat", 7900, 8960);
   sign(7996, 9172, "Cargo Lift →");
 
   addZone({
@@ -1903,10 +1771,10 @@ function buildWorld(): WorldData {
     triggerX: 8260,
     needSwitch: "Lift",
     waves: [
-      ["bat", "bat", "wolf"],
+      ["wolf", "guard", "wolf"],
       ["shield", "white"],
-      ["axe", "veil", "bat"],
-      ["wolf", "wick", "wolf"],
+      ["axe", "guard", "guard"],
+      ["wolf", "shield", "wolf"],
       ["axe", "shield"],
     ],
     doors: [],
@@ -1943,14 +1811,11 @@ function buildWorld(): WorldData {
     flow: "up",
     arenaId: "duo",
   });
-  plat(6960, 5945, 160, "ledge", { style: "truss" });
-  plat(7190, 5845, 200, "ledge", { style: "truss" });
-  plat(7460, 5945, 160, "ledge", { style: "truss" });
   carve(6840, 4440, 360, 1040, "alert");
   gate(6840, 5440, 360, 64, "alert", { openWhen: ["clear:duo"], look: "hatch", label: "Riot Ascent Hatch" });
   // Clean Silk-Soar breach up to Riot Landing (NO passive wind!)
-  haz(7040, 5945, "soar", 945, { w: 140, top: 5000, need: "clear:duo" });
-  wingmould(7020, 5260);
+  haz(7040, 6080, "soar", 1080, { w: 140, top: 5000, need: "clear:duo" });
+  watchSnail(7020, 5260);
   arenas.push({
     id: "duo",
     x: 6580,
@@ -1983,9 +1848,9 @@ function buildWorld(): WorldData {
   sign(7880, 4932, "↑ The Great Riot");
   // The riot spills down to the foot of the tiers
   foe("station", "guard", 8300, 5000);
-  foe("station", "toll", 8470, 5000);
+  foe("station", "shield", 8470, 5000);
   foe("station", "wolf", 8780, 5000);
-  foe("station", "bat", 8640, 4780);
+  foe("station", "guard", 8640, 5000);
 
   addZone({
     id: "riot",
@@ -2013,7 +1878,7 @@ function buildWorld(): WorldData {
   fill(8160, 3880, 480, 80, "alert");
   fill(8480, 3960, 160, 360, "alert");
   haz(8540, 3800, "ring", 44);
-  wingmould(7990, 3830);
+  watchSnail(7990, 3830);
   haz(7690, 3805, "ring", 44);
 
   // Tier 3 (y: 3320 · Horizontal Clawline Ring Slingshot)
@@ -2031,9 +1896,9 @@ function buildWorld(): WorldData {
     triggerX: 7958,
     waves: [
       ["guard", "guard", "axe", "guard"],
-      ["wolf", "white", "white", "bat"],
-      ["toll", "axe", "veil", "bat"],
-      ["axe", "white", "shield", "silt"],
+      ["wolf", "white", "white", "guard"],
+      ["shield", "axe", "guard", "guard"],
+      ["axe", "white", "shield", "wolf"],
     ],
     doors: [
       { x: 7664, y: 3120, w: 32, h: 200 },
@@ -2060,16 +1925,11 @@ function buildWorld(): WorldData {
   plat(7680, 2180, 420, "ledge", { biome: "alert" });
   foe("riot", "wolf", 8500, 2200);
   foe("riot", "white", 8680, 2200);
-  foe("riot", "bat", 8600, 2040);
+  foe("riot", "guard", 8590, 2200);
   sign(8880, 2132, "Abyssal Threshold →");
 
   // ============================================================================
-  // GRAND FINALE · ESCAPE THE ABYSS (Authentic Silksong Act 3 Rising-Lava Climax!)
-  // 4 Sweeping Horizontal + Vertical Chapters with Chapter Sanctuary Breathers:
-  //   Ch. 1 · Magma Foundry Sprint (threshold, Eastward + Lava Eruption!)
-  //   Ch. 2 · The Void Lake Relay (bulkhead lower, 2,880px Westward Clawline/Wingmould/Saw Dash!)
-  //   Ch. 3 · Cogwork & Skullwing Ascent (bulkhead upper, Flip-Platforms + Moving Ferry + Silk-Soar Cancel!)
-  //   Ch. 4 · The Spiked Silk-Soar Chimney to 0m Daylight!
+  // GRAND FINALE · ESCAPE THE ABYSS. See escapes.ts
   // ============================================================================
   // 40A. Abyssal Threshold — the last quiet room, and the mouth of the drop
   addZone({
@@ -2094,131 +1954,21 @@ function buildWorld(): WorldData {
   cell("8B", 9180, 2200);
   sign(9470, 2132, "↓ The Throat");
 
-  // 40A-2. The Throat. You fall past nothing, land in the dark, and wake what lives there.
-  // Three stages climb back out: ribs (wings), teeth (a kicked chimney), and the gullet.
-  addZone({
-    id: "throat",
-    name: "The Throat",
-    floor: 10,
-    scene: 7,
-    biome: "eternal",
-    x: 9400,
-    y: 2440,
-    w: 920,
-    h: 2720,
-    goal: "Climb. Blue ledges hold the lava back for a breath",
-    flow: "up",
-    annexes: [{ x: 9160, y: 2280, w: 560, h: 200 }, { x: 9160, y: 2440, w: 200, h: 2720 }],
-  });
-  carve(9560, 2200, 120, 240, "eternal");
-  carve(9160, 2280, 520, 160, "eternal");
-  carve(9160, 2440, 160, 2720, "eternal");
-  carve(9280, 4920, 160, 240, "eternal");
-  fill(9320, 2440, 440, 80, "eternal"); // the mouth never opens onto the climb
-  carve(9760, 2320, 560, 120, "eternal");
-  carve(9760, 2280, 200, 40, "eternal");
-  carve(9960, 2200, 200, 280, "eternal");
-  sign(9330, 5092, "Up is the only way out →");
+  // 40A-2. The Throat. You fall past nothing, land in the dark, and wake what lives there
+  buildThroat(kit);
 
-  // Stage 1 · Ribs
-  plat(10120, 4920, 200, "ledge", { biome: "eternal" });
-  haz(9880, 4780, "ring", 44);
-  wingmould(9690, 4775);
-  plat(9400, 4600, 170, "rest", { biome: "eternal" });
-  wingmould(9770, 4500);
-  wingmould(9970, 4410);
-  wingmould(9770, 4320);
-  wingmould(9970, 4230);
-  plat(10120, 4100, 200, "rest", { biome: "eternal" });
-
-  // Stage 2 · Teeth: kick up the chimney past two blades that never share a side
-  fill(10000, 3520, 80, 440, "eternal");
-  saw(10250, 3850, 10110, 3850, 3, 22);
-  saw(10250, 3670, 10110, 3670, 3, 22, 0.9);
-  plat(9880, 3520, 200, "rest", { biome: "eternal" });
-  haz(9640, 3390, "ring", 44);
-  wingmould(9480, 3400);
-  wingmould(9670, 3310);
-  plat(9400, 3080, 160, "rest", { biome: "eternal" });
-
-  // Stage 3 · The gullet
-  plat(9640, 2860, 120, "crumble", { biome: "eternal" });
-  haz(9990, 2680, "ring", 44);
-  wingmould(10190, 2700);
-  wingmould(10010, 2595);
-  plat(9780, 2470, 170, "rest", { biome: "eternal" });
+  // One bench in the dark, before anything wakes
+  cell("8D", 9740, ABYSS_FLOOR);
 
   // Out through the hall floor, and one last quiet bench before the lake
   cell("8C", 9870, 2200);
   haz(9860, 1940, "ring", 44);
   plat(9920, 1985, 190, "crumble", { biome: "eternal" });
   spring(10040, 1985, -1480, -200);
-  plat(9720, 1720, 260, "rest", { biome: "eternal" });
+  stop(9720, 1720, 260, { biome: "eternal" });
 
-  // 40B. The Abyssal Ascent — Chapters 2, 3 & 4 (Monumental 2,880px × 1,000px Silksong Rising-Lava Climax!)
-  addZone({
-    id: "bulkhead",
-    name: "The Abyssal Ascent",
-    floor: 10,
-    scene: 7,
-    biome: "alert",
-    x: 7280,
-    y: 680,
-    w: 2880,
-    h: 1000,
-    goal: "Bounce off the wings and ride the hot air to the surface",
-    flow: "up",
-  });
-  // Dramatic 240px Spiked Silk-Soar Daylight Chimney bursting straight out to Surface Doors (y=560)!
-  carve(7560, 560, 240, 160, "gates");
-  // Structural divider between Chapter 2 (Void Lake) & Chapter 3 (Cogwork Spire)
-  fill(7840, 1240, 1880, 40, "alert");
-  pit(7840, 1636, 1760, "lava", 44);
-
-  // --- CHAPTER 2: THE VOID LAKE RELAY (East 9720 → West 7320 · Diagonally Ascending Horizontal Relay!) ---
-  haz(9430, 1590, "ring", 44);
-  wingmould(9230, 1595);
-  wingmould(8985, 1590);
-  haz(8620, 1510, "ring", 44);
-  wingmould(8415, 1565);
-  plat(8040, 1530, 220, "rest", { biome: "alert" }); // Chapter 2 Sanctuary Breather!
-  haz(7960, 1320, "boulder", 360);
-  // Horizontal Moving Lava Ferry + Wingmould + Clawline Ring into the Western Thermal Updraft!
-  plat(7660, 1510, 155, "ledge", {
-    style: "truss",
-    motionX: { base: 7740, range: 95, period: 3.0 },
-    biome: "alert",
-  });
-  haz(7540, 1440, "orb", 44);
-  plat(7300, 1480, 200, "ledge", { style: "truss", biome: "alert" });
-  // One dramatic roaring volcanic Thermal Updraft launching cleanly from Ch. 2 (1480) → Ch. 3 (1160)!
-  haz(7410, 1480, "updraft", 400, 140);
-  plat(7560, 1365, 150, "ledge", { style: "truss", biome: "alert" });
-
-  // --- CHAPTER 3: COGWORK & SKULLWING ASCENT (West 7300 → East 9240 → Summit Altar 7680!) ---
-  plat(7580, 1185, 185, "flip", { style: "truss", flipPeriod: 3.2, flipOffset: 0, biome: "alert" });
-  haz(7890, 1060, "ring", 44);
-  wingmould(8090, 1090);
-  wingmould(8320, 1090, 8320, 1050, 2.8);
-  wingmould(8540, 1070);
-  plat(8740, 1140, 200, "rest", { biome: "alert" }); // Chapter 3 Sanctuary Breather!
-  // Then the same line home, higher and longer
-  plat(9040, 1040, 170, "crumble", { biome: "alert" });
-  haz(8780, 920, "ring", 44);
-  wingmould(8580, 930);
-  wingmould(8350, 930);
-  haz(8050, 895, "ring", 44);
-
-  // --- CHAPTER 4: THE SPIKED SILK-SOAR CHIMNEY TO 0m DAYLIGHT (x: 7520..7840, y: 960 ↑↑↑ 560!) ---
-  plat(7520, 960, 320, "rest", { biome: "gates" }); // Golden Summit Altar bathed in 0m surface light!
-  haz(7680, 960, "soar", 400, { w: 140, top: 560 });
-  // Dramatic side thorns flanking the chimney lips (safe 180px center lane at x: 7590..7770!)
-  pit(7470, 680, 90, "spikes", 28);
-  pit(7800, 680, 90, "spikes", 28);
-  // Fallback recovery ledge & Void Orb if player cancels Soar early (zero soft-lock!)
-  plat(7300, 845, 150, "ledge", { style: "truss", biome: "alert" });
-  haz(7520, 745, "orb", 44);
-  sign(7680, 886, "↑ Up + Jump to daylight");
+  // 40B. The Abyssal Ascent
+  buildAscent(kit);
 
   // 41. Surface Doors & Gates of Justice (0m SEA LEVEL!)
   addZone({
@@ -2264,8 +2014,6 @@ function buildWorld(): WorldData {
   pit(9520, 614, 160, "abyss", 26);
   plat(8280, 560, 160, "edge", { style: "archBridge" });
   plat(9520, 560, 160, "edge", { style: "archBridge" });
-  plat(8520, 435, 190, "ledge", { style: "cantilever" });
-  plat(9240, 435, 190, "ledge", { style: "cantilever" });
   arenas.push({
     id: "gates",
     x: 8320,
@@ -2293,7 +2041,6 @@ function buildWorld(): WorldData {
     p.biome = p.biome ?? z.biome;
     if (!p.style) {
       if (p.kind === "lift") p.style = "lift";
-      else if (p.kind === "rest") p.style = "shrine";
       else if (p.kind === "crumble") p.style = "crumble";
       else if (p.kind === "ice" || p.biome === "freezing") p.style = "crystal";
       else if (p.biome === "alert" || p.biome === "starvation" || p.biome === "blazing")
@@ -2488,7 +2235,7 @@ function buildWorld(): WorldData {
   };
   const flat = new Set(["dock", "last", "gates", "shaft", "lift", "riot", "bulkhead", "threshold", "throat"]);
   zones.forEach((z, zi) => {
-    if (flat.has(z.id) || z.h < 480) return;
+    if (flat.has(z.id) || z.cut || z.h < 480) return;
     const r0 = Math.floor(z.y / TILE);
     const c1 = Math.floor(z.x / TILE);
     const c2 = Math.ceil((z.x + z.w) / TILE);
@@ -2519,8 +2266,8 @@ function buildWorld(): WorldData {
         const drift = launch ? Math.abs(h.vx ?? 0) * 0.9 : 0;
         const side = launch ? 130 : 110;
         if (x < hx1 - side - ((h.vx ?? 0) < 0 ? drift : 0) || x > hx2 + side + ((h.vx ?? 0) > 0 ? drift : 0)) continue;
-        if (launch || h.type === "boulder" || h.type === "icicle" || h.type === "laser") limit = -1;
-        else if (h.type === "ring" || h.type === "orb" || h.type === "wingmould" || h.type === "saw")
+        if (launch || h.type === "boulder" || h.type === "icicle") limit = -1;
+        else if (h.type === "ring" || h.type === "orb" || h.type === "watchSnail" || h.type === "saw")
           limit = Math.min(limit, Math.min(h.y, h.y2 ?? h.y) - 230);
       }
       for (const lm of landmarks)
@@ -2716,21 +2463,17 @@ function buildWorld(): WorldData {
     liftTopY: 6080,
     liftExitX: 8000,
     bypassX: 8220,
-    sphinxStartX: 5560,
-    sphinxTriggerX: 5200,
-    sphinxEndX: 1360,
-    sphinxFloorY: 5400,
     roostSphinx: { x: 5160, y: 4640 },
     venomStartY: 16960,
     venomTopY: 9240,
     shaftLeftX: 7200,
-    shaftWidth: 1600,
+    shaftWidth: 2400,
     duoRhino: { x: 7540, y: 6080 },
     gatesPierX1: 8360,
     gatesPierX2: 9560,
     gatesFloorY: 560,
-    abyssTriggerX: 9700,
-    abyssStartY: 5540,
+    abyssTriggerX: 9890,
+    abyssStartY: ABYSS_FLOOR + 380,
     abyssTopY: 560,
     abyssLeftX: 7280,
     abyssRightX: 10320,
@@ -2750,6 +2493,7 @@ function buildWorld(): WorldData {
     landmarks,
     enemies,
     arenas,
+    checks,
     arenaById,
     cells: cellEntries,
     metrics,

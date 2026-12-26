@@ -50,6 +50,12 @@ export function stepStrike(g: Run) {
     g.struck.add(e);
     const front = e.face === -g.strike;
     const move = moveOf(e);
+    // Coming up at him blade first, it is nothing to land on
+    if (down && e.act === "swat" && (e.beat === "live" || e.y < e.base.y - 2)) {
+      g.cue("guard");
+      g.sparks.push({ x: g.x, y: g.y + 20, angle: Math.PI / 2, color: "#ffe9a8", life: 0.16, size: 1.1 });
+      continue;
+    }
     const shield = e.kind === "shield" && !helpless(e) && e.act !== "turn" && !(move && e.beat === "rest");
     const armour = shield || (move?.guard && e.beat !== "rest" && e.kind !== "shield");
     if (armour && !(down && e.kind !== "venom" && e.kind !== "demon") && (front || e.kind === "venom" || e.kind === "demon")) {
@@ -61,7 +67,10 @@ export function stepStrike(g: Run) {
         g.recoil = 0.1;
         g.freeze = Math.max(g.freeze, 4);
         g.sparks.push({ x: g.x + g.strike * 46, y: g.y - 38, angle: g.strike > 0 ? 0 : Math.PI, color: "#ffe9a8", life: 0.16, size: 1.1 });
-        if (down && !g.onGround) g.bounce(0.9, "foe", e.x, e.y - 60);
+        if (down && !g.onGround && !g.pogoed) {
+          g.bounce(0.9, "foe", e.x, e.y - 60);
+          if (e.boss) g.hops++;
+        }
         continue;
       }
     }
@@ -71,7 +80,10 @@ export function stepStrike(g: Run) {
     g.hit(e, g.power * blow, true, g.aim ? Math.sign(e.x - g.x) || g.face : g.strike);
     if (down && !g.onGround) {
       const top = e.y - bodies[e.kind].h * 0.7;
-      g.bounce(g.crest === "Dark" ? 0.86 : 1, "foe", e.x, top);
+      if (!g.pogoed) {
+        g.bounce(g.crest === "Dark" ? 0.86 : 1, "foe", e.x, top);
+        if (e.boss && !helpless(e)) g.hops++;
+      }
       // Frost holds for a breath where the foot came down
       if (g.crest === "Ice" && !g.platforms.some((p) => p.kind === "ice" && Math.abs(p.x + p.w / 2 - g.x) < 80))
         g.platforms.push({ x: g.x - 46, y: g.y + 6, w: 92, h: 28, kind: "ice", style: "crystal", timer: 0.9 });
