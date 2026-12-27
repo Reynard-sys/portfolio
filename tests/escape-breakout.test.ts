@@ -961,7 +961,7 @@ test("a boss wave waits for the last guard and keeps the Dark chest locked throu
   const room = world.arenaById.clash;
   const chest = world.items.find((item) => item.id === "Dark" && item.need.includes("clear:clash"))!;
   const g = new Run();
-  g.mark("clear:lift");
+  g.mark("Flame");
   g.teleport(room.triggerX, room.y + room.h);
   g.invuln = 30;
   assert.equal(world.items.filter((item) => item.id === "Dark").length, 1);
@@ -996,9 +996,11 @@ test("a boss wave waits for the last guard and keeps the Dark chest locked throu
   tick(g, 180);
   assert.equal(g.activeArena, undefined);
   assert.equal(g.activeItem(chest), true);
-  g.teleport(chest.x, chest.y);
+  for (let i = 0; i < 180 && g.interactable !== chest; i++) tick(g, 1, { dir: 1 });
   tick(g, 1, { use: true });
   assert.ok(g.has("Dark"));
+  for (let i = 0; i < 260 && !g.onSoarBeacon; i++) tick(g, 1, { dir: -1 });
+  assert.ok(g.onSoarBeacon && g.zone.id === "ace" && !g.venomActive);
   assert.equal(g.activeItem(chest), false);
   const saved = readSave(JSON.stringify(g.save()));
   assert.ok(saved?.flags.includes("Dark") && saved.flags.includes("clear:clash"));

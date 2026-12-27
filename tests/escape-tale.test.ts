@@ -233,12 +233,21 @@ test("Ivankov and the Vivre Card show the turning point before handing over the 
 test("Blackbeard walks in after his crew falls, once, and a retry goes straight to him", () => {
   const g = teller();
   const a = world.arenaById.clash;
-  told(g, "open", "bell", "fight:clash", ...Array.from({ length: 11 }, (_, i) => "hell:" + (i + 1)));
-  g.flags.add("clear:lift");
+  told(g, "open", "bell");
+  g.mark("Flame", "Soar");
+  g.cell = "cell6B";
   const boss = () => g.enemies.filter((e) => e.kind === "teach" && e.arenaId === "clash");
   /** Fells each wave until the story or the captain interrupts. */
   const fight = () => {
-    g.teleport(a.triggerX, a.y + a.h);
+    g.respawn();
+    g.enemies = [];
+    for (let i = 0; i < 360 && !g.tale && !g.activeArena; i++) g.step({ ...none, dir: 1 });
+    if (!g.has("tale:fight:clash")) {
+      assert.equal(taleOf(g), "fight:clash");
+      hear(g);
+      g.step(none);
+    }
+    assert.equal(arenaOf(g), "clash");
     for (let i = 0; i < 3000 && !g.tale && !boss().length; i++) {
       g.hp = g.maxHP;
       if (i % 40 === 0) g.enemies = g.enemies.filter((e) => e.arenaId !== "clash");
@@ -254,7 +263,6 @@ test("Blackbeard walks in after his crew falls, once, and a retry goes straight 
   assert.equal(boss().length, 1);
   assert.equal(g.wave, a.waves.length);
   assert.ok(readSave(JSON.stringify(g.save()))?.flags.includes("tale:teach"));
-  g.respawn();
   fight();
   assert.equal(taleOf(g), undefined);
   assert.equal(boss().length, 1);

@@ -286,7 +286,7 @@ test("the last beam in the Switchback carries you to the landing and its bench",
 });
 
 test("every keeper makes its entrance in frame, with the hero", () => {
-  for (const [id, kind, flags] of [["alpha", "alpha", []], ["pit", "bull", []], ["cauldron", "venom", ["Double"]], ["duo", "hanny", ["Soar"]], ["clash", "teach", ["clear:lift"]], ["gates", "demon", ["Soar"]]] as const)
+  for (const [id, kind, flags] of [["alpha", "alpha", []], ["pit", "bull", []], ["cauldron", "venom", ["Double"]], ["duo", "hanny", ["Soar"]], ["clash", "teach", ["Flame"]], ["gates", "demon", ["Soar"]]] as const)
     for (const [side, w, h] of [[0.2, 960, 540], [0.8, 960, 540], [0.2, 540, 540], [0.8, 540, 540]]) {
       const g = new Run();
       g.mark("Key", "Dash", ...flags);

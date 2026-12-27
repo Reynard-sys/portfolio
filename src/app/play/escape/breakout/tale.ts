@@ -226,8 +226,8 @@ export const chapters: readonly (readonly [string, string])[] = [
   ["rescue:Inazuma", "The revolutionary"], ["fight:cauldron", "Magellan"], ["hell:5", "Freezing Hell"],
   ["hell:6", "Newkama Land"], ["cured", "Twenty hours"], ["hell:7", "Eternal Hell"],
   ["fight:forgotten", "The Level 6 watch"], ["rescue:Jinbe", "Ace’s cellmate"], ["empty", "A loose scrap"],
-  ["bell", "Too late"], ["fight:lift", "The cargo lift"], ["fight:clash", "Blackbeard’s Clash"],
-  ["teach", "The man who caught Ace"],
+  ["bell", "Too late"], ["fight:clash", "Blackbeard’s Clash"], ["teach", "The man who caught Ace"],
+  ["fight:lift", "The cargo lift"],
   ["fight:duo", "Hannyabal’s stand"], ["fight:riot", "The riot"], ["undertow", "The last climb"],
   ["daylight", "The pier"], ["fight:gates", "Hell’s Judgment"],
 ];
