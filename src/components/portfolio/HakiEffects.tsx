@@ -348,8 +348,10 @@ export function ConquerorImpactOverlay({
   tick,
   label,
   variant,
+  onStart,
   onHakiReveal,
 }: {
+  onStart?: () => void;
   onHakiReveal: () => void;
   tick: number;
   label?: string;
@@ -380,13 +382,14 @@ export function ConquerorImpactOverlay({
   useEffect(() => {
     if (!tick || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setVisible(false);
+      if (tick) onStart?.();
       if (activation) onHakiReveal();
       return;
     }
 
     // The reveal and cleanup follow the painted frames, even on slow devices.
     setVisible(true);
-  }, [tick, variant, activation, onHakiReveal]);
+  }, [tick, variant, activation, onHakiReveal, onStart]);
 
   useEffect(() => {
     void rehearsePowers(setSteel);
@@ -398,6 +401,7 @@ export function ConquerorImpactOverlay({
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) {
+      onStart?.();
       if (activation) onHakiReveal();
       setVisible(false);
       return;
@@ -449,8 +453,10 @@ export function ConquerorImpactOverlay({
 
       const draw = (now: number) => {
         if (cancelled) return;
-        // Counts from the first painted frame, not from the click
-        if (lastTick) elapsed += Math.min(MAX_STEP_MS, now - lastTick);
+        // Gear audio starts here, after the renderer has loaded. Follow real
+        // time through dropped frames so the pressure hits stay on the cut.
+        if (!lastTick) onStart?.();
+        else elapsed += onStart ? now - lastTick : Math.min(MAX_STEP_MS, now - lastTick);
         lastTick = now;
         if (elapsed >= duration) {
           ctx.clearRect(0, 0, w, h);
@@ -611,7 +617,10 @@ export function ConquerorImpactOverlay({
         loadGearVfx()
           .then((mod) => runLoop(mod, null))
           .catch(() => {
-            if (!cancelled) setVisible(false);
+            if (!cancelled) {
+              onStart?.();
+              setVisible(false);
+            }
           });
       }
     } else {
@@ -624,7 +633,7 @@ export function ConquerorImpactOverlay({
       window.removeEventListener("resize", resize);
       window.removeEventListener("scroll", invalidateTargets);
     };
-  }, [visible, variant, tick, activation, duration, onHakiReveal]);
+  }, [visible, variant, tick, activation, duration, onHakiReveal, onStart]);
 
   if (!visible) return steel ? <SteelRehearsal /> : null;
 

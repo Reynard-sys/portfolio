@@ -7,6 +7,7 @@ import {
   type ThemeMode,
 } from "@/lib/theme";
 import { playThemeCinema } from "@/lib/fx/themeCinema";
+import type { SiteCue } from "@/lib/siteAudio";
 import {
   NIKA_CLOUD_FILL_PATH,
   NIKA_FRAME_INK_PATH,
@@ -16,6 +17,7 @@ import {
 
 interface ThemeTransitionOverlayProps {
   targetTheme: ThemeMode;
+  cue?: SiteCue;
   onApplyThemeDom: (mode: ThemeMode) => void;
   onCommitThemeState: (mode: ThemeMode) => void;
   onComplete: (mode: ThemeMode) => void;
@@ -30,6 +32,7 @@ const WORDS: Record<ThemeMode, string> = { blackbeard: "ZEHAHAHA!!", gear5: "SHI
  */
 export const ThemeTransitionOverlay = React.memo(function ThemeTransitionOverlay({
   targetTheme,
+  cue,
   onApplyThemeDom,
   onCommitThemeState,
   onComplete,
@@ -56,6 +59,7 @@ export const ThemeTransitionOverlay = React.memo(function ThemeTransitionOverlay
         targetTheme,
         { host, stage, ink, word, letters: [...word.children] as HTMLElement[], moon: moonRef.current, nika: nikaRef.current },
         {
+          cue,
           applyDom: () => onApplyThemeDom(targetTheme),
           commitState: () => onCommitThemeState(targetTheme),
           done: () => {
@@ -70,7 +74,7 @@ export const ThemeTransitionOverlay = React.memo(function ThemeTransitionOverlay
       stop?.();
       if (!completed) endThemeTransitionPerfGuard(true);
     };
-  }, [targetTheme, onApplyThemeDom, onCommitThemeState, onComplete]);
+  }, [targetTheme, cue, onApplyThemeDom, onCommitThemeState, onComplete]);
 
   return (
     <div data-theme-fx="" aria-hidden="true">
