@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-34 0 754 310" stroke-linejoin="round" stroke-linecap="round">
+  <title>Davy Back Fight!</title>
+  <defs>
+    <linearGradient id="bone" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset=".65" stop-color="#fff9dc"/>
+      <stop offset=".66" stop-color="#ffdf96"/><stop offset="1" stop-color="#ffbe58"/>
+    </linearGradient>
+    <linearGradient id="fire" x2="0" y2="1">
+      <stop stop-color="#fffbbc"/><stop offset=".08" stop-color="#ffef53"/>
+      <stop offset=".49" stop-color="#ffcc19"/><stop offset=".5" stop-color="#ff9624"/>
+      <stop offset=".83" stop-color="#ff5624"/><stop offset="1" stop-color="#ff3321"/>
+    </linearGradient>
+    <g id="top" fill-rule="evenodd">
+      <path transform="translate(-14 0)" d="M36 39L66 36Q102 34 101 75Q100 116 62 118L36 119Z M60 56V98Q78 98 78 74Q79 53 60 56Z"/>
+      <path transform="translate(-8 0)" d="M96 116L119 35L151 33L171 112L145 113L143 99L125 100L122 115Z M129 83L140 82L135 52Z"/>
+      <path transform="translate(-4 0)" d="M156 33L182 31L191 86L203 30L228 29L205 111L176 112Z"/>
+      <path d="M225 29L250 28L261 56L272 28L297 28L271 78L271 109L246 110L246 78Z"/>
+      <path d="M390 28L429 29Q453 29 454 49Q455 64 441 68Q457 72 456 90Q455 112 429 111L390 110Z M414 46V60H421Q431 60 431 53Q431 46 421 46Z M414 76V93H423Q433 93 433 84Q433 76 423 76Z"/>
+      <path transform="translate(7 0)" d="M454 112L478 31L510 33L529 115L503 114L501 99L483 98L480 113Z M487 81L498 82L493 52Z"/>
+      <path transform="translate(14 0)" d="M590 61L567 65Q565 53 558 53Q547 53 547 75Q547 98 557 98Q566 98 568 84L591 91Q586 120 557 118Q522 117 523 74Q524 32 558 34Q585 35 590 61Z"/>
+      <path transform="translate(19 0)" d="M595 37L619 39V70L639 40L666 43L637 78L664 124L634 121L619 91V120L595 118Z"/>
+    </g>
+    <path id="fight" d="
+      M110 124L204 119V154L154 156V179L194 177V210L154 213V261L110 267Z
+      M214 119L256 117V254L214 257Z
+      M375 159L332 167Q331 150 321 150Q307 150 307 186Q307 222 323 222Q338 222 337 203H320V177H377V235Q354 255 321 255Q264 255 264 186Q264 114 322 114Q367 114 375 159Z
+      M386 117L427 119V168L451 169V120L493 122V260L451 256V204L427 203V254L386 253Z
+      M500 122L592 128V164L568 162V269L525 264V159L500 158Z
+      M605 128L653 132L634 224L603 219Z M599 233L636 237L630 276L592 271Z"/>
+    <path id="flash" d="M108 152L25 126L53 159L-8 157L50 194L12 204L96 224L51 246L112 243Z"/>
+    <path id="bone-end" d="M323 61L303 43Q288 43 291 31Q293 23 302 24Q303 13 313 14Q325 15 321 31L338 52Z"/>
+    <g id="bones">
+      <use href="#bone-end"/><use href="#bone-end" transform="translate(682 0) scale(-1 1)"/>
+    </g>
+  </defs>
+  <g transform="translate(11 -2) skewX(-6)" stroke="#131529">
+    <g fill="#ffce25" stroke-width="9">
+      <use href="#flash"/><use href="#flash" transform="translate(704 7) scale(-1 1)"/>
+    </g>
+    <g fill="#131529" stroke-width="24">
+      <use href="#top" y="6"/><use href="#fight" y="12"/>
+    </g>
+    <g stroke-width="5">
+      <use href="#top" fill="url(#bone)"/>
+      <use href="#fight" fill="#be201d" y="6"/>
+    </g>
+    <use href="#fight" fill="url(#fire)" stroke="#131529" stroke-width="5"/>
+    <path d="M120 144V134L190 130 M224 142V129L245 128 M397 141V128L416 129 M461 142V130L482 131 M511 143V133L580 137 M615 151L616 139L640 141" fill="none" stroke="#fffcd1" stroke-width="5"/>
+    <g fill="#fff9dc" stroke-width="6">
+      <use href="#bones"/><use href="#bones" transform="translate(0 128) scale(1 -1)"/>
+      <path d="M319 83C287 66 299 23 341 23C383 23 395 66 363 83L360 100Q342 110 322 100Z"/>
+      <path d="M300 53Q330 40 381 53C377 9 307 6 300 53Z" fill="#ed3729"/>
+      <path d="M332 92V101M350 92V101M319 35L326 32" stroke-width="4"/>
+    </g>
+    <path d="M311 59L335 66C333 85 307 77 311 59ZM371 59L347 66C349 85 375 77 371 59ZM341 75L336 84H346Z" fill="#131529" stroke="none"/>
+  </g>
+</svg>

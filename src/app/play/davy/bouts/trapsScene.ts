@@ -583,7 +583,7 @@ export class TrapsScene extends Scene<Traps> {
       shape(c, null, 3.8, () => c.ellipse(p.x, p.y, 35, 10, 0, 0, 7), s ? blue : red);
     }
 
-    this.cast.draw(c, this.players[s], this.cel(m, s), x, y - lift, tall, {
+    this.cast.draw(c, this.players[s], this.cel(m, s), x, y - lift, tall, { stride: this.stride[s],
       face: m.face,
       sx: 1 / h,
       sy: h,

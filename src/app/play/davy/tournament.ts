@@ -7,43 +7,49 @@ export type { Stat, Trial };
 
 /** Name, trade, Power, Reflex, Wits. */
 export const pirates = [
-  ["Ruby", "Duelist", 4, 5, 2],
-  ["Miso", "Chef", 5, 2, 3],
-  ["Flick", "Sniper", 2, 5, 4],
-  ["Tali", "Navigator", 2, 4, 5],
-  ["Chomp", "Fish-man", 5, 3, 2],
-  ["Encore", "Musician", 2, 4, 4],
-  ["Boulder", "Giant", 5, 1, 3],
-  ["Pepper", "Doctor", 1, 4, 5],
-  ["Rivet", "Brawler", 5, 3, 1],
-  ["Hex", "Oracle", 1, 3, 5],
-  ["Claw", "Hunter", 4, 5, 1],
-  ["Fuse", "Gunner", 3, 5, 3],
-  ["Polly", "Trader", 2, 2, 5],
-  ["Diva", "Fencer", 3, 4, 4],
-  ["Volt", "Inventor", 2, 3, 5],
-  ["Goldjaw", "Grandmaster", 5, 5, 5],
+  ["Luffy", "Captain", 5, 4, 2],
+  ["Zoro", "Swordsman", 4, 5, 2],
+  ["Nami", "Navigator", 2, 4, 5],
+  ["Sanji", "Cook", 4, 5, 2],
+  ["Robin", "Archaeologist", 2, 3, 5],
+  ["Jinbe", "Helmsman", 5, 2, 4],
+  ["Usopp", "Sniper", 2, 5, 4],
+  ["Chopper", "Doctor", 1, 4, 5],
+  ["Franky", "Shipwright", 5, 3, 2],
+  ["Brook", "Musician", 2, 5, 3],
+  ["Makino", "Bartender", 2, 3, 5],
+  ["Zeff", "Head cook", 5, 2, 3],
+  ["Crocus", "Keeper", 3, 2, 5],
+  ["Iceburg", "Mayor", 2, 3, 5],
+  ["Rayleigh", "Dark King", 3, 4, 4],
+  ["Morgan", "Axe-Hand", 5, 3, 1],
+  ["Lucci", "CP9 agent", 4, 5, 1],
+  ["Akainu", "Admiral", 5, 2, 3],
+  ["Reynard", "Grandmaster", 5, 5, 5],
 ] as const;
-export const GOLDJAW = 15;
+export const CHAMPION = pirates.length - 1;
 
-/** How each pirate fights, and what they say about it. The line is an honest hint. */
+/** How each fighter plays, and a hint about their habits. */
 export const manner: readonly (Temper & { says: string })[] = [
-  { bold: 0.85, patient: 0.4, sly: 0.35, says: "I never wait for the second cut." },
-  { bold: 0.6, patient: 0.6, sly: 0.2, says: "Good things come slowly. Then all at once." },
-  { bold: 0.2, patient: 0.85, sly: 0.5, says: "I'm only dangerous when I'm scared. I'm scared." },
+  { bold: 1, patient: 0.15, sly: 0.05, says: "Winner gets the meat! I’m going first!" },
+  { bold: 0.85, patient: 0.4, sly: 0.35, says: "One opening. That’s all I need." },
   { bold: 0.4, patient: 0.75, sly: 0.6, says: "I had you charted before you stood up." },
-  { bold: 0.95, patient: 0.1, sly: 0.2, says: "Forward is the only direction with food in it." },
-  { bold: 0.5, patient: 0.4, sly: 0.8, says: "Listen for the rest. That's where I strike." },
-  { bold: 0.3, patient: 0.95, sly: 0.1, says: "Wake me when you swing." },
-  { bold: 0.35, patient: 0.8, sly: 0.55, says: "This will hurt you. Only you." },
-  { bold: 1, patient: 0.15, sly: 0.05, says: "I hit. You fall. Simple." },
-  { bold: 0.25, patient: 0.65, sly: 0.95, says: "You will hesitate. I have seen it." },
+  { bold: 0.8, patient: 0.4, sly: 0.3, says: "Mind the kick. The second one’s faster." },
+  { bold: 0.25, patient: 0.65, sly: 0.95, says: "How interesting. You always look before you move." },
+  { bold: 0.35, patient: 0.95, sly: 0.2, says: "Even a great wave must break. I can wait." },
+  { bold: 0.2, patient: 0.85, sly: 0.5, says: "I’m only dangerous when I’m scared. I’m scared." },
+  { bold: 0.35, patient: 0.8, sly: 0.55, says: "You’re breathing too fast. I’ll wait." },
+  { bold: 0.95, patient: 0.1, sly: 0.2, says: "Full power from the first bell. SUUUPER!" },
+  { bold: 0.5, patient: 0.4, sly: 0.8, says: "Listen for the rest. That’s where I strike!" },
+  { bold: 0.3, patient: 0.55, sly: 1, says: "Another round? I’ve learned your tells." },
+  { bold: 0.6, patient: 0.6, sly: 0.2, says: "A good cook knows when to turn up the heat." },
+  { bold: 0.3, patient: 0.95, sly: 0.1, says: "You go ahead. I’m reading." },
+  { bold: 0.65, patient: 0.35, sly: 0.75, says: "One loose bolt and your whole plan sinks." },
+  { bold: 0.55, patient: 0.8, sly: 0.65, says: "Show me your best move. Just once will do." },
+  { bold: 1, patient: 0.15, sly: 0.05, says: "I swing first. You fall." },
   { bold: 0.8, patient: 0.55, sly: 0.45, says: "You blink too often." },
-  { bold: 0.75, patient: 0.3, sly: 0.6, says: "Short fuse. Long memory." },
-  { bold: 0.3, patient: 0.55, sly: 1, says: "Every word I say is true. Except some." },
-  { bold: 0.55, patient: 0.7, sly: 0.65, says: "Do try to lose with some style." },
-  { bold: 0.65, patient: 0.35, sly: 0.75, says: "Let's find out what this does!" },
-  { bold: 0.7, patient: 0.7, sly: 0.7, says: "I have broken forty crews. Yours is small." },
+  { bold: 0.9, patient: 0.3, sly: 0.4, says: "Justice never retreats." },
+  { bold: 0.7, patient: 0.7, sly: 0.7, says: "You’ve come for my crown. Let’s see your nerve." },
 ];
 
 export const stats: Record<Stat, string> = { 2: "Power", 3: "Reflex", 4: "Wits" };
@@ -52,13 +58,17 @@ export const crews = ["Red Reef", "Citrus Gang", "Black Fin", "Iron Choir", "Moo
 export const pool = pirates.slice(0, -1).map((_, i) => i);
 /** Two pirates who are better together, and the stat they raise by one for the whole crew. */
 export const pairs = [
-  [1, 6, "Giant appetite", 2],
-  [2, 11, "Sharpshooters", 3],
-  [5, 7, "Second life", 4],
-  [0, 13, "Twin blades", 3],
-  [4, 8, "Iron jaws", 2],
-  [3, 12, "Treasure map", 4],
-  [9, 14, "Mad science", 4],
+  [0, 3, "Giant appetite", 2],
+  [6, 2, "Perfect aim", 3],
+  [9, 7, "Second life", 4],
+  [1, 14, "Twin blades", 3],
+  [5, 8, "Shipshape", 2],
+  [2, 10, "East Blue", 4],
+  [4, 13, "Ancient plans", 4],
+  [11, 3, "Red legs", 2],
+  [7, 12, "House call", 4],
+  [15, 17, "Marine might", 2],
+  [16, 8, "Galley-La", 3],
 ] as const;
 export const levels = [
   { name: "Rookie", skill: 0.05 },
@@ -75,7 +85,7 @@ export type Ship = {
 };
 export type Screen = "draft" | "chart" | "stake" | "pick" | "play" | "round" | "prize" | "paid" | "won" | "lost";
 
-/** Goldjaw waits after this many matches. */
+/** Reynard waits after this many matches. */
 export const LEGS = 4;
 const pace = [0.1, 0.3, 0.47, 0.62, 0.78];
 
@@ -84,7 +94,7 @@ export class Cup {
   screen: Screen = "draft";
   offers: number[];
   crew: number[] = [];
-  /** Pirates Goldjaw has collected from you. They fight for him in the final until you beat them. */
+  /** Pirates Reynard has collected from you. They fight for him in the final until you beat them. */
   lost: number[] = [];
   leg = 0;
   ships: Ship[] = [];
@@ -144,7 +154,7 @@ export class Cup {
   /** Better stats meet a slightly slower rival, and carry a small edge into the bout itself. */
   get skill() {
     const base = pace[Math.min(this.leg, LEGS)] + (this.ship?.feared ? 0.13 : 0);
-    return Math.max(0.02, Math.min(1, base - this.gap * 0.035 + (this.final && this.opponent === GOLDJAW ? 0.1 : 0)));
+    return Math.max(0.02, Math.min(1, base - this.gap * 0.035 + (this.final && this.opponent === CHAMPION ? 0.1 : 0)));
   }
   get edge(): [Edge, Edge] {
     const e = Math.max(-1, Math.min(1, this.gap / 5));
@@ -174,7 +184,7 @@ export class Cup {
     this.rested = this.stake = -1;
     this.ship = null;
     if (this.final) {
-      this.ships = [{ name: "Goldjaw", crew: [GOLDJAW, ...this.lost], bouts: this.program(5), feared: false }];
+      this.ships = [{ name: "Reynard", crew: [CHAMPION, ...this.lost], bouts: this.program(5), feared: false }];
       this.choose(0);
       return;
     }
@@ -203,10 +213,10 @@ export class Cup {
     this.screen = "pick";
     this.player = -1;
     const crew = this.ship!.crew;
-    // Goldjaw opens and closes the final himself; your lost pirates fill the middle.
-    const others = crew.filter((i) => i !== GOLDJAW);
+    // Reynard opens and closes the final himself; your lost pirates fill the middle.
+    const others = crew.filter((i) => i !== CHAMPION);
     this.opponent = this.final
-      ? this.turn % 2 === 0 || !others.length ? GOLDJAW : others[((this.turn - 1) / 2) % others.length]
+      ? this.turn % 2 === 0 || !others.length ? CHAMPION : others[((this.turn - 1) / 2) % others.length]
       : crew[this.turn % crew.length];
   }
   enter(id: number) {
@@ -289,9 +299,9 @@ export class Streak {
   private deal() {
     this.trial = sample(trialKeys.filter((k) => !this.recent.includes(k)), 1, this.random)[0];
     this.recent = [...this.recent, this.trial].slice(-12);
-    // Goldjaw drops in every tenth bout.
-    this.rival = this.count % 10 === 9 && this.player !== GOLDJAW
-      ? GOLDJAW
+    // Reynard drops in every tenth bout.
+    this.rival = this.count % 10 === 9 && this.player !== CHAMPION
+      ? CHAMPION
       : sample(pool.filter((i) => i !== this.player && i !== this.rival), 1, this.random)[0];
     this.seed = this.runSeed + ":" + this.count;
   }
@@ -334,7 +344,7 @@ export function readLog(raw: string | null): Log {
     }
     log.streak = whole(saved.streak, 1e6);
     log.cups = whole(saved.cups, 1e6);
-    log.pirate = whole(saved.pirate, log.cups > 0 ? GOLDJAW : GOLDJAW - 1);
+    log.pirate = whole(saved.pirate, log.cups > 0 ? CHAMPION : CHAMPION - 1);
     log.level = whole(saved.level, 2);
     if (saved.today && typeof saved.today.day === "string" && Array.isArray(saved.today.marks))
       log.today = { day: saved.today.day.slice(0, 10), marks: saved.today.marks.slice(0, 3).map(Boolean) };

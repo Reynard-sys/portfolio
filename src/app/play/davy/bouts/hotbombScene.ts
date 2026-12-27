@@ -216,7 +216,7 @@ export class HotBombScene extends Scene<HotBomb> {
       this.feet[s] = m.x;
       if (m.way && moved < 40) {
         const before = Math.floor(this.stride[s] / 4);
-        this.stride[s] += moved / 18;
+        this.stride[s] += this.cast.stride(this.players[s], tall, moved);
         if (Math.floor(this.stride[s] / 4) !== before) sound.play("step");
       }
     }
@@ -269,7 +269,7 @@ export class HotBombScene extends Scene<HotBomb> {
     }
     const h = this.squash[s] * sy;
     shape(c, "#0c10244d", 0, () => c.ellipse(m.x, floor + 3, 46 - lift * 0.22, 8, 0, 0, 7));
-    this.cast.draw(c, this.players[s], this.cel(m, s), x, floor - lift, tall, { face: m.face, sx: 1 / h, sy: h, turn });
+    this.cast.draw(c, this.players[s], this.cel(m, s), x, floor - lift, tall, { stride: this.stride[s], face: m.face, sx: 1 / h, sy: h, turn });
 
     // Stiff-arm guard arc: visually clear counter to a steal.
     if (m.act === "arm" && m.t < deck.arm.live + 0.06) {

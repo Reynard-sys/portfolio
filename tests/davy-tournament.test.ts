@@ -2,7 +2,7 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { roster, trialKeys } from "../src/app/play/davy/bouts/roster";
 import { defaults, readSettings } from "../src/app/play/davy/core/settings";
-import { Cup, GOLDJAW, LEGS, Streak, blankLog, daily, manner, medalCount, pirates, readLog } from "../src/app/play/davy/tournament";
+import { Cup, CHAMPION, LEGS, Streak, blankLog, daily, manner, medalCount, pirates, readLog } from "../src/app/play/davy/tournament";
 
 /** Plays a whole run. `win` decides each bout; `check` sees every screen on the way. */
 function run(seed: string, win: (c: Cup, n: number) => boolean, ship = 0, check: (c: Cup) => void = () => {}) {
@@ -31,7 +31,7 @@ test("there are thirty bouts, ten for each stat, and every one can load", async 
   assert.equal(manner.length, pirates.length);
 });
 
-test("winning everything beats Goldjaw, and a feared ship pays two pirates", () => {
+test("winning everything beats Reynard, and a feared ship pays two pirates", () => {
   for (let i = 0; i < 40; i++) {
     const safe = run("w" + i, () => true);
     assert.equal(safe.screen, "won");
@@ -50,12 +50,12 @@ test("losing every match costs the staked pirate each time and ends the run", ()
   assert.equal(c.lost.length, 3);
 });
 
-test("a lost pirate fights for Goldjaw and comes home when beaten", () => {
+test("a lost pirate fights for Reynard and comes home when beaten", () => {
   let matchLost = false;
   let met = false;
   const c = run("home", (cup) => {
     if (cup.leg === 0) { matchLost = true; return false; }
-    if (cup.final && cup.opponent !== GOLDJAW) met = true;
+    if (cup.final && cup.opponent !== CHAMPION) met = true;
     return true;
   });
   assert.ok(matchLost && met);
@@ -94,7 +94,7 @@ test("the same seed gives the same run", () => {
   assert.notDeepEqual(log("same"), log("other"));
 });
 
-test("a streak gets harder, never deals the same bout twice in twelve, and brings Goldjaw tenth", () => {
+test("a streak gets harder, never deals the same bout twice in twelve, and brings Reynard tenth", () => {
   const s = new Streak("s", 2);
   const dealt: string[] = [];
   let last = 0;
@@ -103,7 +103,7 @@ test("a streak gets harder, never deals the same bout twice in twelve, and bring
     last = s.skill;
     assert.notEqual(s.rival, 2);
     assert.ok(!dealt.slice(-12).includes(s.trial));
-    if (i % 10 === 9) assert.equal(s.rival, GOLDJAW);
+    if (i % 10 === 9) assert.equal(s.rival, CHAMPION);
     dealt.push(s.trial);
     s.win();
   }
@@ -112,11 +112,11 @@ test("a streak gets harder, never deals the same bout twice in twelve, and bring
 test("saved records survive damage and old formats", () => {
   for (const bad of [null, "", "null", "7", "[]", "{", '{"medals":4,"taught":"x"}', '{"streak":-4,"level":9,"pirate":2.5}'])
     assert.deepEqual(readLog(bad), blankLog());
-  const log = readLog(JSON.stringify({ medals: { blades: 3, ring: 9, nope: 2 }, streak: 6, cups: 0, taught: ["blades", "zzz"], pirate: GOLDJAW, level: 1 }));
+  const log = readLog(JSON.stringify({ medals: { blades: 3, ring: 9, nope: 2 }, streak: 6, cups: 0, taught: ["blades", "zzz"], pirate: CHAMPION, level: 1 }));
   assert.deepEqual(log.medals, { blades: 3 });
   assert.equal(medalCount(log), 3);
   assert.deepEqual(log.taught, ["blades"]);
-  assert.equal(log.pirate, 0, "Goldjaw is only playable after a cup");
+  assert.equal(log.pirate, 0, "Reynard is only playable after a cup");
 });
 
 test("today's three is one duel per stat, the same for everyone, and different tomorrow", () => {

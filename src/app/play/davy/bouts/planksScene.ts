@@ -250,7 +250,7 @@ export class PlanksScene extends Scene<Planks> {
       shape(c, null, 3.5, () => c.ellipse(p.x, p.y, 43, 14, 0, 0, 7), s ? "#1f8ef1" : "#fa4035");
     }
     const h = this.squash[s] * sy;
-    this.cast.draw(c, this.players[s], this.cel(m, s), x, y - lift, tall * size, { face: this.face[s], sx: 1 / h, sy: h, turn, tone: this.flash[s] > 0 ? paper : undefined });
+    this.cast.draw(c, this.players[s], this.cel(m, s), x, y - lift, tall * size, { stride: this.stride[s], face: this.face[s], sx: 1 / h, sy: h, turn, tone: this.flash[s] > 0 ? paper : undefined });
     if (m.stun > 0.1 && m.act === "stand") for (let i = 0; i < 3; i++) {
       const a = this.now * 7 + (i * Math.PI * 2) / 3;
       shape(c, gold, 2.5, () => c.ellipse(x + Math.cos(a) * 30, y - tall - 2 + Math.sin(a) * 8, 6, 6, 0, 0, 7));

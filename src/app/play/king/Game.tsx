@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { Anchor, Map as ChartIcon, Pause } from "lucide-react";
 import { Sound } from "./audio";
 import { Input, type Command, type Device } from "./input";
-import { BOSSES, FRUITS, REYNARD_MARKS } from "./sim/story";
+import { BOSSES, FRUITS, OPENING_LETTER, REYNARD_MARKS } from "./sim/story";
 import { IDLE, STEP, type Sea } from "./sim/sea";
 import type { SeaEvent } from "./sim/types";
 import { Chart, Pack, PauseMenu, Port, Relics, Sunk, Portrait, Icon, FRUIT_ICON } from "./Panels";
@@ -212,7 +212,7 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
         }
         learn("steer");
         // On a phone the letter waits behind the lessons: too late once guns are out
-        if (input.device === "touch" && current && sea.inCombat && sea.captions[0]?.who === "Calla's letter") sea.captions.shift();
+        if (input.device === "touch" && current && sea.inCombat && sea.captions[0]?.who === OPENING_LETTER) sea.captions.shift();
         const { width, height } = canvas.getBoundingClientRect();
         const seen = sea.foes.some((f) => {
           const q = stage.project(f.x, f.y);
@@ -389,7 +389,7 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
             )}
             {caption && playing && !(touch && lesson) && (
               <div className={s.caption} key={caption.text} role="status">
-                {caption.portrait && <Portrait {...caption.portrait} />}
+                {caption.portrait && <Portrait id={caption.portrait} />}
                 <p><b>{caption.who}</b>{caption.text}</p>
               </div>
             )}
@@ -400,7 +400,7 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
           )}
           {intro && (
             <div className={s.intro} role="status">
-              <Portrait sheet="bosses" cell={intro.portrait} />
+              <Portrait id={intro.portrait === "reynard" ? "reynard-duel" : intro.portrait} />
               <div><small>{intro.title}</small><strong>{intro.name}</strong><p>{intro.line}</p></div>
             </div>
           )}

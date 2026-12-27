@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="464" viewBox="0 -80 384 464">
+  <!-- The bottom of each pleat follows the ink on the existing hat band. -->
+  <g stroke="#100e14" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="#faf7ed" d="M71 109 55-23 Q129-78 255-42 L268 75 C217 61 128 59 71 109Z" stroke="none"/>
+    <path fill="#b7b4b0" stroke="none" d="M71 108 56-27 109-47 113 15 97 5 110 25 99 22 106 37 119 41 101 49 118 47 123 79 Q96 87 71 108Z"/>
+    <path fill="#e6e3db" stroke="none" d="M121-41 161-54 164-2 145-24 144-14Z M177-48 211-49 218-5 194-34 194-24Z M228-43 248-37 254 13Z"/>
+    <path fill="#fffef6" stroke="none" d="M128-33 150-38 154 33 139 25Z M181-27 205-34 210 31 190 36Z M232-16 244-18 247 39Z"/>
+    <path fill="none" stroke-width="6.4" d="M71 106 55-25 M268 74 254-42"/>
+    <path fill="#ebe9e4" stroke-width="2.7" d="M86 97 68-29 77-35 95 92 M121 82 104-45 112-48 130 79 M172 68 161-50 169-50 183 67 M225 68 213-49 221-47 233 69 M255 72 243-44 248-44 260 73"/>
+    <path fill="none" stroke-width="3.7" d="M71 109 C128 59 217 61 268 75"/>
+    <path fill="#f8f6ed" stroke-width="5.7" d="M56-16 Q44-18 46-32 C45-47 78-56 110-61 Q169-72 226-63 Q259-58 264-49 Q269-34 256-30 Q221-47 157-44 Q90-41 56-16Z"/>
+    <path fill="#c7c4bf" stroke="none" d="M50-35 Q53-46 90-54 L80-47 106-49 Q80-40 75-31 L56-21 Q49-21 50-35Z"/>
+    <path fill="#fffffa" stroke="none" d="M86-51 Q157-73 229-58 Q142-61 86-51Z"/>
+    <path fill="none" stroke-width="2.5" d="M58-30 Q72-44 108-49 M126-52 Q194-63 245-48 M59-16 68-18 M163-44 170-44"/>
+  </g>
+</svg>

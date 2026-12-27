@@ -44,9 +44,9 @@ export const ARCADE_GAMES: readonly ArcadeGame[] = [
     title: "Davy Back Fight",
     genre: "Thirty one-on-one duels",
     detail:
-      "Fight rival pirates in thirty different duels, or stake your crew in a tournament against Goldjaw.",
+      "Fight rival pirates in thirty different duels, or stake your crew in a tournament against Reynard.",
     art: "/images/arcade-posters/crew.webp",
-    portraits: [4, 0, 15],
+    portraits: [1, 0, 15],
     scoreKey: "arcade:davy:wins",
     record: (score) => `${score} ${score === 1 ? "win" : "wins"} in one run`,
     accent: "#D91B7A",

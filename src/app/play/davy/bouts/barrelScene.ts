@@ -98,7 +98,7 @@ export class BarrelScene extends Scene<Barrel> {
       }
       if (this.bout.freeze > 0) continue;
       const before = Math.floor(this.stride[s] / 4);
-      this.stride[s] += (Math.abs(m.r) * dt) / 17;
+      this.stride[s] += this.cast.stride(this.players[s], tall, Math.abs(m.r)*dt);
       if ((m.act === "run" || m.act === "winded") && Math.floor(this.stride[s] / 4) !== before) this.sound.play("step");
       if (m.act === "run" && Math.abs(m.r) > 70) this.face[s] = Math.sign(m.r);
       else if (m.act !== "run" || Math.abs(m.r) < 30) this.face[s] = s ? -1 : 1;
@@ -270,7 +270,7 @@ export class BarrelScene extends Scene<Barrel> {
       c.restore();
     }
     const h = this.squash[s] * sy;
-    this.cast.draw(c, this.players[s], this.cel(m, s), x, y - lift, tall, { face: this.face[s], sx: 1 / h, sy: h, turn, tone: this.flash[s] > 0 ? paper : undefined });
+    this.cast.draw(c, this.players[s], this.cel(m, s), x, y - lift, tall, { stride: this.stride[s], face: this.face[s], sx: 1 / h, sy: h, turn, tone: this.flash[s] > 0 ? paper : undefined });
     if (m.act !== "fall" && m.act !== "back" && Math.abs(m.s) > barrel.edge * 0.62 && m.act !== "grip") {
       // Sweat / slip marks when leaning near the rim.
       const leanWay = Math.sign(m.s);

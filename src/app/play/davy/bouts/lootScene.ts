@@ -3,7 +3,6 @@ import { backdrop } from "../core/backdrop";
 import { CelName, idleLoop, runLoop } from "../core/cast";
 import { Hud, Scene } from "../core/scene";
 import { ease, gold, lettering, mix, paper, poly, red, sat, shape } from "../core/stage";
-import { celFor, tint } from "./limbs";
 import { Item, Kind, Loot, LootMind, Thief, banks, hold, posts, worth } from "./loot";
 import { kit } from "./roster";
 
@@ -117,7 +116,7 @@ export class LootScene extends Scene<Loot> {
         moved = Math.hypot(m.x - was.x, m.y - was.y);
       if (m.moving && moved < 40) {
         const before = Math.floor(this.stride[s] / 4);
-        this.stride[s] += moved / 13;
+        this.stride[s] += this.cast.stride(this.players[s], tall, moved);
         if (Math.floor(this.stride[s] / 4) !== before) {
           this.sound.play("step", 0.4, m.load > 4 ? 0.7 : 1);
           if (m.load > 4) this.fx.puff(m.x, m.y, 1, 8, 50);
@@ -133,24 +132,21 @@ export class LootScene extends Scene<Loot> {
       this.hop[s] = ease(this.hop[s], 0, 9, dt);
       if (m.act === "tackle" && this.trail <= 0) {
         this.trail = 0.035;
-        const id = this.players[s],
-          { face } = m;
-        this.fx.ghost(m.x, m.y, 0.15, (c, k) => this.cast.draw(c, id, celFor(id, "ram"), 0, 0, tall, { face, sx: k, sy: 0.7 + 0.3 * k, tone: tint(s) }));
+        this.fx.streaks(m.x - 18 * m.face, m.y - 44, 2, m.face > 0 ? Math.PI : 0, 37);
       }
     }
   }
 
   private cel(m: Thief, s: Side): CelName {
-    const id = this.players[s];
     switch (m.act) {
       case "win": return "win";
       case "lose": return "hurt";
-      case "wind": return celFor(id, "crouch");
-      case "tackle": return celFor(id, "ram");
-      case "prone": return m.t < hold.tackle.prone - 0.16 ? "down" : celFor(id, "crouch");
+      case "wind": return "crouch";
+      case "tackle": return "ram";
+      case "prone": return m.t < hold.tackle.prone - 0.16 ? "down" : "crouch";
       case "stun": return "hurt";
-      case "catch": return celFor(id, "reach");
-      default: return m.moving ? celFor(id, runLoop[Math.floor(this.stride[s]) % 8]) : idleLoop[Math.floor((this.now + s * 0.4) * 5.5) % 4];
+      case "catch": return "reach";
+      default: return m.moving ? runLoop[Math.floor(this.stride[s]) % 8] : idleLoop[Math.floor((this.now + s * 0.4) * 5.5) % 4];
     }
   }
   private room() {
@@ -276,7 +272,7 @@ export class LootScene extends Scene<Loot> {
     const blink = m.safe > 0 && Math.sin(this.now * 34) > 0.2,
       h = this.squash[s] * sy;
     if (m.act === "run" || m.act === "wind") this.pile(m, s, x, y, sy);
-    this.cast.draw(c, this.players[s], this.cel(m, s), x, y, tall, {
+    this.cast.draw(c, this.players[s], this.cel(m, s), x, y, tall, { stride: this.stride[s],
       face: m.face, sx: 1 / h, sy: h, turn, tone: this.flash[s] > 0 || blink ? paper : undefined,
     });
     if (m.act === "wind") {

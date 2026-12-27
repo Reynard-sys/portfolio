@@ -23,9 +23,8 @@
 .icon { width: 1.5em; height: 1.5em; background-image: url(/arcade/king/icons.webp); background-size: 400%; }
 .portrait {
   width: 76px; height: 76px; border: 3px solid var(--ink); border-radius: 10px;
-  background-image: url(/arcade/crew.webp); background-size: 400%;
+  background-size: cover;
 }
-.portrait[data-sheet="bosses"] { background-image: url(/arcade/king/bosses.webp); background-size: 200%; }
 .game kbd {
   font: 800 11px/1 var(--display); color: var(--ink); background: #fff8df; border-radius: 4px; padding: 3px 5px;
 }
@@ -175,6 +174,8 @@
 .game .sheet :focus-visible { outline-color: #dc3331; }
 .keepsake summary { cursor: pointer; font-weight: 850; min-height: 24px; }
 .keepsake[open] summary { margin-bottom: 8px; }
+.keepsake .keeper { align-items: flex-start; overflow-wrap: anywhere; }
+.keepsake .portrait { width: clamp(46px, 10vw, 76px); height: auto; aspect-ratio: 1; transform: rotate(-3deg); }
 .keepsake a { display: inline-block; padding: 8px 0 2px; text-decoration: underline; font-weight: 850; }
 .keepsake dl { display: grid; gap: 5px; }
 .keepsake dl div { display: flex; justify-content: space-between; gap: 16px; }
