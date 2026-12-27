@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { HakiActivation, HakiTargets } from "@/lib/hakiActivationEffects";
 import { GEAR_ACTIVATION_DURATIONS } from "@/lib/perfConstants";
+import { calm } from "@/lib/calm";
 import { getCanvasDpr, isLowEndDevice } from "@/lib/perfProfile";
 
 // Keep Haki activation timing constants inline so HakiEffects never pulls the
@@ -41,6 +42,58 @@ function loadHakiVfx(): Promise<HakiVfxModule> {
   }
   return hakiVfxPromise;
 }
+
+let rehearsed = false;
+
+/**
+ * Fetches the power effects and draws one hidden frame of each, one per quiet moment, so
+ * the first activation neither waits on the network nor stops to compile and allocate.
+ */
+async function rehearsePowers(showSteel: (on: boolean) => void) {
+  if (rehearsed || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  rehearsed = true;
+  try {
+    const [gear, haki] = await Promise.all([loadGearVfx(), loadHakiVfx()]);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const frame = { w, h, t: 0.4, origin: { x: w / 2, y: h / 2 }, cards: [] };
+    const acts: ((c: CanvasRenderingContext2D, dpr: number) => void)[] = [
+      (c) => gear.renderGear2SteamFrame(c, w, h, 600, GEAR_ACTIVATION_DURATIONS.gear2),
+      (c) => gear.renderGear3BalloonPulseFrame(c, w, h, 400, GEAR_ACTIVATION_DURATIONS.gear3),
+      (c, dpr) => gear.renderGear4TransformationFrame(c, w, h, 700, GEAR_ACTIVATION_DURATIONS.gear4, dpr),
+      (c) => gear.renderGear5ImpactFrame(c, w, h, 700, GEAR_ACTIVATION_DURATIONS.gear5),
+      (c) => haki.renderPulse({ c, ...frame }),
+      (c) => haki.renderInk({ c, ...frame }),
+    ];
+    for (const [i, act] of acts.entries()) {
+      await calm();
+      const canvas = document.createElement("canvas");
+      const dpr = i === 2 ? gear4Dpr(w, h, gear4Budget()) : getCanvasDpr(1.75);
+      canvas.width = Math.max(1, Math.round(w * dpr));
+      canvas.height = Math.max(1, Math.round(h * dpr));
+      const c = canvas.getContext("2d");
+      if (!c) return;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.save();
+      act(c, dpr);
+      c.restore();
+      canvas.width = canvas.height = 0;
+    }
+    await calm();
+    showSteel(true);
+    window.setTimeout(() => showSteel(false), 1100);
+  } catch {
+    // The effects load again on the first click.
+  }
+}
+
+// The Gear 4 smoke and its masks share a pixel budget
+const gear4Budget = () => (isLowEndDevice() ? 160_000 : 320_000);
+const gear4Dpr = (w: number, h: number, pixels: number) =>
+  Math.min(1, Math.sqrt(pixels / Math.max(1, w * h)));
+
+/** The most one late frame may move an effect on, so a stall slows it rather than skipping ahead. */
+const MAX_STEP_MS = 50;
 
 /**
  * Generates a jagged, branching recursive lightning polyline between two points
@@ -313,6 +366,7 @@ export function ConquerorImpactOverlay({
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [visible, setVisible] = useState(false);
+  const [steel, setSteel] = useState(false);
 
   const activation =
     variant === "pulse" || variant === "ink" ? HAKI_ACTIVATION_META[variant] : null;
@@ -330,12 +384,13 @@ export function ConquerorImpactOverlay({
       return;
     }
 
+    // The reveal and cleanup follow the painted frames, even on slow devices.
     setVisible(true);
-    // The Haki reveal and cleanup follow the painted frames, even on slow devices.
-    if (activation) return;
-    const timer = window.setTimeout(() => setVisible(false), duration);
-    return () => window.clearTimeout(timer);
-  }, [tick, variant, activation, duration, onHakiReveal]);
+  }, [tick, variant, activation, onHakiReveal]);
+
+  useEffect(() => {
+    void rehearsePowers(setSteel);
+  }, []);
 
   useEffect(() => {
     if (!visible || !tick) return;
@@ -361,21 +416,21 @@ export function ConquerorImpactOverlay({
     let revealed = false;
     let rafId = 0;
     let lastDraw = 0;
-    let start = performance.now();
+    let elapsed = 0;
+    let lastTick = 0;
 
     let w = window.innerWidth;
     let h = window.innerHeight;
     let dpr = 1;
-    // The smoke and its masks share a pixel budget. Positions remain in CSS
-    // pixels and the title stays at the screen's native resolution.
-    let gear4Pixels = isLowEndDevice() ? 160_000 : 320_000;
+    // Positions remain in CSS pixels and the title stays at the screen's native resolution.
+    let gear4Pixels = gear4Budget();
     let slowFrames = 0;
 
     const resize = () => {
       w = window.innerWidth;
       h = window.innerHeight;
       dpr = variant === "gear4"
-        ? Math.min(1, Math.sqrt(gear4Pixels / Math.max(1, w * h)))
+        ? gear4Dpr(w, h, gear4Pixels)
         : getCanvasDpr(1.75);
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
@@ -391,17 +446,16 @@ export function ConquerorImpactOverlay({
 
     const runLoop = (gearMod: GearVfxModule | null, hakiMod: HakiVfxModule | null) => {
       if (cancelled) return;
-      start = performance.now();
 
       const draw = (now: number) => {
         if (cancelled) return;
-        const elapsed = now - start;
+        // Counts from the first painted frame, not from the click
+        if (lastTick) elapsed += Math.min(MAX_STEP_MS, now - lastTick);
+        lastTick = now;
         if (elapsed >= duration) {
           ctx.clearRect(0, 0, w, h);
-          if (activation) {
-            if (!revealed) onHakiReveal();
-            setVisible(false);
-          }
+          if (activation && !revealed) onHakiReveal();
+          setVisible(false);
           return;
         }
 
@@ -572,7 +626,7 @@ export function ConquerorImpactOverlay({
     };
   }, [visible, variant, tick, activation, duration, onHakiReveal]);
 
-  if (!visible) return null;
+  if (!visible) return steel ? <SteelRehearsal /> : null;
 
   const showCenterLabel =
     Boolean(label) &&
@@ -601,6 +655,22 @@ export function ConquerorImpactOverlay({
     </div>
   );
 }
+
+/**
+ * A scrap of Armament steel, too faint to see. The GPU compiles its shaders the first time it
+ * draws the shine, which cost a visible hitch when that was the reveal itself. It has to be
+ * on screen and above zero opacity, or the browser never draws it.
+ */
+const SteelRehearsal = () => (
+  <div aria-hidden="true" className="pointer-events-none fixed bottom-0 left-0 z-[999] h-24 w-40 opacity-[0.004]">
+    <div className="haki-armament-surface relative h-full w-full rounded-xl border-[3px]">
+      <ArmamentShineOverlay variant="hero" />
+      <div className="haki-armament-photo-frame absolute inset-6 overflow-hidden rounded-lg border-[3px]">
+        <ArmamentShineOverlay variant="photo" />
+      </div>
+    </div>
+  </div>
+);
 
 /**
  * Upgraded Busoshoku Koka (Armament Haki) Metallic Obsidian + Ryuo Aura Overlay

@@ -1122,36 +1122,6 @@ a {
   animation: g2-steam-drift 1.4s ease-out infinite;
 }
 
-/* GEAR 2 ACTIVATION: Brief rosy-pink flushed heat glow pulse across frames while flowing steam surges */
-@keyframes g2-activate-heat-flush {
-  0% {
-    box-shadow:
-      0 0 0 0 rgba(251, 113, 133, 0),
-      6px 6px 0 rgba(225, 29, 72, 0.55);
-  }
-  22% {
-    box-shadow:
-      0 0 0 6px rgba(251, 113, 133, 0.42),
-      0 0 28px rgba(244, 63, 94, 0.34),
-      8px 8px 0 rgba(225, 29, 72, 0.72);
-  }
-  64% {
-    box-shadow:
-      0 0 0 4px rgba(255, 228, 230, 0.36),
-      0 0 22px rgba(251, 113, 133, 0.24),
-      7px 7px 0 rgba(225, 29, 72, 0.65);
-  }
-  100% {
-    box-shadow:
-      0 0 0 2px rgba(251, 113, 133, 0.35),
-      6px 6px 0 rgba(225, 29, 72, 0.6);
-  }
-}
-
-[data-gear-burst="2"] section:not([data-in-view="false"]) .gear-reactive-frame {
-  animation: g2-activate-heat-flush 1380ms var(--ease-out) both;
-}
-
 /* GEAR 3 (GIANT · BONE BALLOON): Much larger scale + dramatic multi-puff balloon inflation on hover! */
 @keyframes g3-balloon-inflate {
   0% {
@@ -1201,15 +1171,9 @@ a {
   }
   50% {
     transform: scale3d(1.14, 1.1, 1) translate3d(0, -11px, 0);
-    box-shadow:
-      0 0 0 4px rgba(217, 119, 6, 0.44),
-      18px 22px 0 var(--color-shadow-cel);
   }
   62% {
     transform: scale3d(1.1, 1.14, 1) translate3d(0, -12px, 0);
-    box-shadow:
-      0 0 0 4px rgba(217, 119, 6, 0.36),
-      16px 20px 0 var(--color-shadow-cel);
   }
   74% {
     transform: scale3d(1.07, 1.05, 1) translate3d(0, -6px, 0);
@@ -2539,7 +2503,6 @@ section[data-in-view="false"] *::after,
   [data-gear="4"] .bento-tile:hover,
   [data-gear="4"] [data-g4-hover="on"],
   [data-gear="4"] [data-g4-pressed="on"],
-  [data-gear-burst="2"] .gear-reactive-frame,
   [data-gear-burst="3"] .manga-panel,
   [data-gear-burst="3"] .manga-panel-skew,
   [data-gear-burst="3"] .rubber-card,
