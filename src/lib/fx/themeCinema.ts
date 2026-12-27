@@ -1,4 +1,5 @@
 import type { ThemeMode } from "@/lib/theme";
+import type { SiteCue } from "@/lib/siteAudio";
 import { createKurouzu, rehearseKurouzu } from "./kurouzuCinema";
 import { createDawn, rehearseDawn } from "./dawnCinema";
 import { animateLayer, canSnapshot, nameVisiblePieces, type Piece } from "./pageSnapshot";
@@ -33,6 +34,7 @@ export interface Cinema {
 }
 
 export interface CinemaHooks {
+  cue?: SiteCue;
   applyDom: () => void;
   commitState: () => void;
   done: () => void;
@@ -66,6 +68,7 @@ export function playThemeCinema(target: ThemeMode, layers: CinemaLayers, hooks: 
   let raf = 0;
 
   const cleanUp = () => {
+    if (cinema && clock < cinema.end) hooks.cue?.cancel();
     cancelAnimationFrame(raf);
     window.removeEventListener("resize", onResize);
     window.removeEventListener("keydown", onKey);
@@ -96,10 +99,14 @@ export function playThemeCinema(target: ThemeMode, layers: CinemaLayers, hooks: 
     else cinema?.resize(window.innerWidth, window.innerHeight);
   }
   function onKey(e: KeyboardEvent) {
-    if (e.key === "Escape") finish();
+    if (e.key === "Escape") skip();
+  }
+  function skip() {
+    hooks.cue?.cancel();
+    finish();
   }
   function onSkip() {
-    if (clock > 420) finish();
+    if (clock > 420) skip();
   }
   // No WebGL: the new page opens through a hard-edged circle instead.
   function iris() {
@@ -125,6 +132,7 @@ export function playThemeCinema(target: ThemeMode, layers: CinemaLayers, hooks: 
   window.addEventListener("pointerdown", onSkip);
 
   if (!cinema) {
+    hooks.cue?.play();
     iris();
     return () => {
       over = true;
@@ -132,6 +140,14 @@ export function playThemeCinema(target: ThemeMode, layers: CinemaLayers, hooks: 
     };
   }
   const show = cinema;
+
+  // Start once the page snapshot is ready. The suction and cartoon foley
+  // follow the full cut, including the opening movement of the cards.
+  function begin() {
+    last = zero = performance.now();
+    hooks.cue?.play();
+    raf = requestAnimationFrame(frame);
+  }
 
   /**
    * The page is photographed and the theme flips on the click itself, before anything
@@ -159,8 +175,7 @@ export function playThemeCinema(target: ThemeMode, layers: CinemaLayers, hooks: 
           effect.updateTiming({ delay: (effect.getTiming().delay ?? 0) + show.grabAt });
         }
         mode = "snapped";
-        last = zero = performance.now();
-        raf = requestAnimationFrame(frame);
+        begin();
       },
       () => {
         // The browser declined the snapshot; carry on over the live page.
@@ -170,15 +185,14 @@ export function playThemeCinema(target: ThemeMode, layers: CinemaLayers, hooks: 
         delete root.dataset.themeCinema;
         if (over) return;
         mode = "live";
-        last = performance.now();
-        raf = requestAnimationFrame(frame);
+        begin();
       }
     );
   };
 
   function frame(now: number) {
     if (over) return;
-    const real = last ? now - last : 16;
+    const real = Math.max(0, now - last);
     last = now;
     if (mode === "snapped") {
       // Follow the wall clock so the drawing stays locked to the compositor's animations.
@@ -187,13 +201,13 @@ export function playThemeCinema(target: ThemeMode, layers: CinemaLayers, hooks: 
       clock = next;
       if (clock >= show.stateAt) state();
     } else {
-      const dt = document.hidden ? 0 : Math.min(real, 40);
+      const dt = document.hidden ? 0 : real;
       clock += dt;
       if (clock >= show.commitAt) {
         if (flipped) state();
         flip();
       }
-      show.frame(clock, dt, false);
+      show.frame(clock, Math.min(dt, 40), false);
     }
     if (clock >= show.end) finish();
     else raf = requestAnimationFrame(frame);
@@ -201,7 +215,7 @@ export function playThemeCinema(target: ThemeMode, layers: CinemaLayers, hooks: 
   if (canSnapshot()) {
     show.frame(0, 0, false);
     snapshot();
-  } else raf = requestAnimationFrame(frame);
+  } else begin();
 
   return () => {
     if (over) return;
