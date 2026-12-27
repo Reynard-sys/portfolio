@@ -1,5 +1,6 @@
 "use client";
 
+import { useWording } from "@/lib/content/wording";
 import React, { useEffect, useRef, useState } from "react";
 import { Flame, Zap } from "lucide-react";
 import { ArmamentShineOverlay, ConquerorLightningOverlay } from "./HakiEffects";
@@ -81,12 +82,13 @@ function PortraitImageStack({
     if (armamentOn) setArmamentMounted(true);
   }, [armamentOn]);
 
+  const own = useWording("hero");
   const armamentSrc = baseIsGear5
-    ? PORTRAIT_GEAR5_ARMAMENT
-    : PORTRAIT_DEFAULT_ARMAMENT;
+    ? own.gear5Armament || PORTRAIT_GEAR5_ARMAMENT
+    : own.portraitArmament || PORTRAIT_DEFAULT_ARMAMENT;
   const observationSrc = baseIsGear5
-    ? PORTRAIT_GEAR5_OBSERVATION
-    : PORTRAIT_DEFAULT_OBSERVATION;
+    ? own.gear5Observation || PORTRAIT_GEAR5_OBSERVATION
+    : own.portraitObservation || PORTRAIT_DEFAULT_OBSERVATION;
 
   useEffect(() => {
     const img = xrayImgRef.current;
@@ -253,7 +255,7 @@ function PortraitImageStack({
       {/* Base Layer: Default or Gear 5 Portrait */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={baseIsGear5 ? PORTRAIT_GEAR5 : PORTRAIT_DEFAULT}
+        src={baseIsGear5 ? own.gear5 || PORTRAIT_GEAR5 : own.portrait || PORTRAIT_DEFAULT}
         alt={
           baseIsGear5
             ? "Reynard John Rabanal — Gear 5 Awakened Portrait"

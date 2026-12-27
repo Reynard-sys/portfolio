@@ -1,11 +1,16 @@
 "use client";
 
 import { memo, useLayoutEffect, useRef } from "react";
-import { ExternalLink, Github, Image as ImageIcon, MapPin, Trophy, X } from "lucide-react";
+import { ExternalLink, Github, MapPin, Trophy, X } from "lucide-react";
 import type { PortfolioEvent, PortfolioProject } from "./portfolioData";
+import { PictureStrip } from "./PictureStrip";
+import { socialLinks } from "./socialLinks";
 
-/** "Challenge: a Action: b Result: c" as its three parts. */
-function analysis(text: string): [string, string][] {
+/** Problem, action and result, leaving out whatever was not written. */
+function analysis({ analysis: parts, architecture: text = "" }: PortfolioProject): [string, string][] {
+  if (parts) {
+    return ([["Problem", parts.problem], ["Action", parts.action], ["Result", parts.result]] as [string, string][]).filter(([, body]) => body);
+  }
   const [, problem, action, result] = text.match(/^\w+: (.*) Action: (.*) Result: (.*)$/) ?? [];
   return problem ? [["Problem", problem], ["Action", action], ["Result", result]] : [["Problem", text]];
 }
@@ -23,16 +28,21 @@ export const V4DetailModals = memo(function V4DetailModals({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const selected = selectedProject ?? selectedEvent;
+  const selectedId = selected?.id;
+  const parts = selectedProject ? analysis(selectedProject) : [];
+  const socials = socialLinks(selectedProject?.socials);
+  const takeaways = selectedEvent?.takeaways ?? (selectedEvent?.takeaway ? [selectedEvent.takeaway] : []);
   const close = selectedProject ? onCloseProject : onCloseEvent;
 
   // Native modality keeps tab focus in the details and restores it to the card.
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
-    if (!dialog || !selected) return;
+    if (!dialog || !selectedId) return;
     dialog.showModal();
     dialog.scrollTop = 0;
     return () => dialog.close();
-  }, [selected]);
+    // By id, so editing the open item in a live preview does not reopen it and take focus
+  }, [selectedId]);
 
   return (
     <dialog
@@ -72,10 +82,10 @@ export const V4DetailModals = memo(function V4DetailModals({
           </div>
 
           <h4 className="mt-6 font-display text-lg font-extrabold text-ink">Description</h4>
-          <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{selectedProject.summary}</p>
-          <h4 className="mt-5 font-display text-lg font-extrabold text-ink">Problem Analysis</h4>
+          <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{selectedProject.detail || selectedProject.summary}</p>
+          {parts.length > 0 && <h4 className="mt-5 font-display text-lg font-extrabold text-ink">Problem Analysis</h4>}
           <dl className="mt-1.5 grid gap-2.5 text-[15px] leading-relaxed text-muted">
-            {analysis(selectedProject.architecture).map(([part, text]) => (
+            {parts.map(([part, text]) => (
               <div key={part}>
                 <dt className="font-bold text-ink">{part}</dt>
                 <dd>{text}</dd>
@@ -83,7 +93,9 @@ export const V4DetailModals = memo(function V4DetailModals({
             ))}
           </dl>
 
-          {(selectedProject.repoUrl || selectedProject.liveUrl) && (
+          <PictureStrip key={selectedProject.id} pictures={selectedProject.pictures ?? []} title={selectedProject.title} />
+
+          {(selectedProject.repoUrl || selectedProject.liveUrl || socials.length > 0) && (
             <div className="mt-4 flex flex-wrap items-center gap-2.5">
               {selectedProject.repoUrl && (
                 <a
@@ -107,6 +119,18 @@ export const V4DetailModals = memo(function V4DetailModals({
                   Open Live App
                 </a>
               )}
+              {socials.map(({ href, name, Icon }) => (
+                <a
+                  key={href}
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rubber-pill inline-flex items-center gap-2 rounded-xl border-2 border-border-ink bg-surface-alt px-3.5 py-2 font-mono text-xs font-extrabold text-ink hover:bg-accent hover:text-on-accent"
+                >
+                  <Icon className="h-4 w-4" />
+                  {name}
+                </a>
+              ))}
             </div>
           )}
         </div>
@@ -139,36 +163,19 @@ export const V4DetailModals = memo(function V4DetailModals({
             </button>
           </div>
 
-          {/* Event Evidence Image / Placeholder */}
-          <div className="mt-4 overflow-hidden rounded-xl border-2 border-dashed border-[#DC2626]/45 bg-surface/80 dark:border-[#F59E0B]/45 dark:bg-[#0F091D]/85">
-            {selectedEvent.evidenceImage ? (
-              <img
-                src={selectedEvent.evidenceImage}
-                alt={selectedEvent.evidenceCaption ?? `${selectedEvent.title} event evidence`}
-                loading="lazy"
-                decoding="async"
-                className="aspect-video w-full object-cover"
-              />
-            ) : (
-              <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 p-4 text-center">
-                <div className="grid h-11 w-11 place-items-center rounded-xl border-2 border-[#DC2626]/35 bg-[#DC2626]/10 text-[#DC2626] dark:border-[#F59E0B]/45 dark:bg-[#F59E0B]/15 dark:text-[#FCD34D]">
-                  <ImageIcon className="h-5 w-5" />
-                </div>
-                <div className="font-mono text-xs font-extrabold uppercase tracking-wider text-ink">
-                  Event Evidence Placeholder
-                </div>
-                <p className="max-w-[38ch] font-mono text-[11px] font-medium text-muted">
-                  {selectedEvent.evidenceCaption ??
-                    `${selectedEvent.title} · ${selectedEvent.location} (${selectedEvent.date})`}
-                </p>
-              </div>
-            )}
-          </div>
+          <PictureStrip key={selectedEvent.id} pictures={selectedEvent.pictures ?? []} title={selectedEvent.title} />
 
-          <p className="mt-4 text-sm leading-relaxed text-ink/90">{selectedEvent.summary}</p>
-          <div className="mt-4 rounded-xl border-2 border-[#DC2626]/30 bg-surface/85 p-3.5 text-xs leading-relaxed text-ink dark:border-[#F59E0B]/40 dark:bg-[#0F091D]/85">
-            <strong className="text-[#DC2626] dark:text-[#FCD34D]">Key Takeaway:</strong> {selectedEvent.takeaway}
-          </div>
+          <p className="mt-4 text-sm leading-relaxed text-ink/90">{selectedEvent.detail || selectedEvent.summary}</p>
+          {takeaways.length > 0 && (
+            <div className="mt-4 rounded-xl border-2 border-[#DC2626]/30 bg-surface/85 p-3.5 text-xs leading-relaxed text-ink dark:border-[#F59E0B]/40 dark:bg-[#0F091D]/85">
+              <strong className="text-[#DC2626] dark:text-[#FCD34D]">{takeaways.length > 1 ? "Key Takeaways:" : "Key Takeaway:"}</strong>{" "}
+              {takeaways.length > 1 ? (
+                <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                  {takeaways.map((takeaway, i) => <li key={i}>{takeaway}</li>)}
+                </ul>
+              ) : takeaways[0]}
+            </div>
+          )}
         </div>
       )}
     </dialog>

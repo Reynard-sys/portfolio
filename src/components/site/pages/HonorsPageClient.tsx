@@ -4,6 +4,8 @@ import {
   MarineWarrantsCertsSection,
   PoneglyphEventsSection,
 } from "@/components/portfolio/RedesignedSections";
+import { useMemo } from "react";
+import { useShown } from "@/lib/content/wording";
 import { PageBar } from "../PageBar";
 import { useSite } from "../SiteShell";
 
@@ -15,10 +17,13 @@ const HONORS = [
 export function HonorsPage() {
   const site = useSite();
   const { isDark, gearMode, armamentOn, observationOn, obsBurstKey } = site;
+  const shown = useShown();
+  const listed = HONORS.filter(({ id }) => shown(id)).map(({ id }) => id).join();
+  const sections = useMemo(() => HONORS.filter(({ id }) => listed.split(",").includes(id)), [listed]);
   return (
     <>
-      <PageBar title="Honors" sections={HONORS} sticky />
-      <PoneglyphEventsSection
+      <PageBar title="Honors" sections={sections} sticky />
+      {shown("gl-events") && <PoneglyphEventsSection
         sectionId="gl-events"
         isDark={isDark}
         gearMode={gearMode}
@@ -29,15 +34,15 @@ export function HonorsPage() {
         onSelectProject={site.openProject}
         onHoverReadout={site.setHoverReadout}
         onActionBurst={site.actionBurst}
-      />
-      <MarineWarrantsCertsSection
+      />}
+      {shown("gl-certs") && <MarineWarrantsCertsSection
         sectionId="gl-certs"
         isDark={isDark}
         armamentOn={armamentOn}
         observationOn={observationOn}
         onHoverReadout={site.setHoverReadout}
         onActionBurst={site.actionBurst}
-      />
+      />}
     </>
   );
 }

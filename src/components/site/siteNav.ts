@@ -1,4 +1,3 @@
-import { PORTFOLIO_CERTIFICATES } from "@/components/portfolio/portfolioData";
 import { Compass, House, Medal, Users, type LucideIcon } from "lucide-react";
 
 export interface Snapshot {
@@ -38,7 +37,7 @@ export const SITE_PAGES: SitePage[] = [
     inside: "Hackathons and certificates",
     ashore: [
       { shot: "hackathons", title: "Hackathons", detail: "SparkFest, Polkadot, InnOlympics, GDG", href: "/honors#gl-events" },
-      { shot: "certificates", title: `${PORTFOLIO_CERTIFICATES.length} certificates`, detail: "ISC2 cybersecurity, Anthropic AI and more", href: "/honors#gl-certs" },
+      { shot: "certificates", title: "Certificates", detail: "ISC2 cybersecurity, Anthropic AI and more", href: "/honors#gl-certs" },
     ],
   },
   {

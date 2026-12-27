@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useRef } from "react";
-import type { NakamaFriend, PreviewStyleKind } from "./nakama-mockups/nakamaCrew";
+import type { PreviewStyleKind } from "./nakama-mockups/nakamaCrew";
 
 /* ============================================================================
    CREW FLAG
@@ -14,7 +14,22 @@ const TAU = Math.PI * 2;
 const INK = "#14101f";
 const BONE = "#fffdf6";
 
-type Mark = "goggles" | "blades" | "scholar" | "wrenches" | "pencils" | "chef" | "headphones" | "medic" | "horns";
+export type Mark =
+  | "goggles"
+  | "blades"
+  | "scholar"
+  | "wrenches"
+  | "pencils"
+  | "chef"
+  | "headphones"
+  | "medic"
+  | "horns"
+  | "captain"
+  | "compass"
+  | "sniper"
+  | "spyglass"
+  | "megaphone"
+  | "crown";
 const MARKS: Partial<Record<PreviewStyleKind, Mark>> = {
   "webgl-studio": "goggles",
   "motion-reel": "goggles",
@@ -32,6 +47,10 @@ const MARKS: Partial<Record<PreviewStyleKind, Mark>> = {
   "sec-audit": "medic",
   "game-voxel": "horns",
 };
+
+export function flagOf(friend: { previewStyle?: PreviewStyleKind; flag?: Mark }): Mark {
+  return friend.flag ?? (friend.previewStyle ? MARKS[friend.previewStyle] : undefined) ?? "goggles";
+}
 
 const shape = (ctx: Ctx, d: string | Path2D, fill: string | null) => {
   const p = new Path2D(d);
@@ -53,7 +72,7 @@ const disc = (x: number, y: number, rx: number, ry = rx) => {
 };
 
 /** One long thing lying along x, drawn twice as a cross behind the skull. */
-const CROSSED: Record<"bone" | "blade" | "wrench" | "pencil" | "ladle" | "quill", (ctx: Ctx) => void> = {
+const CROSSED: Record<"bone" | "blade" | "wrench" | "pencil" | "ladle" | "quill" | "anchor" | "arrow", (ctx: Ctx) => void> = {
   bone: (ctx) =>
     shape(ctx, "M-150-15C-160-46-206-44-204-12C-226 0-214 36-184 30C-170 42-154 32-150 15H150C154 32 170 42 184 30C214 36 226 0 204-12C206-44 160-46 150-15Z", BONE),
   blade: (ctx) => {
@@ -73,6 +92,19 @@ const CROSSED: Record<"bone" | "blade" | "wrench" | "pencil" | "ladle" | "quill"
     shape(ctx, disc(168, 0, 46, 32), "#e9c792");
   },
   quill: (ctx) => shape(ctx, "M-200 0H-60C10-54 130-54 212-14C140-10 150 2 196 14C120 46 10 40-60 6H-200Z", BONE),
+  anchor: (ctx) => {
+    shape(ctx, round(-186, -11, 376, 22, 9), "#b8c7d8");
+    shape(ctx, round(166, -34, 18, 68, 7), "#d8a657");
+    shape(ctx, disc(204, 0, 22), "#b8c7d8");
+    shape(ctx, disc(204, 0, 7), "#1a1328");
+    shape(ctx, "M-192-12C-188-42-160-56-130-50L-114-34L-144-32C-158-32-170-22-172-10V10C-170 22-158 32-144 32L-114 34L-130 50C-160 56-188 42-192 12C-204 8-204-8-192-12Z", "#b8c7d8");
+  },
+  arrow: (ctx) => {
+    shape(ctx, "M-142-8L-160-28H-210L-190-8Z", "#f2c230");
+    shape(ctx, "M-142 8L-160 28H-210L-190 8Z", "#f2c230");
+    shape(ctx, round(-192, -8, 344, 16, 6), "#d4a26a");
+    shape(ctx, "M138 0L156-26L214 0L156 26Z", "#dfe8f2");
+  },
 };
 const BEHIND: Record<Mark, keyof typeof CROSSED> = {
   goggles: "bone",
@@ -84,12 +116,16 @@ const BEHIND: Record<Mark, keyof typeof CROSSED> = {
   headphones: "bone",
   medic: "bone",
   horns: "bone",
+  captain: "blade",
+  compass: "anchor",
+  sniper: "arrow",
+  spyglass: "anchor",
+  megaphone: "bone",
+  crown: "blade",
 };
 
 /** The friend's flag, centred on 0,0 and about 430 x 400 units. */
-function paintFlag(ctx: Ctx, friend: NakamaFriend) {
-  const mark = MARKS[friend.previewStyle] ?? "goggles";
-  const accent = friend.accentHex;
+function paintFlag(ctx: Ctx, mark: Mark, accent: string) {
   ctx.save();
   ctx.strokeStyle = INK;
   ctx.lineWidth = 9;
@@ -185,15 +221,98 @@ function paintFlag(ctx: Ctx, friend: NakamaFriend) {
       shape(ctx, "M-18-166H18V-40H-18Z", "#f2c230");
       shape(ctx, round(-140, -58, 280, 28, 12), "#f2c230");
       break;
+    case "captain":
+      shape(ctx, "M-130-66C-168-86-206-118-200-152C-164-136-126-140-88-162C-52-206 52-206 88-162C126-140 164-136 200-152C206-118 168-86 130-66Q0-92-130-66Z", accent);
+      shape(ctx, "M-200-152C-164-136-126-140-88-162C-52-206 52-206 88-162C126-140 164-136 200-152C176-124 132-122 88-144C50-182-50-182-88-144C-132-122-176-124-200-152Z", "#f2c230");
+      ctx.save();
+      ctx.lineWidth = 6;
+      shape(ctx, round(-12, -110, 24, 15, 5), "#f2c230");
+      shape(ctx, disc(0, -126, 22, 19), "#f2c230");
+      ctx.fillStyle = INK;
+      ctx.fill(disc(-8, -126, 5));
+      ctx.fill(disc(8, -126, 5));
+      ctx.restore();
+      break;
+    case "compass":
+      shape(ctx, disc(56, -84, 17), "#f2c230");
+      shape(ctx, disc(56, 4, 74), "#f2c230");
+      shape(ctx, disc(56, 4, 55), BONE);
+      ctx.save();
+      ctx.lineWidth = 6;
+      ctx.translate(56, 4);
+      ctx.rotate(0.6);
+      shape(ctx, "M-17 0L0-48L17 0Z", accent);
+      shape(ctx, "M-17 0L0 48L17 0Z", INK);
+      shape(ctx, disc(0, 0, 8), "#f2c230");
+      ctx.restore();
+      break;
+    case "sniper":
+      shape(ctx, "M-128-44C-124-114-76-152 0-152C76-152 124-114 128-44Q0-74-128-44Z", accent);
+      shape(ctx, "M-118-66C-160-96-196-84-210-52C-186-60-170-56-160-44C-184-36-192-16-186 10C-168-20-146-34-116-36Z", accent);
+      shape(ctx, round(90, -10, 44, 24, 6), "#2b2140");
+      shape(ctx, round(45, -62, 22, 22, 5), "#c9d4e0");
+      shape(ctx, round(106, -9, 28, 26, 6), "#c9d4e0");
+      shape(ctx, disc(56, 4, 52), "#2b2140");
+      shape(ctx, disc(56, 4, 42), "#c9d4e0");
+      shape(ctx, disc(56, 4, 34), "#d8f8ff");
+      ctx.save();
+      ctx.lineWidth = 7;
+      shape(ctx, "M56-34V42M18 4H94", null);
+      ctx.lineWidth = 5;
+      shape(ctx, disc(56, 4, 10), accent);
+      ctx.restore();
+      break;
+    case "spyglass":
+      ctx.save();
+      ctx.translate(46, 4);
+      ctx.rotate(-0.22);
+      shape(ctx, round(-30, -26, 30, 52, 8), "#d99b26");
+      shape(ctx, round(-2, -20, 58, 40, 6), "#f2c230");
+      shape(ctx, round(50, -26, 68, 52, 7), accent);
+      shape(ctx, round(112, -31, 44, 62, 7), "#f2c230");
+      shape(ctx, round(144, -37, 22, 74, 8), "#d99b26");
+      shape(ctx, disc(164, 0, 12, 31), "#8fe3ff");
+      ctx.restore();
+      break;
+    case "megaphone":
+      ctx.save();
+      ctx.translate(36, 104);
+      ctx.rotate(-0.18);
+      shape(ctx, "M26 16L18 54Q18 62 28 62H42Q50 62 52 52L56 22Z", "#2b2140");
+      shape(ctx, round(-16, -20, 26, 40, 8), "#2b2140");
+      shape(ctx, "M6-18L116-54V54L6 18Z", accent);
+      shape(ctx, disc(118, 0, 19, 56), BONE);
+      shape(ctx, disc(121, 0, 9, 34), "#2b2140");
+      ctx.lineWidth = 22;
+      shape(ctx, "M146-32L174-50M150 0L180 0M146 32L172 48", null);
+      ctx.lineWidth = 9;
+      ctx.strokeStyle = "#ffce33";
+      shape(ctx, "M146-32L174-50M150 0L180 0M146 32L172 48", null);
+      ctx.restore();
+      break;
+    case "crown":
+      shape(ctx, "M-116-62L-146-162L-64-116L0-186L64-116L146-162L116-62Q0-86-116-62Z", accent);
+      shape(ctx, "M-120-58L-126-90Q0-112 126-90L120-58Q0-80-120-58Z", "#f2c230");
+      shape(ctx, disc(-148, -168, 15), "#f2c230");
+      shape(ctx, disc(0, -192, 16), "#f2c230");
+      shape(ctx, disc(148, -168, 15), "#f2c230");
+      ctx.save();
+      ctx.lineWidth = 6;
+      shape(ctx, "M0-108L18-86L0-64L-18-86Z", "#8fe3ff");
+      shape(ctx, disc(-68, -78, 13), accent);
+      shape(ctx, disc(68, -78, 13), accent);
+      shape(ctx, disc(0, -138, 10), "#f2c230");
+      ctx.restore();
+      break;
   }
   ctx.restore();
 }
 
 const flagCache = new Map<string, HTMLCanvasElement>();
 
-function getCachedFlag(friend: NakamaFriend): HTMLCanvasElement | null {
+function getCachedFlag(mark: Mark, accent: string): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
-  const key = `${friend.previewStyle}:${friend.accentHex}`;
+  const key = `${mark}:${accent}`;
   const existing = flagCache.get(key);
   if (existing) return existing;
   const offscreen = document.createElement("canvas");
@@ -203,27 +322,31 @@ function getCachedFlag(friend: NakamaFriend): HTMLCanvasElement | null {
   if (!ctx) return null;
   ctx.fillStyle = "#1a1328";
   ctx.fillRect(0, 0, 160, 128);
-  ctx.fillStyle = friend.accentHex;
+  ctx.fillStyle = accent;
   ctx.fillRect(0, 116, 160, 12);
   ctx.translate(80, 63);
   ctx.scale(0.29, 0.29);
-  paintFlag(ctx, friend);
+  paintFlag(ctx, mark, accent);
   flagCache.set(key, offscreen);
   return offscreen;
 }
 
 export const CrewFlag = memo(function CrewFlag({
   friend,
+  flag,
   className,
 }: {
-  friend: NakamaFriend;
+  friend: { accentHex: string; previewStyle?: PreviewStyleKind; flag?: Mark };
+  flag?: Mark;
   className?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const mark = flag ?? flagOf(friend);
+  const accent = friend.accentHex;
   useEffect(() => {
     const ctx = ref.current?.getContext("2d");
     if (!ctx) return;
-    const cached = getCachedFlag(friend);
+    const cached = getCachedFlag(mark, accent);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (cached) {
       ctx.drawImage(cached, 0, 0);
@@ -231,11 +354,11 @@ export const CrewFlag = memo(function CrewFlag({
     }
     ctx.fillStyle = "#1a1328";
     ctx.fillRect(0, 0, 160, 128);
-    ctx.fillStyle = friend.accentHex;
+    ctx.fillStyle = accent;
     ctx.fillRect(0, 116, 160, 12);
     ctx.translate(80, 63);
     ctx.scale(0.29, 0.29);
-    paintFlag(ctx, friend);
-  }, [friend]);
+    paintFlag(ctx, mark, accent);
+  }, [mark, accent]);
   return <canvas ref={ref} width={160} height={128} aria-hidden="true" className={className} />;
 });

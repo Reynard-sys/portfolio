@@ -1,0 +1,982 @@
+[
+ {
+  "id": "0961f90e-b030-5dad-a154-9cc52a8d243d",
+  "kind": "hackathon",
+  "position": 0,
+  "data": {
+   "icon": "sunny",
+   "type": "Hackathon",
+   "stack": [
+    "Flutter",
+    "Gemini API",
+    "Supabase",
+    "Civic Tech"
+   ],
+   "title": "SparkFest 2026 Hackathon",
+   "summary": "Led a 4-person team at GDG on Campus PUP × DOST Pylon TBI's flagship hackathon to build AccessPulse, a Flutter + Gemini civic accessibility platform uniting Public, LGU, and Inspector flows.",
+   "featured": true,
+   "location": "PUP Manila · Bulwagang Bonifacio",
+   "pictures": [],
+   "dateLabel": "Jul 2026",
+   "placement": "PROJECT LEAD · MAINIT PA ANG KANIN",
+   "projectId": "d98dc087-a612-54fd-8046-e89b13a700ac",
+   "takeaways": [
+    "STAR Result: Framed AI as structured evidence support—never replacing human institutional verification—to deliver a demo-ready civic-tech workflow."
+   ]
+  }
+ },
+ {
+  "id": "1ace3052-9b94-5e05-9492-f58adeebedb9",
+  "kind": "certificate",
+  "position": 0,
+  "data": {
+   "file": null,
+   "icon": "poneglyph",
+   "note": "Accredited cybersecurity certification validating security principles, incident response, access controls, and network defense (valid 3 years).",
+   "type": "Learning Cert",
+   "title": "ISC2 Certified in Cybersecurity (CC)",
+   "issuer": "ISC2 · ANAB / ACE Accredited",
+   "skills": [
+    "Security Principles",
+    "Access Control",
+    "Network Defense"
+   ],
+   "dateLabel": "Sep 2026"
+  }
+ },
+ {
+  "id": "5887fdf5-edda-5729-8158-10ce3823ae0c",
+  "kind": "project",
+  "position": 0,
+  "data": {
+   "icon": "sunny",
+   "logo": null,
+   "stack": [
+    "Next.js",
+    "TypeScript",
+    "Supabase",
+    "Cloudflare R2"
+   ],
+   "title": "SnappyStrip Photobooth",
+   "action": "Built mobile capture, 4R collab strips, QR/email delivery, technical SEO, and auto-expiring R2 storage.",
+   "arcTag": "2026 · Production",
+   "bounty": "฿ 1,500,000,000",
+   "result": "Adopted at Founders Live Manila & AWS Successors Bootcamp.",
+   "epithet": "Production Browser Photobooth",
+   "liveUrl": "https://snappystrip.app",
+   "problem": "Event booths required hardware or app installs.",
+   "repoUrl": "https://github.com/Reynard-sys/photobooth",
+   "summary": "Attracted 368 organic clicks from 468 Google impressions in week 1 and powered live org events by engineering a Next.js, Supabase RLS, and Cloudflare R2 browser photobooth.",
+   "category": "Full-Stack",
+   "featured": true,
+   "pictures": [],
+   "highlight": "368/468 Search Clicks (Wk 1)",
+   "ownership": "Author"
+  }
+ },
+ {
+  "id": "d2d7b424-6da8-5134-8282-9351f7c9e8ac",
+  "kind": "logbook_page",
+  "position": 0,
+  "data": {
+   "tab": "Bio",
+   "title": "From East Blue Fundamentals to Full-Stack AI",
+   "blocks": [
+    {
+     "body": "I'm Reynard John Rabanal—a builder who loves turning ambitious ideas into shipped software, whether it's real-time computer vision, agentic web apps, or high-craft UI.",
+     "type": "text",
+     "heading": ""
+    },
+    {
+     "body": "BSIT student at PUP Sta. Mesa (1.18 GWA), GDG on Campus PUP developer, and full-stack builder shipping fast, reliable products.",
+     "type": "text",
+     "heading": ""
+    },
+    {
+     "href": "/#gl-contact",
+     "type": "button",
+     "label": "Request my résumé"
+    },
+    {
+     "type": "facts",
+     "facts": [
+      {
+       "label": "Availability",
+       "value": "Open for Full-Stack & Frontend Roles"
+      }
+     ]
+    }
+   ],
+   "eyebrow": "Voyage Log · Manila, PH"
+  }
+ },
+ {
+  "id": "df4be6c2-f459-528d-9ad8-d365f2c95de3",
+  "kind": "nakama",
+  "position": 0,
+  "data": {
+   "flag": "goggles",
+   "name": "Dinon Isaig",
+   "stack": [
+    "Flutter",
+    "Dart",
+    "Riverpod"
+   ],
+   "title": "Flutter & AI Engineer",
+   "accent": "#C2700A",
+   "handle": "@dinonIsaig",
+   "siteUrl": "https://dinon-isaig.vercel.app/",
+   "crewRole": "Navigator",
+   "location": "Manila",
+   "githubUrl": "https://github.com/dinonIsaig",
+   "screenshot": {
+    "path": "nakama/df4be6c2-f459-528d-9ad8-d365f2c95de3/site.webp",
+    "width": 720,
+    "height": 480,
+    "caption": ""
+   },
+   "description": "Builds mobile apps, backend APIs and practical AI tools. GabEye is on the App Store, and SkillStage took 2nd at a hackathon."
+  }
+ },
+ {
+  "id": "1044d725-52b2-5148-9291-0837924c2ddf",
+  "kind": "certificate",
+  "position": 1,
+  "data": {
+   "file": null,
+   "icon": "sunny",
+   "note": "Completed Anthropic's structured AI Fluency curriculum covering effective AI collaboration, evaluation, and responsible real-world workflows.",
+   "type": "Learning Cert",
+   "title": "AI Fluency: Framework & Foundations",
+   "issuer": "Anthropic · UCC · Ringling · HEA",
+   "skills": [
+    "AI Frameworks",
+    "Evaluation",
+    "Responsible AI"
+   ],
+   "dateLabel": "2026"
+  }
+ },
+ {
+  "id": "2086b40b-d356-5532-ba80-550f773a30af",
+  "kind": "logbook_page",
+  "position": 1,
+  "data": {
+   "tab": "Journey",
+   "title": "Experience Timeline",
+   "blocks": [
+    {
+     "type": "timeline",
+     "entries": [
+      {
+       "body": "Entered PUP Sta. Mesa BSIT, maintaining a 1.18 GWA across DSA, OS, and DBMS foundations.",
+       "label": "2023",
+       "title": "BSIT President's Lister"
+      },
+      {
+       "body": "Shipped PUP Library (Java/JDBC), Laravel CRM, CV webcam prototypes, and joined GDG PUP.",
+       "label": "2025",
+       "title": "Full-Stack & Desktop Builder"
+      },
+      {
+       "body": "Led Aniverse Nexus (Polkadot) & AccessPulse (SparkFest), shipped PUP-iFinder, Kublian, and GDG PUP Nexus.",
+       "label": "2026 H1",
+       "title": "Hackathon Lead & GDG PUP Dev"
+      },
+      {
+       "body": "Scaled SnappyStrip (368 organic clicks week 1), DeskAtlas zero-hold bookings, GlassFit 3D/CV, and ISC2 CC.",
+       "label": "2026 H2",
+       "title": "Full-Stack & AI Product Engineer"
+      }
+     ]
+    }
+   ],
+   "eyebrow": ""
+  }
+ },
+ {
+  "id": "4bad32a9-ecec-5650-9613-16adcce1ef14",
+  "kind": "hackathon",
+  "position": 1,
+  "data": {
+   "icon": "grandline",
+   "type": "Hackathon",
+   "stack": [
+    "Next.js",
+    "Solidity",
+    "Polkadot EVM",
+    "Hardhat"
+   ],
+   "title": "Polkadot Ecosystem Hackathon",
+   "summary": "Directed end-to-end delivery of Aniverse Nexus, shipping Solidity/OpenZeppelin gacha contracts, a 48-card NFT catalog, 12-card deck rules, and a playable bot battle engine on Polkadot EVM.",
+   "featured": true,
+   "location": "Polkadot Westend AssetHub EVM",
+   "pictures": [],
+   "dateLabel": "Mar 2026",
+   "placement": "LEAD BUILDER · ANIVERSE NEXUS",
+   "projectId": "c2fc1ee5-d5b4-5bd0-a0ce-023faceed324",
+   "takeaways": [
+    "STAR Result: Shipped a complete pack-to-battle consumer game loop deployed live on Vercel, later expanded with Stellar/Freighter marketplace settlement."
+   ]
+  }
+ },
+ {
+  "id": "b25b43d9-654a-5d3d-a2b8-82a6fc0af26b",
+  "kind": "project",
+  "position": 1,
+  "data": {
+   "icon": "logpose",
+   "logo": null,
+   "stack": [
+    "Next.js 16",
+    "TypeScript",
+    "PostgreSQL",
+    "Supabase"
+   ],
+   "title": "DeskAtlas",
+   "action": "Built Konva 2D maps, 1 primary + 2 backup slot allocation, and atomic Postgres exclusion locks.",
+   "arcTag": "2026 · Enterprise",
+   "bounty": "฿ 1,350,000,000",
+   "result": "Zero double-bookings and higher seat utilization.",
+   "epithet": "Zero-Inventory-Hold Coworking OS",
+   "liveUrl": "",
+   "problem": "Manual GCash/Maya checks lock unpaid desks for hours.",
+   "repoUrl": "https://github.com/deskatlas/Desk-Atlas",
+   "summary": "Eliminated coworking seat lockouts with 36/36 passing tests by architecting a zero-hold Next.js + PostgreSQL btree_gist reservation engine with 3-candidate fallback and QR access.",
+   "category": "Full-Stack",
+   "featured": true,
+   "pictures": [],
+   "highlight": "36/36 Vitest · Zero Holds",
+   "ownership": "Contributor"
+  }
+ },
+ {
+  "id": "e04b1e34-8d8a-5a0c-af42-734b657762d8",
+  "kind": "nakama",
+  "position": 1,
+  "data": {
+   "flag": "wrenches",
+   "name": "Gabriel Pelagio",
+   "stack": [
+    "Next.js",
+    "Three.js",
+    "FastAPI"
+   ],
+   "title": "Fullstack & AI Engineer",
+   "accent": "#B4232A",
+   "handle": "@gabiuz",
+   "siteUrl": "https://gabdev.tech/",
+   "crewRole": "Shipwright",
+   "location": "Manila",
+   "githubUrl": "https://github.com/gabiuz",
+   "screenshot": {
+    "path": "nakama/e04b1e34-8d8a-5a0c-af42-734b657762d8/site.webp",
+    "width": 720,
+    "height": 480,
+    "caption": ""
+   },
+   "description": "Builds web products end to end, alive with motion, type and sound. The hand behind Kape, GlassFit and GPX Lab."
+  }
+ },
+ {
+  "id": "1a14a60b-faf6-5069-aa7f-cd00e8e18ceb",
+  "kind": "logbook_page",
+  "position": 2,
+  "data": {
+   "tab": "Stack",
+   "title": "Core Tools & Production Stack",
+   "blocks": [
+    {
+     "type": "tags",
+     "groups": [
+      {
+       "name": "Frontend & UI",
+       "tags": [
+        "Next.js",
+        "React 19",
+        "TypeScript",
+        "Tailwind CSS",
+        "Three.js"
+       ]
+      },
+      {
+       "name": "Backend & Systems",
+       "tags": [
+        "Node.js",
+        "Laravel / PHP",
+        "Java / JDBC",
+        "PostgreSQL",
+        "MySQL"
+       ]
+      },
+      {
+       "name": "AI, Vision & Agents",
+       "tags": [
+        "Gemini API",
+        "OpenCV",
+        "Python",
+        "Agentic Workflows",
+        "RAG"
+       ]
+      },
+      {
+       "name": "Web3, Mobile & Security",
+       "tags": [
+        "Flutter",
+        "Polkadot / Ink!",
+        "Firebase",
+        "ISC2 CC",
+        "Docker"
+       ]
+      }
+     ]
+    }
+   ],
+   "eyebrow": "Ship's Inventory · Tech Stack"
+  }
+ },
+ {
+  "id": "1d39740d-5b81-539a-849a-c1d549d0da25",
+  "kind": "hackathon",
+  "position": 2,
+  "data": {
+   "icon": "poneglyph",
+   "type": "Hackathon",
+   "stack": [
+    "Flutter",
+    "Firebase",
+    "Gemini API",
+    "Privacy UX"
+   ],
+   "title": "InnOlympics 2026 Hackathon",
+   "summary": "Competed in GDG on Campus PLM × Notion × KMC's 2-day hackathon ('To Let Filipinos Dream Without Compromise'), building Kublian—an anonymous mental health refuge with ephemeral chat and AI routing.",
+   "featured": true,
+   "location": "KMC EXXA Tower, Quezon City",
+   "pictures": [],
+   "dateLabel": "Apr 2026",
+   "placement": "BUILDER · TEAM RESISTHOUNDS",
+   "projectId": "cc2827bf-1116-5475-85bd-a01c70309b08",
+   "takeaways": [
+    "STAR Result: Engineered tiered anonymity, zero-footprint messaging, and professional escalation workflows for high-trust sensitive user journeys."
+   ]
+  }
+ },
+ {
+  "id": "b467ea0d-1cf5-53e7-bf6b-798b0303aa21",
+  "kind": "nakama",
+  "position": 2,
+  "data": {
+   "flag": "pencils",
+   "name": "Joyrel Baladjay",
+   "stack": [
+    "Figma",
+    "Canva",
+    "UI/UX"
+   ],
+   "title": "UI/UX & Creatives",
+   "accent": "#4F46E5",
+   "handle": "@joyyirel",
+   "siteUrl": "https://joyrelgbaladjay.my.canva.site/",
+   "crewRole": "Artist",
+   "location": "Manila",
+   "githubUrl": "https://github.com/joyyirel",
+   "screenshot": {
+    "path": "nakama/b467ea0d-1cf5-53e7-bf6b-798b0303aa21/site.webp",
+    "width": 720,
+    "height": 480,
+    "caption": ""
+   },
+   "description": "IT junior at PUP and Learning Committee Head for UI/UX at GDGoC PUP Manila, bridging creativity and logic."
+  }
+ },
+ {
+  "id": "c2fc1ee5-d5b4-5bd0-a0ce-023faceed324",
+  "kind": "project",
+  "position": 2,
+  "data": {
+   "icon": "grandline",
+   "logo": null,
+   "stack": [
+    "Next.js",
+    "Solidity",
+    "Polkadot EVM",
+    "Stellar / Prisma"
+   ],
+   "title": "Aniverse Nexus",
+   "action": "Led team delivery across Solidity/OpenZeppelin contracts, Stellar Freighter marketplace settlement, Prisma inventory, and combat rules.",
+   "arcTag": "2026 · Polkadot & Stellar",
+   "bounty": "฿ 1,280,000,000",
+   "result": "Cohesive, demo-ready pack-to-battle loop.",
+   "epithet": "Web3 Trading Card Game dApp",
+   "liveUrl": "https://polkadot-hackathon-umber.vercel.app",
+   "problem": "Web3 card demos rarely go past minting.",
+   "repoUrl": "https://github.com/Reynard-sys/AniverseNexus",
+   "summary": "Delivered a playable 48-card Web3 TCG dApp across Polkadot EVM and Stellar by leading smart contract gacha mechanics, 12-card deck validation, and a turn-based bot battle engine.",
+   "category": "Web3 & Security",
+   "featured": true,
+   "pictures": [],
+   "highlight": "48 Cards · Playable Combat",
+   "ownership": "Lead"
+  }
+ },
+ {
+  "id": "ebec7212-b548-5393-b1f5-913732598705",
+  "kind": "certificate",
+  "position": 2,
+  "data": {
+   "file": null,
+   "icon": "grandline",
+   "note": "24-hour CPD-accredited cybersecurity course covering threat landscape, authentication, malware, cryptography, and risk management (100% & 87% quiz scores).",
+   "type": "Learning Cert",
+   "title": "Intro to Cyber Security (24 CPD)",
+   "issuer": "OpenLearn · The Open University",
+   "skills": [
+    "Cryptography",
+    "Threat Analysis",
+    "Risk Management"
+   ],
+   "dateLabel": "Mar 2026"
+  }
+ },
+ {
+  "id": "3159c90d-05e7-5fd9-b3ba-976b10af9bff",
+  "kind": "logbook_page",
+  "position": 3,
+  "data": {
+   "tab": "Crew",
+   "title": "How I Contribute on Any Crew",
+   "blocks": [
+    {
+     "type": "roles",
+     "roles": [
+      {
+       "body": "End-to-end Next.js & TypeScript web products shipped for real users and live events.",
+       "title": "Full-Stack Product & UI",
+       "accent": "#DC2626",
+       "character": "Luffy · Captain"
+      },
+      {
+       "body": "Structured Gemini PDF/evidence pipelines, OpenCV/YOLOv8 computer vision, and defensive security labs.",
+       "title": "AI, Vision & Security",
+       "accent": "#15803D",
+       "character": "Zoro · Swordsman"
+      },
+      {
+       "body": "Relational modeling, PostgreSQL exclusion locks, Supabase RLS, MySQL procedures, and Prisma APIs.",
+       "title": "Data, Auth & Zero-Hold Backends",
+       "accent": "#D97706",
+       "character": "Nami · Navigator"
+      },
+      {
+       "body": "Cross-platform Flutter civic/health MVPs and wallet-connected Polkadot EVM & Stellar dApps.",
+       "title": "Mobile & Web3 Systems",
+       "accent": "#0284C7",
+       "character": "Franky · Shipwright"
+      }
+     ]
+    }
+   ],
+   "eyebrow": "Crew Roles & Engineering Focus"
+  }
+ },
+ {
+  "id": "7d8ca39e-bd50-5b98-b706-00a4743537d9",
+  "kind": "certificate",
+  "position": 3,
+  "data": {
+   "file": null,
+   "icon": "sunny",
+   "note": "Awarded to Team Mainit pa ang kanin at PUP Manila for building AccessPulse—a Flutter + Gemini civic accessibility intelligence prototype.",
+   "type": "Hackathon Cert",
+   "title": "SparkFest 2026 Hackathon",
+   "issuer": "GDG on Campus PUP × DOST Pylon TBI",
+   "skills": [
+    "Flutter MVP",
+    "Gemini AI",
+    "Civic Tech"
+   ],
+   "dateLabel": "Jul 2026"
+  }
+ },
+ {
+  "id": "eb355e27-7102-5ca7-bfa6-4fc3fce3177d",
+  "kind": "hackathon",
+  "position": 3,
+  "data": {
+   "icon": "logpose",
+   "type": "Workshop",
+   "stack": [
+    "Next.js",
+    "TypeScript",
+    "TanStack Query",
+    "AI / ML Jams"
+   ],
+   "title": "GDG on Campus PUP — Nexus & Study Jams",
+   "summary": "Contributed frontend modules to the official GDG PUP platform and Nexus AI web system (Next.js, TypeScript, Tailwind, TanStack Query) while completing Gemini, Python, and UI/UX Study Jams.",
+   "featured": false,
+   "location": "PUP Sta. Mesa, Manila",
+   "pictures": [],
+   "dateLabel": "Nov 2025 – Jul 2026",
+   "placement": "FRONTEND DEV & DEPUTY CTO",
+   "projectId": "2bc9906e-c06c-588e-ad8b-9eb03a96399a",
+   "takeaways": [
+    "CAR Result: Shipped Figma-faithful community showcases & product routes across production PRs and earned GDG PUP Nexus Frontend Developer recognition."
+   ]
+  }
+ },
+ {
+  "id": "fc70fa44-77e8-5286-9d87-ed3b15a36f20",
+  "kind": "project",
+  "position": 3,
+  "data": {
+   "icon": "poneglyph",
+   "logo": null,
+   "stack": [
+    "Next.js",
+    "Three.js / R3F",
+    "FastAPI",
+    "OpenCV / YOLOv8"
+   ],
+   "title": "GlassFit",
+   "action": "Built R3F parametric cutouts, booking workflows, and an OpenCV/YOLOv8 room-analysis MVP.",
+   "arcTag": "2026 · AI & 3D",
+   "bounty": "฿ 1,180,000,000",
+   "result": "End-to-end visual quote-to-booking platform.",
+   "epithet": "3D & Computer Vision Space Configurator",
+   "liveUrl": "https://glassfit-delta.vercel.app/",
+   "problem": "Buyers struggled to visualize custom aluminum/glass fixtures in real rooms.",
+   "repoUrl": "https://github.com/gabiuz/GlassFit",
+   "summary": "Enabled realistic in-browser 3D glass & window quotes by building parametric jalousie/grille geometry, per-piece BOM pricing, booking flows, and FastAPI + YOLOv8 compositing.",
+   "category": "AI & Vision",
+   "featured": true,
+   "pictures": [],
+   "highlight": "3D R3F + YOLOv8 Pipeline",
+   "ownership": "Contributor"
+  }
+ },
+ {
+  "id": "56edb53e-5560-5f42-8948-a0d3479f93b7",
+  "kind": "certificate",
+  "position": 4,
+  "data": {
+   "file": null,
+   "icon": "logpose",
+   "note": "Awarded to Team ResistHounds at KMC EXXA Tower, QC for building Kublian—a privacy-first anonymous mental health support platform.",
+   "type": "Hackathon Cert",
+   "title": "InnOlympics 2026 Hackathon",
+   "issuer": "GDG PLM × Notion × KMC × Manus",
+   "skills": [
+    "Privacy UX",
+    "Firebase",
+    "Rapid Prototyping"
+   ],
+   "dateLabel": "Apr 2026"
+  }
+ },
+ {
+  "id": "a95bce19-defc-512e-8042-a5f43e8e6860",
+  "kind": "project",
+  "position": 4,
+  "data": {
+   "icon": "poneglyph",
+   "logo": null,
+   "stack": [
+    "Next.js 15",
+    "Gemini API",
+    "MySQL",
+    "pdfjs-dist"
+   ],
+   "title": "PUP-iFinder",
+   "action": "Engineered strict-JSON Gemini extraction, relational ERD, and identity-validated MySQL upserts.",
+   "arcTag": "2026 · Campus AI",
+   "bounty": "฿ 980,000,000",
+   "result": "Instant course, faculty, and class-group matching.",
+   "epithet": "AI Campus COR & Section Matcher",
+   "liveUrl": "",
+   "problem": "Irregular students had inconsistent COR PDFs and fragmented section links.",
+   "repoUrl": "https://github.com/Reynard-sys/PUP-iFinder",
+   "summary": "Eliminated manual class-link hunting for PUP irregular students by leading the ERD and engineering a Gemini PDF extraction pipeline backed by validated MySQL stored procedures.",
+   "category": "AI & Vision",
+   "featured": true,
+   "pictures": [],
+   "highlight": "Automated COR-to-Section Sync",
+   "ownership": "Lead"
+  }
+ },
+ {
+  "id": "2bc9906e-c06c-588e-ad8b-9eb03a96399a",
+  "kind": "project",
+  "position": 5,
+  "data": {
+   "icon": "sunny",
+   "logo": null,
+   "stack": [
+    "Next.js",
+    "TypeScript",
+    "Tailwind CSS",
+    "TanStack Query"
+   ],
+   "title": "GDG PUP Platform (Nexus)",
+   "action": "Built reusable Next.js/TypeScript UI modules with Tailwind and TanStack Query.",
+   "arcTag": "2026 · Community",
+   "bounty": "฿ 940,000,000",
+   "result": "Production campus launch & GDG PUP Nexus Frontend Dev recognition.",
+   "epithet": "Official Campus Developer Monorepo",
+   "liveUrl": "",
+   "problem": "GDG PUP needed cohesive, Figma-accurate event & Nexus web experiences.",
+   "repoUrl": "https://github.com/gdg-pup-webdev/gdg-pup-platform",
+   "summary": "Shipped responsive community showcases, products subroutes, custom 404, and themed Nexus AI frontend modules for GDG on Campus PUP across a contract-first Turborepo.",
+   "category": "Full-Stack",
+   "featured": true,
+   "pictures": [],
+   "highlight": "Production Org Monorepo",
+   "ownership": "Contributor"
+  }
+ },
+ {
+  "id": "d5cd27a6-6739-551d-a12b-a11fe476fa5f",
+  "kind": "certificate",
+  "position": 5,
+  "data": {
+   "file": null,
+   "icon": "grandline",
+   "note": "Certificate of Appreciation for technical contributions to the design, frontend architecture, and completion of the GDG PUP Nexus AI web system.",
+   "type": "Recognition",
+   "title": "Frontend Developer · GDG PUP Nexus",
+   "issuer": "GDG on Campus PUP",
+   "skills": [
+    "Next.js",
+    "TypeScript",
+    "Nexus AI UI"
+   ],
+   "dateLabel": "May 2026"
+  }
+ },
+ {
+  "id": "d23ca09c-b507-5465-aaf8-fc8e03cc949b",
+  "kind": "certificate",
+  "position": 6,
+  "data": {
+   "file": null,
+   "icon": "poneglyph",
+   "note": "Hands-on study jam focused on practical Google Gemini API integration, prompting, and building applied student AI tools.",
+   "type": "Learning Cert",
+   "title": "Gemini Qwik Start · Study Jam",
+   "issuer": "GDG on Campus PUP (Data & ML)",
+   "skills": [
+    "Gemini API",
+    "Structured AI",
+    "Data & ML"
+   ],
+   "dateLabel": "Dec 2025"
+  }
+ },
+ {
+  "id": "d98dc087-a612-54fd-8046-e89b13a700ac",
+  "kind": "project",
+  "position": 6,
+  "data": {
+   "icon": "logpose",
+   "logo": null,
+   "stack": [
+    "Flutter",
+    "Dart",
+    "Gemini API",
+    "Supabase"
+   ],
+   "title": "AccessPulse",
+   "action": "Built photo/slope evidence intake structured by Gemini for LGU and inspector triage.",
+   "arcTag": "SparkFest 2026",
+   "bounty": "฿ 860,000,000",
+   "result": "Actionable civic-tech prototype delivered on stage at PUP Manila.",
+   "epithet": "Civic Accessibility Intelligence MVP",
+   "liveUrl": "",
+   "problem": "PWD entrance barriers go unverified after static audits.",
+   "repoUrl": "https://github.com/Reynard-sys/accesspulse",
+   "summary": "Led 4-member Team Mainit pa ang Kanin at SparkFest 2026 to model living civic accessibility by shipping a Flutter + Gemini MVP uniting Public, LGU, and Inspector flows.",
+   "category": "Mobile",
+   "featured": false,
+   "pictures": [],
+   "highlight": "3 Role Flows · Flutter + Gemini",
+   "ownership": "Lead"
+  }
+ },
+ {
+  "id": "7c857145-8bc4-5d97-888f-1a5cd9fce6d1",
+  "kind": "certificate",
+  "position": 7,
+  "data": {
+   "file": null,
+   "icon": "logpose",
+   "note": "Completed 'Santa Doesn't Know U Like I Do: A Design Jam' covering user-centered interface flows, visual hierarchy, and interactive prototyping.",
+   "type": "Learning Cert",
+   "title": "UI/UX Design Jam · GDG PUP",
+   "issuer": "GDG on Campus PUP (UI/UX Team)",
+   "skills": [
+    "UI/UX Design",
+    "Prototyping",
+    "Visual Hierarchy"
+   ],
+   "dateLabel": "Dec 2025"
+  }
+ },
+ {
+  "id": "cc2827bf-1116-5475-85bd-a01c70309b08",
+  "kind": "project",
+  "position": 7,
+  "data": {
+   "icon": "poneglyph",
+   "logo": null,
+   "stack": [
+    "Flutter",
+    "Firebase",
+    "Cloud Functions",
+    "Gemini API"
+   ],
+   "title": "Kublian",
+   "action": "Engineered tag-based routing, AI volunteer screening, ephemeral Firestore sessions, and clinician escalation.",
+   "arcTag": "InnOlympics 2026",
+   "bounty": "฿ 820,000,000",
+   "result": "Safety-first prototype shipped by Team ResistHounds.",
+   "epithet": "Anonymous Mental Health Support App",
+   "liveUrl": "",
+   "problem": "Privacy fears deter youth from mental health support.",
+   "repoUrl": "https://github.com/Reynard-sys/kublian",
+   "summary": "Reduced stigma in seeking mental health aid at InnOlympics 2026 by building a Flutter + Firebase refuge with tiered anonymity, zero-footprint chat, and Gemini volunteer routing.",
+   "category": "Mobile",
+   "featured": false,
+   "pictures": [],
+   "highlight": "4 Role Tiers · Ephemeral Chat",
+   "ownership": "Contributor"
+  }
+ },
+ {
+  "id": "4dd0bc68-c996-554f-af8b-65850338f88c",
+  "kind": "project",
+  "position": 8,
+  "data": {
+   "icon": "poneglyph",
+   "logo": null,
+   "stack": [
+    "Next.js 16",
+    "TypeScript",
+    "Tailwind v4",
+    "Cybersecurity"
+   ],
+   "title": "Detection Gap Lab",
+   "action": "Modeled pure-function synthetic packet pipelines comparing defense ON vs. OFF.",
+   "arcTag": "2026 · Cybersec Lab",
+   "bounty": "฿ 780,000,000",
+   "result": "Deployed live interactive defensive lab with zero offensive risk.",
+   "epithet": "Interactive IDS Evasion Simulator",
+   "liveUrl": "https://detection-gap.vercel.app",
+   "problem": "Network evasion concepts are abstract and risky to demo live.",
+   "repoUrl": "https://github.com/Reynard-sys/detection-gap",
+   "summary": "Made IDS vs. host-view divergence intuitive for security learners by building a safe, local-only Next.js simulator covering fragmentation, TTL manipulation, encoding, and splicing.",
+   "category": "Web3 & Security",
+   "featured": false,
+   "pictures": [],
+   "highlight": "4 IDS Scenarios · 100% Safe",
+   "ownership": "Author"
+  }
+ },
+ {
+  "id": "8f1bedf8-eed0-5a4d-b772-401241d63e0d",
+  "kind": "certificate",
+  "position": 8,
+  "data": {
+   "file": null,
+   "icon": "sunny",
+   "note": "Completed Data & ML Team's Python Fundamentals study jam reinforcing scripting, data handling, and backend/CV tooling foundations.",
+   "type": "Learning Cert",
+   "title": "Hiss! All About Python Fundamentals",
+   "issuer": "GDG on Campus PUP (Data & ML)",
+   "skills": [
+    "Python",
+    "Data Handling",
+    "Automation"
+   ],
+   "dateLabel": "Nov 2025"
+  }
+ },
+ {
+  "id": "7c67e8ee-c136-5d09-b01c-25983d8e8802",
+  "kind": "project",
+  "position": 9,
+  "data": {
+   "icon": "grandline",
+   "logo": null,
+   "stack": [
+    "Next.js",
+    "TypeScript",
+    "Prisma",
+    "PostgreSQL"
+   ],
+   "title": "GymTrack",
+   "action": "Connected Prisma/Postgres APIs to owner/staff/customer portals with Recharts analytics and Excel exports.",
+   "arcTag": "2026 · Team Build",
+   "bounty": "฿ 740,000,000",
+   "result": "Unified role-based gym ops system.",
+   "epithet": "Gym Operations & QR Attendance Suite",
+   "liveUrl": "",
+   "problem": "Small gyms tracked memberships and payments on scattered spreadsheets.",
+   "repoUrl": "https://github.com/gabiuz/GymTrack",
+   "summary": "Streamlined gym operations by shipping owner/admin dashboards, member management, QR attendance integration, secure logout, and ExcelJS exports on Next.js and Prisma.",
+   "category": "Full-Stack",
+   "featured": false,
+   "pictures": [],
+   "highlight": "3 Portals + QR + ExcelJS",
+   "ownership": "Contributor"
+  }
+ },
+ {
+  "id": "5977d3cd-a0bb-584a-b86d-093a80d0a8e7",
+  "kind": "project",
+  "position": 10,
+  "data": {
+   "icon": "logpose",
+   "logo": null,
+   "stack": [
+    "Laravel",
+    "PHP",
+    "Blade",
+    "MySQL"
+   ],
+   "title": "Contact Management System",
+   "action": "Implemented auth/registration, dual dashboards, search filters, and clean Eloquent controllers.",
+   "arcTag": "2026 · Laravel CRM",
+   "bounty": "฿ 680,000,000",
+   "result": "Responsive multi-role CRM web application.",
+   "epithet": "Role-Based Sales & Client CRM",
+   "liveUrl": "",
+   "problem": "Sales reps and admins needed separated contact management views.",
+   "repoUrl": "https://github.com/gabiuz/Contact-Management-System",
+   "summary": "Accelerated client pipeline tracking by building authentication, admin & sales-rep dashboards, full client/rep CRUD, live search, and pagination in Laravel.",
+   "category": "Full-Stack",
+   "featured": false,
+   "pictures": [],
+   "highlight": "Full Auth + Dual Dashboards",
+   "ownership": "Contributor"
+  }
+ },
+ {
+  "id": "337b16ef-915f-53c5-9d49-b04bcf4a402d",
+  "kind": "project",
+  "position": 11,
+  "data": {
+   "icon": "poneglyph",
+   "logo": null,
+   "stack": [
+    "Java",
+    "Java Swing",
+    "JDBC",
+    "MySQL"
+   ],
+   "title": "PUP Library System",
+   "action": "Built modular Swing views and prepared-statement JDBC data access across catalog, visits, and notifications.",
+   "arcTag": "2025 · Academic",
+   "bounty": "฿ 620,000,000",
+   "result": "Stable relational desktop app.",
+   "epithet": "Java Desktop Library Platform",
+   "liveUrl": "",
+   "problem": "Needed an offline-friendly campus catalog and visit tracker.",
+   "repoUrl": "https://github.com/Reynard-sys/PUP-Library",
+   "summary": "Built a reliable desktop library system for PUP students and faculty by co-designing the ERD, independently authoring the Java Swing UI, and wiring JDBC/MySQL logic.",
+   "category": "Full-Stack",
+   "featured": false,
+   "pictures": [],
+   "highlight": "End-to-End Swing + JDBC",
+   "ownership": "Author"
+  }
+ },
+ {
+  "id": "d1d97582-4a95-5905-abe2-fcce9e97920c",
+  "kind": "project",
+  "position": 12,
+  "data": {
+   "icon": "sunny",
+   "logo": null,
+   "stack": [
+    "Python",
+    "OpenCV",
+    "MediaPipe",
+    "NumPy"
+   ],
+   "title": "Brainrot Cam",
+   "action": "Added hold-duration gating, camera auto-probing, and aspect-fitted reaction overlays.",
+   "arcTag": "2025 · CV Experiment",
+   "bounty": "฿ 540,000,000",
+   "result": "Smooth real-time gesture detection running fully offline.",
+   "epithet": "Real-Time Gesture Reaction Engine",
+   "liveUrl": "",
+   "problem": "Raw frame gesture classification flickers on noisy poses.",
+   "repoUrl": "https://github.com/Reynard-sys/Brainrot_cam",
+   "summary": "Engineered a responsive hand-gesture reaction webcam app using OpenCV and MediaPipe Tasks with 0.5s observation debouncing and cooldown-controlled frame overlays.",
+   "category": "AI & Vision",
+   "featured": false,
+   "pictures": [],
+   "highlight": "Real-Time 30fps Webcam CV",
+   "ownership": "Author"
+  }
+ },
+ {
+  "id": "a88e822d-16b7-591a-a604-7298c0b9bd3b",
+  "kind": "project",
+  "position": 13,
+  "data": {
+   "icon": "sunny",
+   "logo": null,
+   "stack": [
+    "Python",
+    "OpenCV",
+    "TypeScript",
+    "Next.js"
+   ],
+   "title": "Matcha & Performative Detector",
+   "action": "Offloaded alert/Spotify triggers to daemon threads and shipped a companion Next.js web version.",
+   "arcTag": "2025 · CV + Web",
+   "bounty": "฿ 520,000,000",
+   "result": "Zero frame freeze + shareable Vercel demo.",
+   "epithet": "HSV Color Vision + Web Edition",
+   "liveUrl": "https://performative-or-not.vercel.app",
+   "problem": "Triggering audio and Tkinter popups blocked OpenCV's capture loop.",
+   "repoUrl": "https://github.com/Reynard-sys/Performative_or_not-",
+   "summary": "Built a multithreaded OpenCV HSV color-matching detector (matcha) that fires non-blocking audio/popup triggers, plus a deployed TypeScript web edition (Performative or Not).",
+   "category": "AI & Vision",
+   "featured": false,
+   "pictures": [],
+   "highlight": "1280×720 HSV + Live Web App",
+   "ownership": "Author"
+  }
+ },
+ {
+  "id": "eb62a553-5910-52d3-8947-4d1d74a90090",
+  "kind": "project",
+  "position": 14,
+  "data": {
+   "icon": "logpose",
+   "logo": null,
+   "stack": [
+    "Flutter",
+    "Google Maps",
+    "Gemini AI",
+    "Dart"
+   ],
+   "title": "Safe City",
+   "action": "Wired live GPS streams, animated map markers, fake-call/walk-with-me flows, and Gemini chat.",
+   "arcTag": "2025 · SDG 11 & 16",
+   "bounty": "฿ 560,000,000",
+   "result": "Mobile-first safety prototype in Flutter.",
+   "epithet": "Live Emergency Location Mobile App",
+   "liveUrl": "",
+   "problem": "Commuters in emergencies need fast location sharing and calm guidance.",
+   "repoUrl": "https://github.com/Reynard-sys/Safe-City",
+   "summary": "Prototyped a Flutter emergency live-sharing mobile app aligned with SDG 11 & 16 featuring real-time Google Maps tracking, Gemini support chat, and rapid safety actions.",
+   "category": "Mobile",
+   "featured": false,
+   "pictures": [],
+   "highlight": "Real-Time GPS + AI Assist",
+   "ownership": "Author"
+  }
+ }
+]
