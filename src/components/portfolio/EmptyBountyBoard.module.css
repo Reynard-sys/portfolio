@@ -744,8 +744,11 @@
 .skullWatermark {
   width: 58%;
   max-width: 96px;
-  height: auto;
-  color: var(--eb-skull-ink);
+  aspect-ratio: 240 / 185;
+  /* One ink for both papers, stamped through the drawing */
+  background: var(--eb-skull-ink);
+  -webkit-mask: url("/images/player-one/stamp.webp") center / contain no-repeat;
+  mask: url("/images/player-one/stamp.webp") center / contain no-repeat;
   opacity: var(--eb-skull-opacity);
 }
 

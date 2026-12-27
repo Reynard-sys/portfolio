@@ -318,7 +318,8 @@ function perform(c: Pen, s: Scene, stage: Stage, hat: Point) {
       lerp(hat[1], y - sy * lerp(108, 46, drop), arc) - Math.sin(arc * Math.PI) * Math.min(h * 0.1, 56 * u);
     const pinch = smooth(t, 1380, 1430);
     const scale = lerp(Math.min(0.94, w / 740, h / 480), size * lerp(0.49, 0.25, pinch), arc);
-    const tilt = -360 * arc + Math.sin(spinning * Math.PI * 4) * 13;
+    // It leaves at the angle it was worn
+    const tilt = 10 * (1 - arc) - 360 * arc + Math.sin(spinning * Math.PI * 4) * 13;
     stage.hat.style.transform = `translate3d(${px}px,${py}px,0) translate(-50%,-50%) rotate(${tilt}deg) scale(${scale},${scale * (1 - 0.68 * Math.sin(spinning * Math.PI * 2) ** 2)})`;
     if (spinning > 0 && spinning < 1) {
       glint(c, px - u * 50, py - 12, u * 14 * Math.sin(spinning * Math.PI));
