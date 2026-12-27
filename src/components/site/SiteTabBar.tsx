@@ -1,13 +1,13 @@
 "use client";
 
 import React from "react";
-import { usePathname } from "next/navigation";
+import { usePagePath } from "./usePagePath";
 import { PageLink } from "./PageLink";
 import { SITE_PAGES } from "./siteNav";
 
 /** Phone navigation: every page one thumb tap away. Its height is --tabbar in globals.css. */
 export const SiteTabBar = React.memo(function SiteTabBar() {
-  const pathname = usePathname();
+  const pathname = usePagePath();
   return (
     <nav
       aria-label="Main"
