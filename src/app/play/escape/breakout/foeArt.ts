@@ -1199,7 +1199,7 @@ const tumbled = (life: number) => {
   return age < 0.39 ? (age / 0.39) * 0.42 : Math.min(0.999, 0.43 + ((age - 0.39) / 0.3) * 0.57);
 };
 
-export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, reduce: boolean) {
+export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, reduce: boolean, alpha = 0) {
   for (const k of g.corpses) {
     const p = dead.get(k);
     if (!p) continue;
@@ -1216,7 +1216,7 @@ export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, re
   }
   for (const e of onStage) {
     const a = cast.get(e);
-    if (e.kind === "demon") drawGiant(c, g, e, spotOf(e, "back"), t, reduce);
+    if (e.kind === "demon") drawGiant(c, g, e, spotOf(e, "back"), t, reduce, alpha);
     if (a?.puppet.at) {
       const [ox, oy] = offstage(e);
       noteJoints(e, e.x + ox, e.y + oy, e.face, a.puppet.at);

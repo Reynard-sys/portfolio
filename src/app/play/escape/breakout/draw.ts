@@ -1083,7 +1083,7 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
   if (g.bypass) caption(c, "← Bon Clay Hatch (Press R)", world.metrics.bypassX - 40, g.liftY - 82, mint, 15);
 
   // 7. Enemies, Bosses, Sleeping/Chasing Sphinx, Bolts, Grapple & Hero
-  drawFoes(c, g, a.keepers, t, reduce);
+  drawFoes(c, g, a.keepers, t, reduce, alpha);
   if (g.zone.id === "roost") {
     const rs = world.metrics.roostSphinx;
     drawSphinx(c, rs.x, rs.y);
