@@ -47,6 +47,10 @@ export function calm(): Promise<void> {
   });
 }
 
+/** True when the visitor asked for less data, so nothing should be fetched ahead of need. */
+export const saveData = () =>
+  Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+
 /** Runs once the page has loaded and has nothing better to do. Returns a cancel. */
 export function whenIdle(job: () => void, afterMs = 1200): () => void {
   let handle = 0;
