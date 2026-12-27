@@ -12,7 +12,6 @@ export type HakiKind = "observation" | "conqueror" | "armament";
 export type GearLevel = 0 | 2 | 3 | 4 | 5;
 
 export type ProjectCategory = "Full-Stack" | "AI & Vision" | "Web3 & Security" | "Mobile";
-export type ProjectOwnership = "Author" | "Lead" | "Contributor";
 export type CertificateType = "Learning Cert" | "Hackathon Cert" | "Recognition";
 
 export interface PortfolioProject {
@@ -26,7 +25,7 @@ export interface PortfolioProject {
   bounty: string;
   kind: "sunny" | "logpose" | "poneglyph" | "grandline";
   category: string;
-  ownership: ProjectOwnership;
+  ownership: string;
   isEmperorTier: boolean;
   repoUrl?: string;
   liveUrl?: string;

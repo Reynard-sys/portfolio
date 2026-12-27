@@ -96,7 +96,7 @@ export interface ProjectData extends Links {
   bounty: string;
   arcTag: string;
   category: string;
-  ownership: "Author" | "Lead" | "Contributor";
+  ownership: string;
   featured: boolean;
   stack: string[];
   /** The poster shows the uploaded logo, or this icon when there is none. */
