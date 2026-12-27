@@ -454,11 +454,8 @@
   }
 }
 
-/* Low-tier hardware: avoid full-screen hard-light blend compositing & 14x filter passes during pan/zoom */
-:global([data-perf-tier="low"]) .cork,
-:global([data-perf-tier="low"]) .frame i {
-  background-blend-mode: normal;
-}
+/* Low-tier hardware: avoid 14x filter passes during pan/zoom. The cork and oak keep their blend:
+   the textures are grey without it, and neither repaints while the posters move. */
 :global([data-perf-tier="low"]) .world[data-level="near"] .cell:not([data-focused]) .poster {
   filter: none;
   opacity: 0.78;
