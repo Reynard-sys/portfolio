@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import dynamic from "next/dynamic";
-import { usePathname } from "next/navigation";
+import { usePagePath } from "./usePagePath";
 import { useTheme } from "@/components/ThemeProvider";
 import { IntroExperienceHost } from "@/components/intro/IntroExperienceHost";
 import { Gear5ScrollStage, chapterProbe } from "@/components/portfolio/RubberScroll";
@@ -118,7 +118,7 @@ export function StillSite({ children }: { children: ReactNode }) {
  * restarts the music or drops a power.
  */
 export function SiteShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
+  const pathname = usePagePath();
   const { theme } = useTheme();
   const isDark = theme === "blackbeard";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePagePath } from "./usePagePath";
 import type { ComponentProps, MouseEvent } from "react";
 import { prepareVoyage } from "./SeaCrossing";
 import { SITE_PAGES } from "./siteNav";
@@ -12,7 +12,7 @@ import { useSite } from "./SiteShell";
  * who stays at sea until that page's scenes have drawn. `onHere` runs when already on the page.
  */
 export function PageLink({ href, onHere, ...rest }: Omit<ComponentProps<typeof Link>, "href" | "onClick"> & { href: string; onHere?: () => void }) {
-  const pathname = usePathname();
+  const pathname = usePagePath();
   const { setSail } = useSite();
   const page = SITE_PAGES.find((p) => p.href === href.split("#")[0]);
   const here = page?.href === pathname;
