@@ -1,4 +1,4 @@
-import type { Pen } from "./cel";
+import { loaded, type Pen } from "./cel";
 import type { Escape } from "./engine";
 import { heroCels } from "./heroCels";
 
@@ -25,7 +25,7 @@ const plates = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
  */
 export function steady(image: HTMLImageElement): HTMLImageElement | HTMLCanvasElement {
   let plate = plates.get(image);
-  if (plate || !image.naturalWidth || typeof document === "undefined") return plate ?? image;
+  if (plate || !loaded(image) || typeof document === "undefined") return plate ?? image;
   plate = document.createElement("canvas");
   plate.width = image.naturalWidth;
   plate.height = image.naturalHeight;
@@ -46,7 +46,7 @@ export function steady(image: HTMLImageElement): HTMLImageElement | HTMLCanvasEl
 // GPU texture sampling bandwidth by 75% and eliminating bicubic stalls.
 const halfMipCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 function getHeroSource(image: HTMLImageElement, lowPower: boolean): { src: HTMLImageElement | HTMLCanvasElement; scale: number } {
-  if (!lowPower || typeof document === "undefined") return { src: image, scale: 1 };
+  if (!lowPower || !loaded(image) || typeof document === "undefined") return { src: image, scale: 1 };
   let mip = halfMipCache.get(image);
   if (!mip) {
     mip = document.createElement("canvas");
@@ -273,9 +273,9 @@ export function paintCel(c: Pen, src: HTMLImageElement | HTMLCanvasElement, mipS
 export function drawGearFive(c: Pen, g: Escape, hero: HTMLImageElement[], reduce: boolean, lowPower = false) {
   let pose = heroDrawing(g, reduce);
   let image = hero[sheets.indexOf(pose.sheet)];
-  if (!image.naturalWidth) {
+  if (!loaded(image)) {
     image = hero[0];
-    if (!image.naturalWidth) return false;
+    if (!loaded(image)) return false;
     pose = { ...pose, sheet: "ready", index: 0, height: 76, lift: 0, angle: 0, shift: 0 };
   }
   const { src, scale } = getHeroSource(image, lowPower);

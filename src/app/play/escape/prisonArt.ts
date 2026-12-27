@@ -1,5 +1,5 @@
 import { loadHero } from "./gearFive";
-import type { Pen } from "./cel";
+import { loaded, type Pen } from "./cel";
 import { BOSS_CONFIGS } from "./bosses";
 
 function makeImage(src?: string) {
@@ -207,7 +207,7 @@ export function pool(c: Pen, x: number, y: number, width: number, height: number
 const arrowCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 function getBakedArrow(art: PrisonArt): HTMLCanvasElement | null {
   const img = art.props;
-  if (!img.naturalWidth) return null;
+  if (!loaded(img)) return null;
   let cached = arrowCache.get(img);
   if (cached) return cached;
   const pad = 10;

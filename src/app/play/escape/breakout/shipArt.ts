@@ -1,4 +1,4 @@
-import type { Pen } from "../cel";
+import { loaded, type Pen } from "../cel";
 import { makeOffscreenCanvas, pool } from "../prisonArt";
 import { clamp, type Run } from "./run";
 import { path, unit, type V } from "./shotArt";
@@ -141,7 +141,7 @@ function pennant(c: Pen, t: number, pace: number, far: number) {
 /** The crew is painted between the rigging and the near gunwale. All callbacks use world coordinates. */
 export function drawShip(c: Pen, art: ShipArt, b: Berth, t: number, aboard: () => void, atBow: () => void) {
   const { hull } = art;
-  if (!hull.naturalWidth) return;
+  if (!loaded(hull)) return;
   const place = () => {
     c.save();
     c.translate(b.x, b.y);

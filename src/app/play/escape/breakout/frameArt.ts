@@ -3,7 +3,7 @@ import type { Clip, Foe } from "./foes";
 import { reels } from "./frames";
 import type { Cel, Puppet } from "./puppet";
 import { bandsOf, keep, type Band } from "./sheets";
-import type { Pen } from "../cel";
+import { loaded, type Pen } from "../cel";
 import { roster, type Kind } from "./world";
 
 /**
@@ -189,7 +189,7 @@ export function showCel(p: Puppet, name: string, r: Reel, index: number, size: n
 /** One drawing with nothing behind it, feet at (0, 0), for the story scenes and anyone standing about. */
 export function stamp(c: Pen, name: string, index: number, scale: number) {
   const r = reels[name], img = sheetOf(name);
-  if (!r || !img.naturalWidth) return false;
+  if (!r || !loaded(img)) return false;
   const [x, y, w, h, ax, ay] = r.cels[index], k = scale / r.ppw;
   const lip = EDGE + 1;
   keepSheet(name);
