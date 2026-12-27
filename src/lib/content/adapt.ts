@@ -34,7 +34,7 @@ function project(id: string, d: Data): PortfolioProject {
     bounty: str(d.bounty),
     kind: icon(d.icon),
     category: str(d.category),
-    ownership: d.ownership === "Lead" || d.ownership === "Contributor" ? d.ownership : "Author",
+    ownership: str(d.ownership).trim(),
     isEmperorTier: d.featured === true,
     repoUrl: web(d.repoUrl) || undefined,
     liveUrl: web(d.liveUrl) || undefined,
