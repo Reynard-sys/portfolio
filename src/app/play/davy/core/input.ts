@@ -13,6 +13,7 @@ const keys: Record<string, "left" | "right" | "up" | "down" | "a" | "b"> = {
 export class Hands {
   private down = new Set<string>();
   touch = idlePad();
+  private pointer: number | null = null;
   /** Buttons pressed since the last read, so a tap shorter than a frame is never lost. */
   private flick = { a: false, b: false };
   private padWasPaused = false;
@@ -52,8 +53,18 @@ export class Hands {
   clear = () => {
     this.down.clear();
     this.touch = idlePad();
+    this.pointer = null;
     this.flick = { a: false, b: false };
   };
+  /** Clicking the timing bar must not switch a keyboard player to the touch layout. */
+  clickDown(id: number) {
+    if (this.pointer !== null) return;
+    this.pointer = id;
+    this.flick.a = true;
+  }
+  clickUp(id: number) {
+    if (this.pointer === id) this.pointer = null;
+  }
   press(button: "a" | "b", on: boolean) {
     this.touch[button] = on;
     if (on) this.flick[button] = true;
@@ -67,7 +78,7 @@ export class Hands {
     const pad: Pad = {
       x: Number(this.held("right")) - Number(this.held("left")) || this.touch.x,
       y: Number(this.held("down")) - Number(this.held("up")) || this.touch.y,
-      a: this.held("a") || this.touch.a || this.flick.a,
+      a: this.held("a") || this.pointer !== null || this.touch.a || this.flick.a,
       b: this.held("b") || this.touch.b || this.flick.b,
     };
     this.flick = { a: false, b: false };

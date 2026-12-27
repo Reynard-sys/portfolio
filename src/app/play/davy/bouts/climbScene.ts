@@ -1,6 +1,7 @@
 import type { Cue, Side } from "../core/bout";
 import { other } from "../core/bout";
 import type { CelName, PropName } from "../core/cast";
+import { sweep, timingHeight } from "../core/timing";
 import { Hud, Scene } from "../core/scene";
 import { Pen, ease, gold, ink, lettering, mix, paper, poly, puffPath, red, sat, shape } from "../core/stage";
 import { Climb, ClimbMind, Climber, Yard, rig } from "./climb";
@@ -385,44 +386,6 @@ export class ClimbScene extends Scene<Climb> {
     const lift = s && m.act === "boot" && m.t < rig.boot.wind ? 40 : 0;
     if (m.act !== "win") shape(c, mine[s], 4, () => poly(c, [[x - 11, y - tall - 26 - lift], [x + 11, y - tall - 26 - lift], [x, y - tall - 9 - lift]]));
   }
-  /** Where the next hand goes, and when. */
-  private ring() {
-    const m = this.bout.men[0],
-      c = this.stage.pen;
-    if (m.act !== "climb" || this.bout.verdict) return;
-    const x = ropeX(m.rope),
-      y = -m.h - 150,
-      k = m.since / m.beat,
-      left = m.beat - m.since,
-      clean = Math.abs(left) <= rig.clean,
-      ready = Math.abs(left) <= rig.good,
-      near = left > rig.good && left <= rig.good * 1.8,
-      late = left < -rig.good,
-      isTouch = this.stage.names.a === "Red";
-    // Sweet-spot halo pops bright gold the moment the press is live.
-    if (ready) {
-      const halo = clean ? 34 : 29;
-      shape(c, clean ? "#ff9a2e" : gold, 4, () => c.arc(x, y, halo, 0, 7));
-    }
-    shape(c, ready ? gold : late ? "#d8b06e" : "#fff9dc", 5, () => c.arc(x, y, ready ? 23 : 19, 0, 7));
-    if (late || ready) {
-      if (isTouch) {
-        shape(c, red, 3, () => c.arc(x, y, ready ? 11 : 9, 0, 7));
-        shape(c, paper, 0, () => c.arc(x - 3, y - 3, 3.5, 0, 7));
-      } else {
-        lettering(c, this.stage.names.a, x, y + 1, 24, ink, { rim: 0 });
-      }
-      return;
-    }
-    const r = mix(74, 21, sat(k));
-    for (const [w, tone] of [[11, ink], [5.5, near ? gold : paper]] as const) {
-      c.beginPath();
-      c.arc(x, y, r, 0, 7);
-      c.lineWidth = w;
-      c.strokeStyle = tone;
-      c.stroke();
-    }
-  }
   /** Vertical mini-mast progress ruler so both climbers' race standing stays visible at all times. */
   private ruler(c: Pen) {
     const { bout, stage } = this,
@@ -520,7 +483,7 @@ export class ClimbScene extends Scene<Climb> {
       c = stage.pen;
     const half = stage.h / 2 / stage.scale;
     this.view.top = stage.y - half + stage.inset.top / stage.scale;
-    this.view.bottom = stage.y + half - stage.inset.bottom / stage.scale;
+    this.view.bottom = stage.y + half - (stage.inset.bottom + timingHeight(stage) + 32) / stage.scale;
     this.sky(c);
     this.canvas(c);
     this.mast(c);
@@ -535,7 +498,6 @@ export class ClimbScene extends Scene<Climb> {
     this.climber(front);
     this.nest(c, true);
     this.hazards(c);
-    this.ring();
     this.fx.draw(c);
     this.pointer();
     this.ruler(c);
@@ -547,12 +509,17 @@ export class ClimbScene extends Scene<Climb> {
       { label: "Kick", value: 1 - m.cool / rig.boot.cool, tone: m.cool <= 0 ? gold : "#4bb8ff" },
     ];
     const me = men[0];
+    const timing = sweep(me.since - me.beat, me.beat, 0.16, { good: rig.good, perfect: rig.clean });
+    if (me.since > me.beat + rig.good) timing.prompt = "Pull";
+    const pull = this.stage.names.a === "J" ? "Click or press {A}" : "Press {A}";
     return {
       goal: 0,
+      timing: me.act === "climb" ? timing : undefined,
       meters: [side(me), side(men[1])],
       middle: String(Math.ceil(clock)),
-      hint: time < 4.5 ? "Press {A} as the ring closes."
-        : me.stuck ? "Blocked! Swing to a gold arrow."
+      hint: me.stuck ? "Blocked! Swing to a gold arrow."
+        : timing.prompt === "Pull" && me.act === "climb" ? `${pull} to pull, then aim for gold.`
+        : time < 4.5 ? "Pull when the marker is in the gold zone."
         : me.cool <= 0 && me.act === "climb" && (["up", "down", "left", "right"] as const).some((a) => this.bout.reaches(me, men[1], a)) ? "In reach! Press {B} to kick."
         : undefined,
     };

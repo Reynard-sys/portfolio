@@ -20,7 +20,8 @@ export class Stage {
   scale = 1;
   x = 0;
   y = 0;
-  /** Part of the screen the HUD and touch controls leave free. */
+  /** Horizontal space occupied by controls along the bottom of the canvas. */
+  bottomControls = { left: 0, right: 0 };
   /** What the two buttons are called on the device in hand: J and K, A and B, or Red and Blue. */
   names = { a: "J", b: "K" };
   /** Write {A} and {B} in any text and the player reads the right button. */

@@ -1,5 +1,6 @@
 import type { Bout, Cue, Side } from "./bout";
 import type { Cast } from "./cast";
+import type { TimingBar } from "./timing";
 import type { Sound } from "./sound";
 import { Effects, Rect, Stage, gold, red } from "./stage";
 
@@ -12,6 +13,7 @@ export type Hud = {
   /** Middle of the bar: clock, lap, bid. */
   middle: string;
   hint?: string;
+  timing?: TimingBar;
 };
 
 /** Everything you see and hear in one bout. Reads the simulation and never writes to it. */

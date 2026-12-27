@@ -4,6 +4,7 @@ import type { Hands } from "./input";
 import type { Mind } from "./mind";
 import type { Hud, Players, Scene } from "./scene";
 import type { Sound } from "./sound";
+import { drawTimingBar } from "./timing";
 import { settings } from "./settings";
 import { Stage, ease, gold, ink, lettering, paper } from "./stage";
 
@@ -181,6 +182,8 @@ export class Runner {
       if (size > 1) lettering(c, this.word, stage.w / 2, stage.inset.top + (stage.h - stage.inset.top - stage.inset.bottom) * 0.42, size, this.word === "FIGHT!" ? gold : paper, { edge: ink, tilt: -0.05 });
     }
     const hud = scene.hud();
+    if (this.phase !== "live") hud.timing = undefined;
+    if (hud.timing) drawTimingBar(stage, hud.timing);
     if (hud.hint) hud.hint = this.stage.keyed(hud.hint);
     this.goal = hud.goal;
     this.hooks.hud(hud, this.bout.score);

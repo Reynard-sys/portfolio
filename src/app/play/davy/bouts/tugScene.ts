@@ -3,8 +3,9 @@ import type { Cue, Side } from "../core/bout";
 import { other } from "../core/bout";
 import { backdrop } from "../core/backdrop";
 import { CelName, runLoop } from "../core/cast";
+import { beatBar } from "../core/timing";
 import { Hud, Scene } from "../core/scene";
-import { blue, ease, gold, ink, lettering, mix, paper, poly, red, sat, shape } from "../core/stage";
+import { blue, ease, gold, ink, mix, paper, poly, red, sat, shape } from "../core/stage";
 import { limb } from "./limbs";
 import { kit } from "./roster";
 import { Puller, Tug, TugMind, rope } from "./tug";
@@ -14,7 +15,6 @@ const floor = 424,
   grip = floor - 80,
   /** World units per unit of rope. */
   span = 1.3,
-  drumY = 520,
   /** The one colour that means act now. */
   tell = "#ff6a2b";
 
@@ -26,7 +26,6 @@ export class TugScene extends Scene<Tug> {
   private lean = [0, 0];
   private squash = [1, 1];
   private flash = [0, 0];
-  private pulse = 0;
   private swing = 0;
   private spin = 0;
   private verdictAt = 0;
@@ -61,7 +60,6 @@ export class TugScene extends Scene<Tug> {
       case "beat":
         sound.play("thud", 0.9, 1 + (c.power ?? 0) * 0.25);
         sound.play("wood", 0.5, 0.7);
-        this.pulse = 1;
         break;
       case "tide": sound.play("warn"); fx.word("FLAGS CLOSE IN!", 480, 294, 36, gold, 1.2); break;
       case "load": sound.play("charge", 0.4); break;
@@ -129,7 +127,6 @@ export class TugScene extends Scene<Tug> {
     const loose = [a, b].some((p) => p.act === "stumble" || p.act === "slip") ? 1 : a.act === "ready" && b.act === "ready" ? 0.35 : 0;
     this.slack = ease(this.slack, bout.phase === "over" ? 0.7 : loose, 12, dt);
     this.hum = Math.max(0, this.hum - dt * 2.6);
-    this.pulse = ease(this.pulse, 0, 9, dt);
     this.spin += (-this.swing * 60 - this.spin * 5) * dt;
     this.swing += this.spin * dt;
     for (const s of [0, 1] as const) {
@@ -281,31 +278,6 @@ export class TugScene extends Scene<Tug> {
       side = Math.abs(bout.x) < 4 ? paper : bout.x < 0 ? red : blue;
     shape(c, side, 4, () => poly(c, [[at, y - 13], [at + 15, y + 12], [at - 15, y + 12]]));
   }
-  private drum() {
-    const { pen: c } = this.stage,
-      { bout } = this,
-      x = this.stage.x;
-    if (bout.phase !== "pull") return;
-    const since = bout.gap - bout.next,
-      k = sat(bout.next / bout.gap),
-      hot = since < rope.good || bout.next < rope.good,
-      r = 42 + 54 * k;
-    shape(c, "#0c10244d", 0, () => c.ellipse(x, drumY + 34, 46, 8, 0, 0, 7));
-    this.cast.prop(c, "drum", x, drumY, 88, { sx: 1 + this.pulse * 0.2, sy: 1 - this.pulse * 0.2 });
-    for (const [w, tone] of [[13, ink], [7, hot ? tell : paper]] as const) {
-      c.beginPath();
-      c.ellipse(x, drumY, r, r * 0.62, 0, 0, 7);
-      c.lineWidth = w;
-      c.strokeStyle = tone;
-      c.stroke();
-    }
-    // Button badge on the drum face: letter on keyboard/pad, matching red disc on touch.
-    const bx = x + 64, by = drumY + 2;
-    shape(c, hot ? gold : red, 4, () => c.arc(bx, by, 18, 0, 7));
-    if (this.stage.names.a !== "Red") lettering(c, this.stage.names.a, bx, by + 1, 20, hot ? ink : paper, { rim: hot ? 0 : 0.2 });
-    else shape(c, paper, 0, () => c.arc(bx, by, 6, 0, 7));
-  }
-
   draw() {
     const { stage, bout } = this,
       c = stage.pen;
@@ -343,22 +315,26 @@ export class TugScene extends Scene<Tug> {
     shape(c, red, 3.5, () => c.roundRect(-13, -11, 26, 20, 6));
     c.restore();
     this.flags();
-    this.drum();
     this.fx.draw(c);
   }
   hud(): Hud {
     const { bout } = this,
       [me, foe] = bout.men;
     const side = (p: Puller) => [{ label: "Breath", value: p.breath / rope.breath, tone: "#4bb8ff", hot: p.breath < 24 }];
+    const timing = beatBar(bout.beat + 1 - bout.next / bout.gap, bout.gap, me.used, 0.25, rope);
+    if (me.act === "load") timing.prompt = me.t >= rope.load ? "Release" : "Hold";
+    else if (me.act !== "ready" && me.act !== "heave") timing.prompt = "Wait";
     let hint: string | undefined;
     if (bout.phase === "pull" && bout.round === 1) {
-      if (foe.act === "load" && foe.t > 0.12) hint = "Big heave coming! Hold {B} to dig in.";
-      else if (foe.act === "stumble") hint = "They stumbled! Press {A} on the drum!";
-      else if (bout.beat < 4) hint = "Press {A} on the drum (hold for big heave).";
+      if (me.act === "load") hint = "Keep holding. Release in gold for a big heave.";
+      else if (foe.act === "load" && foe.t > 0.12) hint = "Big heave coming! Hold {B} to dig in.";
+      else if (foe.act === "stumble") hint = "They stumbled! Heave in the gold zone!";
+      else if (bout.beat < 4) hint = "Heave when the marker is in the gold zone.";
       else if (me.breath < 24) hint = "Low breath! Skip a beat to rest.";
     }
     return {
       goal: rope.wins,
+      timing: bout.phase === "pull" ? timing : undefined,
       meters: [side(me), side(foe)],
       middle: String(Math.max(0, Math.ceil(rope.tideAt + rope.tideFor - bout.t))),
       hint,

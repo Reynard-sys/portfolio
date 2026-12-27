@@ -28,3 +28,8 @@ test("digging in stops a heave and staggers the heaver", () => {
 test("digging against nobody loses ground", () => {
   assert.ok(beats(2, () => [{ b: true }, {}]).x > 0);
 });
+test("a hold from the opening call charges the first real beat", () => {
+  const g = beats(1, (g) => [{ a: g.beat === 0 && g.next > 0.02 }, {}]);
+  assert.equal(g.men[0].quality, "big");
+  assert.ok(g.x < -rope.pull);
+});

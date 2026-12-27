@@ -46,6 +46,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     canvas = useRef<HTMLCanvasElement>(null),
     bar = useRef<HTMLDivElement>(null),
     deck = useRef<HTMLDivElement>(null),
+    tools = useRef<HTMLDivElement>(null),
     middle = useRef<HTMLElement>(null),
     hint = useRef<HTMLParagraphElement>(null);
   const runner = useRef<Runner | null>(null),
@@ -94,6 +95,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     adoptFonts(document.body);
     loadSettings();
     const stage = new Stage(surface, calm || !settings.shake);
+    delete surface.dataset.timing;
     const mine = (hands.current = new Hands(window));
     const label = (d: "keys" | "touch" | "pad") => (stage.names = d === "keys" ? { a: "J", b: "K" } : d === "pad" ? { a: "A", b: "B" } : { a: "Red", b: "Blue" });
     label(matchMedia("(pointer: coarse)").matches ? "touch" : "keys");
@@ -114,11 +116,28 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
         bottom: tall ? (deck.current?.offsetHeight ?? 0) : 0,
         left: thumbs ? (holder.dataset.swap === "true" ? 176 : still ? 0 : 96) : 0,
       };
+      // The timing bar sits between the actual controls, including a swapped stick.
+      const margins = { left: 0, right: 0 };
+      const controls = holder.dataset.touch === "true"
+        ? (tall ? [] : Array.from(deck.current?.children ?? []))
+        : [tools.current];
+      for (const control of controls) {
+        if (!control) continue;
+        const rect = control.getBoundingClientRect();
+        if (rect.left + rect.width / 2 < box.left + box.width / 2) margins.left = rect.right - box.left;
+        else margins.right = box.right - rect.left;
+      }
+      stage.bottomControls = margins;
       stage.resize(box.width, box.height, Math.min(devicePixelRatio || 1, 2));
     };
     const watch = new ResizeObserver(fit);
     watch.observe(holder);
-    if (deck.current) watch.observe(deck.current);
+    if (deck.current) {
+      watch.observe(deck.current);
+      for (const child of deck.current.children) watch.observe(child);
+    }
+    const swap = new MutationObserver(fit);
+    swap.observe(holder, { attributes: true, attributeFilter: ["data-swap"] });
     const hide = () => {
       if (document.hidden && runner.current && !runner.current.paused) hold(true);
     };
@@ -175,6 +194,9 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     function draw(h: Hud, score: [number, number]) {
       const at = bar.current;
       if (!at) return;
+      put("timing", String(!!h.timing), () => {
+        if (h.timing || surface.dataset.timing) surface.dataset.timing = String(!!h.timing);
+      });
       put("mid", h.middle, () => {
         if (!middle.current) return;
         middle.current.textContent = h.middle;
@@ -200,6 +222,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
       runner.current = null;
       mine.dispose();
       watch.disconnect();
+      swap.disconnect();
       document.removeEventListener("visibilitychange", hide);
       sound.stopBand();
     };
@@ -281,7 +304,18 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
 
   return (
     <div className={s.arena} ref={root} data-touch={touch} data-swap={options.swap} data-state={state}>
-      <canvas ref={canvas} role="img" aria-label={`${info.name}: ${pirates[match.player][0]} against ${pirates[match.rival][0]}. ${info.goal}`} />
+      <canvas ref={canvas} role="img"
+        onPointerDown={(e) => {
+          if (e.button !== 0 || e.currentTarget.dataset.timing !== "true" || paused) return;
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          sound.wake();
+          hands.current?.clickDown(e.pointerId);
+        }}
+        onPointerUp={(e) => hands.current?.clickUp(e.pointerId)}
+        onPointerCancel={(e) => hands.current?.clickUp(e.pointerId)}
+        onLostPointerCapture={(e) => hands.current?.clickUp(e.pointerId)}
+        aria-label={`${info.name}: ${pirates[match.player][0]} against ${pirates[match.rival][0]}. ${info.goal}`} />
       <div className={s.bar} ref={bar}>
         {([0, 1] as const).map((side) => (
           <div key={side} className={s.side} data-side={side}>
@@ -299,7 +333,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
         <b className={s.middle} ref={middle} />
       </div>
       <p className={s.hint} ref={hint} aria-live="polite" />
-      <div className={s.tools}>
+      <div className={s.tools} ref={tools}>
         <button onClick={toggleSound} aria-label={muted ? "Turn sound on" : "Turn sound off"} aria-pressed={muted}>
           {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
         </button>

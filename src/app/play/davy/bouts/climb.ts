@@ -32,7 +32,7 @@ export class Climber {
   act: Hold = "climb";
   t = 0;
   id = 0;
-  /** Since the last pull: the ring closes as this nears `beat`. */
+  /** Seconds since the last pull. The opening grab is always available. */
   since = 9;
   chain = 0;
   /** Height still owed by the current pull. */

@@ -3,17 +3,16 @@ import type { Cue, Side } from "../core/bout";
 import { other } from "../core/bout";
 import { backdrop } from "../core/backdrop";
 import type { CelName } from "../core/cast";
+import { sweep } from "../core/timing";
 import { Hud, Scene } from "../core/scene";
-import { ease, gold, ink, lettering, mix, paper, poly, red, sat, shape, wave } from "../core/stage";
+import { ease, gold, ink, mix, paper, poly, red, sat, shape, wave } from "../core/stage";
 import { Height, Joust, JoustMind, Rider, lance } from "./joust";
 import { limb } from "./limbs";
 import { kit } from "./roster";
 
 const water = 432,
   tall = 178,
-  near = 226,
-  /** The one colour that means act now. */
-  tell = "#ff6a2b";
+  near = 226;
 /** Lance and shield heights above the deck: head, chest, legs. */
 const rise = [134, 86, 36];
 const swell = { calm: 5, choppy: 17, wind: 9 };
@@ -346,28 +345,6 @@ export class JoustScene extends Scene<Joust> {
       c.fill();
     }
   }
-  private marker() {
-    const { pen: c } = this.stage,
-      { bout } = this,
-      y = 474,
-      off = bout.left - lance.lead;
-    this.cast.prop(c, "buoy", 480, y - 14 + wave(this.now * 2.3, 480, this.amp * 0.6, 520), 74, { turn: Math.sin(this.now * 1.7) * 0.1 });
-    if (bout.phase !== "charge" || off > 1 || off < -lance.good) return;
-    const hot = Math.abs(off) <= lance.good,
-      r = 40 + 96 * Math.max(0, off);
-    for (const [w, tone] of [[13, ink], [7, hot ? tell : paper]] as const) {
-      c.beginPath();
-      c.ellipse(480, y - 4, r, r * 0.66, 0, 0, 7);
-      c.lineWidth = w;
-      c.strokeStyle = tone;
-      c.stroke();
-    }
-    const bx = 480 + 54, by = y - 2;
-    shape(c, hot ? gold : red, 4, () => c.arc(bx, by, 18, 0, 7));
-    if (this.stage.names.a !== "Red") lettering(c, this.stage.names.a, bx, by + 1, 20, hot ? ink : paper, { rim: hot ? 0 : 0.2 });
-    else shape(c, paper, 0, () => c.arc(bx, by, 6, 0, 7));
-  }
-
   draw() {
     const { stage } = this,
       c = stage.pen;
@@ -382,7 +359,6 @@ export class JoustScene extends Scene<Joust> {
     this.band(water + 17, "#1f7cc0", "#7fcdf2", this.amp * 0.8 + 3, 390, 2.6);
     this.foam(water + 40, 46, 1.2);
     this.band(water + 86, "#1766a6", "#4fb0e2", this.amp * 0.6 + 4, 520, 3.1);
-    this.marker();
     this.fx.draw(c);
   }
   hud(): Hud {
@@ -392,14 +368,17 @@ export class JoustScene extends Scene<Joust> {
       const v = bout.phase === "charge" ? (bout.steady(r) - lance.shaky) / (1 - lance.shaky) : 0;
       return [{ label: "Steady", value: v * (r.split ? 0.6 : 1), tone: r.split ? red : gold }];
     };
+    const timing = bout.phase === "charge" && bout.left < lance.driveWindow && me.drove === null
+      ? sweep(lance.lead - bout.left, lance.driveWindow - lance.lead, lance.lead, lance)
+      : undefined;
     let hint: string | undefined;
-    if (bout.pass <= 3 && bout.phase === "charge") {
+    if (bout.pass <= 3 && bout.phase === "charge" && me.drove === null) {
       const names = ["high", "middle", "low"] as const satisfies Record<Height, string>;
-      if (bout.left < 0.95) hint = "Press {A} on the ring!";
+      if (timing) hint = "Drive when the marker is in the gold zone.";
       else if (me.shield === null) hint = `They aim ${names[foe.aim]}. Press {B} to shield!`;
       else hint = "Hold your aim steady for +2.";
     }
-    return { goal: lance.goal, meters: [side(me), side(foe)], middle: bout.phase === "charge" ? Math.max(0, bout.left).toFixed(1) : "Pass " + bout.pass, hint };
+    return { goal: lance.goal, timing, meters: [side(me), side(foe)], middle: bout.phase === "charge" ? Math.max(0, bout.left).toFixed(1) : "Pass " + bout.pass, hint };
   }
 }
 

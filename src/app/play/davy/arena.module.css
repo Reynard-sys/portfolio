@@ -27,6 +27,11 @@
   width: 100%;
   height: 100%;
 }
+.arena > canvas[data-timing="true"] { cursor: pointer; }
+/* The invisible stick hit area must leave the timing bar tappable. */
+@media (orientation: landscape) {
+  .arena > canvas[data-timing] ~ .deck .zone { flex: none; }
+}
 .arena button {
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
