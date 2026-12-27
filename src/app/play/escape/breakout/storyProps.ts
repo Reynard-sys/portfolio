@@ -1,4 +1,4 @@
-import type { Pen } from "../cel";
+import { loaded, type Pen } from "../cel";
 import { drawGlint } from "./atmosphere";
 import { asOne } from "./ink";
 import { liquidArt } from "./liquid";
@@ -33,7 +33,7 @@ function frame(c: Pen, image: HTMLImageElement, cols: number, i: number, width: 
 
 // The boards and bottom edge stay planted as the curved lid swings back.
 export function drawTreasure(c: Pen, image: HTMLImageElement, x: number, y: number, u = 0, time = 0) {
-  if (!image.naturalWidth) return;
+  if (!loaded(image)) return;
   const pose = Math.min(5, Math.floor(u * 20));
   c.save();
   c.translate(x, y);

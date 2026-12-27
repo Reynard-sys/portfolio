@@ -1,6 +1,6 @@
 import { jointOf } from "./joints";
 import { makeOffscreenCanvas, pool } from "../prisonArt";
-import type { Pen } from "../cel";
+import { loaded, type Pen } from "../cel";
 import type { Bolt } from "./shots";
 import type { Run } from "./run";
 
@@ -75,7 +75,7 @@ const cuts = {
 export function drawnFist(which: keyof typeof cuts, size: number, tint?: string) {
   const [sheet, sx, sy, sw, sh, turn] = cuts[which];
   const image = sheets[sheet];
-  if (!image?.naturalWidth) return;
+  if (!loaded(image)) return;
   const long = (size * sh) / sw;
   return cel(`fist-${which}-${size}-${tint}`, [-long - 2, -size / 2 - 2, 2, size / 2 + 2], (g) => {
     g.save();

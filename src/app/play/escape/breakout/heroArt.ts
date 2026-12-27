@@ -6,7 +6,7 @@ import { drawBoarding } from "./allyArt";
 import { deckScale, FLIGHT, heroGo, sceneTime, seat } from "./shipArt";
 import { paintCel, steady } from "../gearFive";
 import { heroCels } from "../heroCels";
-import type { Pen } from "../cel";
+import { loaded, type Pen } from "../cel";
 import { crests, SOAR_CHARGE, world, type Crest } from "./world";
 import { bodies } from "./foes";
 import { CLAIM, clamp, GRACE, SPARK, type Run } from "./run";
@@ -369,7 +369,7 @@ const sheetOf = (a: PrisonArt, s: Sheet) => a.hero[sheets.indexOf(s)];
 /** One drawing filled flat with a colour: afterimages and the flash of a blow. */
 function silhouette(a: PrisonArt, p: Pose, color: string) {
   const image = sheetOf(a, p.sheet), [x, y, w, h] = heroCels[p.sheet][p.index], k = 74 / h;
-  if (!image.naturalWidth) return;
+  if (!loaded(image)) return;
   return cel(`sil-${p.sheet}-${p.index}-${color}`, [(-w * k) / 2, -74, (w * k) / 2, 0], (g) => {
     g.drawImage(image, x, y, w, h, (-w * k) / 2, -74, w * k, 74);
     g.globalCompositeOperation = "source-in";
@@ -390,7 +390,7 @@ function shadowOf(c: Pen, a: PrisonArt, p: Pose, color: string) {
 const KICK = { k: 0.235, cut: 96, hipX: 140, hipY: 185, turn: -1.08 };
 function kickCel(a: PrisonArt) {
   const image = sheetOf(a, "jump"), [x, y, w, h] = heroCels.jump[7];
-  if (!image.naturalWidth) return;
+  if (!loaded(image)) return;
   return cel("kick", [-210, -210, 210, 210], (g) => {
     g.imageSmoothingQuality = "high";
     g.rotate(KICK.turn);
@@ -412,7 +412,7 @@ function drawKick(c: Pen, a: PrisonArt, reach: number, glow?: string) {
 /** Gomu Gomu no Fusen. Real head, real legs, and a great drum of a belly between them. */
 function drawBalloon(c: Pen, a: PrisonArt, swell: number) {
   const image = sheetOf(a, "ready"), legs = sheetOf(a, "guard");
-  if (!image.naturalWidth || !legs.naturalWidth) return;
+  if (!loaded(image) || !loaded(legs)) return;
   const w = 15 + swell * 21, h = 12 + swell * 17, k = 0.222;
   const cy = -24 - h * 0.82;
   const [lx, ly, lw, lh] = heroCels.guard[0], cut = 196;
@@ -1206,7 +1206,13 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt & StoryProps, _t: number, 
     return;
   }
 
-  const pose = drawing(g, m, reduce), age = g.time - g.lastStrike;
+  let pose = drawing(g, m, reduce);
+  // On a slow line a sheet can still be on its way. He holds another drawing rather than vanish
+  if (!loaded(sheetOf(a, pose.sheet))) {
+    const spare = (["ready", "jump", "run", "guard"] as const).find((s) => loaded(sheetOf(a, s)));
+    if (spare) pose = { ...pose, sheet: spare, index: spare === "jump" ? 11 : 0, height: 68, angle: 0 };
+  }
+  const age = g.time - g.lastStrike;
   if (m.path.at(-1)?.x !== g.x || m.path.at(-1)?.y !== g.y) {
     m.path.push({ x: g.x, y: g.y, pose });
     if (m.path.length > 10) m.path.shift();
@@ -1278,7 +1284,7 @@ function drawBody(c: Pen, g: Run, a: PrisonArt, m: Mem, pose: Pose, age: number,
     } else {
       const image = sheetOf(a, pose.sheet);
       c.save();
-      if (image.naturalWidth) {
+      if (loaded(image)) {
         if (plain(pose)) {
           // Breathing changes his height by a hair every frame. The drawing is inked once and resized
           const k = pose.height / 74, half = (heroCels[pose.sheet][pose.index][2] * 74) / heroCels[pose.sheet][pose.index][3] / 2 + 3;

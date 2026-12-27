@@ -87,3 +87,8 @@ export function pose(actor: { x: number }, time: number, cycle: number, walking:
   return p;
 }
 
+/**
+ * Whether every pixel of a picture is here. `naturalWidth` is known as soon as the header lands, and drawing
+ * a picture that is still arriving paints nothing, so a copy kept from it would stay blank for good.
+ */
+export const loaded = (image?: HTMLImageElement | null): image is HTMLImageElement => Boolean(image?.complete && image.naturalWidth);
