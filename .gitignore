@@ -38,3 +38,18 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# admin app
+/apps/*/.next/
+/apps/*/out/
+/apps/*/node_modules/
+/apps/*/next-env.d.ts
+
+# supabase cli
+/supabase/.temp/
+/supabase/.branches/
+# dev-only links to the portfolio art
+/apps/admin/public/images
+/apps/admin/public/textures
+/apps/admin/tsconfig.tsbuildinfo
+/supabase/functions/studio/shared/
