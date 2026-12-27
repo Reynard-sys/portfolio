@@ -2,11 +2,15 @@
   "name": "onepiece-duality-portfolio",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "content:save": "node scripts/save-content.mjs"
   },
   "dependencies": {
     "gsap": "^3.15.1",

@@ -1,3 +1,4 @@
+import type { StripPicture } from "./PictureStrip";
 import type { SeaIsland } from "./seaChartIslands";
 
 export type HakiKind = "observation" | "conqueror" | "armament";
@@ -15,47 +16,71 @@ export type ProjectOwnership = "Author" | "Lead" | "Contributor";
 export type CertificateType = "Learning Cert" | "Hackathon Cert" | "Recognition";
 
 export interface PortfolioProject {
+  /** The uploaded logo. Without one the poster shows `kind`. */
+  logoUrl?: string;
+  pictures?: StripPicture[];
   id: string;
   title: string;
   epithet: string;
   arcTag: string;
   bounty: string;
   kind: "sunny" | "logpose" | "poneglyph" | "grandline";
-  hakiType: HakiKind;
-  category: ProjectCategory;
+  category: string;
   ownership: ProjectOwnership;
   isEmperorTier: boolean;
   repoUrl?: string;
   liveUrl?: string;
-  futureInsight: string;
   perfMetric: string;
+  summary: string;
+  /** The modal's own description, when it differs from the summary. */
+  detail?: string;
+  /** Addresses of the project's social pages. */
+  socials?: string[];
+  analysis?: { problem: string; action: string; result: string };
+  /** The same analysis as one line: "Challenge: … Action: … Result: …". */
+  architecture?: string;
+  stack: string[];
+}
+
+/** The projects written into this file, which seeded the database. */
+export interface SeedProject extends PortfolioProject {
+  hakiType: HakiKind;
+  category: ProjectCategory;
+  futureInsight: string;
   bundleSpec: string;
   securityProof: string;
   codeSnippet: string;
-  summary: string;
   architecture: string;
-  stack: string[];
   spanClass: string;
   tone: "primary" | "quiet";
 }
 
 export interface PortfolioEvent {
-  /** The build that came out of it, in PORTFOLIO_PROJECTS. */
+  pictures?: StripPicture[];
+  /** The project that came out of it. */
   projectId?: string;
   id: string;
   title: string;
-  eventType: "Hackathon" | "Tech Conference" | "Dev Jam" | "Workshop";
+  eventType: string;
   date: string;
   location: string;
   placement: string;
-  bounty: string;
   kind: "sunny" | "logpose" | "poneglyph" | "grandline";
   isFeaturedWin: boolean;
   summary: string;
-  takeaway: string;
+  /** The modal's own description, when it differs from the summary. */
+  detail?: string;
+  takeaway?: string;
+  takeaways?: string[];
   stack: string[];
   evidenceImage?: string;
   evidenceCaption?: string;
+}
+
+/** The events written into this file, which seeded the database. */
+export interface SeedEvent extends PortfolioEvent {
+  bounty: string;
+  takeaway: string;
 }
 
 export interface PortfolioCertificate {
@@ -63,12 +88,19 @@ export interface PortfolioCertificate {
   title: string;
   issuer: string;
   year: string;
-  bounty: string;
-  rank: string;
-  certType: CertificateType;
+  certType: string;
   kind: "sunny" | "logpose" | "poneglyph" | "grandline";
   note: string;
   verifiedSkills: string[];
+  /** The scan or PDF behind "View certificate". */
+  fileUrl?: string;
+}
+
+/** The certificates written into this file, which seeded the database. */
+export interface SeedCertificate extends PortfolioCertificate {
+  bounty: string;
+  rank: string;
+  certType: CertificateType;
 }
 
 export interface GearSpec {
@@ -275,7 +307,7 @@ export const PORTFOLIO_PLANNED_TODOS: PortfolioPlannedTodo[] = [
   },
 ];
 
-export const PORTFOLIO_PROJECTS: PortfolioProject[] = [
+export const PORTFOLIO_PROJECTS: SeedProject[] = [
   {
     id: "snappystrip",
     title: "SnappyStrip Photobooth",
@@ -658,7 +690,7 @@ export const PORTFOLIO_PROJECTS: PortfolioProject[] = [
   },
 ];
 
-export const PORTFOLIO_EVENTS: PortfolioEvent[] = [
+export const PORTFOLIO_EVENTS: SeedEvent[] = [
   {
     id: "event-sparkfest-2026",
     projectId: "accesspulse",
@@ -729,7 +761,7 @@ export const PORTFOLIO_EVENTS: PortfolioEvent[] = [
   },
 ];
 
-export const PORTFOLIO_CERTIFICATES: PortfolioCertificate[] = [
+export const PORTFOLIO_CERTIFICATES: SeedCertificate[] = [
   {
     id: "cert-isc2-cc",
     title: "ISC2 Certified in Cybersecurity (CC)",

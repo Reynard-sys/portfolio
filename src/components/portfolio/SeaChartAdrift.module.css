@@ -142,3 +142,23 @@
     transition: none;
   }
 }
+
+.full {
+  pointer-events: auto;
+  cursor: pointer;
+  margin-top: 18px;
+  padding: 10px 20px;
+  font-weight: 700;
+  color: var(--color-on-accent-primary);
+  background: var(--color-accent-primary);
+  border: 2.5px solid var(--color-stroke-ink);
+  border-radius: 14px;
+  box-shadow: 3px 4px 0 var(--color-shadow-cel);
+}
+.full:hover {
+  background: var(--color-accent-hover);
+}
+.full:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 4px;
+}

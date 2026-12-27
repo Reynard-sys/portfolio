@@ -16,12 +16,49 @@ import {
 } from "../src/components/portfolio/commentHelix";
 import {
   MAX_MESSAGE_LEN,
-  SEED_PORTFOLIO_COMMENTS,
+  formatCommentDate,
   initials,
   newestFirst,
   postedAt,
   searchComments,
+  type PortfolioComment,
 } from "../src/components/portfolio/commentsData";
+
+const SAMPLE_COMMENTS: PortfolioComment[] = [
+  {
+    id: "cmt-1",
+    author: "Jules Mendoza",
+    role: "SparkFest Teammate",
+    projectMention: "AccessPulse",
+    message: "Clean sprint execution under pressure.",
+    dateLabel: "Jul 2026",
+    accentHex: "#D97706",
+    cheers: 18,
+    featured: true,
+  },
+  {
+    id: "cmt-2",
+    author: "Aira Santos",
+    role: "Design Peer",
+    projectMention: "GDG PUP Nexus",
+    message: "Crisp frontend implementation and fast PRs.",
+    dateLabel: "May 2026",
+    accentHex: "#7C3AED",
+    cheers: 24,
+    featured: true,
+  },
+  {
+    id: "cmt-3",
+    author: "Kian Reyes",
+    role: "Indie Dev",
+    projectMention: "The Great Escape",
+    message: "Stayed 25 minutes parrying prison wardens.",
+    dateLabel: "Dec 2026",
+    accentHex: "#0284C7",
+    cheers: 29,
+    featured: false,
+  },
+];
 
 const phone = layoutHelix(375, 592, { left: 16, top: 130, width: 343, height: 310 });
 const desk = layoutHelix(1440, 825, { left: 40, top: 160, width: 1360, height: 480 });
@@ -73,22 +110,24 @@ test("message size never grows with length and stays readable", () => {
 });
 
 test("newest first, with exact times and month labels in one order", () => {
-  const [seed] = SEED_PORTFOLIO_COMMENTS;
-  const now = { ...seed, id: "now", postedAt: Date.UTC(2030, 0, 2) };
-  const sorted = newestFirst([...SEED_PORTFOLIO_COMMENTS, now]);
+  const [sample] = SAMPLE_COMMENTS;
+  const now = { ...sample, id: "now", postedAt: Date.UTC(2030, 0, 2) };
+  const sorted = newestFirst([...SAMPLE_COMMENTS, now]);
   assert.equal(sorted[0].id, "now");
   for (let i = 1; i < sorted.length; i++) assert.ok(postedAt(sorted[i - 1]) >= postedAt(sorted[i]));
-  assert.ok(SEED_PORTFOLIO_COMMENTS.every((c) => postedAt(c) > 0));
+  assert.ok(SAMPLE_COMMENTS.every((c) => postedAt(c) > 0));
 });
 
 test("search matches every word, ignoring case and accents", () => {
-  const list = [{ ...SEED_PORTFOLIO_COMMENTS[0], author: "José Peña", message: "Great work" }];
+  const list = [{ ...SAMPLE_COMMENTS[0], author: "José Peña", message: "Great work" }];
   assert.equal(searchComments(list, "  jose GREAT ").length, 1);
   assert.equal(searchComments(list, "jose terrible").length, 0);
   assert.equal(searchComments(list, " ").length, 1);
 });
 
-test("initials", () => {
+test("initials and date formatting", () => {
   assert.equal(initials("Gab Dela Cruz"), "GC");
   assert.equal(initials(" rey "), "R");
+  assert.match(formatCommentDate("2026-12-27T08:00:00Z"), /Dec 2026/);
+  assert.equal(formatCommentDate("not-a-date"), "");
 });

@@ -22,12 +22,14 @@ const CommentGridItem = memo(function CommentGridItem({
 /** Every comment on one searchable page. Notes are added as the reader scrolls. */
 export const AllComments = memo(function AllComments({
   comments,
+  removedCount = 0,
   likesOf,
   renderNote,
   footer,
   onClosed,
 }: {
   comments: PortfolioComment[];
+  removedCount?: number;
   likesOf: (comment: PortfolioComment) => number;
   renderNote: (comment: PortfolioComment) => ReactNode;
   footer?: ReactNode;
@@ -65,6 +67,8 @@ export const AllComments = memo(function AllComments({
     return () => io.disconnect();
   }, [more, limit]);
 
+  const removedSuffix = removedCount > 0 ? ` · ${removedCount} removed` : "";
+
   return (
     <dialog ref={dialogRef} aria-labelledby="all-comments-title" className={s.all} {...dialogProps}>
       <header className={s.allHead}>
@@ -96,9 +100,9 @@ export const AllComments = memo(function AllComments({
         <p role="status" className={s.found}>
           {wanted.trim()
             ? found.length
-              ? `${found.length} ${found.length === 1 ? "match" : "matches"}`
-              : `Nothing matches “${wanted.trim()}”. Try a name or a project.`
-            : `${found.length} ${found.length === 1 ? "comment" : "comments"}`}
+              ? `${found.length} ${found.length === 1 ? "match" : "matches"}${removedSuffix}`
+              : `Nothing matches “${wanted.trim()}”. Try a name or a project.${removedSuffix}`
+            : `${found.length} ${found.length === 1 ? "comment" : "comments"}${removedSuffix}`}
         </p>
         <ul className={s.grid}>
           {found.slice(0, limit).map((comment) => (

@@ -5,10 +5,16 @@ import { memo, useRef, useState, type CSSProperties } from "react";
 import {
   COMMENT_ACCENT_PALETTE,
   MAX_MESSAGE_LEN,
+  formatCommentDate,
   initials,
   type PortfolioComment,
 } from "./commentsData";
-import { PORTFOLIO_PROJECTS } from "./portfolioData";
+import {
+  CommunityRequestError,
+  communityErrorMessage,
+  submitComment,
+} from "@/lib/content/community";
+import { useContent } from "@/lib/content/ContentProvider";
 import { useModal } from "./useModal";
 import s from "./Comments.module.css";
 
@@ -20,7 +26,13 @@ export interface CommentDraft {
   accent: number;
 }
 
-export const EMPTY_DRAFT: CommentDraft = { author: "", role: "", project: "", message: "", accent: 0 };
+export const EMPTY_DRAFT: CommentDraft = {
+  author: "",
+  role: "",
+  project: "",
+  message: "",
+  accent: 0,
+};
 
 type Errors = Partial<Record<"author" | "message", string>>;
 
@@ -40,7 +52,12 @@ export const CommentComposer = memo(function CommentComposer({
   onPost: (comment: PortfolioComment) => void;
   onClosed: () => void;
 }) {
+  const { projects } = useContent();
   const [draft, setDraft] = useState<CommentDraft>(initialDraft);
+  const [website, setWebsite] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const openedAtRef = useRef<number>(Date.now());
   const posted = useRef<PortfolioComment | null>(null);
   const { dialogRef, close, dialogProps } = useModal(() => {
     onClosed();
@@ -57,6 +74,7 @@ export const CommentComposer = memo(function CommentComposer({
       onDraft(next);
       return next;
     });
+    if (submitError) setSubmitError(null);
     setErrors((was) => {
       let changed = false;
       for (const key of Object.keys(patch)) {
@@ -72,36 +90,58 @@ export const CommentComposer = memo(function CommentComposer({
     });
   };
 
-  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (posted.current) return;
+    if (posted.current || submitting) return;
+    const form = e.currentTarget;
     const author = draft.author.trim().replace(/\s+/g, " ");
     const message = draft.message.trim().replace(/\s+/g, " ");
+    const role = draft.role.trim().replace(/\s+/g, " ");
+    const project = draft.project.trim();
     const found: Errors = {};
     if (author.length < 2) found.author = "Enter your name.";
     if (message.length < 6) found.message = "Write at least a few words.";
     setErrors(found);
     const wrong = found.message ? "message" : found.author ? "author" : null;
     if (wrong) {
-      (e.currentTarget.elements.namedItem(wrong) as HTMLElement | null)?.focus();
+      (form.elements.namedItem(wrong) as HTMLElement | null)?.focus();
       return;
     }
-    const now = new Date();
-    const project = draft.project.trim();
-    posted.current = {
-      id: `cmt-user-${now.getTime()}`,
-      author,
-      role: draft.role.trim(),
-      message,
-      dateLabel: now.toLocaleDateString("en-US", { month: "short", year: "numeric" }),
-      postedAt: now.getTime(),
-      ...(project ? { projectMention: project } : {}),
-      accentHex: accent.hex,
-      cheers: 0,
-      isUserPost: true,
-    };
-    if (dialogRef.current) dialogRef.current.dataset.sent = "";
-    close();
+
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const waited = Math.max(0, Date.now() - openedAtRef.current);
+      const { id } = await submitComment({
+        author,
+        role,
+        message,
+        project,
+        accent: accent.hex,
+        website,
+        waited,
+      });
+      const now = Date.now();
+      posted.current = {
+        id,
+        author,
+        role,
+        message,
+        dateLabel: formatCommentDate(now),
+        postedAt: now,
+        ...(project ? { projectMention: project } : {}),
+        accentHex: accent.hex,
+        cheers: 0,
+        featured: false,
+        localPreview: true,
+      };
+      if (dialogRef.current) dialogRef.current.dataset.sent = "";
+      close();
+    } catch (error) {
+      const code = error instanceof CommunityRequestError ? error.code : "unknown";
+      setSubmitError(communityErrorMessage(code, "comment"));
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -124,6 +164,20 @@ export const CommentComposer = memo(function CommentComposer({
         </header>
 
         <div className={s.fields}>
+          {/* Hidden trap field for automated spam; visitors never see or tab to it */}
+          <div aria-hidden="true" className={s.trap}>
+            <label htmlFor="comment-website">Website</label>
+            <input
+              id="comment-website"
+              name="website"
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              value={website}
+              onChange={(e) => setWebsite(e.target.value)}
+            />
+          </div>
+
           <div className={s.field}>
             <label htmlFor="comment-message">Your comment</label>
             <textarea
@@ -149,7 +203,7 @@ export const CommentComposer = memo(function CommentComposer({
                 id="comment-author"
                 name="author"
                 autoComplete="name"
-                maxLength={40}
+                maxLength={60}
                 value={draft.author}
                 onChange={(e) => set({ author: e.target.value })}
                 aria-invalid={Boolean(errors.author)}
@@ -169,7 +223,7 @@ export const CommentComposer = memo(function CommentComposer({
                 id="comment-role"
                 name="role"
                 autoComplete="organization-title"
-                maxLength={44}
+                maxLength={80}
                 value={draft.role}
                 onChange={(e) => set({ role: e.target.value })}
               />
@@ -187,8 +241,8 @@ export const CommentComposer = memo(function CommentComposer({
                 onChange={(e) => set({ project: e.target.value })}
               >
                 <option value="">None</option>
-                {PORTFOLIO_PROJECTS.map((p) => (
-                  <option key={p.title}>{p.title}</option>
+                {projects.map((p) => (
+                  <option key={p.id}>{p.title}</option>
                 ))}
               </select>
             </div>
@@ -209,12 +263,18 @@ export const CommentComposer = memo(function CommentComposer({
               </div>
             </fieldset>
           </div>
+
+          {submitError && (
+            <p role="alert" data-error="" className={s.submitError}>
+              {submitError}
+            </p>
+          )}
         </div>
 
         <footer className={s.formFoot}>
-          <p>Saved in this browser only, so other visitors won’t see it.</p>
-          <button type="submit" className={s.post}>
-            Post comment
+          <p>Posted publicly under See all. Rey chooses which notes ride the stream.</p>
+          <button type="submit" disabled={submitting} className={s.post}>
+            {submitting ? "Posting…" : "Post comment"}
           </button>
         </footer>
       </form>

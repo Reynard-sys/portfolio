@@ -8,6 +8,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import s from "./LogPose.module.css";
 import type { LogPoseHandle } from "./logPoseScene";
+import { useContent } from "@/lib/content/ContentProvider";
+import { useShown } from "@/lib/content/wording";
 import { nextPorts } from "./siteNav";
 import { useSite } from "./SiteShell";
 
@@ -24,6 +26,8 @@ const LEAP_MS = 520;
 export function LogPose() {
   const pathname = usePathname();
   const { isDark, setSail, setHoverReadout } = useSite();
+  const { certificates } = useContent();
+  const shown = useShown();
   const ports = useMemo(() => nextPorts(pathname), [pathname]);
   const home = pathname === "/";
 
@@ -214,12 +218,12 @@ export function LogPose() {
       {/* What is ashore: one pair of pictures for each island, the steered-for pair on show */}
       {near && live && ports.map((port, i) => (
         <ul key={port.href} className={s.ashore} data-on={i === index || undefined} aria-label={`Inside ${port.label}`}>
-          {port.ashore.map(({ shot, title, detail, href }) => (
+          {port.ashore.filter(({ href }) => shown(href.split("#")[1])).map(({ shot, title, detail, href }) => (
             <li key={shot}>
               <Link href={href} draggable={false} data-dominion="" className="rubber-card gear-reactive-frame power-frame" onClick={(event) => depart(event, i, href)}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={`/images/ashore/${shot}${isDark ? "-night" : ""}.webp`} alt="" width={560} height={315} loading="lazy" decoding="async" draggable={false} />
-                <strong>{title}</strong>
+                <strong>{shot === "certificates" ? `${certificates.length} certificates` : title}</strong>
                 <span>{detail}</span>
               </Link>
             </li>

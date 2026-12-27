@@ -1,18 +1,20 @@
 "use client";
 
-import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { flushSync } from "react-dom";
 import { getCanvasDpr, subscribePerfTier } from "@/lib/perfProfile";
-import { SEA_CHART_DATED_EVENTS, SEA_CHART_DEFAULT_TODAY_DAY } from "./portfolioData";
+import { useContent } from "@/lib/content/ContentProvider";
+import { CoupDeBurst, prepareCoupDeBurst } from "./CoupDeBurst";
+import { voyagePorts } from "./voyagePorts";
+import { voyageSample } from "./voyageSample";
 import { fireArmamentClang, fireGear5Pop } from "./sakugaHelpers";
 import { OceanWaterEngine, type OceanIslandAnchor } from "./oceanWaterEngine";
 import { AbyssalShadowsController } from "./oceanAbyssalShadows";
 import { burstAt, drawSurface, splashAt, trailTo, type WaterDroplet, type WaterRipple } from "./seaChartRipples";
 import {
   buildLane,
-  buildPorts,
   isPast,
   locate,
-  locateDay,
   pointOnLeg,
   type Dock,
   type Lane,
@@ -24,9 +26,8 @@ import { SeaChartPort } from "./SeaChartPort";
 import { SeaChartRouteBar } from "./SeaChartRouteBar";
 import styles from "./SeaChart.module.css";
 
-const PORTS = buildPorts(SEA_CHART_DATED_EVENTS);
-const TODAY = SEA_CHART_DEFAULT_TODAY_DAY;
-const TODAY_AT = locateDay(TODAY, PORTS);
+// Keep the current island and two on either side ready for scrolling.
+const OVERSCAN = 2;
 /** Share of an island picture above its waterline. Set by RISE in scripts/render-scenes/islands.js. */
 const WATERLINE = 0.69;
 const NO_LANE: Lane = { d: "", legs: [], docks: [] };
@@ -41,9 +42,8 @@ interface Chart {
   reefs: Reef[];
   width: number;
   height: number;
-  today: { x: number; y: number };
 }
-const EMPTY: Chart = { lane: NO_LANE, reefs: [], width: 1, height: 1, today: { x: 0, y: 0 } };
+const EMPTY: Chart = { lane: NO_LANE, reefs: [], width: 1, height: 1 };
 
 /** Position of an element inside the world, before any transform on it. */
 function offsetIn(el: HTMLElement, world: HTMLElement) {
@@ -63,37 +63,144 @@ interface SeaChartProps {
   onHoverReadout?: (text: string) => void;
 }
 
-const UPCOMING = PORTS.some((port) => !isPast(port, TODAY));
+type Trip = { direction: "out" | "back" };
+type Voyage = ReturnType<typeof voyagePorts>;
 
-/** The voyage while events lie ahead, and a searching Log Pose on open water when none do. */
+/** Use a neutral sea for the cached HTML and the first client render. */
 export const V6SeaChartSection = memo(function V6SeaChartSection(props: SeaChartProps) {
-  const [adrift, setAdrift] = useState(!UPCOMING);
-  useEffect(() => {
-    // `npm run dev`, then /voyage?sea=empty, shows the quiet sea without touching the events
-    if (process.env.NODE_ENV !== "production" && new URLSearchParams(location.search).get("sea") === "empty") setAdrift(true);
+  const { events } = useContent();
+  const [now, setNow] = useState<number | null>(null);
+  const [sample, setSample] = useState<typeof events | null>(null);
+  const [{ full, returnY }, setView] = useState({ full: false, returnY: 0 });
+  const [trip, setTrip] = useState<Trip | null>(null);
+
+  useLayoutEffect(() => {
+    if (process.env.NODE_ENV === "development") {
+      const mode = new URLSearchParams(location.search).get("sea");
+      if (mode === "sample") setSample(voyageSample(Date.now()));
+      if (mode === "empty") setSample([]);
+    }
   }, []);
-  return adrift ? <SeaChartAdrift sectionId={props.sectionId} isDark={props.isDark} /> : <SeaChartVoyage {...props} />;
+
+  const source = sample ?? events;
+  // Refresh the marker each minute, and change an event's status at its actual end.
+  useLayoutEffect(() => {
+    let timer: number;
+    const tick = () => {
+      clearTimeout(timer);
+      const time = Date.now();
+      setNow(time);
+      let next = time + 60_000;
+      for (const event of source) {
+        const end = Date.parse(event.endsAt);
+        if (end > time) next = Math.min(next, end);
+      }
+      timer = window.setTimeout(tick, next - time);
+    };
+    tick();
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [source]);
+
+  const voyage = useMemo(() => now === null ? null : voyagePorts(source, now, full), [source, now, full]);
+  const canSwitch = voyage?.canSwitch;
+  useEffect(() => {
+    if (canSwitch) prepareCoupDeBurst();
+  }, [canSwitch]);
+
+  const changeVoyage = useCallback(() => {
+    setTrip(active => active ?? { direction: full ? "back" : "out" });
+  }, [full]);
+
+  if (!events.length && process.env.NODE_ENV !== "development") {
+    return <SeaChartAdrift sectionId={props.sectionId} isDark={props.isDark} />;
+  }
+  if (!voyage || now === null) {
+    return (
+      <section id={props.sectionId} aria-label="Voyage Sea Chart" aria-busy="true"
+        className={styles.section} style={{ "--legs": 0 } as CSSProperties}>
+        <div className={styles.stage} />
+      </section>
+    );
+  }
+
+  const onSwitch = canSwitch ? changeVoyage : undefined;
+  const switchCovered = async () => {
+    const outward = trip?.direction === "out";
+    const scrollY = window.scrollY;
+    // The layout effect places the camera synchronously, before we ask the
+    // destination's mounted images (including the surf) to decode.
+    flushSync(() => {
+      setNow(Date.now());
+      setView({ full: outward, returnY: outward ? scrollY : returnY });
+    });
+    const section = document.getElementById(props.sectionId);
+    if (!section) return;
+    const images = section.querySelectorAll<HTMLImageElement>("[data-island] img");
+    if (!outward && !section.querySelector("[data-sea-active]")) {
+      window.scrollTo({ top: returnY, behavior: "instant" });
+    }
+    await Promise.allSettled([...images].map(image => image.decode()));
+  };
+  return (
+    <>
+      {voyage.ports.length ? (
+        <SeaChartVoyage {...props} voyage={voyage} now={now} full={full} returnY={returnY} onSwitch={onSwitch} />
+      ) : (
+        <SeaChartAdrift sectionId={props.sectionId} isDark={props.isDark} onFull={onSwitch} />
+      )}
+      <CoupDeBurst trip={trip} isDark={props.isDark} onCovered={switchCovered} onDone={() => {
+        setTrip(null);
+        if (document.activeElement === document.body) {
+          document.getElementById(props.sectionId)?.querySelector<HTMLElement>("[data-voyage-switch]")?.focus({ preventScroll: true });
+        }
+      }} />
+    </>
+  );
 });
 
-/**
- * Voyage Sea Chart. CSS lays out the ports, this measures them, plots the
- * ship's lane between them, and sails it as the page scrolls. Scrolling never
- * re-renders React: the loop writes transforms and one custom property.
- */
+function voyageHud(progress: number, ports: Port[], full: boolean) {
+  const { docked, day, leg, sailed } = locate(progress, ports);
+  return { full, docked, day, next: Math.min(leg + 1, ports.length - 1), near: leg + Math.round(sailed) };
+}
+
+interface VoyageProps extends SeaChartProps {
+  voyage: Voyage;
+  now: number;
+  full: boolean;
+  returnY: number;
+  onSwitch?: () => void;
+}
+
+/** CSS lays out the ports. The frame loop sails along the measured lane,
+ * updating React only at changes of dock, day or nearby islands. */
 const SeaChartVoyage = memo(function SeaChartVoyage({
   sectionId,
   isDark,
   armamentOn = false,
   observationOn = false,
   onHoverReadout,
-}: SeaChartProps) {
+  voyage: { ports, ship },
+  now,
+  full,
+  returnY,
+  onSwitch,
+}: VoyageProps) {
   const [chart, setChart] = useState<Chart>(EMPTY);
   const chartRef = useRef<Chart>(EMPTY);
-  const [open, setOpen] = useState<Port | null>(null);
+  const portsRef = useRef(ports);
+  const [openId, setOpen] = useState<string | null>(null);
+  const open = ports.find(port => port.id === openId) ?? null;
   const sunnyRef = useRef<HTMLSpanElement>(null);
-  // Changes only when the ship docks, leaves, or a new day begins
-  const [hud, setHud] = useState({ docked: 0, next: 1, day: PORTS[0].dayNumber });
-  const hudRef = useRef(hud);
+  const [position, setHud] = useState(() => voyageHud(ship.progress, ports, full));
+  const hudRef = useRef(position);
+  const lastFull = useRef<boolean | null>(null);
+  const liveScrollY = useRef<number | null>(null);
+  const hud = position.full !== full || position.next >= ports.length
+    ? voyageHud(full ? ship.progress : 0, ports, full) : position;
 
   const runwayRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -161,7 +268,14 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
   const splashBurstQueueRef = useRef<number>(0);
   const isInViewportRef = useRef<boolean>(false);
 
-  useEffect(() => {
+  const readScroll = useCallback(() => {
+    const { stageTop, travel, runwayDocTop } = layoutRef.current;
+    const sailed = stageTop + window.scrollY - runwayDocTop;
+    targetProgRef.current = Math.max(0, Math.min(1, sailed / travel));
+  }, []);
+
+  useLayoutEffect(() => {
+    portsRef.current = ports;
     const measure = () => {
       const [stage, frame, bar, world] = [stageRef.current, frameRef.current, barRef.current, worldRef.current];
       if (!stage || !frame || !bar || !world) return;
@@ -215,7 +329,6 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
         return { x: dock.x, y: dock.y, focusY, bend };
       });
       const lane = buildLane(docks);
-      const leg = lane.legs[TODAY_AT.leg];
       const next: Chart = {
         lane,
         reefs: items.map(({ island }) => ({
@@ -225,11 +338,31 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
         })),
         width,
         height: world.offsetHeight,
-        today: compact || !leg ? docks[TODAY_AT.leg].bend : pointOnLeg(leg, TODAY_AT.sailed),
       };
       const last = chartRef.current;
       chartRef.current = next;
       if (last.lane.d !== lane.d || last.height !== next.height || last.width !== width) setChart(next);
+      // Follow the clock until the reader scrolls. Leave deep links and
+      // restored page positions alone, including a return from Full voyage.
+      const entering = lastFull.current === null;
+      const switching = lastFull.current !== full;
+      const follow = switching
+        ? full || (entering && !window.scrollY && !location.hash)
+        : liveScrollY.current === window.scrollY;
+      if (switching || follow) {
+        lastFull.current = full;
+        if (follow && (full || ship.progress > 0 || window.scrollY > 0)) {
+          const { runwayDocTop, stageTop, travel } = layoutRef.current;
+          const top = runwayDocTop - stageTop + ship.progress * travel;
+          if (Math.abs(window.scrollY - top) >= 0.5) window.scrollTo({ top, behavior: "instant" });
+        } else if (switching && !entering && !full) {
+          window.scrollTo({ top: returnY, behavior: "instant" });
+        }
+        liveScrollY.current = follow ? window.scrollY : null;
+        readScroll();
+        currentProgRef.current = targetProgRef.current;
+        prevCamYRef.current = null;
+      }
       drawRef.current?.();
     };
 
@@ -241,16 +374,11 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
       ro.disconnect();
       unsubTier();
     };
-  }, [refreshRunwayBounds]);
-
-  const readScroll = useCallback(() => {
-    const { stageTop, travel, runwayDocTop } = layoutRef.current;
-    const sailed = stageTop + window.scrollY - runwayDocTop;
-    targetProgRef.current = Math.max(0, Math.min(1, sailed / travel));
-  }, []);
+  }, [refreshRunwayBounds, readScroll, ports, full, ship.progress, returnY]);
 
   useEffect(() => {
     const onScroll = () => {
+      if (window.scrollY !== liveScrollY.current) liveScrollY.current = null;
       stageRectRef.current.dirty = true;
       if (isInViewportRef.current) readScroll();
     };
@@ -263,6 +391,9 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
     if (!runway || !stage) return;
     const top = parseFloat(getComputedStyle(stage).top) || 0;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    liveScrollY.current = null;
+    // A year shortcut should not load every intervening island.
+    const jump = reduced || Math.abs(port.index - hudRef.current.near) > 4;
     window.scrollTo({
       top:
         runway.getBoundingClientRect().top +
@@ -270,12 +401,17 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
         window.scrollY -
         top +
         port.progress * (runway.clientHeight - stage.offsetHeight),
-      behavior: reduced ? "instant" : "smooth",
+      behavior: jump ? "instant" : "smooth",
     });
+    if (jump) {
+      currentProgRef.current = targetProgRef.current = port.progress;
+      prevCamYRef.current = null;
+      drawRef.current?.();
+    }
   }, []);
 
   // Frame loop: the sea, the ship and the ripples. Stops when off-screen or hidden.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const reduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -344,21 +480,25 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
 
     const place = () => {
       const { lane } = chartRef.current;
-      const at = locate(currentProgRef.current, PORTS);
+      const ports = portsRef.current;
+      const at = locate(currentProgRef.current, ports);
       const leg = lane.legs[at.leg];
-      if (!leg) return { x: 0, y: 0, camY: 0 };
-      const { x, y } = pointOnLeg(leg, at.sailed);
-      const [from, to] = [lane.docks[at.leg].focusY, lane.docks[at.leg + 1].focusY];
+      const dock = lane.docks[at.leg];
+      const { x, y } = leg ? pointOnLeg(leg, at.sailed) : dock;
+      const from = dock.focusY;
+      const to = lane.docks[at.leg + 1]?.focusY ?? from;
       const camY = from + (to - from) * at.sailed - layoutRef.current.centre;
       if (worldRef.current) worldRef.current.style.transform = `translate3d(0, ${(-camY).toFixed(2)}px, 0)`;
       if (shipPosRef.current) {
         shipPosRef.current.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) translate(-50%, -50%)`;
       }
       barRef.current?.style.setProperty("--route", at.route.toFixed(4));
-      const next = Math.min(at.leg + 1, PORTS.length - 1);
+      const next = Math.min(at.leg + 1, ports.length - 1);
+      const near = at.leg + Math.round(at.sailed);
       const last = hudRef.current;
-      if (at.docked !== last.docked || at.day !== last.day || next !== last.next) {
-        hudRef.current = { docked: at.docked, next, day: at.day };
+      if (last.full !== lastFull.current || at.docked !== last.docked ||
+          at.day !== last.day || next !== last.next || near !== last.near) {
+        hudRef.current = { full: !!lastFull.current, docked: at.docked, next, near, day: at.day };
         setHud(hudRef.current);
       }
       return { x, y, camY };
@@ -385,7 +525,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
       prevCamYRef.current = camY;
 
       const dx = shipWorldX - lastShip.x;
-      const moved = Math.hypot(dx, shipWorldY - lastShip.y) / dt;
+      const moved = deltaCamY === 0 ? 0 : Math.hypot(dx, shipWorldY - lastShip.y) / dt;
       // Steer into each bend. Keep a three-quarter view at rest and ignore
       // subpixel corrections once the chart has docked.
       if (!reduced && lastShip.y && Math.abs(dx) > 0.18) {
@@ -448,7 +588,8 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
         }
 
         visibleIslandAnchors.length = 0;
-        for (let i = 0; i < reefs.length; i++) {
+        const centre = hudRef.current.near;
+        for (let i = Math.max(0, centre - OVERSCAN); i <= centre + OVERSCAN && i < reefs.length; i++) {
           if (visibleIslandAnchors.length >= 6) break;
           const reef = reefs[i];
           const y = reef.y - camY;
@@ -646,12 +787,12 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
 
   const handleOpen = useCallback(
     (port: Port, card: Element) => {
-      const past = isPast(port, TODAY);
+      const past = isPast(port, now);
       if (armamentOn) fireArmamentClang(card, past ? "LOGBOOK!!" : "NEXT PORT!!");
       else fireGear5Pop(card, { sfxText: past ? "LOGBOOK!!" : "NEXT PORT!!", withBurst: true });
-      setOpen(port);
+      setOpen(port.id);
     },
-    [armamentOn]
+    [armamentOn, now]
   );
 
   const handleBurst = useCallback((el: Element) => {
@@ -666,11 +807,28 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
 
   const handleCloseDialog = useCallback(() => setOpen(null), []);
 
+  const islands = useMemo(() => ports.map(port => (
+    <SeaChartPort
+      key={port.id}
+      port={port}
+      nearby={Math.abs(port.index - hud.near) <= OVERSCAN}
+      past={isPast(port, now)}
+      today={now}
+      isDark={isDark}
+      armamentOn={armamentOn}
+      observationOn={observationOn}
+      onSail={handleSail}
+      onOpen={handleOpen}
+    />
+  )), [ports, hud.near, now, isDark, armamentOn, observationOn, handleSail, handleOpen]);
+
+  const leg = chart.lane.legs[ship.leg];
+  const marker = leg ? pointOnLeg(leg, ship.sailed) : chart.lane.docks[0] ?? { x: 0, y: 0 };
   const headingId = `${sectionId}-title`;
   const readout =
     hud.docked >= 0
-      ? `DOCKED · ${PORTS[hud.docked].islandName}`
-      : `OPEN SEA · DAY ${hud.day} · Bound for ${PORTS[hud.next].islandName}`;
+      ? `DOCKED · ${ports[hud.docked].islandName}`
+      : `OPEN SEA · DAY ${hud.day} · Bound for ${ports[hud.next].islandName}`;
 
   return (
     <section
@@ -678,7 +836,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
       ref={runwayRef}
       aria-labelledby={headingId}
       className={styles.section}
-      style={{ "--legs": PORTS.length - 1 } as CSSProperties}
+      style={{ "--legs": ports.length - 1 } as CSSProperties}
     >
       <div
         ref={stageRef}
@@ -696,12 +854,14 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
         <div ref={frameRef} className={styles.frame}>
           <SeaChartRouteBar
             ref={barRef}
-            ports={PORTS}
+            ports={ports}
+            full={full}
+            onSwitch={onSwitch}
             docked={hud.docked}
             next={hud.next}
             day={hud.day}
-            today={TODAY}
-            todayRoute={TODAY_AT.route}
+            today={now}
+            todayRoute={ship.route}
             headingId={headingId}
             onSail={handleSail}
           />
@@ -715,10 +875,10 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
             aria-hidden="true"
           >
             <clipPath id={`${sectionId}-sailed`}>
-              <rect x={-40} y={-40} width={chart.width + 80} height={chart.today.y + 40} />
+              <rect x={-40} y={-40} width={chart.width + 80} height={marker.y + 40} />
             </clipPath>
             <clipPath id={`${sectionId}-ahead`}>
-              <rect x={-40} y={chart.today.y} width={chart.width + 80} height={chart.height} />
+              <rect x={-40} y={marker.y} width={chart.width + 80} height={chart.height} />
             </clipPath>
             <path d={chart.lane.d} className={styles.bed} />
             <path d={chart.lane.d} className={styles.sailed} clipPath={`url(#${sectionId}-sailed)`} />
@@ -727,7 +887,8 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
 
           <div
             className={styles.buoy}
-            style={{ transform: `translate(${chart.today.x}px, ${chart.today.y}px)` }}
+            data-left={marker.x > chart.width - 150 || undefined}
+            style={{ transform: `translate(${marker.x}px, ${marker.y}px)` }}
           >
             <svg viewBox="0 0 34 46" fill="none" aria-hidden="true">
               <ellipse cx="15" cy="38" rx="14" ry="6" fill="#ffffff" opacity="0.5" />
@@ -739,21 +900,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
             <span className={styles.name}>Today</span>
           </div>
 
-          <ol>
-            {PORTS.map((port) => (
-              <SeaChartPort
-                key={port.id}
-                port={port}
-                past={isPast(port, TODAY)}
-                today={TODAY}
-                isDark={isDark}
-                armamentOn={armamentOn}
-                observationOn={observationOn}
-                onSail={handleSail}
-                onOpen={handleOpen}
-              />
-            ))}
-          </ol>
+          <ol>{islands}</ol>
 
           <div ref={shipPosRef} className={styles.ship}>
             <sakuga-tooltip wrap="true" placement="top" text="Coup de Burst!" className="inline-flex">
@@ -772,7 +919,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
 
       <SeaChartDialog
         port={open}
-        today={TODAY}
+        today={now}
         isDark={isDark}
         onClose={handleCloseDialog}
         docked={open !== null && open.index === hud.docked}

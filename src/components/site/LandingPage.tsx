@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
 import { Github, Linkedin } from "lucide-react";
 import { ArmamentShineOverlay } from "@/components/portfolio/HakiEffects";
@@ -13,8 +13,8 @@ import {
   LogbookExperienceSection,
 } from "@/components/portfolio/RedesignedSections";
 import { ElasticHeroWords } from "@/components/portfolio/RubberScroll";
-import { PORTFOLIO_NOW_STATUS } from "@/components/portfolio/portfolioData";
 import { fireGear5Pop, scrollToSection } from "@/components/portfolio/sakugaHelpers";
+import { useShown, useWording } from "@/lib/content/wording";
 import type { SakugaButtonElement } from "@/types/sakuga";
 import { ContactLink } from "./ContactLink";
 import { MOVED_SECTIONS } from "./siteNav";
@@ -29,10 +29,16 @@ const LogPose = dynamic(
   { ssr: true }
 );
 
-const HEADLINE = ["FULL-STACK", "&", "AI", "SYSTEMS", "ENGINEER."];
+const shout = (text: string, split: RegExp) => text.toUpperCase().split(split).filter(Boolean);
 
 /** The pitch: who, the best three builds, the logbook, something to play, where to sail next, contact. */
 export function LandingPage() {
+  const shown = useShown();
+  const hero = useWording("hero");
+  const details = useWording("details");
+  // Stable lists: the words animate again only when the text changes
+  const headline = useMemo(() => shout(hero.headline, /\s+/), [hero.headline]);
+  const highlight = useMemo(() => shout(hero.highlight, /[\s,]+/), [hero.highlight]);
   const site = useSite();
   const { isDark, gearMode, armamentOn, observationOn, conquerorOn, obsBurstKey } = site;
   const heroBtnRef = useRef<SakugaButtonElement | null>(null);
@@ -60,8 +66,8 @@ export function LandingPage() {
 
               <div className="relative z-10">
                 <ElasticHeroWords
-                  words={HEADLINE}
-                  highlightWords={["FULL-STACK", "AI"]}
+                  words={headline}
+                  highlightWords={highlight}
                   onHighlightPop={(el) =>
                     fireGear5Pop(el, { sfxText: "SANTORYU!!", withDonut: true })
                   }
@@ -82,14 +88,14 @@ export function LandingPage() {
                 >
                   I&apos;m{" "}
                   <strong className={armamentOn ? "text-[#FDE047]" : "text-ink"}>
-                    Reynard John Rabanal
+                    {hero.name}
                   </strong>
-                  , a software engineer, agentic developer, and AI enthusiast based in Manila. I design and build fast web apps, applied AI tools, and reliable products made for real-world use.
+                  , {hero.intro}
                 </p>
               </div>
 
               <div className="relative z-10 mt-8 flex flex-wrap items-center gap-x-3 gap-y-3.5">
-                <sakuga-button
+                {shown("gl-projects") && <sakuga-button
                   ref={heroBtnRef}
                   onClick={() => {
                     heroBtnRef.current?.done(1.4);
@@ -97,14 +103,14 @@ export function LandingPage() {
                   }}
                 >
                   View Projects
-                </sakuga-button>
+                </sakuga-button>}
 
                 <ContactLink className="rubber-pill inline-flex min-h-12 items-center gap-2 rounded-xl border-[2.5px] border-border-ink bg-accent px-5 font-display text-base font-extrabold text-on-accent shadow-[4px_4px_0_var(--color-shadow-cel)]">
                   Contact
                 </ContactLink>
 
                 <a
-                  href={PORTFOLIO_NOW_STATUS.github}
+                  href={details.github}
                   target="_blank"
                   rel="noreferrer"
                   className="rubber-pill inline-flex items-center gap-2 rounded-xl border-[2.5px] border-border-ink bg-surface min-h-12 px-4 font-display text-base font-extrabold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] hover:bg-accent hover:text-on-accent"
@@ -114,7 +120,7 @@ export function LandingPage() {
                 </a>
 
                 <a
-                  href={PORTFOLIO_NOW_STATUS.linkedin}
+                  href={details.linkedin}
                   target="_blank"
                   rel="noreferrer"
                   className="rubber-pill inline-flex items-center gap-2 rounded-xl border-[2.5px] border-border-ink bg-surface-alt min-h-12 px-4 font-display text-base font-extrabold text-ink shadow-[4px_4px_0_var(--color-shadow-cel)] hover:bg-accent hover:text-on-accent"
@@ -143,7 +149,7 @@ export function LandingPage() {
         </section>
 
 
-      <BountyBoardProjectsSection
+      {shown("gl-projects") && <BountyBoardProjectsSection
         sectionId="gl-projects"
         isDark={isDark}
         observationOn={observationOn}
@@ -152,9 +158,9 @@ export function LandingPage() {
         onSelectProject={site.openProject}
         onHoverReadout={site.setHoverReadout}
         onActionBurst={site.actionBurst}
-      />
+      />}
 
-      <LogbookExperienceSection
+      {shown("gl-experience") && <LogbookExperienceSection
         sectionId="gl-experience"
         isDark={isDark}
         gearMode={gearMode}
@@ -162,7 +168,7 @@ export function LandingPage() {
         armamentOn={armamentOn}
         observationOn={observationOn}
         obsBurstKey={obsBurstKey}
-      />
+      />}
 
       <GrandLineArcade isDark={isDark} onHoverReadout={site.setHoverReadout} />
 

@@ -19,10 +19,10 @@ export const PageBar = React.memo(function PageBar({
   sticky?: boolean;
 }) {
   const { gearMode } = useSite();
-  const [current, setCurrent] = useState(sections[0].id);
+  const [current, setCurrent] = useState(sections[0]?.id);
 
   useEffect(() => {
-    if (!sticky) return;
+    if (!sticky || !sections.length) return;
     let frame = 0;
     let measureRaf = 0;
     let cachedTops: Array<{ id: string; top: number }> = [];

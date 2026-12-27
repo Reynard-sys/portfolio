@@ -1,0 +1,848 @@
+/* Empty Bounty Board — wooden notice board with one crooked blank wanted scroll.
+ * Built with pure CSS + inline SVG (zero images, canvas, or WebGL).
+ * Matches V6UnifiedHorizonSection (.op-target-scroll / .op-scroll-dowel) and DESIGN.md
+ * across both data-theme="gear5" (light) and data-theme="blackbeard" (dark).
+ */
+
+.board {
+  /* Light mode (Gear 5) wood, parchment, brass, and ink palette */
+  --eb-frame-hi: #8c562c;
+  --eb-frame-mid: #6b3e1d;
+  --eb-frame-lo: #472711;
+  --eb-frame-ink: #1b1136;
+  --eb-recess-ink: #2a1508;
+
+  --eb-plank-a: #c99762;
+  --eb-plank-b: #bf8b55;
+  --eb-plank-c: #b5804b;
+  --eb-plank-seam: rgba(42, 21, 8, 0.42);
+  --eb-plank-edge: rgba(255, 238, 206, 0.28);
+  --eb-grain-ink: rgba(58, 31, 12, 0.14);
+  --eb-grain-hi: rgba(255, 236, 200, 0.14);
+
+  --eb-unfaded-fill: rgba(255, 237, 204, 0.34);
+  --eb-unfaded-edge: rgba(255, 245, 224, 0.46);
+  --eb-unfaded-shadow: rgba(58, 31, 12, 0.12);
+
+  --eb-nail-head: #78716c;
+  --eb-nail-hi: #e7e5e4;
+  --eb-nail-shade: #44403c;
+  --eb-nail-ink: #1b1136;
+  --eb-nail-cast: rgba(27, 17, 54, 0.34);
+
+  --eb-brass-hi: #fde047;
+  --eb-brass-mid: #d97706;
+  --eb-brass-lo: #854d0e;
+  --eb-brass-ink: #261306;
+
+  --eb-cord-base: #8b5a2b;
+  --eb-cord-twist: #c49558;
+  --eb-cord-ink: #3b1f0e;
+
+  --eb-dowel-hi: #9a6235;
+  --eb-dowel-mid: #683d1d;
+  --eb-dowel-lo: #3a1f0c;
+  --eb-dowel-ink: #261306;
+
+  --eb-paper-top: #f9f0d9;
+  --eb-paper-mid: #fffaf0;
+  --eb-paper-bot: #efe2c1;
+  --eb-paper-border: #5a3a1e;
+  --eb-paper-curl: rgba(74, 44, 24, 0.24);
+  --eb-paper-shadow: rgba(27, 17, 54, 0.28);
+  --eb-paper-scrap: #f8eed4;
+  --eb-paper-scrap-edge: #6f4925;
+  --eb-paper-scrap-curl: #e4d1a8;
+
+  --eb-frame-box-bg: rgba(90, 58, 30, 0.06);
+  --eb-frame-box-border: rgba(90, 58, 30, 0.42);
+  --eb-skull-ink: #5a3a1e;
+  --eb-skull-opacity: 0.17;
+  --eb-stamp-color: #7c3f1d;
+  --eb-rule-color: rgba(27, 17, 54, 0.36);
+  --eb-bounty-color: var(--color-accent-primary, #6d28d9);
+
+  --eb-board-shadow: 7px 8px 0 var(--color-shadow-cel, #c4b5fd);
+
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 22px;
+  border: 3px solid var(--eb-frame-ink);
+  padding: clamp(10px, 2vw, 18px);
+  background: linear-gradient(
+    165deg,
+    var(--eb-frame-hi) 0%,
+    var(--eb-frame-mid) 52%,
+    var(--eb-frame-lo) 100%
+  );
+  box-shadow:
+    inset 0 2px 0 rgba(255, 232, 196, 0.28),
+    inset 0 -3px 0 rgba(20, 8, 2, 0.45),
+    var(--eb-board-shadow);
+  contain: layout style;
+}
+
+:global([data-theme="blackbeard"]) .board {
+  --eb-frame-hi: #5e381d;
+  --eb-frame-mid: #3f2311;
+  --eb-frame-lo: #241207;
+  --eb-frame-ink: #a855f7;
+  --eb-recess-ink: #120803;
+
+  --eb-plank-a: #332014;
+  --eb-plank-b: #2b1a10;
+  --eb-plank-c: #23150c;
+  --eb-plank-seam: rgba(8, 3, 1, 0.72);
+  --eb-plank-edge: rgba(245, 185, 66, 0.09);
+  --eb-grain-ink: rgba(10, 5, 2, 0.36);
+  --eb-grain-hi: rgba(245, 198, 120, 0.07);
+
+  --eb-unfaded-fill: rgba(212, 155, 86, 0.14);
+  --eb-unfaded-edge: rgba(229, 169, 60, 0.2);
+  --eb-unfaded-shadow: rgba(0, 0, 0, 0.32);
+
+  --eb-nail-head: #8c7e74;
+  --eb-nail-hi: #d6ccc2;
+  --eb-nail-shade: #423832;
+  --eb-nail-ink: #0f0704;
+  --eb-nail-cast: rgba(0, 0, 0, 0.62);
+
+  --eb-brass-hi: #fde047;
+  --eb-brass-mid: #e5a93c;
+  --eb-brass-lo: #854d0e;
+  --eb-brass-ink: #190c04;
+
+  --eb-cord-base: #c49558;
+  --eb-cord-twist: #e8c48a;
+  --eb-cord-ink: #1a0d05;
+
+  --eb-dowel-hi: #8b5a33;
+  --eb-dowel-mid: #563319;
+  --eb-dowel-lo: #291508;
+  --eb-dowel-ink: #190c04;
+
+  --eb-paper-top: #140d08;
+  --eb-paper-mid: #292017;
+  --eb-paper-bot: #120b06;
+  --eb-paper-border: #856442;
+  --eb-paper-curl: rgba(0, 0, 0, 0.78);
+  --eb-paper-shadow: rgba(0, 0, 0, 0.78);
+  --eb-paper-scrap: #34281d;
+  --eb-paper-scrap-edge: #937049;
+  --eb-paper-scrap-curl: #1d150e;
+
+  --eb-frame-box-bg: rgba(12, 7, 4, 0.38);
+  --eb-frame-box-border: rgba(200, 150, 70, 0.42);
+  --eb-skull-ink: #e2bd7a;
+  --eb-skull-opacity: 0.2;
+  --eb-stamp-color: #f5b942;
+  --eb-rule-color: rgba(200, 150, 70, 0.44);
+  --eb-bounty-color: #f5b942;
+
+  --eb-board-shadow: 7px 8px 0 var(--color-shadow-cel, #4c1d95);
+}
+
+/* Corner brass studs on the wooden frame */
+.frameStud {
+  position: absolute;
+  z-index: 3;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--eb-brass-ink);
+  background: radial-gradient(
+    circle at 34% 30%,
+    var(--eb-brass-hi) 0%,
+    var(--eb-brass-mid) 58%,
+    var(--eb-brass-lo) 100%
+  );
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.studTL {
+  top: 5px;
+  left: 5px;
+}
+
+.studTR {
+  top: 5px;
+  right: 5px;
+}
+
+.studBL {
+  bottom: 5px;
+  left: 5px;
+}
+
+.studBR {
+  bottom: 5px;
+  right: 5px;
+}
+
+@media (min-width: 640px) {
+  .studTL {
+    top: 7px;
+    left: 7px;
+  }
+  .studTR {
+    top: 7px;
+    right: 7px;
+  }
+  .studBL {
+    bottom: 7px;
+    left: 7px;
+  }
+  .studBR {
+    bottom: 7px;
+    right: 7px;
+  }
+}
+
+/* Inner wooden plank surface */
+.field {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 13px;
+  border: 2.5px solid var(--eb-recess-ink);
+  padding: clamp(26px, 4.5vw, 48px) clamp(14px, 4vw, 40px) clamp(24px, 4vw, 40px);
+  background-color: var(--eb-plank-b);
+  background-image:
+    radial-gradient(
+      ellipse 72% 60% at 50% 24%,
+      rgba(255, 232, 184, 0.16) 0%,
+      rgba(24, 12, 4, 0.16) 100%
+    ),
+    repeating-linear-gradient(
+      180deg,
+      var(--eb-plank-edge) 0px,
+      var(--eb-plank-edge) 1.5px,
+      transparent 1.5px,
+      transparent 66px,
+      var(--eb-plank-seam) 66px,
+      var(--eb-plank-seam) 69px
+    ),
+    linear-gradient(
+      180deg,
+      var(--eb-plank-a) 0%,
+      var(--eb-plank-b) 48%,
+      var(--eb-plank-c) 100%
+    );
+  box-shadow:
+    inset 0 6px 18px rgba(24, 12, 4, 0.34),
+    inset 0 -6px 14px rgba(24, 12, 4, 0.24);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(22px, 3.6vw, 32px);
+}
+
+:global([data-theme="blackbeard"]) .field {
+  background-image:
+    radial-gradient(
+      ellipse 68% 58% at 50% 20%,
+      rgba(245, 185, 66, 0.12) 0%,
+      rgba(6, 3, 1, 0.56) 92%
+    ),
+    repeating-linear-gradient(
+      180deg,
+      var(--eb-plank-edge) 0px,
+      var(--eb-plank-edge) 1.5px,
+      transparent 1.5px,
+      transparent 66px,
+      var(--eb-plank-seam) 66px,
+      var(--eb-plank-seam) 69px
+    ),
+    linear-gradient(
+      180deg,
+      var(--eb-plank-a) 0%,
+      var(--eb-plank-b) 48%,
+      var(--eb-plank-c) 100%
+    );
+  box-shadow:
+    inset 0 10px 26px rgba(0, 0, 0, 0.72),
+    inset 0 -10px 22px rgba(0, 0, 0, 0.62);
+}
+
+/* Inline SVG wood grain & subtle board texture layer */
+.woodGrain {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Decorative background layer holding unfaded rectangles, bare nails, and torn corners */
+.marksLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Lighter unfaded rectangles where posters used to hang */
+.unfaded {
+  position: absolute;
+  border-radius: 3px;
+  background: linear-gradient(
+    165deg,
+    var(--eb-unfaded-fill) 0%,
+    var(--eb-unfaded-fill) 78%,
+    rgba(255, 240, 210, 0.12) 100%
+  );
+  border: 1.5px solid var(--eb-unfaded-edge);
+  box-shadow: inset 0 0 0 1px var(--eb-unfaded-shadow);
+}
+
+.unfaded::before {
+  /* Tiny darkened pinhole left at the top center where a poster hung */
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: var(--eb-recess-ink);
+  opacity: 0.45;
+}
+
+/* Ghost poster placements — responsive so mobile (320px+) stays clean and uncluttered */
+.ghostLeftTop {
+  top: 12px;
+  left: 10px;
+  width: 96px;
+  height: 132px;
+  transform: rotate(-3.2deg);
+}
+
+.ghostRightTop {
+  top: 14px;
+  right: 10px;
+  width: 98px;
+  height: 136px;
+  transform: rotate(2.6deg);
+}
+
+.ghostLeftBottom {
+  display: none;
+}
+
+.ghostRightBottom {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .ghostLeftTop {
+    top: 8%;
+    left: 5%;
+    width: 150px;
+    height: 192px;
+  }
+  .ghostRightTop {
+    top: 10%;
+    right: 5%;
+    width: 154px;
+    height: 196px;
+  }
+}
+
+@media (min-width: 900px) {
+  .ghostLeftTop {
+    top: 8%;
+    left: 5.5%;
+    width: 168px;
+    height: 214px;
+  }
+  .ghostRightTop {
+    top: 9%;
+    right: 5.5%;
+    width: 174px;
+    height: 222px;
+  }
+  .ghostLeftBottom {
+    display: block;
+    bottom: 10%;
+    left: 11%;
+    width: 144px;
+    height: 176px;
+    transform: rotate(2.1deg);
+  }
+  .ghostRightBottom {
+    display: block;
+    bottom: 9%;
+    right: 11%;
+    width: 148px;
+    height: 180px;
+    transform: rotate(-2.5deg);
+  }
+}
+
+/* Bare iron/brass nails left on the board */
+.bareNail {
+  position: absolute;
+  width: 24px;
+  height: 26px;
+  overflow: visible;
+}
+
+.nailLeftTop {
+  top: 52%;
+  left: 6px;
+}
+
+.nailRightTop {
+  top: 54%;
+  right: 6px;
+}
+
+.nailMidLeft {
+  display: none;
+}
+
+.nailMidRight {
+  display: none;
+}
+
+.nailStray {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .nailLeftTop {
+    top: calc(8% + 6px);
+    left: calc(5% + 66px);
+  }
+  .nailRightTop {
+    top: calc(10% + 6px);
+    right: calc(5% + 68px);
+  }
+  .nailStray {
+    display: block;
+    top: 56%;
+    left: 14%;
+  }
+}
+
+@media (min-width: 900px) {
+  .nailLeftTop {
+    top: calc(8% + 6px);
+    left: calc(5.5% + 78px);
+  }
+  .nailRightTop {
+    top: calc(9% + 6px);
+    right: calc(5.5% + 80px);
+  }
+  .nailMidLeft {
+    display: block;
+    bottom: calc(10% + 150px);
+    left: calc(11% + 64px);
+  }
+  .nailMidRight {
+    display: block;
+    bottom: calc(9% + 154px);
+    right: calc(11% + 66px);
+  }
+  .nailStray {
+    top: 48%;
+    left: 26%;
+  }
+}
+
+/* Two torn paper corners still pinned from claimed posters */
+.tornCorner {
+  position: absolute;
+  overflow: visible;
+  filter: drop-shadow(2px 4px 2px var(--eb-nail-cast));
+}
+
+.tornLeft {
+  top: 6px;
+  left: 6px;
+  width: 48px;
+  height: 46px;
+  transform: rotate(-4deg);
+}
+
+.tornRight {
+  top: 8px;
+  right: 6px;
+  width: 50px;
+  height: 48px;
+  transform: rotate(3deg);
+}
+
+@media (min-width: 640px) {
+  .tornLeft {
+    top: calc(8% - 5px);
+    left: calc(5% - 5px);
+    width: 72px;
+    height: 70px;
+  }
+  .tornRight {
+    top: calc(10% - 5px);
+    right: calc(5% - 5px);
+    width: 74px;
+    height: 72px;
+  }
+}
+
+@media (min-width: 900px) {
+  .tornLeft {
+    top: calc(8% - 6px);
+    left: calc(5.5% - 6px);
+    width: 82px;
+    height: 78px;
+  }
+  .tornRight {
+    bottom: calc(9% + 124px);
+    top: auto;
+    right: calc(11% - 6px);
+    width: 80px;
+    height: 76px;
+    transform: rotate(-3deg);
+  }
+}
+
+/* ---- Central Hanging Blank Wanted Scroll ---- */
+.scrollStage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 0;
+}
+
+/* Stationary wall peg / nail that the brass ring hangs from */
+.anchorNail {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  transform: translateX(-50%);
+  z-index: 4;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* Outer pivot: resting crooked tilt + gentle idle sway (transform-only) */
+.swayPivot {
+  transform-origin: 50% 10px;
+  transform: rotate(-2.4deg);
+}
+
+.board[data-in-view="true"] .swayPivot {
+  animation: scrollIdleSway 5.8s ease-in-out infinite;
+}
+
+@keyframes scrollIdleSway {
+  0%,
+  100% {
+    transform: rotate(-2.4deg);
+  }
+  28% {
+    transform: rotate(-1.1deg);
+  }
+  56% {
+    transform: rotate(-2.6deg);
+  }
+  80% {
+    transform: rotate(-3.5deg);
+  }
+}
+
+/* Inner pivot: WAAPI-driven damped pendulum swing on hover or tap (transform-only) */
+.swingPivot {
+  transform-origin: 50% 10px;
+  transform: rotate(0deg);
+}
+
+/* Interactive button wrapping the entire hanging scroll unit */
+.scrollButton {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 16px 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: center;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 14px;
+}
+
+.scrollButton:focus-visible {
+  outline: 3px solid var(--color-accent-secondary, #d91b7a);
+  outline-offset: 6px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* V-shaped braided hanging cord & brass ring (1:1 with viewBox 140x36) */
+.cordSvg {
+  display: block;
+  width: 140px;
+  height: 36px;
+  margin-bottom: -4px;
+  overflow: visible;
+  pointer-events: none;
+  position: relative;
+  z-index: 1;
+}
+
+/* Scroll body + top/bottom dowels wrapper */
+.scrollUnit {
+  position: relative;
+  width: clamp(188px, 54vw, 248px);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Turned wooden scroll dowel with brass finials (matches .op-scroll-dowel) */
+.dowel {
+  position: relative;
+  z-index: 3;
+  height: 16px;
+  margin-inline: -10px;
+  border-radius: 999px;
+  border: 2.5px solid var(--eb-dowel-ink);
+  background: linear-gradient(
+    180deg,
+    var(--eb-dowel-hi) 0%,
+    var(--eb-dowel-mid) 52%,
+    var(--eb-dowel-lo) 100%
+  );
+  box-shadow:
+    inset 0 2px 2px rgba(255, 228, 186, 0.34),
+    0 4px 8px rgba(0, 0, 0, 0.42);
+}
+
+.dowel::before,
+.dowel::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 11px;
+  border-radius: 4px;
+  border: 2px solid var(--eb-brass-ink);
+  background: linear-gradient(
+    180deg,
+    var(--eb-brass-hi) 0%,
+    var(--eb-brass-mid) 52%,
+    var(--eb-brass-lo) 100%
+  );
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+
+.dowel::before {
+  left: -4px;
+}
+
+.dowel::after {
+  right: -4px;
+}
+
+/* Unrolled vertical parchment body (matches .op-target-scroll) */
+.parchment {
+  position: relative;
+  z-index: 2;
+  padding: 16px 16px 15px;
+  border-left: 2.5px solid var(--eb-paper-border);
+  border-right: 2.5px solid var(--eb-paper-border);
+  background: linear-gradient(
+    180deg,
+    var(--eb-paper-top) 0%,
+    var(--eb-paper-mid) 16%,
+    var(--eb-paper-mid) 84%,
+    var(--eb-paper-bot) 100%
+  );
+  box-shadow:
+    inset 0 12px 18px -10px var(--eb-paper-curl),
+    inset 0 -12px 18px -10px var(--eb-paper-curl),
+    0 14px 24px -6px var(--eb-paper-shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 11px;
+}
+
+:global([data-theme="blackbeard"]) .parchment {
+  background: linear-gradient(
+    180deg,
+    #140d08 0%,
+    #31261b 9%,
+    #292017 22%,
+    #251d15 78%,
+    #30251a 91%,
+    #120b06 100%
+  );
+  box-shadow:
+    inset 0 18px 20px -10px rgba(0, 0, 0, 0.88),
+    inset 0 -18px 20px -10px rgba(0, 0, 0, 0.88),
+    inset 10px 0 14px -10px rgba(0, 0, 0, 0.45),
+    inset -10px 0 14px -10px rgba(0, 0, 0, 0.45),
+    0 16px 28px -4px rgba(0, 0, 0, 0.78);
+}
+
+.wantedBanner {
+  border-block: 2px dashed var(--eb-rule-color);
+  padding: 4px 0;
+  font-family: var(--font-display, system-ui, sans-serif);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  color: var(--eb-stamp-color);
+  line-height: 1.1;
+}
+
+/* Empty portrait photo frame with faint skull watermark */
+.photoFrame {
+  position: relative;
+  aspect-ratio: 5 / 4;
+  width: 100%;
+  border: 2px solid var(--eb-frame-box-border);
+  border-radius: 4px;
+  background: var(--eb-frame-box-bg);
+  display: grid;
+  place-items: center;
+  padding: 10px;
+}
+
+.photoFrame::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1.5px dashed var(--eb-frame-box-border);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.skullWatermark {
+  width: 58%;
+  max-width: 96px;
+  height: auto;
+  color: var(--eb-skull-ink);
+  opacity: var(--eb-skull-opacity);
+}
+
+/* Subtle empty target-name dashes below the photo frame */
+.blankNameRule {
+  height: 2px;
+  margin-inline: 18%;
+  border-bottom: 2px dashed var(--eb-rule-color);
+  opacity: 0.65;
+}
+
+/* Bounty readout row */
+.bountyRow {
+  border-top: 2px dashed var(--eb-rule-color);
+  padding-top: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bountyValue {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: clamp(1rem, 2.6vw, 1.2rem);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: var(--eb-bounty-color);
+  line-height: 1.2;
+}
+
+/* ---- Notice Copy Plaque (WCAG AAA contrast in both light & dark) ---- */
+.captionPlaque {
+  position: relative;
+  z-index: 2;
+  width: min(100%, 456px);
+  box-sizing: border-box;
+  border-radius: 18px;
+  border: 2.5px solid var(--color-stroke-ink, #1b1136);
+  background: var(--color-bg-surface, #ffffff);
+  box-shadow: 5px 6px 0 var(--color-shadow-cel, #c4b5fd);
+  padding: clamp(16px, 3vw, 22px) clamp(18px, 3.6vw, 28px);
+  text-align: center;
+}
+
+.plaquePinLeft,
+.plaquePinRight {
+  position: absolute;
+  top: 10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--eb-brass-ink);
+  background: radial-gradient(
+    circle at 35% 30%,
+    var(--eb-brass-hi) 0%,
+    var(--eb-brass-mid) 65%,
+    var(--eb-brass-lo) 100%
+  );
+  pointer-events: none;
+}
+
+.plaquePinLeft {
+  left: 11px;
+}
+
+.plaquePinRight {
+  right: 11px;
+}
+
+.heading {
+  margin: 0;
+  font-family: var(--font-display, system-ui, sans-serif);
+  font-size: clamp(1.375rem, 3.4vw, 1.875rem);
+  font-weight: 800;
+  line-height: 1.16;
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary, #1b1136);
+  text-wrap: balance;
+}
+
+.line {
+  margin: 8px auto 0;
+  max-width: 38ch;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: clamp(0.9375rem, 2vw, 1rem);
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--color-text-muted, #594a82);
+  text-wrap: balance;
+}
+
+/* Completely still under prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .board[data-in-view="true"] .swayPivot,
+  .swayPivot,
+  .swingPivot {
+    animation: none !important;
+    transition: none !important;
+  }
+}

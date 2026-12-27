@@ -5,6 +5,7 @@ import { calm } from "@/lib/calm";
 import { getCanvasDpr } from "@/lib/perfProfile";
 import { useStage } from "@/lib/stages";
 import type { AdriftPose } from "./adriftPoseScene";
+import { prepareCoupDeBurst } from "./CoupDeBurst";
 import { NeedleSearch } from "./needleSearch";
 import { AbyssalShadowsController } from "./oceanAbyssalShadows";
 import { OceanWaterEngine } from "./oceanWaterEngine";
@@ -28,7 +29,9 @@ interface Ping {
  * sea and hunts for an island: it watches whatever crosses the water, snaps to
  * anything that lands in it, then has second thoughts and goes on searching.
  */
-export const SeaChartAdrift = memo(function SeaChartAdrift({ sectionId, isDark }: { sectionId: string; isDark: boolean }) {
+export const SeaChartAdrift = memo(function SeaChartAdrift({
+  sectionId, isDark, onFull,
+}: { sectionId: string; isDark: boolean; onFull?: () => void }) {
   const stageRef = useRef<HTMLElement>(null);
   const seaRef = useRef<HTMLCanvasElement>(null);
   const foamRef = useRef<HTMLCanvasElement>(null);
@@ -330,6 +333,12 @@ export const SeaChartAdrift = memo(function SeaChartAdrift({ sectionId, isDark }
         <div className={s.words}>
           <h2 id={`${sectionId}-title`}>No upcoming events</h2>
           <p>The Log Pose is still searching for the next island.</p>
+          {onFull && (
+            <button type="button" data-voyage-switch="" className={s.full} onClick={onFull}
+              onPointerEnter={prepareCoupDeBurst} onFocus={prepareCoupDeBurst}>
+              Full voyage
+            </button>
+          )}
         </div>
       </div>
     </section>

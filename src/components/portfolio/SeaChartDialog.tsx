@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useLayoutEffect, useRef } from "react";
+import { mediaUrl } from "@/lib/content/config";
 import { X } from "lucide-react";
 import { islandImage } from "./SeaChartPort";
 import { isPast, statusLabel, type Port } from "./seaChartRoute";
@@ -29,11 +30,12 @@ export const SeaChartDialog = memo(function SeaChartDialog({
   onSail: (port: Port, el: Element) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const portId = port?.id;
 
   // Native modality keeps focus inside and gives it back to the card on close.
   useLayoutEffect(() => {
     const dialog = ref.current;
-    if (!dialog || !port) return;
+    if (!dialog || !portId) return;
     const root = document.documentElement;
     const { overflow } = root.style;
     dialog.showModal();
@@ -42,9 +44,14 @@ export const SeaChartDialog = memo(function SeaChartDialog({
       dialog.close();
       root.style.overflow = overflow;
     };
-  }, [port]);
+    // By id, so a live preview can change the words without reopening it
+  }, [portId]);
 
   const past = port ? isPast(port, today) || port.rsvpStatus === "Attended" : false;
+
+  const takeaways = port?.keyTakeaways?.filter(line => line.trim()) ?? [];
+  const agenda = port?.agenda?.filter(line => line.trim()) ?? [];
+  const pictures = port?.pictures?.filter(picture => picture.path?.trim()) ?? [];
 
   return (
     <dialog
@@ -79,7 +86,9 @@ export const SeaChartDialog = memo(function SeaChartDialog({
                 <div>
                   <dt>When</dt>
                   <dd>
-                    {port.month} {port.day}, {port.timeLabel}
+                    {port.year ? port.dateLabel : [port.month, port.day].filter(Boolean).join(" ")}
+                    {port.year && !port.dateLabel.includes(port.year) && `, ${port.year}`}
+                    {port.timeLabel && `, ${port.timeLabel}`}
                   </dd>
                 </div>
                 <div>
@@ -90,42 +99,67 @@ export const SeaChartDialog = memo(function SeaChartDialog({
                   <dt>Status</dt>
                   <dd>{statusLabel(port, today)}</dd>
                 </div>
-                <div>
-                  <dt>Organizer</dt>
-                  <dd>{port.organizer.replace(" · ", ", ")}</dd>
-                </div>
+                {port.organizer?.trim() && (
+                  <div>
+                    <dt>Organizer</dt>
+                    <dd>{port.organizer.replace(" · ", ", ")}</dd>
+                  </div>
+                )}
               </dl>
+              {port.lumaUrl?.trim() && (
+                <a href={port.lumaUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-block font-semibold text-accent underline">
+                  View on Luma
+                </a>
+              )}
 
               {past ? (
                 <>
-                  <blockquote className={styles.insight}>
-                    <p>{port.personalInsight}</p>
-                    <footer>{port.highlightStat.replace(" · ", ", ")}</footer>
-                  </blockquote>
-                  <h4>Key takeaways</h4>
-                  <ul className={styles.takeaways}>
-                    {port.keyTakeaways.map((takeaway) => (
-                      <li key={takeaway}>{takeaway}</li>
-                    ))}
-                  </ul>
+                  {(port.personalInsight?.trim() || port.highlightStat?.trim()) && (
+                    <blockquote className={styles.insight}>
+                      {port.personalInsight?.trim() && <p>{port.personalInsight}</p>}
+                      {port.highlightStat?.trim() && <footer>{port.highlightStat.replace(" · ", ", ")}</footer>}
+                    </blockquote>
+                  )}
+                  {takeaways.length > 0 && (
+                    <>
+                      <h4>Key takeaways</h4>
+                      <ul className={styles.takeaways}>
+                        {takeaways.map((takeaway, index) => <li key={index}>{takeaway}</li>)}
+                      </ul>
+                    </>
+                  )}
+                  {pictures.map(({ path, width, height, caption }) => (
+                    <figure key={path} className="mt-6">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={mediaUrl(path)} width={width} height={height} alt={caption || port.title}
+                        loading="lazy" decoding="async" className="h-auto w-full rounded-xl" />
+                      {caption?.trim() && <figcaption className="mt-2 text-sm text-muted">{caption}</figcaption>}
+                    </figure>
+                  ))}
                 </>
               ) : (
                 <>
-                  <p className="mt-6 max-w-[65ch] text-[15px] leading-relaxed text-ink sm:text-base">
-                    {port.eventOverview}
-                  </p>
-                  <h4>Schedule</h4>
-                  <ol className={styles.schedule}>
-                    {port.agenda.map((item) => {
-                      const [time, what] = slot(item);
-                      return (
-                        <li key={item}>
-                          <span>{time}</span>
-                          <span>{what}</span>
-                        </li>
-                      );
-                    })}
-                  </ol>
+                  {port.eventOverview?.trim() && (
+                    <p className="mt-6 max-w-[65ch] text-[15px] leading-relaxed whitespace-pre-line text-ink sm:text-base">
+                      {port.eventOverview}
+                    </p>
+                  )}
+                  {agenda.length > 0 && (
+                    <>
+                      <h4>Schedule</h4>
+                      <ol className={styles.schedule}>
+                        {agenda.map((item, index) => {
+                          const [time, what] = slot(item);
+                          return (
+                            <li key={index}>
+                              {time && <span>{time}</span>}
+                              <span>{what}</span>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    </>
+                  )}
                 </>
               )}
             </div>

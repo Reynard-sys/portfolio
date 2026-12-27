@@ -1,8 +1,21 @@
+import type { Picture } from "../../../packages/content/src/types";
 import type { SeaChartDatedEvent } from "./portfolioData";
 
 /** Geometry of the voyage: where the ship is for a given scroll position. */
 
-export interface Port extends SeaChartDatedEvent {
+type PortDetails = Pick<SeaChartDatedEvent,
+  | "id" | "title" | "island" | "islandName" | "dayNumber" | "dateLabel" | "timeLabel"
+  | "location" | "rsvpStatus" | "summary" | "highlightStat" | "personalInsight"
+  | "keyTakeaways" | "organizer" | "eventOverview" | "agenda"
+>;
+
+export interface Port extends PortDetails {
+  /** Live ports use an instant. The editor and dated fixtures use relative days. */
+  endsAt?: number;
+  year?: string;
+  multiDay?: boolean;
+  lumaUrl?: string;
+  pictures?: Picture[];
   index: number;
   /** Scroll progress at which the ship is moored here, 0 to 1. */
   progress: number;
@@ -10,7 +23,7 @@ export interface Port extends SeaChartDatedEvent {
   day: string;
 }
 
-export function buildPorts(events: SeaChartDatedEvent[]): Port[] {
+export function buildPorts(events: readonly PortDetails[]): Port[] {
   return events.map((event, index) => {
     const [month, day] = event.dateLabel.split(" · ")[0].split(" ");
     return {
@@ -105,7 +118,10 @@ export interface Position {
 }
 
 export function locate(progress: number, ports: Port[]): Position {
-  const legs = Math.max(1, ports.length - 1);
+  if (ports.length === 1) {
+    return { leg: 0, sailed: 0, route: 0, day: ports[0].dayNumber, docked: 0 };
+  }
+  const legs = ports.length - 1;
   const along = Math.max(0, Math.min(1, progress)) * legs;
   const leg = Math.min(legs - 1, Math.floor(along));
   const sailed = sailEase(along - leg);
@@ -134,7 +150,8 @@ export function locateDay(day: number, ports: Port[]): { leg: number; sailed: nu
   return { leg: legs - 1, sailed: 1, route: 1 };
 }
 
-export const isPast = (port: Port, today: number) => port.dayNumber < today;
+export const isPast = (port: Port, today: number) =>
+  port.endsAt === undefined ? port.dayNumber < today : port.endsAt <= today;
 
 export function statusLabel(port: Port, today: number): string {
   if (isPast(port, today) || port.rsvpStatus === "Attended") return "Attended";

@@ -12,31 +12,28 @@ import React, {
 import dynamic from "next/dynamic";
 import {
   ArrowUpRight,
-  BookOpen,
   Calendar,
   Check,
-  Compass,
   Copy,
   ExternalLink,
-  FileText,
   Github,
-  Layers,
   MapPin,
   Maximize2,
-  Radio,
   Sparkles,
   Terminal,
   Trophy,
-  Users,
 } from "lucide-react";
-import { ContactLink } from "@/components/site/ContactLink";
-import { ProjectOnePieceIcon, StrawHatDenDenMushi } from "./OnePieceArt";
+import { useContent } from "@/lib/content/ContentProvider";
+import { bold, useWording } from "@/lib/content/wording";
+import { logbookSpreads } from "./logbookPages";
+import { StrawHatDenDenMushi } from "./OnePieceArt";
+import { ProjectMark } from "./ProjectMark";
 import {
   ArmamentShineOverlay,
   ObservationFutureSightOverlay,
 } from "./HakiEffects";
 import {
-  BOARD_FILTERS,
+  boardFilters,
   BountyBoardContainer,
   CaptainLogbookContainer,
   DispatchDeskContainer,
@@ -44,19 +41,11 @@ import {
   PoneglyphSlab,
   SmallPoster,
   type BoardFilter,
-  type LogbookSpread,
 } from "./OnePieceContainers";
 import { NavigatorDesk } from "./NavigatorDesk";
 import { RubberScrollReveal } from "./RubberScroll";
 import { JungleGlade, ShipDeck, TownSquare } from "./SceneBackdrops";
 import {
-  BOUNTY_ERAS,
-  CREW_MATCHER_ROLES,
-  PORTFOLIO_CERTIFICATES,
-  PORTFOLIO_EVENTS,
-  PORTFOLIO_NOW_STATUS,
-  PORTFOLIO_PLANNED_TODOS,
-  PORTFOLIO_PROJECTS,
   type GearLevel,
   type PortfolioEvent,
   type PortfolioProject,
@@ -126,13 +115,15 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
   const INITIAL_VISIBLE_COUNT = 6;
   const PHONE_VISIBLE_COUNT = 4;
 
+  const { projects } = useContent();
+  const words = useWording("projects");
   // Sort Flagships first so the top row always showcases the strongest work
   const allProjects = useMemo(
     () =>
-      [...PORTFOLIO_PROJECTS].sort(
+      [...projects].sort(
         (a, b) => Number(b.isEmperorTier) - Number(a.isEmperorTier)
       ),
-    []
+    [projects]
   );
   const sortedProjects = useMemo(
     () =>
@@ -188,12 +179,10 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
         <RubberScrollReveal direction="up">
           <div data-dominion="" className="op-desk-note rubber-card gear-reactive-frame power-frame mb-10 flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7">
             <Title className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 lg:text-4xl">
-              Project Bounty Board
+              {words.heading}
             </Title>
             <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
-              Pinned builds from the Grand Line—flagships with architecture
-              snapshots and real impact metrics first, followed by the full crew
-              archive.
+              {bold(words.intro)}
             </p>
           </div>
         </RubberScrollReveal>
@@ -204,7 +193,7 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
           boardRef={boardRef}
           plaqueTitle={`WANTED BUILDS · ${sortedProjects.length} PINNED`}
           plaqueSubtitle="Pick any poster for architecture & code"
-          filterRail={BOARD_FILTERS.map((opt) => {
+          filterRail={boardFilters(allProjects).map((opt) => {
             const active = filter === opt;
             return (
               <button
@@ -320,7 +309,7 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
   );
 });
 
-const ProjectPosterItem = memo(function ProjectPosterItem({
+export const ProjectPosterItem = memo(function ProjectPosterItem({
   project,
   index,
   featured,
@@ -404,8 +393,8 @@ const ProjectPosterItem = memo(function ProjectPosterItem({
               : "border-[#1B1136] bg-[var(--poster-chip)]"
           }`}
         >
-          <ProjectOnePieceIcon
-            kind={project.kind}
+          <ProjectMark
+            project={project}
             className="h-8 w-8"
             isDark={armamentOn}
           />
@@ -550,32 +539,6 @@ const ProjectPosterItem = memo(function ProjectPosterItem({
    2. CAPTAIN'S LOGBOOK: ABOUT, EXPERIENCE & TECH STACK
    Replaces scattered status strips with a bound two-page Captain's Journal.
    ============================================================================ */
-const SKILL_GROUPS = [
-  {
-    area: "Frontend & UI",
-    items: ["Next.js", "React 19", "TypeScript", "Tailwind CSS", "Three.js"],
-  },
-  {
-    area: "Backend & Systems",
-    items: ["Node.js", "Laravel / PHP", "Java / JDBC", "PostgreSQL", "MySQL"],
-  },
-  {
-    area: "AI, Vision & Agents",
-    items: ["Gemini API", "OpenCV", "Python", "Agentic Workflows", "RAG"],
-  },
-  {
-    area: "Web3, Mobile & Security",
-    items: ["Flutter", "Polkadot / Ink!", "Firebase", "ISC2 CC", "Docker"],
-  },
-];
-
-const CREW_DARK_ROLE_COLORS: Record<string, string> = {
-  captain: "#FCA5A5",
-  swordsman: "#4ADE80",
-  navigator: "#FBBF24",
-  shipwright: "#38BDF8",
-};
-
 const DESKTOP_LOGBOOK_QUERY = "(min-width: 1024px)";
 
 function subscribeDesktopLogbook(onStoreChange: () => void) {
@@ -616,581 +579,12 @@ export const LogbookExperienceSection = memo(
       getDesktopLogbookServerSnapshot
     );
 
-    const spreads = useMemo<LogbookSpread[]>(() => {
-      const pageCardClass = armamentOn
-        ? "rounded-xl border-2 border-[#FBBF24]/35 bg-black/55"
-        : "rounded-xl border-2 border-border-subtle bg-surface/85";
-
-      const chipClass = armamentOn
-        ? "rounded-md border border-white/20 bg-black/60 px-2.5 py-1 font-mono text-xs font-bold text-white"
-        : "rounded-md border border-border-subtle bg-surface-alt px-2.5 py-1 font-mono text-xs font-bold text-ink";
-
-      const pageAccent = armamentOn
-        ? "text-[#FDE047]"
-        : "text-accent";
-      const pageInk = armamentOn
-        ? "text-white"
-        : "text-ink";
-      const pageMuted = armamentOn
-        ? "text-white/75"
-        : "text-muted";
-
-      if (!isDesktopLogbook) {
-        const pocketCardClass = armamentOn
-          ? "rounded-lg border border-[#FBBF24]/35 bg-black/55 sm:rounded-xl sm:border-2"
-          : "rounded-lg border border-border-subtle bg-surface/85 sm:rounded-xl sm:border-2";
-
-        const pocketChipClass = armamentOn
-          ? "rounded-md border border-white/20 bg-black/60 px-2 py-0.5 font-mono text-xs font-bold text-white"
-          : "rounded-md border border-border-subtle bg-surface-alt px-2 py-0.5 font-mono text-xs font-bold text-ink";
-
-        const dividerBorder = armamentOn
-          ? "border-white/20"
-          : "border-border-subtle";
-
-        return [
-          {
-            id: "bio",
-            tabLabel: "Bio",
-            leftPage: (
-              <div className="flex h-full flex-col justify-between gap-4">
-                <div>
-                  <div
-                    className={`flex items-center gap-2 font-mono text-xs font-extrabold uppercase tracking-wider ${pageAccent}`}
-                  >
-                    <BookOpen className="h-4 w-4 shrink-0" />
-                    Voyage Log · Manila, PH
-                  </div>
-                  <h3 className={`mt-1.5 font-display text-lg leading-snug font-extrabold sm:text-2xl ${pageInk}`}>
-                    From East Blue Fundamentals to Full-Stack AI
-                  </h3>
-                  <p className={`gear-scalable-copy mt-2 text-sm leading-relaxed sm:text-base ${pageMuted}`}>
-                    I&apos;m Reynard John Rabanal—a builder who loves turning
-                    ambitious ideas into shipped software, whether it&apos;s
-                    real-time computer vision, agentic web apps, or high-craft
-                    UI.
-                  </p>
-                  <p className={`gear-scalable-copy mt-2 text-sm leading-relaxed sm:text-base ${pageMuted}`}>
-                    BSIT student at PUP Sta. Mesa (1.18 GWA), GDG on Campus PUP
-                    developer, and full-stack builder shipping fast, reliable
-                    products.
-                  </p>
-
-                </div>
-
-                <div
-                  className={`flex flex-col items-start gap-2.5 border-t-2 border-dashed pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 ${dividerBorder}`}
-                >
-                  <ContactLink
-                    className="rubber-pill inline-flex min-h-11 items-center gap-2 rounded-xl border-2 border-border-ink bg-accent px-4 py-2 font-mono text-xs font-extrabold text-on-accent shadow-[3px_3px_0_var(--color-shadow-cel)]"
-                  >
-                    <FileText className="h-3.5 w-3.5" />
-                    Request my résumé
-                  </ContactLink>
-                  <span className={`inline-flex items-center gap-1.5 font-mono text-xs font-bold ${pageMuted}`}>
-                    <MapPin className={`h-3.5 w-3.5 shrink-0 ${pageAccent}`} />
-                    {PORTFOLIO_NOW_STATUS.availability}
-                  </span>
-                </div>
-              </div>
-            ),
-          },
-          {
-            id: "journey",
-            tabLabel: "Journey",
-            leftPage: (
-              <div className="flex h-full flex-col gap-2.5 sm:gap-3">
-                <div
-                  className={`flex items-center gap-2 font-mono text-xs font-extrabold uppercase tracking-wider ${pageAccent}`}
-                >
-                  <MapPin className="h-4 w-4 shrink-0" />
-                  Experience Timeline
-                </div>
-                <ol
-                  className={`space-y-2 border-l-2 border-dashed pl-5 sm:grid sm:grid-cols-2 sm:gap-3 sm:space-y-0 sm:border-l-0 sm:pl-0 ${
-                    armamentOn
-                      ? "border-[#FBBF24]/55"
-                      : "border-accent/45"
-                  }`}
-                >
-                  {BOUNTY_ERAS.map((era) => (
-                    <li
-                      key={era.id}
-                      className={`relative sm:rounded-xl sm:border-2 sm:p-3.5 ${
-                        armamentOn
-                          ? "sm:border-[#FBBF24]/35 sm:bg-black/55"
-                          : "sm:border-border-subtle sm:bg-surface/85"
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`absolute -left-[29px] top-0.5 grid h-4 w-4 place-items-center rounded-full border-2 shadow-sm sm:hidden ${
-                          armamentOn
-                            ? "border-[#FBBF24] bg-black text-[#FDE047]"
-                            : "border-border-ink bg-surface text-accent"
-                        }`}
-                      >
-                        <MapPin className="h-2.5 w-2.5" />
-                      </span>
-                      <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                        <span className={`font-mono text-xs font-extrabold ${pageAccent}`}>
-                          {era.year}
-                        </span>
-                        <span className={`font-display text-sm leading-snug font-extrabold ${pageInk}`}>
-                          {era.role}
-                        </span>
-                      </div>
-                      <p className={`mt-0.5 text-sm leading-[1.3] ${pageMuted}`}>
-                        {era.milestone}
-                      </p>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            ),
-          },
-          {
-            id: "stack",
-            tabLabel: "Stack",
-            leftPage: (
-              <div className="flex h-full flex-col gap-2 sm:gap-3">
-                <div
-                  className={`flex items-center gap-2 font-mono text-xs font-extrabold uppercase tracking-wider ${pageAccent}`}
-                >
-                  <Layers className="h-4 w-4 shrink-0" />
-                  Core Tools &amp; Production Stack
-                </div>
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 sm:gap-3">
-                  {SKILL_GROUPS.map((group) => (
-                    <div key={group.area} className={`${pocketCardClass} px-2.5 py-1.5 sm:p-3.5`}>
-                      <div
-                        className={`font-mono text-xs font-extrabold uppercase ${
-                          armamentOn ? "text-[#FDE047]" : "text-ink"
-                        }`}
-                      >
-                        {group.area}
-                      </div>
-                      <div className="mt-1 flex flex-wrap gap-1 sm:mt-2 sm:gap-1.5">
-                        {group.items.map((item) => (
-                          <span key={item} className={pocketChipClass}>
-                            {item}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ),
-          },
-          {
-            id: "crew",
-            tabLabel: "Crew",
-            leftPage: (
-              <div className="flex h-full flex-col gap-2 sm:gap-3">
-                <div
-                  className={`flex items-center gap-2 font-mono text-xs font-extrabold uppercase tracking-wider ${pageAccent}`}
-                >
-                  <Users className="h-4 w-4 shrink-0" />
-                  How I Contribute on Any Crew
-                </div>
-                <div
-                  className={`divide-y divide-dashed sm:grid sm:grid-cols-2 sm:gap-3 sm:divide-y-0 ${
-                    armamentOn ? "divide-white/20" : "divide-border-subtle"
-                  }`}
-                >
-                  {CREW_MATCHER_ROLES.map((role) => {
-                    const badgeColor = armamentOn
-                      ? (CREW_DARK_ROLE_COLORS[role.id] ?? "#F59E0B")
-                      : role.color;
-                    return (
-                      <div
-                        key={role.id}
-                        className={`py-1.5 first:pt-0 last:pb-0 sm:rounded-xl sm:border-2 sm:p-3.5 sm:first:pt-3.5 sm:last:pb-3.5 ${
-                          armamentOn
-                            ? "sm:border-[#FBBF24]/35 sm:bg-black/55"
-                            : "sm:border-border-subtle sm:bg-surface/85"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 sm:flex-wrap sm:gap-y-0.5">
-                          <span className={`font-display text-sm leading-snug font-extrabold ${pageInk}`}>
-                            {role.title}
-                          </span>
-                          <span
-                            style={{
-                              borderColor: badgeColor,
-                              color: badgeColor,
-                            }}
-                            className="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-xs leading-none font-extrabold"
-                          >
-                            {role.character.split(" · ")[0]}
-                            <span className="max-sm:sr-only"> · {role.character.split(" · ")[1]}</span>
-                          </span>
-                        </div>
-                        <p className={`mt-1 text-sm leading-[1.3] ${pageMuted}`}>
-                          {role.focus}
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ),
-          },
-          {
-            id: "now",
-            tabLabel: "Now",
-            leftPage: (
-              <div className="flex h-full flex-col justify-between gap-2.5 sm:gap-4">
-                <div>
-                  <div
-                    className={`flex items-center gap-2 font-mono text-xs font-extrabold uppercase tracking-wider ${pageAccent}`}
-                  >
-                    <Radio className="h-4 w-4 shrink-0" />
-                    Live Ship Vitals
-                  </div>
-                  <div className="mt-1.5 grid grid-cols-2 gap-1.5 sm:mt-2.5 sm:gap-3">
-                    <div className={`${pocketCardClass} px-2 py-1.5 sm:p-3`}>
-                      <div className={`font-mono text-xs font-bold uppercase ${pageMuted}`}>
-                        Currently Building
-                      </div>
-                      <div className={`mt-0.5 font-display text-sm leading-tight font-extrabold ${pageInk}`}>
-                        {PORTFOLIO_NOW_STATUS.building}
-                      </div>
-                    </div>
-                    <div className={`${pocketCardClass} px-2 py-1.5 sm:p-3`}>
-                      <div className={`font-mono text-xs font-bold uppercase ${pageMuted}`}>
-                        Home Port
-                      </div>
-                      <div className={`mt-0.5 font-display text-sm leading-tight font-extrabold ${pageInk}`}>
-                        {PORTFOLIO_NOW_STATUS.location}
-                      </div>
-                    </div>
-                    <div className={`${pocketCardClass} px-2 py-1.5 sm:p-3`}>
-                      <div className={`font-mono text-xs font-bold uppercase ${pageMuted}`}>
-                        Availability
-                      </div>
-                      <div className={`mt-0.5 font-display text-sm leading-tight font-extrabold ${pageAccent}`}>
-                        {PORTFOLIO_NOW_STATUS.availability}
-                      </div>
-                    </div>
-                    <div className={`${pocketCardClass} px-2 py-1.5 sm:p-3`}>
-                      <div className={`font-mono text-xs font-bold uppercase ${pageMuted}`}>
-                        On Repeat
-                      </div>
-                      <div className={`mt-0.5 font-display text-sm leading-tight font-extrabold ${pageInk}`}>
-                        {PORTFOLIO_NOW_STATUS.listening}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div
-                  className={`border-t-2 border-dashed pt-2.5 sm:rounded-xl sm:border-2 sm:p-3.5 ${
-                    armamentOn
-                      ? "border-[#FBBF24]/40 sm:bg-black/50"
-                      : "border-border-subtle sm:bg-surface/70"
-                  }`}
-                >
-                  <div
-                    className={`flex items-center gap-2 font-mono text-xs font-extrabold uppercase ${pageAccent}`}
-                  >
-                    <Compass className="h-3.5 w-3.5 shrink-0" />
-                    Next Up on Deck
-                  </div>
-                  <ul className="mt-1.5 space-y-1.5 sm:mt-2.5 sm:grid sm:grid-cols-2 sm:gap-3 sm:space-y-0">
-                    {PORTFOLIO_PLANNED_TODOS.slice(0, 4).map((todo) => (
-                      <li key={todo.id} className="space-y-0.5">
-                        <div className={`text-sm leading-snug font-bold ${pageInk}`}>
-                          {todo.title}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <div
-                            className={`h-1.5 flex-1 overflow-hidden rounded-full ${
-                              armamentOn ? "bg-[#2A1B47]" : "bg-surface-alt"
-                            }`}
-                          >
-                            <div
-                              style={{ width: `${todo.progressPct}%` }}
-                              className={`h-full rounded-full ${
-                                armamentOn ? "bg-[#F59E0B]" : "bg-accent"
-                              }`}
-                            />
-                          </div>
-                          <span className={`shrink-0 font-mono text-xs font-bold ${pageMuted}`}>
-                            {todo.progressPct}% · {todo.targetWindow}
-                          </span>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            ),
-          },
-        ];
-      }
-
-      return [
-        {
-          id: "bio-stack",
-          tabLabel: "01–02 · Bio & Stack",
-          leftPage: (
-            <div className="flex h-full flex-col justify-between gap-6">
-              <div>
-                <div
-                  className={`flex items-center gap-2 font-mono text-xs font-extrabold uppercase tracking-wider ${pageAccent}`}
-                >
-                  <BookOpen className="h-4 w-4" />
-                  Voyage Log · Manila, PH
-                </div>
-                <h3 className={`mt-2 font-display text-2xl font-extrabold ${pageInk}`}>
-                  From East Blue Fundamentals to Full-Stack AI
-                </h3>
-                <p className={`gear-scalable-copy mt-2.5 text-sm leading-relaxed ${pageMuted}`}>
-                  I&apos;m Reynard John Rabanal—a builder who loves turning
-                  ambitious ideas into shipped software, whether it&apos;s
-                  real-time computer vision, agentic web apps, or high-craft
-                  UI.
-                </p>
-
-                {/* Grand Line Voyage Timeline with Location Pins */}
-                <ol
-                  className={`mt-6 space-y-5 border-l-2 border-dashed pl-6 ${
-                    armamentOn
-                      ? "border-[#FBBF24]/55"
-                      : "border-accent/45"
-                  }`}
-                >
-                  {BOUNTY_ERAS.map((era) => (
-                    <li key={era.id} className="relative">
-                      <span
-                        aria-hidden="true"
-                        className={`absolute -left-[35px] top-0.5 grid h-5 w-5 place-items-center rounded-full border-2 shadow-sm ${
-                          armamentOn
-                            ? "border-[#FBBF24] bg-black text-[#FDE047]"
-                            : "border-border-ink bg-surface text-accent"
-                        }`}
-                      >
-                        <MapPin className="h-3 w-3" />
-                      </span>
-                      <div className="flex flex-wrap items-baseline gap-2">
-                        <span className={`font-mono text-xs font-extrabold ${pageAccent}`}>
-                          {era.year}
-                        </span>
-                        <span className={`font-display text-sm font-extrabold ${pageInk}`}>
-                          {era.role}
-                        </span>
-                      </div>
-                      <p className={`mt-1 text-xs leading-relaxed ${pageMuted}`}>
-                        {era.milestone}
-                      </p>
-                    </li>
-                  ))}
-                </ol>
-
-              </div>
-
-              <div
-                className={`flex flex-wrap items-center gap-3 border-t-2 border-dashed pt-4 ${
-                  armamentOn
-                    ? "border-white/20"
-                    : "border-border-subtle"
-                }`}
-              >
-                <ContactLink
-                  className={`rubber-pill inline-flex items-center gap-2 rounded-xl border-2 px-4 py-2 font-mono text-xs font-extrabold ${
-                    "border-border-ink bg-accent text-on-accent shadow-[3px_3px_0_var(--color-shadow-cel)]"
-                  }`}
-                >
-                  <FileText className="h-3.5 w-3.5" />
-                  Request my résumé
-                </ContactLink>
-                <span className={`inline-flex items-center gap-1.5 font-mono text-xs font-bold ${pageMuted}`}>
-                  <MapPin className={`h-3.5 w-3.5 ${pageAccent}`} />
-                  {PORTFOLIO_NOW_STATUS.availability}
-                </span>
-              </div>
-            </div>
-          ),
-          rightPage: (
-            <div className="flex h-full flex-col justify-between gap-6">
-              <div>
-                <div
-                  className={`flex items-center gap-2 font-mono text-xs font-extrabold uppercase tracking-wider ${pageAccent}`}
-                >
-                  <Layers className="h-4 w-4" />
-                  Ship&apos;s Inventory · Tech Stack
-                </div>
-                <h3 className={`mt-2 font-display text-2xl font-extrabold ${pageInk}`}>
-                  Core Tools &amp; Production Stack
-                </h3>
-                <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  {SKILL_GROUPS.map((group) => (
-                    <div key={group.area} className={`${pageCardClass} p-4`}>
-                      <div
-                        className={`font-mono text-xs font-extrabold uppercase ${
-                          armamentOn
-                            ? "text-[#FDE047]"
-                            : "text-ink"
-                        }`}
-                      >
-                        {group.area}
-                      </div>
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        {group.items.map((item) => (
-                          <span key={item} className={chipClass}>
-                            {item}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ),
-        },
-        {
-          id: "crew-vitals",
-          tabLabel: "03–04 · Crew & Vitals",
-          leftPage: (
-            <div className="flex h-full flex-col gap-4">
-              <div
-                className={`flex items-center gap-2 font-mono text-xs font-extrabold uppercase tracking-wider ${pageAccent}`}
-              >
-                <Users className="h-4 w-4" />
-                Crew Roles &amp; Engineering Focus
-              </div>
-              <h3 className={`font-display text-2xl font-extrabold ${pageInk}`}>
-                How I Contribute on Any Crew
-              </h3>
-              <div className="grid grid-cols-1 gap-3">
-                {CREW_MATCHER_ROLES.map((role) => {
-                  const badgeColor =
-                    armamentOn
-                      ? (CREW_DARK_ROLE_COLORS[role.id] ?? "#F59E0B")
-                      : role.color;
-                  return (
-                    <div key={role.id} className={`${pageCardClass} p-3.5`}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className={`font-display text-sm font-extrabold ${pageInk}`}>
-                          {role.title}
-                        </span>
-                        <span
-                          style={{
-                            borderColor: badgeColor,
-                            color: badgeColor,
-                          }}
-                          className="rounded-md border px-2 py-0.5 font-mono text-[11px] font-extrabold"
-                        >
-                          {role.character}
-                        </span>
-                      </div>
-                      <p className={`mt-1.5 text-xs leading-relaxed ${pageMuted}`}>
-                        {role.focus}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ),
-          rightPage: (
-            <div className="flex h-full flex-col justify-between gap-6">
-              <div>
-                <div
-                  className={`flex items-center gap-2 font-mono text-xs font-extrabold uppercase tracking-wider ${pageAccent}`}
-                >
-                  <Radio className="h-4 w-4" />
-                  Live Ship Vitals
-                </div>
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className={`${pageCardClass} p-3`}>
-                    <div className={`font-mono text-[11px] font-bold uppercase ${pageMuted}`}>
-                      Currently Building
-                    </div>
-                    <div className={`mt-1 font-display text-sm font-extrabold ${pageInk}`}>
-                      {PORTFOLIO_NOW_STATUS.building}
-                    </div>
-                  </div>
-                  <div className={`${pageCardClass} p-3`}>
-                    <div className={`font-mono text-[11px] font-bold uppercase ${pageMuted}`}>
-                      Home Port
-                    </div>
-                    <div className={`mt-1 font-display text-sm font-extrabold ${pageInk}`}>
-                      {PORTFOLIO_NOW_STATUS.location}
-                    </div>
-                  </div>
-                  <div className={`${pageCardClass} p-3`}>
-                    <div className={`font-mono text-[11px] font-bold uppercase ${pageMuted}`}>
-                      Availability
-                    </div>
-                    <div className={`mt-1 font-display text-sm font-extrabold ${pageAccent}`}>
-                      {PORTFOLIO_NOW_STATUS.availability}
-                    </div>
-                  </div>
-                  <div className={`${pageCardClass} p-3`}>
-                    <div className={`font-mono text-[11px] font-bold uppercase ${pageMuted}`}>
-                      On Repeat
-                    </div>
-                    <div className={`mt-1 font-display text-sm font-extrabold ${pageInk}`}>
-                      {PORTFOLIO_NOW_STATUS.listening}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Upcoming Roadmap Goals with Progress */}
-              <div
-                className={`rounded-xl border-2 border-dashed p-4 ${
-                  armamentOn
-                    ? "border-[#FBBF24]/40 bg-black/50"
-                    : "border-border-subtle bg-surface/70"
-                }`}
-              >
-                <div
-                  className={`flex items-center gap-2 font-mono text-xs font-extrabold uppercase ${pageAccent}`}
-                >
-                  <Compass className="h-3.5 w-3.5" />
-                  Next Up on Deck
-                </div>
-                <ul className="mt-3 space-y-3">
-                  {PORTFOLIO_PLANNED_TODOS.slice(0, 4).map((todo) => (
-                    <li key={todo.id} className="space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className={`font-bold ${pageInk}`}>
-                          {todo.title}
-                        </span>
-                        <span className={`shrink-0 font-mono text-[11px] font-bold ${pageMuted}`}>
-                          {todo.progressPct}% · {todo.targetWindow}
-                        </span>
-                      </div>
-                      <div
-                        className={`h-1.5 w-full overflow-hidden rounded-full ${
-                          armamentOn
-                            ? "bg-[#2A1B47]"
-                            : "bg-surface-alt"
-                        }`}
-                      >
-                        <div
-                          style={{ width: `${todo.progressPct}%` }}
-                          className={`h-full rounded-full ${
-                            armamentOn
-                              ? "bg-[#F59E0B]"
-                              : "bg-accent"
-                          }`}
-                        />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          ),
-        },
-      ];
-    }, [isDesktopLogbook, armamentOn, observationOn]);
+    const { logbook } = useContent();
+    const words = useWording("logbook");
+    const spreads = useMemo(
+      () => logbookSpreads(logbook, !isDesktopLogbook, armamentOn),
+      [logbook, isDesktopLogbook, armamentOn]
+    );
 
     return (
       <section
@@ -1206,11 +600,10 @@ export const LogbookExperienceSection = memo(
                 className="op-desk-note rubber-card gear-reactive-frame power-frame mb-1.5 flex flex-col gap-3 px-3 py-1 max-sm:[@media(max-height:719px)]:sr-only sm:mb-3 sm:px-5 sm:py-2.5 lg:mb-10 lg:flex-row lg:items-end lg:justify-between lg:gap-8 lg:px-7 lg:py-5"
               >
                 <h2 className="font-display text-lg leading-tight font-extrabold tracking-tight text-ink sm:text-2xl lg:shrink-0 lg:text-4xl">
-                  About, Experience &amp; Stack
+                  {words.heading}
                 </h2>
                 <p className="gear-scalable-copy hidden max-w-xl text-sm text-muted lg:block lg:text-base">
-                  BSIT student at PUP Sta. Mesa (1.18 GWA), GDG on Campus PUP
-                  developer, and full-stack builder shipping fast, reliable products.
+                  {bold(words.intro)}
                 </p>
               </div>
             </RubberScrollReveal>
@@ -1242,6 +635,133 @@ export const LogbookExperienceSection = memo(
     prev.obsBurstKey === next.obsBurstKey
 );
 
+/** One hackathon or event, carved on its own stone. */
+export const EventSlab = memo(function EventSlab({
+  ev,
+  build,
+  idx,
+  isDark,
+  armamentOn,
+  observationOn,
+  obsBurstKey,
+  onSelectEvent,
+  onSelectProject,
+  onHoverReadout,
+  onActionBurst,
+}: {
+  ev: PortfolioEvent;
+  /** The project that came out of it. */
+  build?: PortfolioProject;
+  idx: number;
+  isDark: boolean;
+  armamentOn: boolean;
+  observationOn: boolean;
+  obsBurstKey: number;
+  onSelectEvent: (ev: PortfolioEvent) => void;
+  onSelectProject: (project: PortfolioProject) => void;
+  onHoverReadout?: (text: string) => void;
+  onActionBurst?: (
+    el: Element | null,
+    variant?: "armament" | "dawn" | "eclipse" | "observation"
+  ) => void;
+}) {
+  return (
+    <PoneglyphSlab
+      isDark={isDark}
+      decipherDelayMs={250 + (idx % 2) * 120}
+      glyphSeed={idx + 1}
+      sideFace={idx % 2 === 0 ? "right" : "left"}
+      armamentOn={armamentOn}
+      observationOn={observationOn}
+      obsBurstKey={obsBurstKey}
+    >
+      {/* Title First with Luminous Carved Gold Highlight Bar */}
+      <div className="border-l-[4px] border-[#F59E0B] pl-3.5">
+        <h3 className="font-display text-2xl font-extrabold leading-tight tracking-tight text-white drop-shadow-[0_2px_10px_rgba(245,158,11,0.28)]">
+          {ev.title}
+        </h3>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs font-bold">
+          <span className="inline-flex items-center gap-1.5 text-[#FDE047]">
+            <Trophy className="h-3.5 w-3.5 shrink-0" />
+            {ev.placement}
+          </span>
+          <span className="text-white/35">·</span>
+          <span className="inline-flex items-center gap-1.5 text-[#C4B5FD]">
+            <Calendar className="h-3.5 w-3.5 shrink-0" />
+            {ev.date}
+          </span>
+        </div>
+        <div className="mt-1 inline-flex items-center gap-1.5 font-mono text-xs font-medium text-[#DDD6FE]/85">
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-[#C084FC]" />
+          {ev.location}
+        </div>
+      </div>
+
+      <p className="gear-scalable-copy mt-4 flex-1 text-sm leading-relaxed text-[#E9E2F8]">
+        {ev.summary}
+      </p>
+
+
+      {/* Event Tech Stack */}
+      <div className="mt-4 flex flex-wrap gap-1.5">
+        {ev.stack.slice(0, 4).map((tech) => (
+          <span
+            key={tech}
+            className={`rounded border px-2 py-0.5 font-mono text-xs font-bold ${
+              armamentOn
+                ? "border-white/25 bg-black/55 text-white"
+                : "border-white/15 bg-white/8 text-[#E9DFFC]"
+            }`}
+          >
+            {tech}
+          </span>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-3.5">
+        <button
+          type="button"
+          onMouseEnter={() =>
+            onHoverReadout?.(`${ev.title} · ${ev.placement}`)
+          }
+          onMouseLeave={() => onHoverReadout?.("OBSERVATION · X-RAY INVERT")}
+          onClick={(e) => {
+            const cardEl =
+              e.currentTarget.closest("[data-dominion]") ?? e.currentTarget;
+            if (armamentOn) {
+              fireArmamentClang(cardEl, "BUSOSHOKU KOKA!");
+            }
+            onActionBurst?.(
+              cardEl,
+              armamentOn
+                ? "armament"
+                : observationOn
+                  ? "observation"
+                  : isDark
+                    ? "eclipse"
+                    : "dawn"
+            );
+            onSelectEvent(ev);
+          }}
+          className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 font-mono text-[13px] font-extrabold text-[#F59E0B] hover:underline"
+        >
+          View Details <ArrowUpRight className="h-3.5 w-3.5" />
+        </button>
+
+        {build && (
+          <button
+            type="button"
+            onClick={() => onSelectProject(build)}
+            className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 font-mono text-xs font-bold text-[#C4B5FD] hover:text-white"
+          >
+            <Terminal className="h-3.5 w-3.5" /> See {build.title}
+          </button>
+        )}
+      </div>
+    </PoneglyphSlab>
+  );
+});
+
 /* ============================================================================
    3. CARVED ROAD PONEGLYPH EVENTS SECTION
    Upgrades Hackathon & Community cards into chiseled stone monoliths.
@@ -1272,6 +792,8 @@ export const PoneglyphEventsSection = memo(
       variant?: "armament" | "dawn" | "eclipse" | "observation"
     ) => void;
   }) {
+  const { hackathons, projects } = useContent();
+  const words = useWording("hackathons");
   return (
     <section
       id={sectionId}
@@ -1282,18 +804,17 @@ export const PoneglyphEventsSection = memo(
         <RubberScrollReveal direction="left">
           <div data-dominion="" className="op-desk-note rubber-card gear-reactive-frame power-frame mb-10 flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7">
             <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 lg:text-4xl">
-              Road Poneglyphs &amp; Events
+              {words.heading}
             </h2>
             <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
-              Carved milestones from hackathons, GDG on Campus PUP leadership, and
-              live build sprints.
+              {bold(words.intro)}
             </p>
           </div>
         </RubberScrollReveal>
 
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 md:gap-x-8 md:gap-y-12">
-          {PORTFOLIO_EVENTS.map((ev, idx) => {
-            const build = PORTFOLIO_PROJECTS.find((p) => p.id === ev.projectId);
+          {hackathons.map((ev, idx) => {
+            const build = projects.find((p) => p.id === ev.projectId);
             return (
             <RubberScrollReveal
               key={ev.id}
@@ -1301,99 +822,19 @@ export const PoneglyphEventsSection = memo(
               direction={idx % 2 === 0 ? "left" : "right"}
               className="h-full"
             >
-              <PoneglyphSlab
+              <EventSlab
+                ev={ev}
+                build={build}
+                idx={idx}
                 isDark={isDark}
-                decipherDelayMs={250 + (idx % 2) * 120}
-                glyphSeed={idx + 1}
-                sideFace={idx % 2 === 0 ? "right" : "left"}
                 armamentOn={armamentOn}
                 observationOn={observationOn}
                 obsBurstKey={obsBurstKey}
-              >
-                {/* Title First with Luminous Carved Gold Highlight Bar */}
-                <div className="border-l-[4px] border-[#F59E0B] pl-3.5">
-                  <h3 className="font-display text-2xl font-extrabold leading-tight tracking-tight text-white drop-shadow-[0_2px_10px_rgba(245,158,11,0.28)]">
-                    {ev.title}
-                  </h3>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs font-bold">
-                    <span className="inline-flex items-center gap-1.5 text-[#FDE047]">
-                      <Trophy className="h-3.5 w-3.5 shrink-0" />
-                      {ev.placement}
-                    </span>
-                    <span className="text-white/35">·</span>
-                    <span className="inline-flex items-center gap-1.5 text-[#C4B5FD]">
-                      <Calendar className="h-3.5 w-3.5 shrink-0" />
-                      {ev.date}
-                    </span>
-                  </div>
-                  <div className="mt-1 inline-flex items-center gap-1.5 font-mono text-xs font-medium text-[#DDD6FE]/85">
-                    <MapPin className="h-3.5 w-3.5 shrink-0 text-[#C084FC]" />
-                    {ev.location}
-                  </div>
-                </div>
-
-                <p className="gear-scalable-copy mt-4 flex-1 text-sm leading-relaxed text-[#E9E2F8]">
-                  {ev.summary}
-                </p>
-
-
-                {/* Event Tech Stack */}
-                <div className="mt-4 flex flex-wrap gap-1.5">
-                  {ev.stack.slice(0, 4).map((tech) => (
-                    <span
-                      key={tech}
-                      className={`rounded border px-2 py-0.5 font-mono text-xs font-bold ${
-                        armamentOn
-                          ? "border-white/25 bg-black/55 text-white"
-                          : "border-white/15 bg-white/8 text-[#E9DFFC]"
-                      }`}
-                    >
-                      {tech}
-                    </span>
-                  ))}
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-3.5">
-                  <button
-                    type="button"
-                    onMouseEnter={() =>
-                      onHoverReadout?.(`${ev.title} · ${ev.placement}`)
-                    }
-                    onMouseLeave={() => onHoverReadout?.("OBSERVATION · X-RAY INVERT")}
-                    onClick={(e) => {
-                      const cardEl =
-                        e.currentTarget.closest("[data-dominion]") ?? e.currentTarget;
-                      if (armamentOn) {
-                        fireArmamentClang(cardEl, "BUSOSHOKU KOKA!");
-                      }
-                      onActionBurst?.(
-                        cardEl,
-                        armamentOn
-                          ? "armament"
-                          : observationOn
-                            ? "observation"
-                            : isDark
-                              ? "eclipse"
-                              : "dawn"
-                      );
-                      onSelectEvent(ev);
-                    }}
-                    className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 font-mono text-[13px] font-extrabold text-[#F59E0B] hover:underline"
-                  >
-                    View Details <ArrowUpRight className="h-3.5 w-3.5" />
-                  </button>
-
-                  {build && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectProject(build)}
-                      className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 font-mono text-xs font-bold text-[#C4B5FD] hover:text-white"
-                    >
-                      <Terminal className="h-3.5 w-3.5" /> See {build.title}
-                    </button>
-                  )}
-                </div>
-              </PoneglyphSlab>
+                onSelectEvent={onSelectEvent}
+                onSelectProject={onSelectProject}
+                onHoverReadout={onHoverReadout}
+                onActionBurst={onActionBurst}
+              />
             </RubberScrollReveal>
             );
           })}
@@ -1437,6 +878,8 @@ export const MarineWarrantsCertsSection = memo(function MarineWarrantsCertsSecti
     variant?: "armament" | "dawn" | "eclipse" | "observation"
   ) => void;
 }) {
+  const { certificates } = useContent();
+  const words = useWording("certificates");
   const handlePicked = useCallback(
     (el: HTMLElement) => {
       const sheet = el.querySelector("[data-dominion]") ?? el;
@@ -1456,17 +899,16 @@ export const MarineWarrantsCertsSection = memo(function MarineWarrantsCertsSecti
         <RubberScrollReveal direction="up">
           <div data-dominion="" className="op-desk-note rubber-card gear-reactive-frame power-frame flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7">
             <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 lg:text-4xl">
-              Marine HQ Warrants &amp; Certs
+              {words.heading}
             </h2>
             <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
-              {PORTFOLIO_CERTIFICATES.length} credentials in one chest, led by the
-              accredited ISC2 Certified in Cybersecurity. Pick one to read it.
+              {bold(words.intro.replaceAll("{count}", String(certificates.length)))}
             </p>
           </div>
         </RubberScrollReveal>
       </div>
       <TreasureVault
-        certs={PORTFOLIO_CERTIFICATES}
+        certs={certificates}
         isDark={isDark}
         armamentOn={armamentOn}
         observationOn={observationOn}
@@ -1499,6 +941,8 @@ export const DispatchDeskContactSection = memo(
     obsBurstKey?: number;
     onImpact?: (el: Element | null, label: string) => void;
   }) {
+    const details = useWording("details");
+    const words = useWording("contact");
     const [name, setName] = useState("");
     const [message, setMessage] = useState("");
     const [sent, setSent] = useState(false);
@@ -1519,7 +963,7 @@ export const DispatchDeskContactSection = memo(
       e.preventDefault();
       if (!name.trim() || !message.trim()) return;
       // There is no mail server behind this site, so the visitor's own email app sends it
-      window.location.href = `mailto:${PORTFOLIO_NOW_STATUS.email}?subject=${encodeURIComponent(
+      window.location.href = `mailto:${details.email}?subject=${encodeURIComponent(
         `Portfolio message from ${name.trim()}`
       )}&body=${encodeURIComponent(`${message.trim()}\n\n${name.trim()}`)}`;
       setSent(true);
@@ -1531,7 +975,7 @@ export const DispatchDeskContactSection = memo(
 
     const handleCopyEmail = (e: React.MouseEvent<HTMLButtonElement>) => {
       try {
-        navigator.clipboard?.writeText(PORTFOLIO_NOW_STATUS.email);
+        navigator.clipboard?.writeText(details.email);
       } catch {
         // ignore clipboard errors
       }
@@ -1553,11 +997,10 @@ export const DispatchDeskContactSection = memo(
         <RubberScrollReveal direction="up">
           <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
             <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 sm:text-4xl">
-              Call the Den Den Mushi
+              {words.heading}
             </h2>
             <p className="gear-scalable-copy max-w-xl text-[15px] text-muted sm:text-base">
-              Hiring for a full-stack or frontend role, or want to build
-              something together? Write to me.
+              {words.note}
             </p>
           </div>
         </RubberScrollReveal>
@@ -1606,7 +1049,7 @@ export const DispatchDeskContactSection = memo(
                     ) : (
                       <>
                         <Copy className="h-3.5 w-3.5" />{" "}
-                        {PORTFOLIO_NOW_STATUS.email}
+                        {details.email}
                       </>
                     )}
                   </button>
@@ -1649,14 +1092,14 @@ export const DispatchDeskContactSection = memo(
                     armamentOn ? "text-white" : "text-ink"
                   }`}
                 >
-                  Reynard John B. Rabanal
+                  {details.fullName}
                 </p>
                 <p
                   className={`mt-1 font-mono text-xs font-bold ${
                     armamentOn ? "text-[#C4B5FD]" : "text-muted"
                   }`}
                 >
-                  {PORTFOLIO_NOW_STATUS.availability}
+                  {details.availability}
                 </p>
                 </div>
               </div>
@@ -1689,10 +1132,10 @@ export const DispatchDeskContactSection = memo(
                       Press send in your email app and it reaches me directly. If
                       nothing opened, copy your message and email{" "}
                       <a
-                        href={`mailto:${PORTFOLIO_NOW_STATUS.email}`}
+                        href={`mailto:${details.email}`}
                         className="font-bold text-accent underline"
                       >
-                        {PORTFOLIO_NOW_STATUS.email}
+                        {details.email}
                       </a>
                       .
                     </p>
