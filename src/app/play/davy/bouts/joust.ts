@@ -13,6 +13,7 @@ export const lance = {
   quick: 3.1,
   /** Drive this long before contact. Under 200 ms, so a last switch is a guess and never an unfair reaction test. */
   lead: 0.15,
+  driveWindow: 1.2,
   perfect: 0.045,
   good: 0.09,
   /** After this the lance and shield stay where they are. Early enough that a shield cannot wait for a lance's last move and still cover it. */
@@ -120,7 +121,7 @@ export class Joust extends Bout {
         this.cue("shield", { side: r.side, power: want / 2 });
       }
     }
-    if (this.pressed(r.side, "a", 0.04) && r.drove === null && this.left < 1.2) {
+    if (this.pressed(r.side, "a", 0.04) && r.drove === null && this.left < lance.driveWindow) {
       r.drove = this.left;
       this.cue("drive", { side: r.side, text: this.judge(r) });
     }
