@@ -49,8 +49,9 @@ export function loadPrisonArt(campaign = false) {
     crown,
     props: load("props"),
     hardware: load("hardware"),
-    sailors: load("crew"),
-    masonry: load("stone"),
+    // Only the retired game draws these, and it paints flat stone when they are blank.
+    sailors: makeImage(),
+    masonry: makeImage(),
     chambers,
     ensureChamber(index: number) {
       const clamped = Math.max(0, Math.min(chamberSrcs.length - 1, index));
@@ -70,7 +71,7 @@ export function loadPrisonArt(campaign = false) {
   };
 
   // Wire onload notifications on eagerly loaded core sheets.
-  for (const img of [art.sunny, ...art.hero, art.keepers, art.dock, art.props, art.hardware, art.sailors, art.masonry]) {
+  for (const img of [art.sunny, ...art.hero, art.keepers, art.dock, art.props, art.hardware]) {
     attachOnLoad(img);
   }
   // Eagerly fetch chamber 0 (Anchorworks / Blugori) since it's the first arena.
