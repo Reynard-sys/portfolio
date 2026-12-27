@@ -1,4 +1,4 @@
-import type { Pen } from "../cel";
+import { loaded, type Pen } from "../cel";
 import { S } from "./taleArt";
 
 /**
@@ -55,7 +55,7 @@ export function flow(c: Pen, kind: Liquid, { left, right, y: level, bottom, t, s
   const img = liquidArt[sheet];
   if (right <= left) return;
   c.fillStyle = deep;
-  if (!img?.naturalWidth) {
+  if (!loaded(img)) {
     c.fillRect(left, level, right - left, bottom - level);
     return;
   }
