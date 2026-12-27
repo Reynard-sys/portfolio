@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePagePath } from "./usePagePath";
 import React, { useEffect, useRef, useState } from "react";
 import { PORTFOLIO_GEARS } from "@/components/portfolio/portfolioData";
 import { StrawHatIcon } from "./SiteMarks";
@@ -18,7 +18,7 @@ export const PowersDock = React.memo(function PowersDock({
   companionEnabled,
   onToggleCompanion,
 }: PowersProps) {
-  const pathname = usePathname();
+  const pathname = usePagePath();
   const pill = useRef<HTMLButtonElement>(null);
   const [aside, setAside] = useState(false);
   const gear = PORTFOLIO_GEARS.find((g) => g.level === gearMode);

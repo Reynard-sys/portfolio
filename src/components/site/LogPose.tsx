@@ -4,7 +4,7 @@ import { calm } from "@/lib/calm";
 import { useStage } from "@/lib/stages";
 import { prepareVoyage } from "./SeaCrossing";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePagePath } from "./usePagePath";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import s from "./LogPose.module.css";
 import type { LogPoseHandle } from "./logPoseScene";
@@ -24,7 +24,7 @@ const LEAP_MS = 520;
  * The islands are ordinary links, so it works without WebGL, a mouse or motion.
  */
 export function LogPose() {
-  const pathname = usePathname();
+  const pathname = usePagePath();
   const { isDark, setSail, setHoverReadout } = useSite();
   const { certificates } = useContent();
   const shown = useShown();

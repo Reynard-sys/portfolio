@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePagePath } from "./usePagePath";
 import React, { type ReactNode } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { DevilFruitThemeSwitch } from "@/components/DevilFruitThemeSwitch";
@@ -24,7 +24,7 @@ export const SiteHeader = React.memo(function SiteHeader({
   onToggleSound: () => void;
   powers: ReactNode;
 }) {
-  const pathname = usePathname();
+  const pathname = usePagePath();
   const { gearMode } = useSite();
   const audible = soundOn && audioState !== "waiting-gesture";
 
