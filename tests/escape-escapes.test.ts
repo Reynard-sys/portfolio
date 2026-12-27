@@ -229,14 +229,42 @@ test("Silk Soar only launches from the golden beams during an escape", () => {
   }
 });
 
-test("Blackbeard’s side room stays shut until the lift is won, and then the shaft is quiet", () => {
-  assert.ok(!reaches([7320, 16220], [6800, 13000]));
+test("the Vivre Card opens Blackbeard’s room and the chimney independently of the Cargo Lift", () => {
+  const card = world.items.find((i) => i.id === "Flame")!;
+  for (const route of ["locked", "skip", "fight"]) {
+    const g = new Run();
+    g.mark("Dash", "Climb", "Double", "Stretch", "Soar");
+    g.teleport(card.x, card.y);
+    g.enemies = [];
+    if (route !== "locked") g.step({ ...still, use: true });
+
+    for (let i = 0; i < 420 && !g.activeArena; i++) {
+      g.step({ ...still, dir: 1 });
+      assert.ok(g.onGround && !g.zone.escape && !g.venomActive);
+      if (route === "skip" && g.onSoarBeacon) break;
+    }
+    assert.equal(g.cell, "cell6B");
+    if (route === "locked") {
+      assert.match(g.prompt, /Locked.*Vivre Card/);
+      assert.ok(!g.activeArena);
+    } else if (route === "skip") {
+      for (let i = 0; i < 150 && !g.venomActive; i++)
+        g.step({ ...still, aim: -1, jump: i === 0, jumpHeld: true });
+      assert.ok(g.venomActive && !g.seen.has("clash"));
+    } else {
+      assert.equal(g.activeArena?.id, "clash");
+      assert.equal(g.zone.floor, world.zoneById.ace.floor);
+      assert.equal(g.wave, 1);
+    }
+  }
+});
+
+test("the Switchback is quiet once the lift is won", () => {
   const g = new Run();
   g.mark("Dash", "Climb", "Double", "Stretch", "Soar", "Flame", "clear:lift");
   g.teleport(7320, 11720 + 720);
   for (let i = 0; i < 10; i++) g.step(still);
   assert.equal(g.venomActive, false);
-  assert.ok(reaches([7320, 16220], [6800, 13000], [], [[7120, 12880, 80, 200]]));
 });
 
 test("nobody meets the Sphinx without Wall Climb", () => {

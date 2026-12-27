@@ -1012,7 +1012,7 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     c.lineWidth = 2.4;
     c.stroke();
     c.restore();
-    label(words, sg.x, sg.y - 46, color, 13, 230);
+    label(words, sg.x, sg.y - 46, color, 13, sg.reach);
   }
 
   // 6. Items (Den Den Mushi, Allies, Chests, Levers, Story, Hidden Meat/Haki)

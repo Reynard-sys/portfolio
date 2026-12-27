@@ -289,6 +289,7 @@ export type Signpost = {
   y: number;
   text: string;
   optional?: boolean;
+  reach?: number;
 };
 
 export type LandmarkKind =
@@ -650,8 +651,8 @@ function buildWorld(): WorldData {
   function cell(n: string | number, x: number, y: number) {
     item("cell", "cell" + n, x, y, "Den Den Mushi");
   }
-  function sign(x: number, y: number, text: string, optional = false) {
-    signs.push({ x, y, text, optional });
+  function sign(x: number, y: number, text: string, optional = false, reach = 230) {
+    signs.push({ x, y, text, optional, reach });
   }
   function foe(zoneId: string, kind: Kind, x: number, y: number) {
     enemies.push({ id: `e${++enemySeq}`, kind, x, y, zoneId });
@@ -1681,6 +1682,8 @@ function buildWorld(): WorldData {
   item("story", "Flame", 6120, 17200, "Vivre Card");
   cell("6B", 6520, 17200);
   sign(7560, 17132, "↑ Soar up the chimney");
+  // Both routes should be readable from the launch beam.
+  sign(7760, 17132, "Blackbeard’s Clash →", true, 400);
   foe("ace", "guard", 6960, 17200);
   foe("ace", "white", 7120, 17200);
   foe("ace", "wolf", 7040, 17200);
@@ -1688,32 +1691,30 @@ function buildWorld(): WorldData {
   haz(7560, 17200, "soar", 900, { w: 160, top: 16260 });
   gate(7200, 16400, 720, 64, "alert", { openWhen: ["Flame", "Soar"], look: "seal", label: "Red Alert Chimney Seal" });
 
-  // ACT II · the Lockdown Switchback
-  buildShaft(kit);
-
-  // 36. Blackbeard's Clash (optional mid-switchback vault!)
+  // 35. Blackbeard’s Clash. Walk past the chimney to fight before the venom rises.
   addZone({
     id: "clash",
     name: "Blackbeard’s Clash",
-    floor: 8,
+    floor: 7,
     scene: 7,
     biome: "eternal",
-    x: 6160,
-    y: 12520,
+    x: 7920,
+    y: 16640,
     w: 1040,
     h: 560,
     goal: "Defeat Blackbeard for the Dark Fruit (optional)",
-    flow: "west",
+    flow: "east",
     arenaId: "clash",
   });
-  item("chest", "Dark", 6440, 13080, "Dark", ["clear:clash"]);
+  doorway(7920, 16640, 17200, "eternal", { openWhen: ["Flame"], look: "seal", label: "Blackbeard’s Clash · check Ace’s Vivre Card" }, 80);
+  item("chest", "Dark", 8680, 17200, "Dark", ["clear:clash"]);
   arenas.push({
     id: "clash",
-    x: 6180,
-    y: 12520,
+    x: 8000,
+    y: 16640,
     w: 960,
     h: 560,
-    triggerX: 6760,
+    triggerX: 8380,
     waves: [
       ["shield", "wolf"],
       ["axe", "shield"],
@@ -1721,13 +1722,12 @@ function buildWorld(): WorldData {
       ["axe", "shield", "wolf"],
       ["teach"],
     ],
-    doors: [{ x: 7144, y: 12880, w: 32, h: 200 }],
+    doors: [{ x: 7944, y: 17040, w: 32, h: 160 }],
     clearMsg: "Blackbeard defeated!",
   });
 
-  // Shut for the whole climb, so nobody can wait out the venom in here. It opens once the lift is won
-  walls.push([7120, 12520, 80, 360, "eternal"]);
-  gate(7120, 12880, 80, 200, "alert", { openWhen: ["clear:lift"], look: "seal", label: "Blackbeard’s Clash · win the Cargo Lift first" });
+  // 36. ACT II · the Lockdown Switchback
+  buildShaft(kit);
 
   // 37. Security Landing & Physical Cargo Lift Shaft
   addZone({

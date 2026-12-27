@@ -496,7 +496,7 @@ test("no keeper is ever out of ideas, above it or beside it, near or far", () =>
 
 test("a pull slam draws in a grounded target once, but can be jumped or dashed", () => {
   for (const response of ["wait", "jump", "dash", "far"] as const) {
-    const { g, e } = duel("teach", ["Dash", "clear:lift"], response === "far" ? 470 : 330);
+    const { g, e } = duel("teach", ["Dash", "Flame"], response === "far" ? 470 : 330);
     const start = g.x;
     g.grace = 0;
     useMove(e, g, "pullSlam");
@@ -515,7 +515,7 @@ test("a pull slam draws in a grounded target once, but can be jumped or dashed",
 });
 
 test("Blackbeard locks the Black Hole warning to the floor and leaves room to escape", () => {
-  const { g, e } = duel("teach", ["clear:lift", "Dash"], 300);
+  const { g, e } = duel("teach", ["Flame", "Dash"], 300);
   g.grace = 0;
   e.hp = e.max / 2;
   step(g);
@@ -534,7 +534,7 @@ test("Blackbeard locks the Black Hole warning to the floor and leaves room to es
 
 test("Blackbeard releases darkness and three pieces of wreckage from his palm on either side", () => {
   for (const face of [-1, 1]) for (const act of ["darkShot", "liberation"]) {
-    const { g, e } = duel("teach", ["clear:lift"], 330);
+    const { g, e } = duel("teach", ["Flame"], 330);
     if (face > 0) [e.x, g.x] = [g.x, e.x];
     e.phase = 2;
     g.grace = 0;
@@ -562,7 +562,7 @@ test("Blackbeard releases darkness and three pieces of wreckage from his palm on
 });
 
 test("missing a charge into the wall knocks Blackbeard down before he gets back up", () => {
-  const { g, e } = duel("teach", ["clear:lift"], 280);
+  const { g, e } = duel("teach", ["Flame"], 280);
   g.invuln = 5;
   g.x = world.arenaById.clash.x + 40;
   e.x = g.x + 250;

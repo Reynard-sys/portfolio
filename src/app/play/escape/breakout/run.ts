@@ -620,7 +620,7 @@ export class Run {
       return this.zone.goal;
     }
     if (this.zone.id === "clash" && this.has("clear:clash"))
-      return this.has("Dark") ? "Return east to the lift" : "Claim the Dark Fruit on the west side";
+      return this.has("Dark") ? "Return west to the chimney" : "Claim the Dark Fruit on the east side";
     if (this.abyssActive) {
       return this.y <= 1040 && Math.abs(this.x - world.metrics.abyssSoarX) < 220
         ? "Up + Jump at the golden beacon, and keep holding Up"
@@ -641,7 +641,7 @@ export class Run {
     if (this.zone.id === "sanctuary" && this.has("Burst"))
       return "The tunnel east is open. It leads to the lowest floor";
     if (this.zone.id === "ace" && this.has("Flame"))
-      return "Climb the shaft above the cell";
+      return this.has("clear:clash") ? "Soar up the chimney" : "↑ Escape · Blackbeard (optional) →";
     return this.zone.goal;
   }
 
