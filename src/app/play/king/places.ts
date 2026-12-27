@@ -3,19 +3,19 @@ import {
 } from "@/components/portfolio/portfolioData";
 import type { IsleModel } from "./sim/types";
 
-/** One line on each place, and the dock keeper's portrait in /arcade/crew.webp. */
-export const PLACES: Record<IsleModel, { line: string; keeper?: { cell: number; name: string; talk: string } }> = {
-  dawn: { line: "Windmills, a good harbour, and the start of everything.", keeper: { cell: 3, name: "Harbour master", talk: "Every King leaves from somewhere. Might as well be here." } },
-  baratie: { line: "A restaurant with cannons. The soup is worth the fight.", keeper: { cell: 1, name: "Head cook", talk: "Shells Town eats lone ships. Find yourself a gunner first, up at Syrup Village." } },
+/** Port characters share their portraits with the character log. */
+export const PLACES: Record<IsleModel, { line: string; keeper?: { portrait: string; name: string; talk: string } }> = {
+  dawn: { line: "Windmills, a good harbour, and the start of everything.", keeper: { portrait: "makino", name: "Makino", talk: "I packed a little extra for the crossing. Bring me a good story when you come home." } },
+  baratie: { line: "A restaurant with cannons. The soup is worth the fight.", keeper: { portrait: "zeff", name: "Zeff", talk: "Finish your soup. Then go fetch that gunner Usopp from Syrup Village before you take on Morgan." } },
   syrup: { line: "A quiet village the cutters would not leave alone." },
   gaimon: { line: "Strange animals guard an old chest, and something that burns." },
   shells: { line: "The Navy's strongest wall in East Blue." },
-  twincape: { line: "Two lighthouses mark the way into Paradise.", keeper: { cell: 6, name: "Lighthouse keeper", talk: "Rammers ahead. When one points its nose at you, step aside and shoot its back." } },
+  twincape: { line: "Two lighthouses mark the way into Paradise.", keeper: { portrait: "crocus", name: "Crocus", talk: "Those rammers turn slower than Laboon. Let one charge, slip past and fire at its stern." } },
   drum: { line: "Snow all year, and the best doctor on the sea." },
   alabasta: { line: "Sand, pillars, and a storm that never left." },
-  water7: { line: "The city of shipwrights, built on water.", keeper: { cell: 4, name: "Dock foreman", talk: "Pretty ship. Want her to survive Enies Lobby? Bring coins." } },
+  water7: { line: "The city of shipwrights, built on water.", keeper: { portrait: "iceburg", name: "Iceburg", talk: "Hear that creak? Your ship’s telling you where she needs work. Let’s fix her up before Enies Lobby." } },
   enies: { line: "The island without night. Its doors hold Paradise shut." },
-  sabaody: { line: "Bubbles, mangroves, and the last safe harbour.", keeper: { cell: 12, name: "Coating master", talk: "Past here the sea itself will try to eat you. Watch the water." } },
+  sabaody: { line: "Bubbles, mangroves, and the last safe harbour.", keeper: { portrait: "rayleigh", name: "Silvers Rayleigh", talk: "The coating’s ready. Keep an eye on the water. Even a Sea King gives itself away before it strikes." } },
   thriller: { line: "A graveyard of ships with one musician still playing." },
   marineford: { line: "Navy headquarters. Five towers and an admiral." },
   wano: { line: "The Crown sits above the clouds. So does its owner." },

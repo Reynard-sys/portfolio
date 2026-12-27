@@ -120,7 +120,7 @@ export class DigScene extends Scene<Dig> {
       this.feet[s] = m.x;
       if (m.moving && gone < 40) {
         const was = Math.floor(this.stride[s] / 4);
-        this.stride[s] += gone / 15;
+        this.stride[s] += this.cast.stride(this.players[s], tall, gone);
         if (Math.floor(this.stride[s] / 4) !== was) {
           sound.play("step");
         }
@@ -267,7 +267,7 @@ export class DigScene extends Scene<Dig> {
     if (m.act === "dig" || m.act === "haul") this.ring(c, mx, m.y + 3, sat(m.t / (m.act === "dig" ? this.bout.digTime(s) : sand.haul)), m.act === "haul" ? gold : s ? blue : red);
     // Whose pirate is whose stays clear even when both are the same colour.
     else shape(c, null, 4, () => c.ellipse(mx, m.y + 2, 37, 10, 0, 0, 7), s ? blue : red);
-    this.cast.draw(c, this.players[s], cel, x, m.y + y, tall, { face, sx: 1 / h, sy: h, turn, tone: this.flash[s] > 0 ? paper : undefined });
+    this.cast.draw(c, this.players[s], cel, x, m.y + y, tall, { stride: this.stride[s], face, sx: 1 / h, sy: h, turn, tone: this.flash[s] > 0 ? paper : undefined });
     if (m.act === "dig")
       this.cast.prop(c, "shovel", mx + face * mix(30, 40, beat), m.y - mix(46, 24, beat), 62, { face: -face, turn: face * mix(-0.9, 0.5, beat) });
     if (m.act === "stun") for (let i = 0; i < 3; i++) {

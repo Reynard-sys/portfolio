@@ -1,3 +1,4 @@
+import { anchors } from "../core/anatomy";
 import type { Cue, Side } from "../core/bout";
 import { other } from "../core/bout";
 import { backdrop } from "../core/backdrop";
@@ -5,7 +6,7 @@ import type { CelName } from "../core/cast";
 import { Hud, Scene } from "../core/scene";
 import { ease, gold, ink, lettering, mix, paper, poly, red, sat, shape, wave } from "../core/stage";
 import { Height, Joust, JoustMind, Rider, lance } from "./joust";
-import { celFor, limb } from "./limbs";
+import { limb } from "./limbs";
 import { kit } from "./roster";
 
 const water = 432,
@@ -18,6 +19,7 @@ const rise = [134, 86, 36];
 const swell = { calm: 5, choppy: 17, wind: 9 };
 
 export class JoustScene extends Scene<Joust> {
+  private joints = [anchors(), anchors()];
   private aim = [rise[1], rise[1]];
   private cover = [0, 0];
   private coverAt = [rise[1], rise[1]];
@@ -178,16 +180,15 @@ export class JoustScene extends Scene<Joust> {
   }
 
   private cel(r: Rider, s: Side): CelName {
-    const id = this.players[s],
-      { bout } = this;
+    const { bout } = this;
     if (bout.verdict) return bout.verdict.winner === s ? "win" : "hurt";
     if (bout.phase === "after") {
       const foe = bout.men[other(s)].blow!;
       if (foe.points) return "hurt";
       if (r.blow?.points) return "win";
-      return celFor(id, r.blow?.blocked ? "brace" : "crouch");
+      return r.blow?.blocked ? "brace" : "crouch";
     }
-    return celFor(id, r.drove !== null ? "ram" : "crouch");
+    return r.drove !== null ? "ram" : "crouch";
   }
   private skiff(s: Side, front: boolean) {
     const { pen: c } = this.stage,
@@ -261,7 +262,7 @@ export class JoustScene extends Scene<Joust> {
       c.quadraticCurveTo(4, 25, 16, 0);
     });
     c.restore();
-    limb(c, this.players[s], this.x(s) - face * 10, deck - 74, hand.x - face * 16, hand.y + 2, { wide: 27, hand: "fist", bend: face * 16, sleeve: 0.5, flash: this.flash[s] > 0 });
+    limb(this.cast, c, this.players[s], ...this.joints[s].near, hand.x - face * 16, hand.y + 2, { wide: 27, bend: face * 16 });
   }
   private buckler(s: Side) {
     const { pen: c } = this.stage,
@@ -271,7 +272,7 @@ export class JoustScene extends Scene<Joust> {
     if (k < 0.08) return;
     const x = this.x(s) + face * (30 + 34 * k),
       y = deck - this.coverAt[s];
-    limb(c, this.players[s], this.x(s) + face * 8, deck - 72, x - face * 6, y, { wide: 24, hand: "fist", bend: face * -10, sleeve: 0.5 });
+    limb(this.cast, c, this.players[s], ...this.joints[s].far, x - face * 6, y, { wide: 24, bend: face * -10 });
     c.save();
     c.translate(x, y);
     c.scale((0.62 * k + 0.05) * face, k);
@@ -293,7 +294,7 @@ export class JoustScene extends Scene<Joust> {
     const struck = this.bout.phase === "after" && !!this.bout.men[other(s)].blow?.points,
       h = this.squash[s] * (1 + Math.sin(this.now * 3.2 + s) * 0.012);
     this.cast.draw(c, this.players[s], this.cel(r, s), x, y + 8, tall, {
-      face, sx: 1 / h, sy: h, turn: tilt + (struck ? -face * 0.3 * Math.max(0, 1 - t * 1.4) + Math.sin(t * 13) * 0.08 : face * 0.05 * this.thrust[s]),
+      anchors: this.joints[s], arms: this.bout.verdict || struck ? "both" : this.cover[s] >= 0.08 ? "none" : "far", face, sx: 1 / h, sy: h, turn: tilt + (struck ? -face * 0.3 * Math.max(0, 1 - t * 1.4) + Math.sin(t * 13) * 0.08 : face * 0.05 * this.thrust[s]),
       tone: this.flash[s] > 0 ? paper : undefined,
     });
     this.skiff(s, true);

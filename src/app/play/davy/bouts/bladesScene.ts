@@ -108,12 +108,7 @@ export class BladesScene extends Scene<Blades> {
   }
   private trail(side: Side) {
     const f = this.bout.men[side];
-    for (let i = 0; i < 3; i++) {
-      const x = f.x - f.dir * i * 26,
-        face = f.face;
-      this.fx.ghost(x, floor, 0.13 + i * 0.04, (c, k) =>
-        this.cast.draw(c, this.players[side], "coil", 0, 0, tall, { face, sx: k, sy: 0.7 + 0.3 * k, tone: side ? "#7fb7ff" : "#ffb09b" }));
-    }
+    this.fx.streaks(f.x - f.dir * 35, floor - 71, 6, f.dir > 0 ? Math.PI : 0, 76);
   }
 
   step(dt: number) {
@@ -122,11 +117,11 @@ export class BladesScene extends Scene<Blades> {
       this.squash[s] = ease(this.squash[s], 1, 13, dt);
       this.flash[s] = Math.max(0, this.flash[s] - dt);
       const f = this.bout.men[s],
-        moved = Math.abs(f.x - this.feet[s]);
+        moved = (f.x - this.feet[s])*f.face;
       this.feet[s] = f.x;
-      if (f.act === "walk" && moved < 40) {
+      if (f.act === "walk" && Math.abs(moved) < 40) {
         const before = Math.floor(this.stride[s] / 4);
-        this.stride[s] += moved / 21;
+        this.stride[s] += this.cast.stride(this.players[s], tall, moved);
         if (Math.floor(this.stride[s] / 4) !== before) this.sound.play("step");
       }
       // Fully wound heavy: one clear glint, so holding longer is a visible choice.
@@ -140,12 +135,12 @@ export class BladesScene extends Scene<Blades> {
 
   private cel(f: Fighter, s: Side): CelName {
     switch (f.act) {
-      case "walk": return f.dir > 0 ? runLoop[Math.floor(this.stride[s]) % 8] : idleLoop[Math.floor(this.stride[s]) % 4];
+      case "walk": return runLoop[((Math.floor(this.stride[s]) % 8)+8)%8];
       case "cut":
       case "chain": {
         const m = blade[f.act];
         const wind = m.wind + f.lag;
-        return f.t < wind * 0.5 ? "windup" : f.t < wind ? "coil" : f.t < wind + m.live + 0.04 ? "strike" : "follow";
+        return f.t < wind * 0.32 ? "windup" : f.t < wind - .048 ? "coil" : f.t < wind + m.live + 0.04 ? "strike" : "follow";
       }
       case "charge": return f.t < 0.24 ? "windup" : "coil";
       case "heavy": return f.t < blade.heavy.live + 0.1 ? "strike" : "follow";
@@ -176,12 +171,16 @@ export class BladesScene extends Scene<Blades> {
     else if (f.act === "down" && f.t < 0.24) {
       const k = f.t / 0.24;
       y -= Math.sin(k * Math.PI) * 70;
-      turn = -f.face * k * 1.2;
+      turn = -f.face * Math.sin(k * Math.PI) * .44;
     } else if (f.act === "stagger") turn = Math.sin(f.t * 14) * 0.05;
+    // Leave enough room for the two hats at clinch range. Both fighters
+    // still stand within a half-step of their simulation positions.
+    const gap = Math.abs(f.x - this.bout.men[other(s)].x);
+    x -= f.face * Math.max(0, 116 - gap) * 0.47 * sat((gap - 48) / 28);
     const h = this.squash[s] * sy;
     // Contact shadow: one flat shape, never a blur.
-    shape(c, "#0c10244d", 0, () => c.ellipse(f.x, floor + 3, 52 - (floor - y) * 0.2, 9, 0, 0, 7));
-    this.cast.draw(c, this.players[s], this.cel(f, s), x, y, tall, {
+    shape(c, "#0c10244d", 0, () => c.ellipse(x, floor + 3, 52 - (floor - y) * 0.2, 9, 0, 0, 7));
+    this.cast.draw(c, this.players[s], this.cel(f, s), x, y, tall, { sword: true, stride: this.stride[s],
       face: f.face, sx: 1 / h, sy: h, turn, tone: this.flash[s] > 0 ? paper : undefined,
     });
     // Warm-gold charge glint on the raised blade so both fighters can read heavy timing.

@@ -2,12 +2,12 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, CalendarDays, Flame, Flag, Shuffle, Skull, Swords, Trophy } from "lucide-react";
+import { ArrowLeft, ArrowRight, Flame, Shuffle, Skull, Swords, Trophy } from "lucide-react";
 import { entry, trialKeys, type Trial } from "./bouts/roster";
 import type { Match } from "./Arena";
 import { sound } from "./core/sound";
 import {
-  Cup, GOLDJAW, daily, dayOf, LEGS, Log, Streak, blankLog, colors, levels, manner, medalCount, pairs, pirates, pool, readLog, stats,
+  Cup, CHAMPION, daily, dayOf, LEGS, Log, Streak, blankLog, colors, levels, manner, medalCount, pairs, pirates, pool, readLog, stats,
   type Stat,
 } from "./tournament";
 import { Card, Figure, Medals, Prop, Stats, emblem } from "./ui";
@@ -70,7 +70,7 @@ export default function Davy() {
   const enter = (match: Match, from: From) => go({ at: "versus", match, from });
   const duel = (trial: Trial) => {
     const rivals = pool.filter((i) => i !== log.pirate);
-    const rival = log.level === 2 && log.pirate !== GOLDJAW && Math.random() < 0.25 ? GOLDJAW : rivals[Math.floor(Math.random() * rivals.length)];
+    const rival = log.level === 2 && log.pirate !== CHAMPION && Math.random() < 0.25 ? CHAMPION : rivals[Math.floor(Math.random() * rivals.length)];
     enter({ trial, player: log.pirate, rival, skill: levels[log.level].skill, temper: manner[rival], seed: fresh(), edge: [0, 0], note: levels[log.level].name }, "duel");
   };
   const streakMatch = (run: Streak): Match => ({
@@ -176,7 +176,7 @@ export default function Davy() {
         ) : view.at === "versus" && view.from !== "duel" ? <span /> : (
           <button onClick={back}><ArrowLeft size={18} /> {view.at === "after" && view.from === "duel" ? "All duels" : inCup ? "Leave run" : "Home"}</button>
         )}
-        <span className={s.brand}><Skull size={22} /> Davy Back Fight</span>
+        {view.at !== "home" && <span className={s.brand}><Skull size={22} /> Davy Back Fight</span>}
         <span className={s.tally} aria-label={`${medalCount(log)} of ${trialKeys.length * 3} medals`}><Trophy size={17} /> {medalCount(log)}/{trialKeys.length * 3}</span>
       </header>
       {leaving ? (
@@ -215,27 +215,39 @@ function Marks({ marks }: { marks: boolean[] }) {
 
 function Home({ log, sail, duels, streak, marks, today }: { log: Log; sail: () => void; duels: () => void; streak: () => void; marks: boolean[]; today: () => void }) {
   return (
-    <section className={s.home}>
-      <div className={s.title}>
-        <h1>Davy Back <em>Fight!</em></h1>
-        <p>Thirty one-on-one duels. Win, and you take a pirate from their crew. Lose, and they take one from yours.</p>
-        <div className={s.menu}>
-          <button className={s.hot} onClick={sail}><Flag size={20} /> <span><b>Tournament</b><small>Build a crew and beat Goldjaw</small></span></button>
-          <button onClick={today}><CalendarDays size={20} /> <span><b>Today&rsquo;s three</b><small>{marks.length > 2 ? "Done. Replay for practice" : "Same for everyone. First try counts"}</small></span><Marks marks={marks} /></button>
-          <button onClick={duels}><Swords size={20} /> <span><b>Quick duel</b><small>Pick any of the thirty</small></span></button>
-          <button onClick={streak}><Flame size={20} /> <span><b>Win streak</b><small>{log.streak ? `Your best is ${log.streak}` : "One loss ends it"}</small></span></button>
+    <section className={s.splash}>
+      <div className={s.clash} role="img" aria-label="Luffy and Reynard clash fists in the seaside arena">
+        <div className={s.sparks} aria-hidden="true">
+          {Array.from({ length: 12 }, (_, i) => (
+            <i key={i} style={{ rotate: `${i * 30 + 13}deg`, animationDelay: `-${(i * 7 % 12) * 0.17}s` }} />
+          ))}
         </div>
       </div>
-      <div className={s.lineup} aria-hidden="true">
-        {[6, 9, 0].map((id, i) => <Figure key={id} id={id} height={[290, 268, 320][i]} />)}
-        {[15, 4].map((id, i) => <Figure key={id} id={id} height={[372, 290][i]} flip />)}
+      <h1 className={s.wordmark}>Davy Back Fight!</h1>
+      <div className={s.modes} role="group" aria-label="Game mode">
+        <button onClick={sail}>
+          <Prop name="iTrophy" size={64} />
+          <span><b>Tournament</b><small>Take on Reynard</small></span>
+        </button>
+        <button onClick={today}>
+          <Prop name="iStars" size={64} />
+          <span><b>Today&rsquo;s three</b><small><Marks marks={marks} />{marks.length > 2 ? "Play again" : "First try counts"}</small></span>
+        </button>
+        <button onClick={duels}>
+          <Prop name="iSwords" size={64} />
+          <span><b>Quick duel</b><small>Pick any of {trialKeys.length} duels</small></span>
+        </button>
+        <button onClick={streak}>
+          <Prop name="iFuse" size={64} />
+          <span><b>Win streak</b><small>{log.streak ? `Best · ${log.streak}` : "One loss ends it"}</small></span>
+        </button>
       </div>
     </section>
   );
 }
 
 function Duels({ log, write, play }: { log: Log; write: (c: (l: Log) => Log) => void; play: (t: Trial) => void }) {
-  const hands = log.cups ? [...pool, GOLDJAW] : pool;
+  const hands = log.cups ? [...pool, CHAMPION] : pool;
   return (
     <section className={s.duels}>
       <aside className={s.you}>
@@ -296,7 +308,7 @@ function Versus({ match, known, fight }: { match: Match; known: boolean; fight: 
         <div className={s.plate}><strong>{pirates[match.player][0]}</strong><span>{stats[info.stat]} {pirates[match.player][info.stat]}</span></div>
       </div>
       <div className={s.half} data-side="1">
-        <Figure id={match.rival} height={match.rival === GOLDJAW ? 340 : 300} flip />
+        <Figure id={match.rival} height={match.rival === CHAMPION ? 340 : 300} flip />
         <div className={s.plate}><strong>{pirates[match.rival][0]}</strong><span>{stats[info.stat]} {pirates[match.rival][info.stat]}</span></div>
         <q>{manner[match.rival].says}</q>
       </div>
@@ -359,7 +371,7 @@ function Route({ cup }: { cup: Cup }) {
   return (
     <ol className={s.route} aria-label={`Match ${Math.min(cup.leg, LEGS) + 1} of ${LEGS + 1}`}>
       {Array.from({ length: LEGS + 1 }, (_, i) => (
-        <li key={i} data-state={i < cup.leg ? "past" : i === cup.leg ? "now" : "ahead"}>{i === LEGS ? <Portrait id={GOLDJAW} /> : i + 1}</li>
+        <li key={i} data-state={i < cup.leg ? "past" : i === cup.leg ? "now" : "ahead"}>{i === LEGS ? <Portrait id={CHAMPION} /> : i + 1}</li>
       ))}
     </ol>
   );
@@ -409,7 +421,7 @@ function Voyage({ cup, act, restart, home }: { cup: Cup; act: (change: (c: Cup) 
       {screen === "stake" && (
         <>
           <h1>Name your stake</h1>
-          <p>{cup.final ? "They fight for their freedom: +1 to every stat. Goldjaw fields every pirate you have lost. Beat one and they come home." : "They fight for their freedom: +1 to every stat. Lose the match and they join Goldjaw."}</p>
+          <p>{cup.final ? "They fight for their freedom: +1 to every stat. Reynard fields every pirate you have lost. Beat one and they come home." : "They fight for their freedom: +1 to every stat. Lose the match and they join Reynard."}</p>
           <div className={s.cards}>{cup.crew.map((id) => <Card key={id} id={id} onClick={() => act((c) => c.wager(id))} />)}</div>
         </>
       )}
@@ -430,7 +442,7 @@ function Voyage({ cup, act, restart, home }: { cup: Cup; act: (change: (c: Cup) 
         <>
           <Podium won={cup.won} player={cup.player} rival={cup.opponent} />
           <h1>{cup.finished ? (cup.won ? "Match won!" : "Match lost") : cup.won ? "Bout won!" : "Bout lost"}</h1>
-          <p>{cup.summary}{cup.won && cup.final && cup.opponent !== GOLDJAW && cup.crew.includes(cup.opponent) ? ` ${pirates[cup.opponent][0]} is back in your crew.` : ""}</p>
+          <p>{cup.summary}{cup.won && cup.final && cup.opponent !== CHAMPION && cup.crew.includes(cup.opponent) ? ` ${pirates[cup.opponent][0]} is back in your crew.` : ""}</p>
           <button className={s.hot} autoFocus onClick={() => act((c) => c.next())}>{!cup.finished ? "Next bout" : cup.final ? "See how it ends" : cup.won ? "Claim your prize" : "Pay the stake"} <ArrowRight size={18} /></button>
         </>
       )}
@@ -448,15 +460,15 @@ function Voyage({ cup, act, restart, home }: { cup: Cup; act: (change: (c: Cup) 
         <>
           <Figure id={cup.stake} height={240} pose="hurt" />
           <h1>{pirates[cup.stake][0]} leaves your crew</h1>
-          <p>{cup.crew.length ? "Goldjaw has them now. You will meet again in the final." : "That was your last pirate."}</p>
+          <p>{cup.crew.length ? "Reynard has them now. You will meet again in the final." : "That was your last pirate."}</p>
           <button className={s.hot} autoFocus onClick={() => act((c) => c.pay())}>{cup.crew.length ? "Sail on" : "End the run"} <ArrowRight size={18} /></button>
         </>
       )}
       {(screen === "won" || screen === "lost") && (
         <>
-          <div className={s.curtain}>{(cup.won ? cup.crew : [GOLDJAW, ...cup.lost]).slice(0, 6).map((id) => <Figure key={id} id={id} height={210} pose="win" />)}</div>
-          <h1>{cup.won ? "The sea is yours!" : cup.crew.length ? "Goldjaw keeps his crown" : "Your crew is gone"}</h1>
-          <p>{cup.wins} {cup.wins === 1 ? "bout" : "bouts"} won. {cup.lost.length ? `${cup.lost.length} ${cup.lost.length === 1 ? "pirate" : "pirates"} lost.` : "Nobody left behind."}{cup.won ? " Goldjaw will now fight for you in quick duels." : ""}</p>
+          <div className={s.curtain}>{(cup.won ? cup.crew : [CHAMPION, ...cup.lost]).slice(0, 6).map((id) => <Figure key={id} id={id} height={210} pose="win" />)}</div>
+          <h1>{cup.won ? "The sea is yours!" : cup.crew.length ? "Reynard keeps his crown" : "Your crew is gone"}</h1>
+          <p>{cup.wins} {cup.wins === 1 ? "bout" : "bouts"} won. {cup.lost.length ? `${cup.lost.length} ${cup.lost.length === 1 ? "pirate" : "pirates"} lost.` : "Nobody left behind."}{cup.won ? " Reynard will now fight for you in quick duels." : ""}</p>
           <div className={s.row}>
             <button className={s.hot} autoFocus onClick={restart}>Draft a new crew <ArrowRight size={18} /></button>
             <button onClick={home}>Home</button>

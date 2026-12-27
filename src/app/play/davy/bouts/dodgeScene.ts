@@ -101,7 +101,7 @@ export class DodgeScene extends Scene<Dodge> {
       this.feet[s] = m.at;
       if (m.act === "run" && moved < 40) {
         const before = Math.floor(this.stride[s] / 4);
-        this.stride[s] += moved / 20;
+        this.stride[s] += this.cast.stride(this.players[s], tall, moved);
         if (Math.floor(this.stride[s] / 4) !== before) this.sound.play("step");
       }
     }
@@ -302,7 +302,7 @@ export class DodgeScene extends Scene<Dodge> {
       spin = way * k * 5;
     } else shape(c, "#0c10244d", 0, () => c.ellipse(ground.x, ground.y + 2, 50 - m.lift * 0.16, 11 - m.lift * 0.03, 0, 0, 7));
     const blink = m.safe > 0 && m.act !== "hurt" && Math.sin(this.now * 34) > 0.35;
-    this.cast.draw(c, this.players[s], this.cel(m, s), x, y, tall, {
+    this.cast.draw(c, this.players[s], this.cel(m, s), x, y, tall, { stride: this.stride[s],
       face, sx: 1 / Math.sqrt(q), sy: q, turn: spin, tone: this.flash[s] > 0 || blink ? paper : undefined,
     });
     if (m.act === "out") return;

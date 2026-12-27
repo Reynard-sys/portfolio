@@ -5,7 +5,7 @@ import {
   along, angleTo, clamp, dist, keelDistance, lerp, random, segmentDistance, side, TAU, turnTo,
 } from "./math";
 import {
-  BOSSES, CREW, ENCOUNTERS, FORT_BOSS, FORTS, FRUITS, GIFTS, LOOT, REFITS, RELICS, REYNARD_MARKS, ROAD, RUMOURS,
+  BOSSES, CREW, ENCOUNTERS, FORT_BOSS, FORTS, FRUITS, GIFTS, LOOT, OPENING_LETTER, REFITS, RELICS, REYNARD_MARKS, ROAD, RUMOURS,
   type BossId, type CrewId, type Encounter, type RefitId, type RelicId,
 } from "./story";
 import { BUFFER, DASH, DIFFICULTY, FOES, GUARD, GUNS, HERO, TOKENS, TOUGHER, WILL, type Difficulty } from "./tuning";
@@ -32,7 +32,7 @@ export const IDLE: Controls = {
   x: 0, y: 0, aim: null, fire: false, dash: false, guard: false, fruit: false, ration: false,
 };
 export type Phase = "sail" | "intro" | "relic" | "port" | "sunk" | "won";
-export type Caption = { who: string; text: string; portrait: { sheet: "crew" | "bosses"; cell: number } | null; time: number };
+export type Caption = { who: string; text: string; portrait: string | null; time: number };
 /** A telegraph on the water and what happens when it lands. */
 export type Hazard = {
   mark: Telegraph;
@@ -152,7 +152,7 @@ export class Sea {
     if (!save) {
       this.hero.hp = this.hero.maxHp;
       this.visited.add("dawn");
-      this.say("Calla's letter", "“Three Navy strongholds. One crown. Meet me at sea, Captain.”");
+      this.say(OPENING_LETTER, "“Three Navy strongholds. One crown. Meet me at sea, Captain.”", CREW.gunner.portrait);
     }
   }
 
@@ -160,8 +160,8 @@ export class Sea {
   id() { return ++this.ids; }
   has(r: RelicId) { return this.relics.includes(r); }
   emit(e: SeaEvent) { this.events.push(e); }
-  say(who: string, text: string, sheet?: "crew" | "bosses", cell = 0) {
-    this.captions.push({ who, text, portrait: sheet ? { sheet, cell } : null, time: 2.4 + text.length * 0.045 });
+  say(who: string, text: string, portrait: string | null = null) {
+    this.captions.push({ who, text, portrait, time: 2.4 + text.length * 0.045 });
   }
   get seaId() { return seaAt(this.hero.x); }
   get speed() { return HERO.speed * (1 + 0.06 * (this.refits.sails ?? 0)); }
@@ -463,7 +463,7 @@ export class Sea {
     this.hazards = [];
     for (const o of this.foes) if (!o.dead && o !== f) { o.coins = 0; this.sink(o); }
     this.slow = 1.1;
-    this.say(BOSSES[id].name, BOSSES[id].fall, "bosses", BOSSES[id].portrait);
+    this.say(BOSSES[id].name, BOSSES[id].fall, BOSSES[id].portrait);
     if (id === "reynard") {
       this.emit({ type: "capture", isle: "wano", x: f.x, y: f.y });
       this.winWait = 4;
@@ -499,7 +499,7 @@ export class Sea {
     if (this.crew.includes(c)) return;
     this.crew.push(c);
     this.refresh();
-    this.say(CREW[c].name, CREW[c].line, "crew", CREW[c].portrait);
+    this.say(CREW[c].name, CREW[c].line, CREW[c].portrait);
   }
 
   /* ----------------------------------------------------------- Ports and saves */

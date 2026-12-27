@@ -1,5 +1,7 @@
 # King of the Seas: design
 
+[Character boards and portraits](king/characters.md)
+
 A 15 to 20 minute naval action adventure. Pick a ship and sail her through three seas, break three
 Navy strongholds, then take the crown from Captain Reynard.
 

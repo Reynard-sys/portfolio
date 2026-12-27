@@ -170,6 +170,7 @@ export class Runner {
     }
     stage.follow(focus, real, this.phase === "close" ? 4.5 : 7);
     stage.open();
+    scene.cast.frame(stage.pen, scene.now);
     scene.draw();
     stage.close();
     const age = scene.now - this.wordAt;

@@ -574,7 +574,7 @@ export class SliceScene extends Scene<Slice> {
       }
     }
 
-    this.cast.draw(c, this.players[s], this.cel(f, s), x, y, tall, {
+    this.cast.draw(c, this.players[s], this.cel(f, s), x, y, tall, { sword: true,
       face: f.face,
       sx: 1 / h,
       sy: h,

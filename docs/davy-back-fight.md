@@ -1,6 +1,6 @@
 # Davy Back Fight: design
 
-One-on-one pirate duels. Beat a rival crew's best, take one of their pirates, and sail on to Goldjaw.
+One-on-one pirate duels. Beat a rival crew's best, take one of their pirates, and sail on to Reynard.
 Lose, and one of yours goes the other way.
 
 ## Pillars
@@ -55,6 +55,22 @@ Thirty, ten to a stat. Each has its own argument; none is a reskin. 25 to 75 sec
 - Balance is measured by simulation: `tests/davy-balance.ts <keys> <games>`, and each bout has its own test in `tests/davy/`.
 
 - `bouts/lessons.ts`: three steps per bout. `Lesson.tsx` plays the real bout beside them, the first time each is met and from the pause menu.
+
+## Character art and movement
+
+The title screen pairs Luffy and Reynard in two AI-assisted illustrations based on their game portraits and the arena. The portrait and landscape compositions each have a fixed point where the fists meet. The sparks follow that point, and the lettering in `wordmark.svg` scales independently. Reduced motion disables the stamp, glints and sparks.
+
+The pirate picker, lessons and bouts share one renderer for the 18 starting fighters and unlockable Reynard. Each fighter has four AI-assisted head drawings based on the supplied references. The bodies use hand-authored Canvas paths. `core/costumes.ts` pairs each face with its skin and shadow colors. `core/wardrobe.ts` draws clothing and hems, and `core/limbArt.ts` draws tapered curves between joint positions. Each bent limb gets one outline, one fill and a continuous shadow clipped to its contour.
+
+To rebuild the face sheets and portraits, run this command from the project root with the numbered head plates in order. Keep `toque.svg` beside the script. It supplies Zeff’s pleated crown across all four expressions and his portrait. The extra 80 pixels above the chin-aligned cells leave the face scale unchanged.
+
+```sh
+node scripts/davy-art/faces.cjs /path/to/heads/*.png
+```
+
+`core/anatomy.ts` defines the pivots for each drawing. The rig places both ends of a limb on its targets, including when it is shortened by perspective. Iron Grip, Anchor Tug, Meat Marathon and Skiff Joust project the shoulder positions into the scene so the hands can hold a moving object.
+
+`core/motion.ts` defines each fighter’s stance, rhythm, stride, heel lift, reach and gesture. Use `Cast.stride` to convert travel on the stage to phase. Four units are one step and eight are a full cycle. The planted foot moves with the floor while the free foot swings through a cubic arc. Transitions carry the previous pose and a bounded amount of its velocity into the new action. Hips lead the wrist and blade. `core/costumes.ts` redraws the hair and cloth curves with delayed motion at the tips. Check the pivots and motion with `npx tsx --test tests/davy/cast.test.ts`.
 
 ## Smoothness
 

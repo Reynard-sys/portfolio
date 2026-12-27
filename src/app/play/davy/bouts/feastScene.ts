@@ -1,3 +1,4 @@
+import { anchors } from "../core/anatomy";
 import type { Cue, Side } from "../core/bout";
 import { other } from "../core/bout";
 import { backdrop } from "../core/backdrop";
@@ -5,7 +6,7 @@ import { Cast, CelName, idleLoop } from "../core/cast";
 import { Hud, Scene } from "../core/scene";
 import { ease, gold, ink, mix, paper, poly, red, sat, shape } from "../core/stage";
 import { Dish, Eater, Feast, FeastMind, menu, table } from "./feast";
-import { celFor, limb } from "./limbs";
+import { limb } from "./limbs";
 import { kit } from "./roster";
 
 const cx = 480,
@@ -21,6 +22,7 @@ const size: Record<Dish, number> = {
 const out = (k: number) => 1 - (1 - k) ** 3;
 
 export class FeastScene extends Scene<Feast> {
+  private joints = [anchors(), anchors()];
   private squash = [1, 1];
   private flash = [0, 0];
   private round = [0, 0];
@@ -45,9 +47,6 @@ export class FeastScene extends Scene<Feast> {
   }
   private mouth(s: Side) {
     return { x: this.seat(s) + this.face(s) * 46, y: floor - tall * 0.52 };
-  }
-  private shoulder(s: Side) {
-    return { x: this.seat(s) + this.face(s) * 14, y: floor - tall * 0.37 };
   }
   focus() {
     const w = this.far * 2 + 250;
@@ -204,7 +203,6 @@ export class FeastScene extends Scene<Feast> {
   }
 
   private cel(e: Eater, s: Side): CelName {
-    const id = this.players[s];
     const v = this.bout.verdict;
     if (v) return v.winner === s ? "win" : "hurt";
     switch (e.act) {
@@ -212,13 +210,13 @@ export class FeastScene extends Scene<Feast> {
       case "haul":
       case "slap":
       case "whiff":
-      case "clap": return celFor(id, "ram");
+      case "clap": return "ram";
       case "bang":
       case "stun":
       case "burn": return "hurt";
       default:
-        if (e.mouth) return celFor(id, "brace");
-        return this.bout.phase === "lid" ? celFor(id, "crouch") : celFor(id, "crouch") === "crouch" ? "crouch" : Cast.loop(idleLoop, this.now + s * 0.4, 5.5);
+        if (e.mouth) return "brace";
+        return "crouch";
     }
   }
   private eater(s: Side) {
@@ -249,7 +247,7 @@ export class FeastScene extends Scene<Feast> {
     const h = this.squash[s] * (1 + breathe),
       wide = 1 + 0.26 * this.round[s];
     const tone = this.flash[s] > 0 ? paper : this.soot[s] < 0.55 ? "#2b2838" : undefined;
-    this.cast.draw(c, this.players[s], this.cel(e, s), x, y, tall, { face, sx: wide / h, sy: h, turn, tone });
+    this.cast.draw(c, this.players[s], this.cel(e, s), x, y, tall, { anchors: this.joints[s], arms: e.mouth || ["reach", "haul", "slap", "whiff", "clap", "bang", "back", "stun"].includes(e.act) ? "far" : "both", face, sx: wide / h, sy: h, turn, tone });
   }
 
   /** Where the shared dish sits right now. */
@@ -265,13 +263,13 @@ export class FeastScene extends Scene<Feast> {
     const { pen: c } = this.stage,
       e = this.bout.men[s],
       face = this.face(s),
-      from = this.shoulder(s),
+      from = this.joints[s].near,
       id = this.players[s];
     const rest = { x: this.seat(s) + face * 74, y: top + 4 },
       goal = { x: cx - face * 30, y: top - 12 };
+    if (e.mouth) return;
     let x = rest.x,
       y = rest.y,
-      hand: "open" | "fist" = "open",
       bend = face * 16,
       show = false;
     if (e.act === "reach") {
@@ -283,7 +281,6 @@ export class FeastScene extends Scene<Feast> {
       const k = sat(e.t / Math.max(0.01, e.hold));
       x = mix(goal.x, rest.x, k);
       y = goal.y - Math.sin(k * Math.PI) * 10;
-      hand = "fist";
       show = true;
     } else if (e.act === "slap") {
       const k = sat(e.t / table.slap.wind);
@@ -302,8 +299,8 @@ export class FeastScene extends Scene<Feast> {
       }
     }
     if (e.act !== "whiff" && e.act !== "clap" && e.act !== "bang" && e.act !== "back" && e.act !== "stun" && show) this.hands[s] = { x, y };
-    if (!show) return;
-    limb(c, id, from.x, from.y, x, y, { bend, wide: 36, hand, sleeve: 0.46, flash: this.flash[s] > 0 });
+    if (!show && !["whiff","clap","bang","back","stun"].includes(e.act)) return;
+    limb(this.cast, c, id, ...from, x, y, { bend, wide: 36 });
     if (this.sore[s] > 0.15) {
       // A struck hand throbs: two flat red blobs and three marks.
       const r = 15 + Math.sin(this.now * 20) * 3;
@@ -438,10 +435,10 @@ export class FeastScene extends Scene<Feast> {
     if (e.mouth) {
       const k = Math.sqrt(sat(e.bites / this.helping[s])),
         bob = Math.sin(this.now * 19) * 3;
-      const x = at.x + face * 24,
-        y = at.y - 12 + bob;
+      const x = this.joints[s].mouth[0] + face * 12,
+        y = this.joints[s].mouth[1] + bob;
       this.cast.prop(c, e.mouth, x, y, size[e.mouth] * (0.36 + 0.4 * k), { face, turn: face * -0.12 });
-      limb(c, this.players[s], this.shoulder(s).x, this.shoulder(s).y + 20, x + face * 10, y + 24, { bend: face * -22, wide: 32, hand: "fist", sleeve: 0.5 });
+      limb(this.cast, c, this.players[s], ...this.joints[s].near, x + face * 10, y + 24, { bend: face * -22, wide: 32 });
     }
     if (e.act === "burn" && this.fire[s] < table.burn.chili) {
       // The head is thrown back, so the mouth is higher and further from the table.
