@@ -582,10 +582,18 @@ function getG4Buffers(w: number, h: number, portrait: number, workScale: number)
 
   const buffers = cachedG4Buffers;
   if (!buffers.pattern && g4SmokeTile?.complete && g4SmokeTile.naturalWidth) {
-    buffers.pattern = buffers.workCtx.createPattern(g4SmokeTile, "repeat");
     // Preserve the original tile density up to the 1280px reference width.
     const scale = (1 - 0.42 * portrait) * buffers.workScale * Math.max(1, w / 1280);
-    buffers.pattern?.setTransform(new DOMMatrix().scale(scale));
+    // Scaled once here: a pattern straight from the image is resampled on every fill.
+    const tile = document.createElement("canvas");
+    tile.width = Math.max(1, Math.round(g4SmokeTile.naturalWidth * scale));
+    tile.height = Math.max(1, Math.round(g4SmokeTile.naturalHeight * scale));
+    const tileCtx = tile.getContext("2d");
+    if (tileCtx) {
+      tileCtx.imageSmoothingQuality = "high";
+      tileCtx.drawImage(g4SmokeTile, 0, 0, tile.width, tile.height);
+      buffers.pattern = buffers.workCtx.createPattern(tile, "repeat");
+    }
   }
   return buffers;
 }

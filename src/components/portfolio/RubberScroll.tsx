@@ -48,6 +48,9 @@ export function Gear5ScrollStage({
   const visibleElasticNodesRef = useRef<Set<HTMLElement>>(new Set());
 
   const [bounceHint, setBounceHint] = useState<string | null>(null);
+  // Read by the scroll loop, so a new Gear never tears it down and measures the page mid-switch
+  const gearRef = useRef(gearMode);
+  gearRef.current = gearMode;
   const isGear5 = gearMode === 5;
   const isGear4 = gearMode === 4;
   const isGear2 = gearMode === 2;
@@ -95,7 +98,8 @@ export function Gear5ScrollStage({
     if (typeof window === "undefined") return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const isCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
-    const skipBaseSpring = (isCoarsePointer || isLowEndDevice()) && gearMode === 0;
+    const weakDevice = isCoarsePointer || isLowEndDevice();
+    const skipBaseSpring = () => weakDevice && gearRef.current === 0;
 
     let lastY = window.scrollY;
     let velocity = 0;
@@ -150,6 +154,7 @@ export function Gear5ScrollStage({
         return;
       }
 
+      const gearMode = gearRef.current;
       const mult =
         gearMode === 0
           ? 0.042
@@ -191,7 +196,7 @@ export function Gear5ScrollStage({
 
       // Apply transform directly ONLY to currently-visible reveal nodes (no inherited CSS vars!)
       // On coarse touch or low-end devices in Base mode (0), skip skew so native momentum scroll stays fluid.
-      if (!skipBaseSpring) {
+      if (!skipBaseSpring()) {
         const maxClamp = gearMode === 0 ? 1.6 : gearMode === 4 ? 7.5 : 5;
         const clampedSkew = Math.max(-maxClamp, Math.min(maxClamp, springSkew));
         const stretchFactor = gearMode === 0 ? 0.006 : gearMode === 4 ? 0.017 : 0.011;
@@ -226,7 +231,7 @@ export function Gear5ScrollStage({
       cachedChapterTops.forEach((top, i) => {
         if (top <= probe) next = i;
       });
-      if (scrolling && next !== current && !reduced && gearMode !== 0 && y > 120) {
+      if (scrolling && next !== current && !reduced && gearRef.current !== 0 && y > 120) {
         setBounceHint(SCROLL_OP_CALLOUTS[next % SCROLL_OP_CALLOUTS.length]);
         window.clearTimeout(hintTimer);
         hintTimer = window.setTimeout(() => setBounceHint(null), 600);
@@ -240,6 +245,7 @@ export function Gear5ScrollStage({
       lastY = y;
       velocity = Math.max(-55, Math.min(55, dy));
 
+      const gearMode = gearRef.current;
       if (!reduced && gearMode !== 0 && Math.abs(dy) > (gearMode === 2 ? 4 : 24)) {
         setSpeedLinesVisible(true);
       }
@@ -250,7 +256,7 @@ export function Gear5ScrollStage({
           updateScrollHud(true);
         });
       }
-      if (!reduced && (!skipBaseSpring || speedLinesOn)) {
+      if (!reduced && (!skipBaseSpring() || speedLinesOn)) {
         ensureSpringRunning();
       }
     };
@@ -289,7 +295,7 @@ export function Gear5ScrollStage({
       window.clearTimeout(hintTimer);
       clearElasticTransforms();
     };
-  }, [pageKey, gearMode]);
+  }, [pageKey]);
 
   return (
     <ElasticRegistryContext.Provider value={visibleElasticNodesRef}>

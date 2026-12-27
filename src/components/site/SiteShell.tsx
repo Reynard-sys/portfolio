@@ -26,6 +26,7 @@ import {
 import { fireGear5Pop } from "@/components/portfolio/sakugaHelpers";
 import type { DominionWave } from "@/components/portfolio/useDominion";
 import { useReliefTilt } from "@/components/portfolio/useReliefTilt";
+import { saveData, whenIdle } from "@/lib/calm";
 import { GEAR_ACTIVATION_DURATIONS } from "@/lib/perfConstants";
 import type { HakiActivation } from "@/lib/hakiActivationEffects";
 import {
@@ -194,6 +195,10 @@ export function SiteShell({ children }: { children: ReactNode }) {
 
   const [selectedProject, setSelectedProject] = useState<PortfolioProject | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<PortfolioEvent | null>(null);
+
+  // On stage before anyone picks a power: React holds a lazy component back the first time it shows
+  const [powersReady, setPowersReady] = useState(false);
+  useEffect(() => (saveData() ? undefined : whenIdle(() => setPowersReady(true), 3000)), []);
 
   // Another impact (e.g. a Gear change) can interrupt the cut before its reveal.
   const revealed = hakiReady || (impact.variant !== "pulse" && impact.variant !== "ink");
@@ -386,7 +391,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
     <SiteContext.Provider value={context}>
       <Gear5ScrollStage gearMode={gearMode} gearBurst={gearBurst} activeHaki={activeHaki} pageKey={pathname}>
         {conquerorOn && <DominionOverlay enabled={conquerorOn} wave={wave} />}
-        {impact.tick > 0 && (
+        {(powersReady || impact.tick > 0) && (
           <ConquerorImpactOverlay
             tick={impact.tick}
             label={impact.label}

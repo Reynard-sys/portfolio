@@ -1,5 +1,6 @@
 "use client";
 
+import { saveData, whenIdle } from "@/lib/calm";
 import { useWording } from "@/lib/content/wording";
 import React, { useEffect, useRef, useState } from "react";
 import { Flame, Zap } from "lucide-react";
@@ -74,8 +75,8 @@ function PortraitImageStack({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const xrayImgRef = useRef<HTMLImageElement | null>(null);
-  // Lazy-mount the Armament portrait layer only once Armament Haki is toggled ON
-  // so initial page load never fetches/decodes unused portrait variants.
+  // Mounted once the page is idle (or on the first Armament), so the initial load never
+  // fetches the other portraits and the first power never waits for one.
   const [armamentMounted, setArmamentMounted] = useState(armamentOn);
 
   useEffect(() => {
@@ -89,6 +90,21 @@ function PortraitImageStack({
   const observationSrc = baseIsGear5
     ? own.gear5Observation || PORTRAIT_GEAR5_OBSERVATION
     : own.portraitObservation || PORTRAIT_DEFAULT_OBSERVATION;
+
+  const gear5Src = own.gear5 || PORTRAIT_GEAR5;
+  const warmed = useRef<HTMLImageElement[]>([]);
+  useEffect(() => {
+    if (saveData()) return;
+    return whenIdle(() => {
+      setArmamentMounted(true);
+      warmed.current = [gear5Src, own.gear5Armament || PORTRAIT_GEAR5_ARMAMENT, observationSrc].map((src) => {
+        const img = new Image();
+        img.src = src;
+        img.decode().catch(() => {});
+        return img;
+      });
+    }, 3000);
+  }, [gear5Src, own.gear5Armament, observationSrc]);
 
   useEffect(() => {
     const img = xrayImgRef.current;
@@ -255,7 +271,7 @@ function PortraitImageStack({
       {/* Base Layer: Default or Gear 5 Portrait */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={baseIsGear5 ? own.gear5 || PORTRAIT_GEAR5 : own.portrait || PORTRAIT_DEFAULT}
+        src={baseIsGear5 ? gear5Src : own.portrait || PORTRAIT_DEFAULT}
         alt={
           baseIsGear5
             ? "Reynard John Rabanal — Gear 5 Awakened Portrait"
@@ -268,7 +284,7 @@ function PortraitImageStack({
         className="h-full w-full object-cover object-top"
       />
 
-      {/* Top Layer: Matching Armament Haki Portrait — Lazily mounted on first Armament activation */}
+      {/* Top Layer: Matching Armament Haki Portrait — clipped away until Armament turns on */}
       {armamentMounted && (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img
@@ -280,7 +296,6 @@ function PortraitImageStack({
           }
           width={780}
           height={780}
-          loading="lazy"
           decoding="async"
           aria-hidden={!armamentOn}
           className={`armament-wipe-layer pointer-events-none absolute inset-0 z-10 h-full w-full object-cover object-top ${
