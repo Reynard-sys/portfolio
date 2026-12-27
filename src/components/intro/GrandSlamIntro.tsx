@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import type { AudioPlaybackState } from "@/lib/siteAudio";
-import { DetachableStrawHat, ExactStrawHatLogo, SunnyShipWheel } from "./IntroAssets";
+import { CrewEmblem, FlyingStrawHat, SunnyShipWheel } from "./IntroAssets";
 import { loadLuffySpriteSheets, type LoadedLuffySheets } from "./luffySpriteAtlas";
 import { clamp } from "./toonHelpers";
 import { DURATION, pace, paintCut, paintSky, SNATCH, WIPE } from "./introCut";
@@ -314,8 +314,8 @@ export function GrandSlamIntro({
             <SunnyShipWheel className="h-[256px] w-[256px] sm:h-[310px] sm:w-[310px]" isDark={isDark} />
           </div>
           <div className="relative z-10">
-            <ExactStrawHatLogo
-              className="h-[172px] w-[198px] sm:h-[208px] sm:w-[238px]"
+            <CrewEmblem
+              className="h-[167px] w-[217px] sm:h-[202px] sm:w-[262px]"
               hatRemoved={hatRemoved}
             />
           </div>
@@ -379,7 +379,7 @@ export function GrandSlamIntro({
         ref={flyingHatRef}
         className="pointer-events-none absolute top-0 left-0 z-35 invisible will-change-transform"
       >
-        <DetachableStrawHat className="h-20 w-44 sm:h-24 sm:w-52" />
+        <FlyingStrawHat className="h-auto w-[164px] sm:w-[198px]" />
       </div>
       </div>
 

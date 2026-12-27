@@ -13,11 +13,24 @@ export const SiteFooter = React.memo(function SiteFooter() {
   return (
     <footer className="border-t-[3px] border-border-ink bg-canvas pb-[var(--tabbar)]">
       <div className="mx-auto flex max-w-[1360px] flex-col gap-x-10 gap-y-4 px-4 py-8 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-        <p className="text-[15px] text-muted">
-          <span className="font-display text-lg font-extrabold text-ink">{details.fullName}</span>
-          <br />
-          {details.availability}. {details.place}.
-        </p>
+        <div className="flex items-center gap-3.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/player-one/skull.webp"
+            alt=""
+            width={176}
+            height={194}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            className="h-14 w-auto shrink-0"
+          />
+          <p className="text-[15px] text-muted">
+            <span className="font-display text-lg font-extrabold text-ink">{details.fullName}</span>
+            <br />
+            {details.availability}. {details.place}.
+          </p>
+        </div>
         <div className="flex flex-col gap-x-10 sm:flex-row sm:flex-wrap">
           <nav aria-label="Footer" className="flex flex-wrap gap-x-5">
             {SITE_PAGES.map(({ href, label }) => (

@@ -5,183 +5,47 @@ import React from "react";
 interface IntroAssetProps {
   className?: string;
   isDark?: boolean;
-  /** When true, Luffy has snatched the Straw Hat off — leaving the Jolly Roger hilariously BALD! */
-  hatRemoved?: boolean;
 }
 
+const ART = "/images/player-one";
+
 /**
- * Pixel-measured 1:1 faithful chunky vector copy of the classic Straw Hat Pirates Jolly Roger
- * (matching Image 1's exact full width, thick crossbones, wide skull cranium, 3 vertical teeth
- * dividers / 4 teeth per row, rounded chin, extra-wide yellow pill brim, red ribbon band, and
- * 5 dome straw hatch marks — ZERO added cartoon face/eyes on the skull).
- *
- * When `hatRemoved` is true, the Straw Hat layer detaches cleanly revealing a complete, smooth,
- * shiny BALD skull dome while retaining the classic original black eye sockets!
+ * Rey's Jolly Roger. Once Luffy has snatched the hat, the bare-headed flag takes its place.
+ * Both are drawn to the same measure and loaded together, so the swap lands on one frame.
  */
-export const ExactStrawHatLogo = React.memo(function ExactStrawHatLogo({
-  className = "w-52 h-44",
+export const CrewEmblem = React.memo(function CrewEmblem({
+  className = "",
   hatRemoved = false,
-}: IntroAssetProps) {
+}: {
+  className?: string;
+  hatRemoved?: boolean;
+}) {
   return (
-    <svg
-      viewBox="0 0 520 456"
-      fill="none"
-      className={className}
-      role="img"
-      aria-label={
-        hatRemoved
-          ? "Bald Straw Hat Pirates Jolly Roger skull after Luffy snatched the hat"
-          : "Straw Hat Pirates Jolly Roger"
-      }
-    >
-      {/* Flat cel shadow behind emblem over the Sunny wheel (avoids per-frame CSS drop-shadow rasterization) */}
-      <ellipse cx="260" cy="248" rx="146" ry="136" fill="rgba(27, 17, 54, 0.18)" />
-
-      {/* Thick Chunky Crossbones behind skull */}
-      <g
-        stroke="#000000"
-        strokeWidth="9.5"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        fill="#FFFFFF"
-      >
-        <path d="M 155 112 L 106 68 C 115 44 102 18 78 14 C 55 10 34 26 34 50 C 12 56 3 79 12 100 C 21 122 48 128 68 114 L 122 162 L 352 364 L 396 402 C 388 422 400 442 421 446 C 442 450 462 434 462 412 C 483 406 492 384 483 364 C 474 344 450 338 430 350 L 386 312 L 155 112 Z" />
-        <path d="M 365 112 L 414 68 C 405 44 418 18 442 14 C 465 10 486 26 486 50 C 508 56 517 79 508 100 C 499 122 472 128 452 114 L 398 162 L 168 364 L 124 402 C 132 422 120 442 99 446 C 78 450 58 434 58 412 C 37 406 28 384 37 364 C 46 344 70 338 90 350 L 134 312 L 365 112 Z" />
-      </g>
-
-      {/* Chunky Lower Jaw & Rounded Chin */}
-      <path
-        d="M 176 284 C 166 324 166 356 174 384 C 185 424 218 442 260 442 C 302 442 335 424 346 384 C 354 356 354 324 344 284 Z"
-        fill="#FFFFFF"
-        stroke="#000000"
-        strokeWidth="9.5"
-        strokeLinejoin="round"
+    <div role="img" aria-label="Reynard's Jolly Roger" className={`relative ${className}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={`${ART}/flag-hat.webp`}
+        alt=""
+        fetchPriority="high"
+        draggable={false}
+        className={`absolute inset-0 h-full w-full ${hatRemoved ? "invisible" : ""}`}
       />
-
-      {/* Exact Teeth Grid (2 horizontal curves + 3 vertical dividers = 4 teeth per row) */}
-      <g
-        stroke="#000000"
-        strokeWidth="8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-      >
-        <path d="M 171 324 Q 260 364 349 324" />
-        <path d="M 173 358 Q 260 398 347 358" />
-        <path d="M 218 302 L 207 372" />
-        <path d="M 260 308 L 260 378" />
-        <path d="M 302 302 L 313 372" />
-      </g>
-
-      {/* Full Chunky Skull Cranium — complete round dome so removing the hat leaves it cleanly BALD! */}
-      {hatRemoved ? (
-        <g>
-          <ellipse
-            cx="260"
-            cy="202"
-            rx="136"
-            ry="112"
-            fill="#FFFFFF"
-            stroke="#000000"
-            strokeWidth="9.5"
-          />
-          {/* Clean Monochrome Manga Bald-Head Shine Arc (no yellow/purple shock FX) */}
-          <path
-            d="M 186 144 C 204 116 236 106 266 110"
-            stroke="#E5E7EB"
-            strokeWidth="9"
-            strokeLinecap="round"
-          />
-          <path
-            d="M 184 140 C 200 118 224 110 248 112"
-            stroke="#000000"
-            strokeWidth="4.5"
-            strokeLinecap="round"
-          />
-          <circle cx="282" cy="115" r="4.5" fill="#000000" />
-        </g>
-      ) : (
-        <path
-          d="M 124 186 C 124 256 174 312 260 312 C 346 312 396 256 396 186 Z"
-          fill="#FFFFFF"
-          stroke="#000000"
-          strokeWidth="9.5"
-          strokeLinejoin="round"
-        />
-      )}
-
-      {/* Classic Solid Black Eye Sockets — always retained */}
-      <circle cx="206" cy="232" r="36.5" fill="#000000" />
-      <circle cx="314" cy="232" r="36.5" fill="#000000" />
-
-      {/* Classic Oval Nose Cavity */}
-      <ellipse cx="260" cy="283" rx="14.5" ry="10.5" fill="#000000" />
-
-      {/* Straw Hat (only rendered while still sitting on the skull!) */}
-      {!hatRemoved && <StrawHatLayers />}
-    </svg>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={`${ART}/flag.webp`}
+        alt=""
+        draggable={false}
+        className={`absolute inset-0 h-full w-full ${hatRemoved ? "" : "invisible"}`}
+      />
+    </div>
   );
 });
 
-function StrawHatLayers() {
+/** The same hat on its own, for the flight from the skull to Luffy's head. */
+export const FlyingStrawHat = React.memo(function FlyingStrawHat({ className = "" }: { className?: string }) {
   return (
-    <g>
-      {/* Wide Chunky Straw Hat Dome */}
-      <path
-        d="M 126 164 C 130 82 186 34 260 34 C 334 34 390 82 394 164 Z"
-        fill="#FFD400"
-        stroke="#000000"
-        strokeWidth="9.5"
-        strokeLinejoin="round"
-      />
-
-      {/* Exact Straw Texture Hatch Marks (3 left, 2 right) */}
-      <g stroke="#000000" strokeWidth="8.5" strokeLinecap="round">
-        <path d="M 189 74 C 181 83 175 93 170 103" />
-        <path d="M 205 83 C 199 91 195 98 192 106" />
-        <path d="M 220 94 C 218 98 216 102 214 106" />
-        <path d="M 314 88 C 317 95 319 101 321 108" />
-        <path d="M 332 78 C 339 87 345 97 349 107" />
-      </g>
-
-      {/* Bold Red Hat Ribbon Band */}
-      <path
-        d="M 134 118 L 386 118 C 391 132 394 148 394 164 L 126 164 C 126 148 129 132 134 118 Z"
-        fill="#FF1A1A"
-        stroke="#000000"
-        strokeWidth="9.5"
-        strokeLinejoin="round"
-      />
-
-      {/* Extra-Wide Chunky Straw Hat Pill Brim */}
-      <rect
-        x="56"
-        y="162"
-        width="408"
-        height="27"
-        rx="13.5"
-        fill="#FFD400"
-        stroke="#000000"
-        strokeWidth="9.5"
-        strokeLinejoin="round"
-      />
-    </g>
-  );
-}
-
-/**
- * Standalone flying Straw Hat prop (same exact geometry as the logo's hat)
- * for animating Luffy snatching it off the skull and morphing it into his goggles.
- */
-export const DetachableStrawHat = React.memo(function DetachableStrawHat({
-  className = "w-52 h-24",
-}: {
-  className?: string;
-}) {
-  return (
-    <svg viewBox="46 24 428 176" fill="none" className={className} aria-hidden="true">
-      <StrawHatLayers />
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={`${ART}/hat.webp`} alt="" draggable={false} className={`max-w-none ${className}`} />
   );
 });
 
