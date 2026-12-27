@@ -34,8 +34,8 @@ export class Puller {
   /** What this pirate has put into the current beat. */
   strength = 0;
   quality: "perfect" | "good" | "big" | null = null;
-  /** Beat this pirate last heaved on, so one beat is one heave. */
-  used = -1;
+  /** Only beats 1 and up are judged. A hold during the count-in must load the first heave. */
+  used = 0;
   constructor(readonly side: Side) {}
   get free() {
     return this.act === "ready" || this.act === "load" || this.act === "dig";

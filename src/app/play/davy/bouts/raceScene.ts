@@ -3,6 +3,7 @@ import { other } from "../core/bout";
 import { backdrop } from "../core/backdrop";
 import type { CelName } from "../core/cast";
 import { props } from "../core/cels";
+import { beatBar } from "../core/timing";
 import { Hud, Scene } from "../core/scene";
 import { Pen, ease, gold, ink, lettering, mix, paper, poly, sat, shape } from "../core/stage";
 import { Boat, Race, RaceMind, race } from "./race";
@@ -26,8 +27,6 @@ export class RaceScene extends Scene<Race> {
   private hulls: Hull[] = [];
   private tip = [0, 0];
   private camera = 0;
-  private glow = 0;
-  private good = 0;
 
   /** The painted dinghy comes with its oar shipped. Paint that out and split the hull, so a pirate can sit in it and row. */
   private build() {
@@ -76,7 +75,7 @@ export class RaceScene extends Scene<Race> {
   private get wide() { return this.stage.h > this.stage.w ? 700 : 1010; }
   focus() {
     const w = this.wide, short = this.stage.h < 460;
-    // Leave clean open water below lane 2 for the beat ring so it never covers obstacles or clips the bottom.
+    // Leave clean open water below lane 2 for the timing bar so it never covers obstacles or clips the bottom.
     return { x: this.camera, y: horizon - (short ? 84 : 54), w, h: short ? 642 : 562 };
   }
   spot(s: Side) {
@@ -96,8 +95,6 @@ export class RaceScene extends Scene<Race> {
       case "beat": if (mine) sound.play("thud", 0.55 + 0.4 * power, 1 + 0.25 * power); break;
       case "stroke":
         if (mine) {
-          this.good = power;
-          this.glow = 0.16;
           sound.play("row", 0.8);
           if (power === 1) sound.play("wood", 0.7, 0.9 + b.flow * 0.09);
         }
@@ -160,7 +157,6 @@ export class RaceScene extends Scene<Race> {
   }
   step(dt: number) {
     super.step(dt);
-    this.glow = Math.max(0, this.glow - dt);
     for (const s of [0, 1] as const) this.tip[s] = ease(this.tip[s], 0, 5, dt);
     const want = this.aim();
     this.camera = Math.abs(want - this.camera) > 900 ? want : ease(this.camera, want, 9, dt);
@@ -294,38 +290,6 @@ export class RaceScene extends Scene<Race> {
     }, "#1d6fb0");
     shape(c, foam, 0, () => { c.ellipse(b.x + 6, y + 10, w * 0.95, 5, 0, 0, 7); });
   }
-  /** The beat gauge rides in open water below the near lane so it never covers barrels or rocks. */
-  private ring(c: Pen, b: Boat) {
-    const [left, right] = this.edges,
-      x = Math.max(left + 90, Math.min(right - 90, b.x)),
-      cy = laneY[2] + 70,
-      r = 22,
-      f = b.phase - Math.floor(b.phase),
-      leftS = (1 - f) * b.period;
-    const now = Math.min(leftS, f * b.period) < race.good,
-      taken = b.used >= Math.round(b.phase);
-    c.save();
-    c.translate(x, cy);
-    const hit = this.glow > 0,
-      tone = b.crab ? "#8a93b8" : hit ? (this.good === 1 ? gold : paper) : now && !taken ? gold : "#1c4f86";
-    const pop = hit ? 1 + this.glow * 2.2 : 1;
-    // Subtle connector tick upward toward the player's boat column.
-    shape(c, paper, 3, () => poly(c, [[0, -r - 14], [7, -r - 4], [-7, -r - 4]]));
-    shape(c, "#10284a", 5, () => c.arc(0, 0, r + 6, 0, 7));
-    shape(c, tone, 4, () => c.arc(0, 0, r * pop, 0, 7));
-    if (b.flow >= race.flow) shape(c, null, 4, () => c.arc(0, 0, r * pop - 7, 0, 7), danger);
-    const out = r + Math.max(0, leftS / b.period) * 38;
-    if (!b.crab) {
-      shape(c, null, 10, () => c.arc(0, 0, out, 0, 7));
-      shape(c, null, 5, () => c.arc(0, 0, out, 0, 7), now && !taken ? gold : paper);
-    }
-    if (this.stage.names.a === "Red") {
-      shape(c, "#fa4035", 3, () => c.arc(0, 0, 9, 0, 7));
-    } else {
-      lettering(c, this.stage.names.a, 0, 1, 22, now && !taken ? ink : paper, { rim: now && !taken ? 0 : 0.22 });
-    }
-    c.restore();
-  }
   /** Edges of what is really on screen, without the bleed kept for camera shake. */
   private get edges() {
     const bleed = 30 / this.stage.scale;
@@ -376,21 +340,24 @@ export class RaceScene extends Scene<Race> {
       for (const s of [0, 1] as const) if (Math.round(bout.boats[s].y) === lane) this.dinghy(c, s);
     }
     this.front(c);
-    if (!bout.verdict) this.ring(c, bout.boats[0]);
     this.flag(c);
     this.fx.draw(c);
   }
   hud(): Hud {
     const { boats, time } = this.bout, me = boats[0];
+    const tail = 0.15;
+    const timing = beatBar(me.phase, me.period, me.used, tail, race);
+    // The simulation also marks missed beats used. Only a real stroke earns a hit.
+    if (me.crab || (timing.prompt && me.stroke > tail + race.good)) timing.prompt = "Wait";
     const meter = (b: Boat) => [
       { label: "Finish", value: b.x / race.length, tone: gold },
       { label: "Surge", value: b.surge, tone: b.surging ? "#ff9b3d" : "#4bb8ff", hot: b.surge >= 0.98 },
     ];
     return {
-      goal: 0,
+      goal: 0, timing,
       meters: [meter(me), meter(boats[1])],
       middle: me.x >= boats[1].x ? "1st" : "2nd",
-      hint: time < 5 ? "Press {A} when the hoop meets the ring." : me.surge > 0.96 && !me.surging ? "Surge is full. Press {B}!" : me.drafting && time < 25 ? "In their wake. Surge is filling."
+      hint: time < 5 ? "Row when the marker is in the gold zone." : me.surge > 0.96 && !me.surging ? "Surge is full. Press {B}!" : me.drafting && time < 25 ? "In their wake. Surge is filling."
         : me.x < boats[1].x - 160 && time < 30 ? "Get behind them. Their wake fills your surge." : undefined,
     };
   }
