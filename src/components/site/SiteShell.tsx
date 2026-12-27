@@ -100,6 +100,18 @@ export function useSite() {
   return site;
 }
 
+const STILL = { isDark: false, gearMode: 2, setSail: () => {} } as unknown as SiteContextValue;
+/** Lets the admin app draw a piece of the site on its own, where its links lead nowhere. */
+export function StillSite({ children }: { children: ReactNode }) {
+  return (
+    <SiteContext.Provider value={STILL}>
+      <div className="contents" onClickCapture={(e) => { if ((e.target as Element).closest('a[href^="/"], a[href^="#"]')) { e.preventDefault(); e.stopPropagation(); } }}>
+        {children}
+      </div>
+    </SiteContext.Provider>
+  );
+}
+
 /**
  * Everything that outlives a page: the masthead, music, Gears, Haki, Luffy and the
  * detail dialogs. It sits in the (site) layout, so moving between pages never

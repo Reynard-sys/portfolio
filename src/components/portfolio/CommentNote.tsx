@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, Trash2 } from "lucide-react";
+import { Heart } from "lucide-react";
 import { memo, type CSSProperties } from "react";
 import { initials, type PortfolioComment } from "./commentsData";
 import s from "./Comments.module.css";
@@ -11,19 +11,23 @@ export const CommentNote = memo(function CommentNote({
   cheers,
   cheered,
   onCheer,
-  onDelete,
   messageSize,
   idle = false,
+  showUnfeaturedBadge = false,
+  localStreamNote = false,
 }: {
   comment: PortfolioComment;
   cheers: number;
   cheered: boolean;
   onCheer: (id: string) => void;
-  onDelete: (id: string) => void;
   /** Pixel size that fills a fixed-size note. Omit to let the note grow. */
   messageSize?: number;
   /** Turned away from the reader, so its buttons leave the tab order. */
   idle?: boolean;
+  /** Show a "Not featured" tag when this comment is not on the main stream. */
+  showUnfeaturedBadge?: boolean;
+  /** Shown on the visitor's own freshly posted note riding the stream for them only. */
+  localStreamNote?: boolean;
 }) {
   const tabIndex = idle ? -1 : undefined;
   return (
@@ -45,25 +49,21 @@ export const CommentNote = memo(function CommentNote({
           <h3>{comment.author}</h3>
           {comment.role && <p>{comment.role}</p>}
         </div>
+        {showUnfeaturedBadge && !comment.featured && (
+          <span className={s.unfeaturedTag}>Not featured</span>
+        )}
       </header>
       <p className={s.message}>{comment.message}</p>
+      {localStreamNote && !comment.featured && (
+        <p className={s.localNotice}>
+          Saved under See all. It joins the stream once Reynard features it.
+        </p>
+      )}
       <footer className={s.noteFoot}>
         <p className={s.about}>
           {comment.projectMention && <strong>{comment.projectMention}</strong>}
           <span>{comment.dateLabel}</span>
         </p>
-        {comment.isUserPost && (
-          <button
-            type="button"
-            tabIndex={tabIndex}
-            onClick={() => onDelete(comment.id)}
-            aria-label="Delete your comment"
-            title="Delete your comment"
-            className={s.noteButton}
-          >
-            <Trash2 aria-hidden="true" />
-          </button>
-        )}
         <button
           type="button"
           tabIndex={tabIndex}

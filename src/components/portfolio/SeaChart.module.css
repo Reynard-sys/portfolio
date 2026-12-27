@@ -829,3 +829,104 @@
   animation: none;
   opacity: 0.35;
 }
+
+/* A fixed footprint keeps every measured dock in place when its artwork leaves
+   the nearby window. Offscreen cards still determine their own text height. */
+.island {
+  aspect-ratio: 1120 / 1040;
+}
+.port[inert] {
+  visibility: hidden;
+}
+.port[inert] * {
+  animation-play-state: paused;
+}
+.section {
+  overflow-anchor: none;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  grid-column: 1 / -1;
+}
+.switcher,
+.years {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.switcher {
+  flex: none;
+  padding: 3px;
+  border-radius: 14px;
+  background: var(--color-bg-surface-alt);
+}
+.years {
+  position: relative;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.controls button {
+  cursor: pointer;
+  padding: 7px 12px;
+  border-radius: 11px;
+  color: var(--color-text-muted);
+}
+.controls button:hover,
+.years button[aria-current] {
+  color: var(--color-accent-primary);
+}
+.years button[aria-current] {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.switcher button[aria-pressed="true"] {
+  color: var(--color-on-accent-primary);
+  background: var(--color-accent-primary);
+}
+.controls button:focus-visible {
+  outline: 2px solid var(--color-stroke-ink);
+  outline-offset: -2px;
+}
+.bar:has(.controls) {
+  row-gap: 6px;
+}
+@media (max-width: 520px) {
+  .controls button {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+}
+.card, .copy {
+  overflow-wrap: anywhere;
+}
+.schedule li span:only-child {
+  grid-column: 1 / -1;
+  color: inherit;
+  font-weight: inherit;
+}
+.insight p {
+  white-space: pre-line;
+}
+.insight footer:only-child {
+  margin-top: 0;
+}
+
+/* The burst locks the root and body. Keep the viewport as the sticky stage's
+   scroll container during launch and landing, even thousands of pixels down. */
+:global(body):has(.section ~ [data-phase]) {
+  overflow: clip !important;
+}
+:global(html):has(.section) {
+  scrollbar-gutter: stable;
+}
+.buoy[data-left] {
+  flex-direction: row-reverse;
+  margin-left: -48px;
+  translate: -100% 0;
+}

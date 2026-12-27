@@ -1,0 +1,623 @@
+/* ============================================================================
+   BEFORE THE STREAM
+   Quiet empty state for Comments for Me: the Grand Line sea just before the
+   Knock-Up Stream erupts. Matches Comments.module.css height and SeaChartAdrift
+   display typography so text stays sharp over moving sky in both themes.
+   ============================================================================ */
+
+.stage {
+  --line: #0b2a45;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  width: 100%;
+  min-height: max(592px, calc(100svh - 75px - var(--tabbar, 0px) - var(--lead, 0px)));
+  overflow: hidden;
+  border-bottom: 3px solid var(--color-stroke-ink);
+  background: linear-gradient(
+    180deg,
+    #1259b8 0%,
+    #4a9fe2 22%,
+    #a6d6ea 36%,
+    #3ca6b8 37%,
+    #117c98 64%,
+    #034a72 100%
+  );
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.stage[data-dark],
+:global([data-theme="blackbeard"]) .stage {
+  --line: #07041a;
+  background: linear-gradient(
+    180deg,
+    #08061c 0%,
+    #231450 22%,
+    #6b3f86 36%,
+    #262c6e 37%,
+    #141b4e 64%,
+    #060a26 100%
+  );
+}
+
+/* ---- Scene layers (aria-hidden) ---- */
+.backdrop,
+.webglHost,
+.fadeVeil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.backdrop {
+  z-index: 1;
+}
+
+.webglHost {
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 520ms var(--ease-out, ease-out);
+}
+.webglHost[data-ready] {
+  opacity: 1;
+}
+
+.fadeVeil {
+  z-index: 3;
+  background: radial-gradient(
+    circle at 50% 62%,
+    rgba(218, 248, 255, 0.72),
+    rgba(130, 210, 232, 0.42) 60%,
+    rgba(18, 89, 184, 0.25)
+  );
+  opacity: 0;
+  transition: opacity 380ms ease-out;
+}
+.stage[data-dark] .fadeVeil,
+:global([data-theme="blackbeard"]) .stage .fadeVeil {
+  background: radial-gradient(
+    circle at 50% 62%,
+    rgba(122, 134, 242, 0.56),
+    rgba(42, 32, 112, 0.44) 60%,
+    rgba(8, 6, 28, 0.36)
+  );
+}
+.stage[data-reduced-fade] .fadeVeil {
+  opacity: 1;
+}
+
+/* Soft sky veil keeps copy effortlessly readable over bright clouds */
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  height: 230px;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgb(9 41 84 / 0.34) 0%,
+    rgb(9 41 84 / 0.14) 52%,
+    transparent 100%
+  );
+}
+.stage[data-dark]::before,
+:global([data-theme="blackbeard"]) .stage::before {
+  background: linear-gradient(
+    to bottom,
+    rgb(6 4 20 / 0.46) 0%,
+    rgb(6 4 20 / 0.18) 54%,
+    transparent 100%
+  );
+}
+
+/* ---- HTML Overlay ---- */
+.overlay {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding: 24px 16px 24px;
+  pointer-events: none;
+}
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 560px;
+  text-align: center;
+  color: #fff;
+  transition:
+    opacity 360ms var(--ease-out, ease-out),
+    transform 420ms var(--ease-out, ease-out);
+}
+.stage[data-erupting] .copy {
+  opacity: 0;
+  transform: translateY(-14px);
+}
+
+.copy :is(h2, h3, p) {
+  paint-order: stroke fill;
+  text-wrap: balance;
+}
+
+.copy h2,
+.copy h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(27px, 7.6vw, 38px);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.02em;
+  -webkit-text-stroke: 7px var(--line);
+  text-shadow: 0 3px 12px rgb(6 22 44 / 0.28);
+}
+
+.copy p {
+  max-width: 38ch;
+  margin: 10px 0 0;
+  font-size: clamp(14.5px, 3.8vw, 17px);
+  font-weight: 600;
+  line-height: 1.45;
+  word-spacing: 0.03em;
+  -webkit-text-stroke: 4px var(--line);
+  text-shadow: 0 2px 8px rgb(6 22 44 / 0.24);
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  margin-top: 16px;
+  padding: 0 20px;
+  cursor: pointer;
+  pointer-events: auto;
+  border: 2.5px solid var(--color-stroke-ink);
+  border-radius: 14px;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 4px 4px 0 var(--color-shadow-cel);
+  transition:
+    transform 150ms var(--ease-out, ease-out),
+    background-color 150ms ease;
+}
+.action:active:not(:disabled) {
+  transform: translate(2px, 2px) scale(0.97);
+}
+.action:disabled {
+  cursor: default;
+  pointer-events: none;
+}
+.action:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.action svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.actionPrimary {
+  background: var(--color-accent-primary);
+  color: var(--color-on-accent-primary);
+}
+.actionWaiting {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+
+/* ---- Inline SVG fallback painting animation ---- */
+.svgScene {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.svgDeepGlow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: glowPulse 4.6s ease-in-out infinite;
+}
+
+.svgSpiralRings {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: whirlDrift 14s ease-in-out infinite;
+}
+
+.svgBarrelGroup {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: barrelBob 5.2s ease-in-out infinite;
+}
+
+.svgBubble1 {
+  animation: bubbleRise 4.8s ease-out infinite;
+}
+.svgBubble2 {
+  animation: bubbleRise 5.6s ease-out 1.7s infinite;
+}
+.svgBubble3 {
+  animation: bubbleRise 6.2s ease-out 3.1s infinite;
+}
+
+.svgEruption {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: translateY(120px) scale(0.58, 0.14);
+  transition:
+    opacity 280ms ease-out,
+    transform 1150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.svgEruption[data-active] {
+  opacity: 1;
+  transform: translateY(0) scale(1, 1);
+  transition-delay: 360ms;
+}
+
+.svgScatteredNotes {
+  opacity: 0;
+  transform: translateY(150px);
+  transition:
+    opacity 320ms ease-out 440ms,
+    transform 1250ms cubic-bezier(0.16, 1, 0.3, 1) 420ms;
+}
+.svgEruption[data-active] .svgScatteredNotes {
+  opacity: 1;
+  transform: translateY(-24px);
+}
+
+.stage[data-erupting] .svgBarrelGroup {
+  animation: barrelErupt 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.stage[data-erupting] .svgWhirlpool {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: whirlTighten 1.2s ease-in-out forwards;
+}
+
+@keyframes glowPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes whirlDrift {
+  0%,
+  100% {
+    transform: scale(1, 1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.03, 0.98) rotate(5deg);
+  }
+}
+
+@keyframes barrelBob {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  33% {
+    transform: translate(-10px, -7px) rotate(-2.5deg);
+  }
+  66% {
+    transform: translate(8px, 5px) rotate(2deg);
+  }
+}
+
+@keyframes bubbleRise {
+  0% {
+    opacity: 0;
+    transform: translateY(26px) scale(0.5);
+  }
+  20% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-48px) scale(1.1);
+  }
+}
+
+@keyframes whirlTighten {
+  0% {
+    transform: scale(1);
+  }
+  32% {
+    transform: scale(0.76, 0.84) translateY(10px);
+  }
+  100% {
+    transform: scale(1.08, 1);
+  }
+}
+
+@keyframes barrelErupt {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  28% {
+    transform: translate(-96px, 24px) rotate(-14deg);
+  }
+  58% {
+    transform: translate(110px, -68px) rotate(24deg);
+  }
+  100% {
+    transform: translate(168px, 8px) rotate(12deg);
+  }
+}
+
+/* ---- Breakpoints matching Comments.module.css ---- */
+@media (width >= 40rem) {
+  .overlay {
+    padding: 28px 24px 28px;
+  }
+  .copy h2,
+  .copy h3 {
+    font-size: clamp(38px, 4.8vw, 48px);
+    -webkit-text-stroke-width: 8.5px;
+  }
+  .copy p {
+    font-size: 17.5px;
+    -webkit-text-stroke-width: 4.5px;
+  }
+  .action {
+    height: 48px;
+    padding-inline: 22px;
+    font-size: 16px;
+  }
+}
+
+@media (width >= 64rem) {
+  .stage {
+    min-height: max(660px, calc(100svh - 75px - var(--tabbar, 0px) - var(--lead, 0px)));
+  }
+  .overlay {
+    padding: 36px 32px 38px;
+  }
+  .copy {
+    max-width: 640px;
+  }
+  .copy h2,
+  .copy h3 {
+    font-size: clamp(44px, 4vw, 56px);
+    -webkit-text-stroke-width: 9.5px;
+  }
+  .copy p {
+    margin-top: 12px;
+    font-size: 18.5px;
+  }
+  .action {
+    margin-top: 18px;
+  }
+}
+
+/* Landscape phone: keep copy on the left so the whirlpool & barrel stay clear on the right */
+@media (36rem <= width < 64rem) and (height <= 31.25rem) {
+  .stage {
+    min-height: max(290px, calc(100svh - 75px - var(--tabbar, 0px) - var(--lead, 0px)));
+  }
+  .stage::before {
+    inset: 0 auto 0 0;
+    width: 48%;
+    height: auto;
+    background: linear-gradient(
+      to right,
+      rgb(9 41 84 / 0.48) 28%,
+      transparent 100%
+    );
+  }
+  .overlay {
+    align-items: flex-start;
+    justify-content: center;
+    padding: 16px 20px;
+  }
+  .copy {
+    align-items: flex-start;
+    max-width: 42%;
+    text-align: left;
+  }
+  .copy h2,
+  .copy h3 {
+    font-size: 26px;
+    -webkit-text-stroke-width: 6px;
+  }
+  .copy p {
+    margin-top: 6px;
+    font-size: 14px;
+    -webkit-text-stroke-width: 3.5px;
+  }
+  .action {
+    min-height: 42px;
+    margin-top: 12px;
+    padding-inline: 16px;
+    font-size: 14.5px;
+  }
+}
+
+/* Very narrow phones (320px) */
+@media (width < 23rem) {
+  .overlay {
+    padding: 20px 14px 18px;
+  }
+  .copy h2,
+  .copy h3 {
+    font-size: 25px;
+    -webkit-text-stroke-width: 6px;
+  }
+  .copy p {
+    margin-top: 8px;
+    font-size: 14px;
+    -webkit-text-stroke-width: 3.5px;
+  }
+  .action {
+    min-height: 44px;
+    margin-top: 14px;
+    padding-inline: 15px;
+    font-size: 14.5px;
+  }
+}
+
+/* Reduced motion: still frame, cross-fade only */
+@media (prefers-reduced-motion: reduce) {
+  .webglHost {
+    transition: opacity 200ms ease-out;
+  }
+  .copy {
+    transition: opacity 280ms ease-out;
+  }
+  .stage[data-erupting] .copy {
+    transform: none;
+  }
+  .svgDeepGlow,
+  .svgSpiralRings,
+  .svgBarrelGroup,
+  .svgBubble1,
+  .svgBubble2,
+  .svgBubble3,
+  .stage[data-erupting] .svgBarrelGroup,
+  .stage[data-erupting] .svgWhirlpool {
+    animation: none;
+  }
+  .svgEruption,
+  .svgScatteredNotes {
+    transform: none;
+    transition: opacity 420ms ease-out;
+    transition-delay: 0ms;
+  }
+  .svgEruption[data-active],
+  .svgEruption[data-active] .svgScatteredNotes {
+    transform: none;
+  }
+}
+
+/* ---- Embedded inside CommentsSection: stays clear of the section heading and buttons ---- */
+.stage[data-embedded] {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  min-height: 0;
+  height: 100%;
+  border-bottom: 0;
+}
+
+.stage[data-embedded]::before {
+  height: 200px;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-bg-canvas) 64%, transparent) 30%,
+    transparent
+  );
+}
+
+.stage[data-embedded][data-dark]::before,
+:global([data-theme="blackbeard"]) .stage[data-embedded]::before {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-bg-canvas) 64%, transparent) 30%,
+    transparent
+  );
+}
+
+.stage[data-embedded] .overlay {
+  padding-top: 148px;
+  padding-bottom: 104px;
+}
+
+.stage[data-embedded] .copy h3 {
+  font-size: clamp(22px, 5.8vw, 30px);
+  -webkit-text-stroke-width: 6px;
+}
+
+.stage[data-embedded] .copy p {
+  font-size: clamp(13.5px, 3.4vw, 15.5px);
+  -webkit-text-stroke-width: 3.5px;
+}
+
+@media (width >= 40rem) {
+  .stage[data-embedded] .overlay {
+    padding-top: 162px;
+    padding-bottom: 108px;
+  }
+  .stage[data-embedded] .copy h3 {
+    font-size: clamp(28px, 3.4vw, 36px);
+    -webkit-text-stroke-width: 7px;
+  }
+  .stage[data-embedded] .copy p {
+    font-size: 16px;
+    -webkit-text-stroke-width: 4px;
+  }
+}
+
+@media (width >= 64rem) {
+  .stage[data-embedded] .overlay {
+    padding-top: 166px;
+    padding-bottom: 48px;
+  }
+  .stage[data-embedded] .copy h3 {
+    font-size: clamp(32px, 3vw, 40px);
+    -webkit-text-stroke-width: 7.5px;
+  }
+}
+
+@media (36rem <= width < 64rem) and (height <= 31.25rem) {
+  .stage[data-embedded]::before {
+    inset: 0 auto 0 0;
+    width: 50%;
+    height: auto;
+    background: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--color-bg-canvas) 72%, transparent) 40%,
+      transparent
+    );
+  }
+  .stage[data-embedded] .overlay {
+    align-items: center;
+    justify-content: center;
+    padding: 16px 20px 16px 44%;
+  }
+  .stage[data-embedded] .copy {
+    align-items: center;
+    max-width: 100%;
+    text-align: center;
+  }
+  .stage[data-embedded] .copy h3 {
+    font-size: 22px;
+    -webkit-text-stroke-width: 5.5px;
+  }
+  .stage[data-embedded] .copy p {
+    font-size: 13px;
+    -webkit-text-stroke-width: 3px;
+  }
+}
+
+@media (width < 23rem) {
+  .stage[data-embedded] .overlay {
+    padding-top: 142px;
+    padding-bottom: 92px;
+  }
+  .stage[data-embedded] .copy h3 {
+    font-size: 20px;
+    -webkit-text-stroke-width: 5.5px;
+  }
+}

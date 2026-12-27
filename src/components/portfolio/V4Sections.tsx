@@ -33,9 +33,9 @@ import {
   PORTFOLIO_NOW_STATUS,
   PORTFOLIO_PROJECTS,
   type CertificateType,
-  type PortfolioCertificate,
+  type SeedCertificate as PortfolioCertificate,
   type PortfolioEvent,
-  type PortfolioProject,
+  type SeedProject as PortfolioProject,
   type ProjectCategory,
 } from "./portfolioData";
 import { fireArmamentClang, fireGear5Pop } from "./sakugaHelpers";

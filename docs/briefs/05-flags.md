@@ -1,0 +1,7 @@
+# Brief: six new pirate flags
+Edit ONLY `src/components/portfolio/CrewFlag.tsx`, and create ONLY `apps/admin/src/app/(preview)/flags/page.tsx`. No installs or commits.
+
+Nine flags exist. Add six marks in exactly the same hand-drawn style (thick INK outline, flat fills, accent colour as the main colour, readable at 80 px wide): `captain` (tricorn captain's hat with a small gold skull or trim), `compass` (compass rose worn as a monocle or medallion, needle visible), `sniper` (long-nosed-free: a scope over one eye with crosshair, and a bandana), `spyglass` (one eye looking through an extended brass telescope), `megaphone` (megaphone at the jaw with short sound lines), `crown` (jewelled crown). Give each a fitting crossed item from CROSSED, and add at most two new crossed items. Each must be recognisable by silhouette alone and different from the other fourteen. Everything stays inside roughly 430 x 400 units.
+- The mark names must match PIRATE_FLAGS in `packages/content/src/types.ts`. Export `Mark` and a function `flagOf(friend)`; add an optional `flag?: Mark` prop to CrewFlag that wins over `previewStyle`. Include the mark in the cache key. The nine existing drawings and today's three friends must not change by a pixel.
+- The page: a client component showing all 15 flags in a 5-column grid at 160 px and again at 64 px, name under each, using at least 5 accent colours. Import with `@/components/portfolio/CrewFlag`.
+Run `npm run typecheck -w portfolio-admin` until it passes and report the output.

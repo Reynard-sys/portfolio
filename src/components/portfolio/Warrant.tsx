@@ -15,7 +15,7 @@ const SEALS: Record<SealKind, { label: string; Icon: LucideIcon }> = {
 };
 
 const sealKind = (cert: PortfolioCertificate): SealKind =>
-  cert.id === "cert-isc2-cc"
+  /\baccredited\b/i.test(cert.issuer)
     ? "accredited"
     : cert.certType === "Hackathon Cert"
       ? "hackathon"

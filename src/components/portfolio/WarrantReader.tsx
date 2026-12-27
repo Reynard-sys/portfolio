@@ -3,7 +3,6 @@
 import { memo, useCallback, useLayoutEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import type { PortfolioCertificate } from "./portfolioData";
-import { useCertificateFile } from "./certificateFiles";
 import { WaxSeal, tidyTitle, warrantLabel } from "./Warrant";
 import s from "./TreasureVault.module.css";
 
@@ -29,7 +28,7 @@ export const WarrantReader = memo(function WarrantReader({
   onClosed: () => void;
 }) {
   const cert = certs[index];
-  const file = useCertificateFile(cert.id);
+  const file = cert.fileUrl;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const paperRef = useRef<HTMLElement>(null);
   const closing = useRef(false);

@@ -14,9 +14,9 @@ import {
 } from "react";
 import { ChevronLeft, ChevronRight, Minimize2, Star } from "lucide-react";
 import { isLowEndDevice } from "@/lib/perfProfile";
-import { ProjectOnePieceIcon } from "./OnePieceArt";
+import { ProjectMark } from "./ProjectMark";
 import {
-  BOARD_FILTERS,
+  boardFilters,
   SmallPoster,
   type BoardFilter,
 } from "./OnePieceContainers";
@@ -34,7 +34,7 @@ import {
 import type { PortfolioProject } from "./portfolioData";
 import s from "./BountyWall.module.css";
 
-export { BOARD_FILTERS, SmallPoster, type BoardFilter };
+export { boardFilters, SmallPoster, type BoardFilter };
 
 const OPEN_MS = 820;
 const CLOSE_MS = 640;
@@ -90,7 +90,7 @@ const FacePrint = memo(function FacePrint({
   return (
     <>
       <span className={s.portrait}>
-        <ProjectOnePieceIcon kind={project.kind} isDark={hardened} className={s.icon} />
+        <ProjectMark project={project} isDark={hardened} className={s.icon} />
       </span>
       <span className={s.title}>{project.title}</span>
       <span className={s.kind}>
@@ -189,6 +189,7 @@ export function BountyWall({
 }) {
   const [filter, setFilter] = useState<BoardFilter>(startFilter);
   const [focusId, setFocusId] = useState<string | null>(null);
+  const filters = useMemo(() => boardFilters(projects), [projects]);
 
   const shown = useMemo(
     () => (filter === "All" ? projects : projects.filter((p) => p.category === filter)),
@@ -969,7 +970,7 @@ export function BountyWall({
           Back to page
         </button>
         <div role="group" aria-label="Filter posters" className={s.filters}>
-          {BOARD_FILTERS.map((opt) => (
+          {filters.map((opt) => (
             <button
               key={opt}
               type="button"
@@ -987,7 +988,7 @@ export function BountyWall({
           onChange={(e) => pickFilter(e.target.value as BoardFilter)}
           className={`${s.plank} ${s.select}`}
         >
-          {BOARD_FILTERS.map((opt) => (
+          {filters.map((opt) => (
             <option key={opt} value={opt}>
               {opt === "All" ? "All posters" : opt}
             </option>

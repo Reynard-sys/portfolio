@@ -14,6 +14,7 @@ const DRUMS = ["drum-sync", "drum-sync-delay-1", "drum-sync-delay-2"];
 export const SeaChartPort = memo(function SeaChartPort({
   port,
   past,
+  nearby = true,
   today,
   isDark,
   armamentOn,
@@ -23,6 +24,7 @@ export const SeaChartPort = memo(function SeaChartPort({
 }: {
   port: Port;
   past: boolean;
+  nearby?: boolean;
   today: number;
   isDark: boolean;
   armamentOn: boolean;
@@ -30,6 +32,7 @@ export const SeaChartPort = memo(function SeaChartPort({
   onSail: (port: Port, el: Element) => void;
   onOpen: (port: Port, card: Element) => void;
 }) {
+  const action = past && port.keyTakeaways?.length ? "Read takeaways" : "View details";
   const status = statusLabel(port, today);
   const haki = armamentOn
     ? `haki-armament-surface ${styles.forged}`
@@ -38,37 +41,39 @@ export const SeaChartPort = memo(function SeaChartPort({
       : "";
 
   return (
-    <li className={styles.port} data-island={port.island}>
+    <li className={styles.port} data-island={port.island} inert={!nearby}>
       <button
         type="button"
         onClick={(e) => onSail(port, e.currentTarget)}
         aria-label={`Sail to ${port.islandName}`}
         className={`g3-stack-item ${styles.island}`}
       >
-        <span className={`sea-island-gear ${port.index % 2 ? "sea-island-gear-alt" : ""} ${styles.model}`}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={`/textures/scene-isle-${port.island}-surf.webp`}
-            alt=""
-            width={1120}
-            height={1040}
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            className={styles.surf}
-          />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={islandImage(port, isDark)}
-            alt=""
-            width={1120}
-            height={1040}
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-          />
-          <span className={styles.name}>{port.islandName}</span>
-        </span>
+        {nearby && (
+          <span className={`sea-island-gear ${port.index % 2 ? "sea-island-gear-alt" : ""} ${styles.model}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={`/textures/scene-isle-${port.island}-surf.webp`}
+              alt=""
+              width={1120}
+              height={1040}
+              loading="eager"
+              decoding="async"
+              draggable={false}
+              className={styles.surf}
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={islandImage(port, isDark)}
+              alt=""
+              width={1120}
+              height={1040}
+              loading="eager"
+              decoding="async"
+              draggable={false}
+            />
+            <span className={styles.name}>{port.islandName}</span>
+          </span>
+        )}
       </button>
 
       <span data-dock="" aria-hidden="true" className={styles.dock} />
@@ -91,20 +96,20 @@ export const SeaChartPort = memo(function SeaChartPort({
                 {port.title}
               </h3>
               <p className="mt-1.5 text-[13px] leading-normal font-medium text-muted lg:text-sm">
+                {port.multiDay && <>{port.dateLabel}<br /></>}
                 {port.timeLabel}
-                <br />
-                {port.location.replace(" · ", ", ")}
+                {port.location && <><br />{port.location.replace(" · ", ", ")}</>}
               </p>
             </div>
           </div>
-          <p className={`gear-scalable-copy ${styles.summary}`}>{port.summary}</p>
+          {port.summary?.trim() && <p className={`gear-scalable-copy ${styles.summary}`}>{port.summary}</p>}
           <div className={styles.cardFoot}>
             <button
               type="button"
-              aria-label={`${past ? "Read takeaways" : "View details"}: ${port.title}`}
+              aria-label={`${action}: ${port.title}`}
               className={styles.open}
             >
-              {past ? "Read takeaways" : "View details"}
+              {action}
             </button>
             <span className={past ? styles.attended : styles.status}>
               {past && <Check aria-hidden="true" className="h-4 w-4" strokeWidth={3} />}

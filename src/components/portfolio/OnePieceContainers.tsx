@@ -17,8 +17,8 @@ import {
   ArmamentShineOverlay,
   ObservationFutureSightOverlay,
 } from "./HakiEffects";
-import { ProjectOnePieceIcon } from "./OnePieceArt";
-import type { PortfolioProject, ProjectCategory } from "./portfolioData";
+import { ProjectMark } from "./ProjectMark";
+import type { PortfolioProject } from "./portfolioData";
 import wallStyles from "./BountyWall.module.css";
 
 const PaperFlipLogbook = dynamic(
@@ -26,14 +26,16 @@ const PaperFlipLogbook = dynamic(
   { ssr: true }
 );
 
-export type BoardFilter = "All" | ProjectCategory;
-export const BOARD_FILTERS: BoardFilter[] = [
-  "All",
-  "Full-Stack",
-  "AI & Vision",
-  "Web3 & Security",
-  "Mobile",
-];
+/** "All", or one of the projects' categories. */
+export type BoardFilter = string;
+const USUAL_ORDER = ["Full-Stack", "AI & Vision", "Web3 & Security", "Mobile"];
+
+/** Every category in use: the usual four first, then new ones in the order they appear. */
+export function boardFilters(projects: PortfolioProject[]): BoardFilter[] {
+  const used = new Set(projects.map((project) => project.category).filter(Boolean));
+  const known = USUAL_ORDER.filter((category) => used.has(category));
+  return ["All", ...known, ...[...used].filter((category) => !known.includes(category))];
+}
 
 const SMALL_POSTER_LEANS = [-1.1, 0.8, -0.6, 1.0, -0.8, 0.7];
 
@@ -73,7 +75,7 @@ export const SmallPoster = memo(function SmallPoster({
       >
         <PosterPin pinStyle={index < 3 ? "wax" : "pushpin"} isDark={isDark} />
         <span className={wallStyles.portrait}>
-          <ProjectOnePieceIcon kind={project.kind} isDark={armamentOn} className={wallStyles.icon} />
+          <ProjectMark project={project} isDark={armamentOn} className={wallStyles.icon} />
         </span>
         <span className={wallStyles.title}>{project.title}</span>
         <span className={wallStyles.kind}>

@@ -1,19 +1,18 @@
 "use client";
 
 import { calm } from "@/lib/calm";
+import { useContent } from "@/lib/content/ContentProvider";
+import { bold, useWording } from "@/lib/content/wording";
+import type { CrewFriend } from "@/lib/content/types";
 import { useStage } from "@/lib/stages";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Github } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { getAmbientFrameIntervalMs } from "@/lib/perfProfile";
 import { CrewFlag } from "./CrewFlag";
-import { PortfolioSitePreview } from "./nakama-mockups/PortfolioSitePreview";
-import { NAKAMA_CREW, type NakamaFriend } from "./nakama-mockups/nakamaCrew";
 import { crewIndex, layoutRing, placesFrom, ringPose, ringTransform, settle, type RingView } from "./nakamaRing";
 import type { NakamaSea } from "./nakamaSeaScene";
 import s from "./Nakama.module.css";
 
-const CREW = NAKAMA_CREW;
-const COUNT = CREW.length;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 const NakamaSail = memo(function NakamaSail({
@@ -23,7 +22,7 @@ const NakamaSail = memo(function NakamaSail({
   onPick,
   setRef,
 }: {
-  friend: NakamaFriend;
+  friend: CrewFriend;
   i: number;
   isFront: boolean;
   onPick: (index: number) => void;
@@ -43,7 +42,15 @@ const NakamaSail = memo(function NakamaSail({
       <span data-dominion="" className={`rubber-card power-rim ${s.cloth}`}>
         <span className={s.print}>
           <span className={s.page}>
-            <PortfolioSitePreview friend={friend} compact showChrome={false} />
+            {friend.previewImageUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img src={friend.previewImageUrl} alt={`${friend.name} portfolio preview`} className="h-full w-full object-cover object-top" />
+            ) : (
+              <span className="grid h-full w-full place-content-center justify-items-center gap-2 bg-[#1a1328] font-display text-lg font-extrabold text-white">
+                <CrewFlag friend={friend} className="w-28" />
+                {friend.domainLabel}
+              </span>
+            )}
           </span>
         </span>
         <span className={s.name}>
@@ -58,20 +65,27 @@ const NakamaSail = memo(function NakamaSail({
   );
 });
 
+interface SectionProps {
+  sectionId?: string;
+  isDark: boolean;
+  onHoverReadout?: (text: string) => void;
+}
+
 /**
  * Sail With My Nakama: aboard the Going Merry on an open sea. Every friend has a
  * post in the crew, a flag of their own and a sail that shows their site. The sails
  * hang on lines from the Merry's yard, and the front one is lowered to the card.
  */
-export function GoingMerryNakamaSection({
-  sectionId = "gl-nakama",
-  isDark,
-  onHoverReadout,
-}: {
-  sectionId?: string;
-  isDark: boolean;
-  onHoverReadout?: (text: string) => void;
-}) {
+export function GoingMerryNakamaSection(props: SectionProps) {
+  const { nakama } = useContent();
+  if (!nakama.length) return null;
+  // The ring is laid out once for its crew, so a different crew starts a new one
+  return <NakamaRing key={nakama.map((friend) => friend.id).join()} crew={nakama} {...props} />;
+}
+
+function NakamaRing({ crew: CREW, sectionId = "gl-nakama", isDark, onHoverReadout }: SectionProps & { crew: CrewFriend[] }) {
+  const words = useWording("nakama");
+  const COUNT = CREW.length;
   const [index, setIndex] = useState(0);
   const [spoken, setSpoken] = useState(false);
   const [ready, setReady] = useState(false);
@@ -508,9 +522,9 @@ export function GoingMerryNakamaSection({
 
       <div className={`voyage-content ${s.content}`}>
         <div ref={titleRef} className={s.title}>
-          <h2 id="nakama-title">Sail With My Nakama</h2>
+          <h2 id="nakama-title">{words.heading}</h2>
           <p className="gear-scalable-copy">
-            The engineers and designers who crew my ship. Pick a sail to visit their site.
+            {bold(words.intro)}
           </p>
         </div>
 
@@ -541,15 +555,17 @@ export function GoingMerryNakamaSection({
               <ArrowUpRight aria-hidden="true" />
               <span className="sr-only">(opens in a new tab)</span>
             </a>
-            <a
-              href={front.githubUrl}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={`${front.name} on GitHub (opens in a new tab)`}
-              className={`rubber-pill ${s.github}`}
-            >
-              <Github aria-hidden="true" />
-            </a>
+            {front.githubUrl ? (
+              <a
+                href={front.githubUrl}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`${front.name} on GitHub (opens in a new tab)`}
+                className={`rubber-pill ${s.github}`}
+              >
+                <Github aria-hidden="true" />
+              </a>
+            ) : null}
           </div>
         </div>
 
