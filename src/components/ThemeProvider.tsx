@@ -24,6 +24,7 @@ import {
 import { THEME_RUBBER_STAGE_ID } from "@/lib/perfConstants";
 import { initPerfProfile } from "@/lib/perfProfile";
 import { calm, whenIdle } from "@/lib/calm";
+import { prepareSiteCue, type SiteCue } from "@/lib/siteAudio";
 
 // Kept by hand rather than with `dynamic`: React holds a lazy component back about
 // 300ms the first time it appears, which the first click on the switch would feel.
@@ -87,6 +88,7 @@ const ThemeTransitionHost = forwardRef<
   const [transition, setTransition] = useState<{
     target: ThemeMode | null;
     key: number;
+    cue?: SiteCue;
   }>({ target: null, key: 0 });
   const activeTargetRef = useRef<ThemeMode | null>(null);
 
@@ -95,7 +97,8 @@ const ThemeTransitionHost = forwardRef<
     () => ({
       start(next: ThemeMode) {
         activeTargetRef.current = next;
-        const show = () => setTransition((prev) => ({ target: next, key: prev.key + 1 }));
+        const cue = prepareSiteCue(next);
+        const show = () => setTransition((prev) => ({ target: next, key: prev.key + 1, cue }));
         if (ThemeTransitionOverlay) return show();
         loadOverlay().then(
           () => activeTargetRef.current === next && show(),
@@ -103,6 +106,7 @@ const ThemeTransitionHost = forwardRef<
             // Offline or a stale deploy: the theme still changes, just without the show.
             if (activeTargetRef.current !== next) return;
             activeTargetRef.current = null;
+            cue?.play();
             onApplyThemeDom(next);
             onCommitThemeState(next);
             onFinishTheme(next);
@@ -137,6 +141,7 @@ const ThemeTransitionHost = forwardRef<
     <ThemeTransitionOverlay
       key={transition.key}
       targetTheme={transition.target}
+      cue={transition.cue}
       onApplyThemeDom={onApplyThemeDom}
       onCommitThemeState={onCommitThemeState}
       onComplete={handleComplete}
@@ -222,6 +227,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
       if (options?.instant || prefersReduced) {
         transitionHostRef.current?.cancel();
+        if (!options?.instant) prepareSiteCue(next)?.play();
         commitInstant(next);
         return;
       }

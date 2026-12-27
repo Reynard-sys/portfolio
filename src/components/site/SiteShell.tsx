@@ -31,6 +31,8 @@ import { GEAR_ACTIVATION_DURATIONS } from "@/lib/perfConstants";
 import type { HakiActivation } from "@/lib/hakiActivationEffects";
 import {
   getAudioPlaybackState,
+  prepareSiteCue,
+  preloadSiteCues,
   stopAllSiteAudio,
   subscribeAudioPlaybackState,
   syncSiteAudio,
@@ -151,6 +153,10 @@ export function SiteShell({ children }: { children: ReactNode }) {
     syncSiteAudio(gearMode === 5 ? "drums" : "lofi", drumSound);
   }, [gearMode, drumSound]);
 
+  useEffect(() => {
+    if (drumSound && !saveData()) return whenIdle(preloadSiteCues, 600);
+  }, [drumSound]);
+
   const handleToggleSiteSound = () => {
     const targetMode = gearMode === 5 ? "drums" : "lofi";
     // If audio is enabled but still waiting on browser autoplay gesture unlock,
@@ -181,6 +187,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const [impact, setImpact] = useState<{
     tick: number;
     label: string;
+    onStart?: () => void;
     variant:
     | HakiActivation
     | "gear5-impact"
@@ -274,6 +281,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   };
 
   const handleSelectHaki = (next: HakiKind | null, el: Element | null) => {
+    prepareSiteCue(next)?.play();
     rememberChapter();
     setActiveHaki(next);
     if (next === "conqueror") releaseWave(el);
@@ -308,6 +316,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
       unlockSiteAudio();
     }
     syncSiteAudio(next === 5 ? "drums" : "lofi", drumSound);
+    const onStart = prepareSiteCue(next)?.play;
     if (next !== gearMode) rememberChapter();
     setGearMode(next);
     setGearBurst(
@@ -316,30 +325,16 @@ export function SiteShell({ children }: { children: ReactNode }) {
         : null
     );
     const spec = PORTFOLIO_GEARS.find((g) => g.level === next);
-    if (next === 2) {
+    if (next) {
+      const names = { 2: "SECOND", 3: "THIRD", 4: "FOURTH", 5: "FIFTH" };
       setImpact((prev) => ({
         tick: prev.tick + 1,
-        label: "GEAR SECOND!",
-        variant: "gear2",
+        label: `GEAR ${names[next]}!`,
+        variant: next === 5 ? "gear5-impact" : `gear${next}` as const,
+        onStart,
       }));
-    } else if (next === 3) {
-      setImpact((prev) => ({
-        tick: prev.tick + 1,
-        label: "GEAR THIRD!",
-        variant: "gear3",
-      }));
-    } else if (next === 4) {
-      setImpact((prev) => ({
-        tick: prev.tick + 1,
-        label: "GEAR FOURTH!",
-        variant: "gear4",
-      }));
-    } else if (next === 5) {
-      setImpact((prev) => ({
-        tick: prev.tick + 1,
-        label: "GEAR FIFTH!",
-        variant: "gear5-impact",
-      }));
+    } else if (impact.variant.startsWith("gear")) {
+      setImpact({ tick: 0, label: "", variant: isDark ? "eclipse" : "dawn" });
     }
     fireGear5Pop(el, {
       sfxText: spec?.callout ?? "GOMU GOMU NO!",
@@ -396,6 +391,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
             tick={impact.tick}
             label={impact.label}
             variant={impact.variant}
+            onStart={impact.onStart}
             onHakiReveal={revealHaki}
           />
         )}

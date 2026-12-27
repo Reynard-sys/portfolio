@@ -22,6 +22,9 @@
  *      exiting Gear 5 resumes the calm music right where it floated away.
  */
 
+import type { ThemeMode } from "@/lib/theme";
+import type { GearLevel, HakiKind } from "@/components/portfolio/portfolioData";
+
 export type AudioTrackMode = "lofi" | "drums";
 export type AudioPlaybackState = "playing" | "waiting-gesture" | "muted";
 
@@ -70,6 +73,7 @@ interface ActiveTrackSlot {
 }
 
 let audioCtx: AudioContext | null = null;
+let musicBus: GainNode | null = null;
 const decodedBuffers: Partial<Record<AudioTrackMode, AudioBuffer>> = {};
 const loadingPromises: Partial<Record<AudioTrackMode, Promise<AudioBuffer | null>>> = {};
 const activeSlots: Partial<Record<AudioTrackMode, ActiveTrackSlot>> = {};
@@ -123,6 +127,8 @@ function getAudioContext(): AudioContext | null {
     if (!AudioCtx) return null;
     try {
       audioCtx = new AudioCtx();
+      musicBus = audioCtx.createGain();
+      musicBus.connect(audioCtx.destination);
       audioCtx.onstatechange = () => {
         if (
           audioCtx?.state === "running" &&
@@ -506,7 +512,7 @@ async function fadeInTrack(
 
   source.connect(filter);
   filter.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(musicBus ?? ctx.destination);
   source.start(t0, startOffset);
 
   activeSlots[mode] = {
@@ -595,6 +601,117 @@ function removeAutoplayUnlockListeners(): void {
   window.removeEventListener("keydown", handleGlobalUserGesture, opts);
   window.removeEventListener("touchstart", handleGlobalUserGesture, opts);
   window.removeEventListener("touchend", handleGlobalUserGesture, opts);
+}
+
+// Numeric Gear 5 uses the drums alone. The light theme switch has its own cartoon cue.
+type CueKind = HakiKind | Exclude<GearLevel, 0 | 5> | ThemeMode;
+export type SiteCue = { play: () => void; cancel: () => void };
+
+// Release the music dip after the main accent, in seconds from cue start.
+const SITE_CUES: Record<CueKind, { file: string; release: number; duck?: number }> = {
+  armament: { file: "haki-armament", release: 0.46 },
+  observation: { file: "haki-observation", release: 0.78, duck: 0.5 },
+  conqueror: { file: "haki-conqueror", release: 1.06 },
+  2: { file: "gear2", release: 0.87 },
+  3: { file: "gear3", release: 0.7 },
+  4: { file: "gear4", release: 1.32 },
+  gear5: { file: "theme-toon", release: 1.65, duck: 0.58 },
+  blackbeard: { file: "theme-black-hole", release: 1.26, duck: 0.53 },
+};
+const cueBuffers = new Map<string, Promise<AudioBuffer | null>>();
+let cueSequence = 0;
+let activeCue: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+
+function loadSiteCue(ctx: AudioContext, file: string) {
+  const cached = cueBuffers.get(file);
+  if (cached) return cached;
+  const loading = fetch(`/audio/${file}.mp3`, { priority: "low" })
+    .then(async (response) => {
+      if (!response.ok) throw new Error("Sound effect unavailable");
+      return ctx.decodeAudioData(await response.arrayBuffer());
+    })
+    .catch(() => {
+      cueBuffers.delete(file);
+      return null;
+    });
+  cueBuffers.set(file, loading);
+  return loading;
+}
+
+export function preloadSiteCues(): void {
+  const ctx = getAudioContext();
+  if (!ctx || !desiredEnabled) return;
+  for (const { file } of Object.values(SITE_CUES)) void loadSiteCue(ctx, file);
+}
+
+function stopSiteCue(): void {
+  cueSequence++;
+  if (!activeCue || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  const { source, gain } = activeCue;
+  activeCue = null;
+  gain.gain.setTargetAtTime(0, now, 0.005);
+  source.stop(now + 0.03);
+  if (musicBus) {
+    holdParamAt(musicBus.gain, now);
+    musicBus.gain.setTargetAtTime(1, now, 0.06);
+  }
+}
+
+// Prepare during the gesture so mobile audio can unlock. The caller starts
+// the cue once, either immediately or on the transformation's first frame.
+export function prepareSiteCue(kind: CueKind | 0 | 5 | null): SiteCue | undefined {
+  stopSiteCue();
+  if (!kind || kind === 5 || !desiredEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx || !musicBus) return;
+  const music = musicBus.gain;
+  const sequence = cueSequence;
+  const { file, release, duck = 0.64 } = SITE_CUES[kind];
+  const ready = Promise.all([loadSiteCue(ctx, file), tryResumeNow(ctx)]);
+  let started = false;
+
+  const play = async () => {
+    if (started || sequence !== cueSequence) return;
+    started = true;
+    const start = ctx.currentTime;
+    const [buffer, running] = await ready;
+    if (!running || !buffer || sequence !== cueSequence) return;
+    // A cold decode can finish mid-animation. Join at the current frame
+    // instead of replaying a late wind-up, and skip a stale cue entirely.
+    const delay = ctx.currentTime - start;
+    if (delay > 0.4) return;
+    const offset = delay > 0.035 ? delay : 0;
+
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = buffer;
+    const now = ctx.currentTime;
+    gain.gain.value = 0.58;
+    if (offset > 0) {
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(0.58, now + 0.005);
+    }
+    source.connect(gain).connect(ctx.destination);
+    activeCue = { source, gain };
+    source.onended = () => {
+      if (activeCue?.source === source) activeCue = null;
+      source.disconnect();
+      gain.disconnect();
+    };
+
+    // Dip both tracks together without disturbing any in-flight Gear 5 crossfade.
+    holdParamAt(music, now);
+    music.setTargetAtTime(duck, now, 0.016);
+    music.setTargetAtTime(1, now + release - offset, 0.14);
+    source.start(now, offset);
+  };
+  return {
+    play,
+    cancel: () => {
+      if (sequence === cueSequence) stopSiteCue();
+    },
+  };
 }
 
 type TransitionReason = "sync" | "unlock";
@@ -738,6 +855,7 @@ export function unlockSiteAudio(): void {
 export function syncSiteAudio(mode: AudioTrackMode, enabled: boolean): void {
   desiredMode = mode;
   desiredEnabled = enabled;
+  if (!enabled) stopSiteCue();
   void applyAudioTransition("sync");
 }
 
@@ -747,6 +865,7 @@ export function syncSiteAudio(mode: AudioTrackMode, enabled: boolean): void {
 export function stopAllSiteAudio(fadeSec = 0.55): void {
   transitionSeq++;
   desiredEnabled = false;
+  stopSiteCue();
   removeAutoplayUnlockListeners();
   fadeOutTrack("lofi", { fadeSec, veilFilter: true });
   fadeOutTrack("drums", { fadeSec, veilFilter: true });
