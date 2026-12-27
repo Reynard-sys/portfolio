@@ -20,7 +20,6 @@ mkdirSync(out, { recursive: true });
 // element and is centred on it, plus `dx`.
 const SHOTS = [
   { name: "builds", at: "/#gl-projects", el: "#gl-projects", w: 1090, y: 262 },
-  { name: "case-study", at: "/#gl-projects", click: "#gl-projects button[aria-label*='view case study']", el: "dialog[open] > *", w: 720, y: -6 },
   { name: "hackathons", at: "/honors", el: "#gl-events", w: 1060, y: 180 },
   { name: "certificates", at: "/honors", el: "#gl-certs", w: 900, y: 180 },
   { name: "events", at: "/voyage", el: "#gl-seachart", w: 1060, dx: 50, y: 130 },
