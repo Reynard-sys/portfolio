@@ -519,52 +519,7 @@ export const EmptyBountyBoard = memo(function EmptyBountyBoard({
 
                     {/* Empty Photo Frame with Faint Skull Watermark */}
                     <div aria-hidden="true" className={s.photoFrame}>
-                      <svg
-                        viewBox="0 0 120 96"
-                        fill="none"
-                        aria-hidden="true"
-                        className={s.skullWatermark}
-                      >
-                        {/* Crossbones behind skull */}
-                        <path
-                          d="M22 24 L98 76 M98 24 L22 76"
-                          stroke="currentColor"
-                          strokeWidth="7"
-                          strokeLinecap="round"
-                        />
-                        <circle cx="19" cy="21" r="4.5" fill="currentColor" />
-                        <circle cx="25" cy="18" r="4.5" fill="currentColor" />
-                        <circle cx="101" cy="21" r="4.5" fill="currentColor" />
-                        <circle cx="95" cy="18" r="4.5" fill="currentColor" />
-                        <circle cx="19" cy="79" r="4.5" fill="currentColor" />
-                        <circle cx="25" cy="82" r="4.5" fill="currentColor" />
-                        <circle cx="101" cy="79" r="4.5" fill="currentColor" />
-                        <circle cx="95" cy="82" r="4.5" fill="currentColor" />
-
-                        {/* Cranium */}
-                        <path
-                          d="M36 46 C36 27, 46 16, 60 16 C74 16, 84 27, 84 46 C84 55, 79 61, 74 64 L74 74 C74 78, 70 81, 66 81 L54 81 C50 81, 46 78, 46 74 L46 64 C41 61, 36 55, 36 46 Z"
-                          fill="var(--eb-paper-mid)"
-                          stroke="currentColor"
-                          strokeWidth="4.5"
-                          strokeLinejoin="round"
-                        />
-                        {/* Eye sockets */}
-                        <circle cx="50" cy="45" r="6.2" fill="currentColor" />
-                        <circle cx="70" cy="45" r="6.2" fill="currentColor" />
-                        {/* Nasal cavity */}
-                        <path
-                          d="M60 53 L56.5 60 L63.5 60 Z"
-                          fill="currentColor"
-                        />
-                        {/* Jaw teeth */}
-                        <path
-                          d="M49 71 H71 M54.5 67 V78 M60 67 V78 M65.5 67 V78"
-                          stroke="currentColor"
-                          strokeWidth="3"
-                          strokeLinecap="round"
-                        />
-                      </svg>
+                      <span className={s.skullWatermark} />
                     </div>
 
                     <div aria-hidden="true" className={s.blankNameRule} />
