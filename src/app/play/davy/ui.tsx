@@ -1,51 +1,34 @@
 "use client";
-import { useEffect, useState } from "react";
-import { cels, props, type CelName, type PropName } from "./core/cels";
-import { castNames } from "./core/cast";
+import { useEffect, useRef, useState } from "react";
+import { props, type PropName } from "./core/cels";
+import { cast } from "./core/cast";
 import type { Trial } from "./bouts/roster";
 import { colors, pirates, stats, type Stat } from "./tournament";
 import { Portrait } from "./Portrait";
 import s from "./davy.module.css";
 
 const sheetWidth = 1536;
-const poses = {
-  idle: ["idle0", "idle1", "idle2", "idle3"],
-  win: ["win"],
-  down: ["down"],
-  brace: ["brace"],
-  guard: ["guard"],
-  hurt: ["hurt"],
-} as const satisfies Record<string, readonly CelName[]>;
 
-/** A drawn pirate in the page. The box is the resting body, so poses never move the layout. */
-export function Figure({ id, height, pose = "idle", flip, still }: { id: number; height: number; pose?: keyof typeof poses; flip?: boolean; still?: boolean }) {
-  const [n, turn] = useState(0);
-  const names = poses[pose];
-  useEffect(() => {
-    if (still || names.length < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = setInterval(() => turn((v) => v + 1), 180);
-    return () => clearInterval(timer);
-  }, [names, still]);
-  const set = cels[castNames[id]],
-    cel = set?.frames[names[n % names.length]];
-  if (!set || !cel) return <span className={s.figure} style={{ height, width: height * 0.7 }} />;
-  const [x, y, w, h, ax, ay] = cel;
-  return (
-    <span className={s.figure} style={{ height, width: height * 0.7, scale: flip ? "-1 1" : undefined }} aria-hidden="true">
-      <span
-        style={{
-          position: "absolute",
-          bottom: 0,
-          left: "50%",
-          width: w,
-          height: h,
-          background: `url("/arcade/davy/cast/${castNames[id]}.webp") -${x}px -${y}px / ${sheetWidth}px auto`,
-          transformOrigin: `${ax}px ${ay}px`,
-          transform: `translate(${-ax}px, ${h - ay}px) scale(${height / set.stand})`,
-        }}
-      />
-    </span>
-  );
+/** The same articulated actor as the arena, with a stable layout box and no React updates per frame. */
+export function Figure({id,height,pose="idle0",flip,still}:{id:number;height:number;pose?:"idle0"|"win"|"down"|"hurt";flip?:boolean;still?:boolean}){
+  const [failed,setFailed]=useState<number>();
+  const ref=useRef<HTMLCanvasElement>(null);
+  useEffect(()=>{
+    const canvas=ref.current!,ctx=canvas.getContext("2d")!;
+    let closed=false,frame=0;
+    const reduce=matchMedia("(prefers-reduced-motion: reduce)");
+    function draw(t:number){
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      cast.draw(ctx,id,pose,canvas.width/2,height*2.28,height*2,{time:t/1000});
+      if(!still&&!reduce.matches&&pose!=="down")frame=requestAnimationFrame(draw);
+    }
+    cast.load([id]).then(()=>{if(!closed)draw(performance.now())}).catch(()=>{if(!closed)setFailed(id)});
+    return ()=>{closed=true;cancelAnimationFrame(frame)};
+  },[id,height,pose,still]);
+  return <span className={s.figure} style={{height,width:height*(pose==="down"?1.14:.79),scale:flip?"-1 1":undefined}} aria-hidden="true">
+    {failed===id&&<Portrait id={id}/>}
+    <canvas ref={ref} width={Math.round(height*2.8)} height={Math.round(height*2.5)} style={{position:"absolute",left:"50%",top:"-14%",transform:"translateX(-50%)",width:height*1.4,height:height*1.25,maxWidth:"none"}}/>
+  </span>
 }
 
 export function Prop({ name, size }: { name: PropName; size: number }) {

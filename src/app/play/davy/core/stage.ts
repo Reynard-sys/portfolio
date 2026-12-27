@@ -208,7 +208,7 @@ export function lettering(
 const page = { top: 0, wide: 0 };
 
 type Bit = {
-  kind: "star" | "puff" | "shard" | "ring" | "streak" | "drop" | "confetti" | "word" | "slash" | "ghost";
+  kind: "star" | "puff" | "shard" | "ring" | "streak" | "drop" | "confetti" | "word" | "slash";
   x: number;
   y: number;
   vx: number;
@@ -223,7 +223,6 @@ type Bit = {
   shade: string;
   text?: string;
   points?: number;
-  draw?: (c: Pen, k: number) => void;
 };
 
 /**
@@ -312,10 +311,6 @@ export class Effects {
     this.bits = this.bits.filter((b) => !near.includes(b) || b === rival);
     this.add({ kind: "word", text, x, y, vy: -46, size, life, fill, turn: (Math.random() - 0.5) * 0.16 });
   }
-  /** A held drawing that thins out: used for after-images. `draw` gets 1 down to 0. */
-  ghost(x: number, y: number, life: number, draw: (c: Pen, k: number) => void) {
-    if (!this.calm) this.add({ kind: "ghost", x, y, life, draw });
-  }
   step(dt: number) {
     for (const b of this.bits) {
       b.age += dt;
@@ -346,11 +341,7 @@ export class Effects {
         c.restore();
         continue;
       }
-      if (b.kind === "ghost") {
-        b.draw!(c, left);
-        c.restore();
-        continue;
-      }
+
       c.rotate(b.turn);
       if (b.kind === "star") {
         const n = b.points! * 2;

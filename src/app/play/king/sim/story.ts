@@ -8,13 +8,14 @@ export const FRUITS: Record<FruitId, { name: string; move: string; detail: strin
   quake: { name: "Tremor", move: "Sea Quake", detail: "Cracks the air. Huge damage to big hulls and towers.", color: "#f4ecff" },
 };
 export type CrewId = "gunner" | "doctor" | "shipwright" | "musician";
-/** `portrait` is the cell in /arcade/crew.webp, 4 by 4. */
-export const CREW: Record<CrewId, { name: string; role: string; perk: string; portrait: number; line: string }> = {
-  gunner: { name: "Calla", role: "Gunner", perk: "A swivel gun fires at nearby ships by itself.", portrait: 11, line: "You sail straight at them? I like you. I'll take the swivel gun." },
-  doctor: { name: "Ivory", role: "Doctor", perk: "You carry 1 more ration.", portrait: 7, line: "Three fractures and a cold. The ship, I mean. I'm coming with you." },
-  shipwright: { name: "Fizz", role: "Shipwright", perk: "Braced your ship. 2 more hull.", portrait: 14, line: "She carried you this far. Let me brace her for the New World." },
-  musician: { name: "Requiem", role: "Musician", perk: "Haki charges 40% faster.", portrait: 5, line: "Yohoho! A crew with a pulse! May I play you into battle?" },
+export const CREW: Record<CrewId, { name: string; role: string; perk: string; portrait: string; line: string }> = {
+  gunner: { name: "Usopp", role: "Gunner", perk: "A swivel gun fires at nearby ships by itself.", portrait: "usopp", line: "Eight thousand men were on their way! Well… you got here first. I’ll take the swivel gun." },
+  doctor: { name: "Tony Tony Chopper", role: "Doctor", perk: "You carry 1 more ration.", portrait: "chopper", line: "I’m a doctor! Who’s hurt? And who put cotton candy in the medicine bag?" },
+  shipwright: { name: "Franky", role: "Shipwright", perk: "Braced your ship. 2 more hull.", portrait: "franky", line: "Two new braces under the waterline. Now that’s a SUUUPER hull!" },
+  musician: { name: "Brook", role: "Musician", perk: "Haki charges 40% faster.", portrait: "brook", line: "Yohohoho! A crew with a pulse! May I play you into battle?" },
 };
+export const OPENING_LETTER = CREW.gunner.name + "’s letter";
+
 export type RelicId =
   | "both" | "chain" | "fire" | "nova" | "long" | "second" | "burst" | "meal" | "magnet" | "edge" | "ram" | "will";
 export const RELICS: Record<RelicId, { name: string; detail: string; icon: number }> = {
@@ -41,12 +42,11 @@ export const REFITS: Record<RefitId, { name: string; detail: string; cost: numbe
 };
 
 export type BossId = "axehand" | "gatekeeper" | "admiral" | "reynard";
-/** `portrait` is the cell in /arcade/king/bosses.webp, 2 by 2. */
-export const BOSSES: Record<BossId, { name: string; title: string; portrait: number; line: string; fall: string }> = {
-  axehand: { name: "Captain Axe-Hand", title: "Warden of East Blue", portrait: 0, line: "Rank is strength! Kneel, or I split your ship in two!", fall: "Impossible… beaten by one little ship…" },
-  gatekeeper: { name: "The Gatekeeper", title: "Lock of Paradise", portrait: 1, line: "These doors have never opened for a pirate. They will not open for you.", fall: "The gates… are open." },
-  admiral: { name: "Fleet Admiral Ignis", title: "Magma of Justice", portrait: 2, line: "Absolute justice burns away the weeds of this era.", fall: "So… the age does not end here." },
-  reynard: { name: "Captain Reynard", title: "The Fox of the Crown", portrait: 3, line: "You came all this way for my seat? Then let us make it a story worth telling.", fall: "Ha… Take it. It suits you better, King." },
+export const BOSSES: Record<BossId, { name: string; title: string; portrait: string; line: string; fall: string }> = {
+  axehand: { name: "Axe-Hand Morgan", title: "Captain of Shells Town", portrait: "morgan", line: "Rank is strength! Kneel, or I split your ship in two!", fall: "Impossible… beaten by one little ship…" },
+  gatekeeper: { name: "Rob Lucci", title: "CP9 · Enies Lobby", portrait: "lucci", line: "You came all this way to open a gate. I only need one opening.", fall: "You broke through my Iron Body…?" },
+  admiral: { name: "Admiral Akainu", title: "Sakazuki · Absolute Justice", portrait: "akainu", line: "Absolute justice burns away the weeds of this era.", fall: "So… the age does not end here." },
+  reynard: { name: "Captain Reynard", title: "The Fox of the Crown", portrait: "reynard", line: "You came all this way for my seat? Then let us make it a story worth telling.", fall: "Ha… Take it. It suits you better, King." },
 };
 /** Looks only: every ship sails and fights the same. */
 export const SHIPS: Record<ShipId, string> = { merry: "Going Merry", sunny: "Thousand Sunny" };
@@ -113,17 +113,17 @@ export const LOOT: readonly (Vec & { id: string; value: number })[] = [
 ];
 /** Word of trouble on a side isle, heard at the port on the way. */
 export const RUMOURS: readonly { from: IsleModel; at: IsleModel; text: string; short: string }[] = [
-  { from: "baratie", at: "syrup", text: "Cutters have boxed in a gunner at Syrup Village, north-west of here. She’d join whoever frees her.", short: "Free the gunner at Syrup Village" },
+  { from: "baratie", at: "syrup", text: "Usopp says he’s got the cutters surrounded. He’s alone at Syrup Village, north-west of here.", short: "Free Usopp, the gunner at Syrup Village" },
   { from: "baratie", at: "gaimon", text: "Something is burning on Gaimon’s Isle. They say it is a Devil Fruit.", short: "Search Gaimon’s Isle" },
-  { from: "twincape", at: "drum", text: "The best doctor on the sea is under siege at Drum, up in the ice.", short: "Free the doctor at Drum" },
+  { from: "twincape", at: "drum", text: "Chopper’s treating the wounded on Drum Island. Break the siege and he can sail with you.", short: "Free Chopper at Drum" },
   { from: "twincape", at: "alabasta", text: "Lightning strikes Alabasta every night, always the same rock. Go south and look.", short: "Follow the lightning to Alabasta" },
-  { from: "sabaody", at: "thriller", text: "Ghost ships at Thriller Bark, up north. One of them plays the violin.", short: "Find the musician at Thriller Bark" },
+  { from: "sabaody", at: "thriller", text: "Ghost ships at Thriller Bark, up north. One of them plays the violin.", short: "Find Brook at Thriller Bark" },
 ];
 export const FORTS: readonly IsleModel[] = ["shells", "enies", "marineford"];
 /** Main road, one goal at a time. */
 export const ROAD: readonly { id: string; goal: string; /** Once the gate is behind the ship. */ near?: string; at: IsleModel | "gate0" | "gate1" | "gate2" | "arena" }[] = [
   { id: "baratie", goal: "Sail to the Baratie", at: "baratie" },
-  { id: "syrup", goal: "Free the gunner at Syrup Village", at: "syrup" },
+  { id: "syrup", goal: "Free Usopp, the gunner at Syrup Village", at: "syrup" },
   { id: "shells", goal: "Break the guns of Shells Town", at: "shells" },
   { id: "twincape", goal: "Through the gate to Twin Cape", near: "Sail to Twin Cape", at: "twincape" },
   { id: "water7", goal: "Reach the shipwrights of Water 7", at: "water7" },

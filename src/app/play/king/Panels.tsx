@@ -4,7 +4,7 @@ import type { Device } from "./input";
 import { keepsake, PLACES } from "./places";
 import { isleById } from "./sim/map";
 import type { Sea } from "./sim/sea";
-import { CREW, FRUITS, REFITS, RELICS, type RefitId, type RelicId } from "./sim/story";
+import { BOSSES, CREW, FRUITS, REFITS, RELICS, type RefitId, type RelicId } from "./sim/story";
 import type { FruitId, IsleModel } from "./sim/types";
 import type { Settings } from "./store";
 import { drawChart, isleAt } from "./view/chart";
@@ -13,9 +13,9 @@ import s from "./king.module.css";
 export const FRUIT_ICON: Record<FruitId, number> = { rubber: 0, flame: 1, frost: 2, thunder: 3, quake: 4 };
 const at = (cell: number, n: number) => ({ backgroundPosition: `${((cell % n) / (n - 1)) * 100}% ${(Math.floor(cell / n) / (n - 1)) * 100}%` });
 export const Icon = ({ cell }: { cell: number }) => <i className={s.icon} style={at(cell, 4)} aria-hidden />;
-export const Portrait = ({ sheet, cell }: { sheet: "crew" | "bosses"; cell: number }) => (
-  <i className={s.portrait} data-sheet={sheet} style={at(cell, sheet === "crew" ? 4 : 2)} aria-hidden />
-);
+export function Portrait({ id }: { id: string }) {
+  return <i className={s.portrait} style={{ backgroundImage: `url(/arcade/king/${id}.webp)` }} aria-hidden />;
+}
 
 /** A modal over the stopped sea. The browser keeps the focus inside. */
 function Sheet({ title, close, action, wide, children }: { title: string; close?: () => void; /** Label for closing, when that is the main thing to do. */ action?: string; wide?: boolean; children: ReactNode }) {
@@ -61,7 +61,7 @@ export function Port({ sea, leave, bought }: { sea: Sea; leave: () => void; boug
     <Sheet title={isle.name} close={leave} action="Set sail" wide>
       {keeper && (
         <div className={s.keeper}>
-          <Portrait sheet="crew" cell={keeper.cell} />
+          <Portrait id={keeper.portrait} />
           <p><b>{keeper.name}</b>“{keeper.talk}”</p>
         </div>
       )}
@@ -100,9 +100,14 @@ function Keepsake({ id }: { id: IsleModel }) {
   return (
     <details className={s.keepsake}>
       <summary>From Captain Reynard’s log</summary>
-      <b>{k.title}</b>
-      <p>{k.text}</p>
-      {k.url && <a href={k.url} target="_blank" rel="noreferrer">{k.link}</a>}
+      <div className={s.keeper}>
+        <Portrait id={BOSSES.reynard.portrait} />
+        <div>
+          <b>{k.title}</b>
+          <p>{k.text}</p>
+          {k.url && <a href={k.url} target="_blank" rel="noreferrer">{k.link}</a>}
+        </div>
+      </div>
     </details>
   );
 }
@@ -179,7 +184,7 @@ export function Pack({ sea, close, changed }: { sea: Sea; close: () => void; cha
       <h3>Crew</h3>
       {sea.rumour && <p className={s.note}>Heard at the dock: {sea.rumour.text}</p>}
       {sea.crew.length ? sea.crew.map((c) => (
-        <div className={s.keeper} key={c}><Portrait sheet="crew" cell={CREW[c].portrait} /><p><b>{CREW[c].name}, {CREW[c].role.toLowerCase()}</b>{CREW[c].perk}</p></div>
+        <div className={s.keeper} key={c}><Portrait id={CREW[c].portrait} /><p><b>{CREW[c].name}, {CREW[c].role.toLowerCase()}</b>{CREW[c].perk}</p></div>
       )) : <p className={s.note}>Nobody yet. Ask around at the ports.</p>}
       <h3>Treasures</h3>
       {sea.relics.length ? sea.relics.map((r) => (

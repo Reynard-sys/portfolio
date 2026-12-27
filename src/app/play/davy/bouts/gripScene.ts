@@ -1,3 +1,4 @@
+import { anchors, builds } from "../core/anatomy";
 import type { Cue, Side } from "../core/bout";
 import { other } from "../core/bout";
 import { backdrop } from "../core/backdrop";
@@ -5,7 +6,7 @@ import type { CelName } from "../core/cast";
 import { Hud, Scene } from "../core/scene";
 import { Pen, ease, gold, ink, lettering, mix, paper, poly, red, sat, shape } from "../core/stage";
 import { Grip, GripMind, Wrestler, arm } from "./grip";
-import { celFor, look } from "./limbs";
+import { castNames, look, paint } from "../core/costumes";
 import { kit } from "./roster";
 
 const cx = 480,
@@ -17,41 +18,8 @@ const cx = 480,
   tell = "#ff6a2b";
 type P = [number, number];
 
-/** A limb whose thickness changes along its length, in two flat tones and one line. */
-function beef(c: Pen, a: P, m: P, b: P, widths: number[], light: string, dark: string, flash: boolean) {
-  const n = 14,
-    left: P[] = [],
-    right: P[] = [],
-    core: P[] = [];
-  for (let i = 0; i <= n; i++) {
-    const t = i / n,
-      x = (1 - t) ** 2 * a[0] + 2 * t * (1 - t) * m[0] + t * t * b[0],
-      y = (1 - t) ** 2 * a[1] + 2 * t * (1 - t) * m[1] + t * t * b[1],
-      dx = 2 * (1 - t) * (m[0] - a[0]) + 2 * t * (b[0] - m[0]),
-      dy = 2 * (1 - t) * (m[1] - a[1]) + 2 * t * (b[1] - m[1]),
-      d = Math.hypot(dx, dy) || 1,
-      at = t * (widths.length - 1),
-      k = Math.min(widths.length - 2, Math.floor(at)),
-      f = at - k,
-      w = mix(widths[k], widths[k + 1], f * f * (3 - 2 * f)) / 2;
-    left.push([x - (dy / d) * w, y + (dx / d) * w]);
-    right.unshift([x + (dy / d) * w, y - (dx / d) * w]);
-    core.push([x, y]);
-  }
-  shape(c, flash ? paper : light, 6, () => poly(c, [...left, ...right]));
-  if (flash) return;
-  // Shade the lower edge only: whichever side sits further down the page.
-  const under = left[7][1] > right[7][1] ? left : [...right].reverse();
-  c.fillStyle = dark;
-  c.beginPath();
-  poly(c, [...under.slice(1, -1).map(([x, y], i) => [mix(x, core[i + 1][0], 0.1), mix(y, core[i + 1][1], 0.1)] as P), ...core.slice(1, -1).reverse().map(([x, y], i) => {
-    const u = under[n - 1 - i];
-    return [mix(x, u[0], 0.35), mix(y, u[1], 0.35)] as P;
-  })]);
-  c.fill();
-}
-
 export class GripScene extends Scene<Grip> {
+  private joints = [anchors(), anchors()];
   private at = 0;
   private wrist = 0;
   private drop = [0, 0];
@@ -178,12 +146,11 @@ export class GripScene extends Scene<Grip> {
   }
 
   /** Always stay in forward-leaning wrestling cels so a crossed arm or sword hand never sprouts beside the wrestling arm. */
-  private cel(m: Wrestler, s: Side): CelName {
-    const id = this.players[s];
+  private cel(m: Wrestler): CelName {
     switch (m.act) {
       case "won":
-      case "drive": return celFor(id, "ram");
-      default: return celFor(id, "crouch");
+      case "drive": return "ram";
+      default: return "crouch";
     }
   }
   private wrestler(s: Side) {
@@ -201,8 +168,13 @@ export class GripScene extends Scene<Grip> {
     const pant = m.breath < 25 ? Math.sin(this.now * 14) * 0.028 : Math.sin(this.now * 3.1 + s * 2) * 0.01,
       h = this.squash[s] * (1 + pant) * (locked ? 0.94 : 1);
     const lean = winning * 0.09 - this.drop[s] * 0.07 - (recoiling ? 0.16 : 0) - (locked ? 0.07 : 0);
-    this.cast.draw(c, this.players[s], this.cel(m, s), x, y, tall, {
-      face, sx: 1 / h, sy: h, turn: face * lean, tone: this.flash[s] > 0 ? paper : undefined,
+    const small = castNames[this.players[s]] === "chopper";
+    if (small) {
+      shape(c, "#61332c", 4, () => c.roundRect(x - 65, floor - 53, 130, 86, 8));
+      shape(c, "#cc7948", 4, () => c.roundRect(x - 71, floor - 59, 142, 15, 6));
+    }
+    this.cast.draw(c, this.players[s], this.cel(m), x, y - (small ? 65 : 0), tall, {
+      anchors: this.joints[s], arms: "far", face, sx: 1 / h, sy: h, turn: face * lean, tone: this.flash[s] > 0 ? paper : undefined,
     });
     if (m.act === "open") {
       // Orbiting stun stars read "wide open!" without switching to a two-armed hurt pose.
@@ -255,9 +227,9 @@ export class GripScene extends Scene<Grip> {
       c.lineTo(cx + k * (rx - 10), top + 2 + half);
       c.stroke();
     }
-    // The pads each hand has to be driven down on to.
+    // Each elbow bears weight on a pad as the wrestlers lean.
     for (const s of [0, 1] as const) {
-      const x = cx - this.face(s) * 190,
+      const x = cx - this.face(s) * 92 + this.at * 20,
         hot = this.bout.brink === s;
       shape(c, s ? "#1766b3" : "#b92a26", 5, () => c.ellipse(x, top + 8, 54, 17, 0, 0, 7));
       shape(c, hot && Math.sin(this.now * 16) > 0 ? paper : s ? "#46a7f5" : "#ff6257", 0, () => c.ellipse(x, top + 4, 46, 12, 0, 0, 7));
@@ -267,35 +239,16 @@ export class GripScene extends Scene<Grip> {
   private arm(s: Side) {
     const { pen: c } = this.stage,
       m = this.bout.men[s],
-      l = look(this.players[s]),
       face = this.face(s),
       h = this.hands(),
       hot = this.bulge[s],
-      flash = this.flash[s] > 0,
-      shoulder: P = [this.seat(s) + face * (18 - this.drop[s] * 30), floor - tall * 0.4 + this.drop[s] * 26],
+      shoulder = this.joints[s].near,
       elbow: P = [cx - face * 92 + this.at * 20, top - 2],
-      wrist: P = [h.x - face * 20 * Math.cos(h.turn), h.y + 26 + face * 12 * Math.sin(h.turn)];
-    const upper = 66 + hot * 20 + (hot > 0.5 ? Math.sin(this.now * 44) * 2 : 0);
-    beef(c, shoulder, [mix(shoulder[0], elbow[0], 0.42), mix(shoulder[1], elbow[1], 0.5) + 30], elbow, [upper * 0.86, upper, 58], l.sleeve, l.fold, flash);
-    beef(c, elbow, [mix(elbow[0], wrist[0], 0.5) - face * 18, mix(elbow[1], wrist[1], 0.45)], wrist, [54, 64 + hot * 10, 38], l.skin, l.dark, flash);
-    if (!l.bare) {
-      // Rolled cuff just above the elbow.
-      const a = Math.atan2(wrist[1] - elbow[1], wrist[0] - elbow[0]);
-      c.save();
-      c.translate(mix(elbow[0], wrist[0], 0.14) - face * 5, mix(elbow[1], wrist[1], 0.14));
-      c.rotate(a);
-      shape(c, l.trim, 5, () => c.roundRect(-12, -37, 24, 74, 9));
-      c.restore();
-    }
-    if (hot > 0.4) {
-      c.strokeStyle = l.dark;
-      c.lineWidth = 4;
-      c.beginPath();
-      c.moveTo(mix(elbow[0], wrist[0], 0.38), mix(elbow[1], wrist[1], 0.38));
-      c.lineTo(mix(elbow[0], wrist[0], 0.55) + face * 8, mix(elbow[1], wrist[1], 0.55));
-      c.lineTo(mix(elbow[0], wrist[0], 0.74) - face * 2, mix(elbow[1], wrist[1], 0.74));
-      c.stroke();
-    }
+      angle = h.turn * 0.9 + this.wrist,
+      wrist: P = [h.x - face * 18 * Math.cos(angle) - 10 * Math.sin(angle), h.y + 10 * Math.cos(angle) - face * 18 * Math.sin(angle)];
+    const upper = 51 + hot * 7 + (hot > 0.5 ? Math.sin(this.now * 44) * 2 : 0);
+    const scale = Math.sqrt(builds[castNames[this.players[s]]][4] / 9);
+    this.cast.limb(c, this.players[s], shoulder, elbow, wrist, upper * scale, true);
     if (m.act === "surge") this.marks(shoulder[0] - face * 6, shoulder[1] - 14, -face, sat(m.t / arm.surge.wind));
   }
   /** Strain marks behind a loading shoulder. */
@@ -318,21 +271,42 @@ export class GripScene extends Scene<Grip> {
     c.translate(h.x, h.y);
     c.rotate(h.turn * 0.9 + this.wrist);
     const skin = (l: typeof a, s: Side) => (this.flash[s] > 0 ? paper : l.skin);
-    // Rival's palm behind, player's hand in front, then the rival's fingers over the top.
-    shape(c, skin(b, 1), 5.5, () => c.roundRect(-20, -40, 66, 76, 24));
-    shape(c, b.dark, 0, () => c.roundRect(18, 8, 24, 24, 10));
-    shape(c, skin(a, 0), 5.5, () => c.roundRect(-48, -36, 70, 72, 26));
-    shape(c, a.dark, 0, () => c.roundRect(-42, 12, 40, 19, 9));
-    for (let i = 0; i < 4; i++) shape(c, skin(b, 1), 4.5, () => c.roundRect(-37 + (i % 2) * 2, -27 + i * 16, 46, 17, 8.5));
-    for (let i = 0; i < 3; i++) shape(c, skin(a, 0), 4.5, () => c.roundRect(23 - i, -14 + i * 16, 27, 17, 8.5));
-    c.save();
-    c.rotate(-0.42);
-    shape(c, skin(a, 0), 5, () => c.roundRect(-30, -48, 54, 21, 10.5));
-    c.restore();
-    c.save();
-    c.rotate(0.36);
-    shape(c, skin(b, 1), 5, () => c.roundRect(-22, -58, 50, 20, 10));
-    c.restore();
+    // Both wrists enter the clasp from below. The dark planes sit underneath
+    // the knuckles so the fingers wrap around the other hand as the grip turns.
+    const left = skin(a, 0), right = skin(b, 1);
+    c.lineCap = c.lineJoin = "round";
+    paint(c, "M6 30 Q3 12 -21 -6 L-17 -35 Q4 -57 26 -39 Q50 -25 46 -3 L40 36 Q26 45 6 30Z", right, 2.8);
+    paint(c, "M8 29 L4 16 Q30 15 44 -7 L39 32 Q27 41 8 29Z", b.dark);
+    paint(c, "M-39 33 Q-51 7 -41 -17 L-14 -38 Q2 -42 18 -20 Q33 -1 13 21 L-5 36 Q-24 44 -39 33Z", left, 2.8);
+    paint(c, "M-40 26 Q-24 32 -12 19 L19 -8 Q21 16 -7 35 Q-32 42 -40 26Z", a.dark);
+    const curl = (x: number, y: number, angle: number, w: number, fill: string, shadow: string) => {
+      c.save();
+      c.translate(x, y);
+      c.rotate(angle);
+      c.scale(w, 1);
+      paint(c, "M-18 -7 Q-6 -11 13 -8 Q24 -7 21 3 Q20 9 11 9 L-12 8 Q-25 5 -18 -7Z", fill, 2.15);
+      paint(c, "M-18 2 Q5 7 20 0 Q19 8 12 8 L-11 7 Q-17 6 -18 2Z", shadow);
+      paint(c, "M-14 -5 Q-7 -8 4 -6 L-11 -3Z", "#fff8e5aa");
+      paint(c, "M5 -6 Q3 -3 5 0 M8 -5 L7 -3", "", 1.1, shadow);
+      c.restore();
+    };
+    const hoof = (side: Side) => {
+      c.save();
+      c.scale(side ? -1 : 1, 1);
+      paint(c, "M-29 -31 Q-18 -52 -3 -50 L1 -35 L8 -50 Q25 -49 30 -28 Q5 -16 -29 -31Z", "#483332", 2.5);
+      paint(c, "M-23 -34 Q-17 -46 -7 -46 L-5 -31Z M10 -46 Q20 -43 22 -34 L7 -32Z", "#89705b");
+      c.restore();
+    };
+    const firstHoof = castNames[this.players[0]] === "chopper";
+    const secondHoof = castNames[this.players[1]] === "chopper";
+    if (firstHoof) hoof(0);
+    else for (let i = 0; i < 3; i++) curl(34 - i, 21 - i * 15, -0.24, 0.7 + i * 0.05, left, a.dark);
+    if (secondHoof) hoof(1);
+    else {
+      for (let i = 0; i < 4; i++) curl(-23 + i, 22 - i * 15, -0.29, 0.81 + i * 0.09, right, b.dark);
+      curl(3, -35, 0.5, 1.26, right, b.dark);
+    }
+    if (!firstHoof) curl(-10, -40, -0.47, 1.2, left, a.dark);
     c.restore();
     if (this.ring > 0.3) {
       const owner: Side = this.bout.men[0].act === "lock" ? 0 : 1,
@@ -352,7 +326,9 @@ export class GripScene extends Scene<Grip> {
     const { pen: c } = this.stage,
       m = this.bout.men[s];
     if (m.act !== "surge" && m.act !== "roll" && m.act !== "lock") return;
-    const x = this.seat(s) + this.face(s) * 34,
+    // Keep the tell beside Zeff's tall toque, including during the surge.
+    const inset = castNames[this.players[s]] === "zeff" ? 112 : 34;
+    const x = this.seat(s) + this.face(s) * inset,
       y = floor - tall * 0.97,
       pop = Math.min(1, m.t / 0.08) * (1 + 0.12 * Math.max(0, 1 - m.t / 0.16));
     c.save();

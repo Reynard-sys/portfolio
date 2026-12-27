@@ -1,10 +1,12 @@
 // Run with: npx tsx --test tests/king.test.ts
 import { strict as assert } from "node:assert";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
+import { PLACES } from "../src/app/play/king/places";
 import { landDistance } from "../src/app/play/king/sim/land";
 import { ARENA, GATES, ISLES, ROCKS, START } from "../src/app/play/king/sim/map";
 import { IDLE, Sea, STEP, type Controls } from "../src/app/play/king/sim/sea";
-import { ENCOUNTERS, LOOT, REFITS, type RelicId } from "../src/app/play/king/sim/story";
+import { BOSSES, CREW, ENCOUNTERS, LOOT, REFITS, type RelicId } from "../src/app/play/king/sim/story";
 import { DASH, GUARD } from "../src/app/play/king/sim/tuning";
 import { loadVoyage } from "../src/app/play/king/store";
 import { Bot, duel, route, SKILLS, voyage } from "./king-bot";
@@ -25,6 +27,29 @@ const shotAt = (sea: Sea, kind: "gold" | "red", gap: number) => {
   return foe;
 };
 
+test("each character has a distinct portrait and a full character board", () => {
+  const keepers = ISLES.flatMap(({ id }) => PLACES[id].keeper ?? []);
+  const cast = [...Object.values(CREW), ...keepers, ...Object.values(BOSSES)];
+  assert.equal(cast.length, 13);
+  assert.equal(new Set(cast.map(({ portrait }) => portrait)).size, cast.length);
+  for (const { portrait, name } of cast) {
+    assert.ok(existsSync(`public/arcade/king/${portrait}.webp`), name + " portrait");
+    assert.ok(existsSync(`public/arcade/king/boards/${portrait}.webp`), name + " board");
+  }
+  assert.ok(existsSync("public/arcade/king/reynard-duel.webp"));
+});
+test("recruit dialogue uses the right faces and voyages still save by role", () => {
+  const sea = new Sea("crew");
+  const roles = ["gunner", "doctor", "shipwright", "musician"] as const;
+  for (const role of roles) sea.recruit(role);
+  assert.deepEqual(sea.captions.map(({ who, portrait }) => [who, portrait]), [
+    ["Usopp’s letter", "usopp"], ["Usopp", "usopp"], ["Tony Tony Chopper", "chopper"],
+    ["Franky", "franky"], ["Brook", "brook"],
+  ]);
+  const restored = new Sea(sea.seed, sea.difficulty, sea.save());
+  assert.deepEqual(restored.crew, roles);
+  assert.equal(restored.captions.length, 0);
+});
 test("the same seed and inputs give the same voyage", () => {
   const play = () => {
     const sea = new Sea("twin");

@@ -1,0 +1,66 @@
+.log {
+  margin: auto;
+  width: min(1000px, 95vw, 144dvh - 238px);
+  max-height: 96dvh;
+  background: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  color: var(--foam);
+  font: 800 15px/1.25 var(--display);
+  overscroll-behavior: contain;
+}
+.log::backdrop { background: #04132bd9; }
+.log header, .log footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+}
+.log header { padding-left: 18px; }
+.log header div { margin-right: auto; }
+.log h2 { font: 400 clamp(18px, 3vw, 28px)/1.2 var(--heavy); letter-spacing: -.035em; }
+.log small { color: var(--gold); }
+.log span { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.log button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 10px;
+  background: #ffffff15;
+}
+.log button:hover { background-color: #ffffff30; }
+.board { display: block; width: 100%; height: auto; }
+.roster { flex: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.roster button {
+  width: calc((100% - 72px) / 13);
+  aspect-ratio: 1;
+  height: auto;
+  background-size: cover;
+  border: 2px solid #ffffff60;
+}
+.roster button:hover { border-color: var(--foam); }
+.roster button[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+@media (max-width: 780px), (max-height: 625px) {
+  .log { width: min(95vw, 144dvh - 308px); }
+  .roster button { width: min(48px, (100% - 36px) / 7); }
+}
+@media (max-width: 540px) {
+  .log header { padding: 10px; gap: 6px; }
+  .log span { display: none; }
+  .log footer { flex-wrap: wrap; justify-content: space-between; }
+  .roster { order: -1; flex-basis: 100%; }
+  .log footer > button { flex: 1; }
+}
+@media (max-height: 590px) and (orientation: landscape) {
+  .log { width: min(95vw, 142dvh); }
+  .board { width: calc(100% - 104px); margin: auto; }
+  .log header { padding-block: 4px; }
+  .log h2 { font-size: 18px; }
+  .roster { display: none; }
+  .log footer { padding: 0; }
+  .log footer > button { position: absolute; top: 50%; }
+  .log footer > button:first-child { left: 4px; }
+  .log footer > button:last-child { right: 4px; }
+}

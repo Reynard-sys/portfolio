@@ -4,7 +4,7 @@ import type { CelName, PropName } from "../core/cast";
 import { Hud, Scene } from "../core/scene";
 import { Pen, ease, gold, ink, lettering, mix, paper, poly, puffPath, red, sat, shape } from "../core/stage";
 import { Climb, ClimbMind, Climber, Yard, rig } from "./climb";
-import { posed } from "./figure";
+
 import { kit } from "./roster";
 
 const middle = ((rig.ropes - 1) * rig.gap) / 2,
@@ -327,13 +327,12 @@ export class ClimbScene extends Scene<Climb> {
 
   /** Reaching and gathering, tipped back so feet and hands meet the rope. */
   private pose(m: Climber, s: Side): { cel: CelName; turn: number; dx: number; dy: number } {
-    const id = this.players[s],
-      drawn = posed(id, "reach", "strike") === "reach";
-    const reach = drawn ? { cel: "reach" as CelName, turn: -0.6, dx: -44, dy: -14 } : { cel: "win" as CelName, turn: 0.12, dx: -44, dy: 0 };
-    const gather = drawn ? { cel: "crouch" as CelName, turn: -0.5, dx: -40, dy: -6 } : { cel: "coil" as CelName, turn: -0.42, dx: -40, dy: 0 };
-    const tuck = drawn ? { cel: (m.hand ? "run2" : "run6") as CelName, turn: -1, dx: -26, dy: -20 } : { cel: (m.hand ? "windup" : "guard") as CelName, turn: -0.3, dx: -36, dy: 0 };
+
+    const reach = { cel: "reach" as CelName, turn: -0.6, dx: -44, dy: -14 };
+    const gather = { cel: "crouch" as CelName, turn: -0.5, dx: -40, dy: -6 };
+
     switch (m.act) {
-      case "swing": return { cel: posed(id, "ram", "strike"), turn: -0.35, dx: -26, dy: -10 };
+      case "swing": return { cel: "ram", turn: -0.35, dx: -26, dy: -10 };
       case "slip": return { cel: "hurt", turn: -0.1 + Math.sin(m.t * 40) * 0.06, dx: -48, dy: 0 };
       case "hurt": return { cel: "hurt", turn: -m.t * 1.1, dx: -52, dy: 0 };
       case "ride": return { cel: "win", turn: Math.sin(this.now * 9) * 0.12, dx: -40, dy: 0 };
@@ -341,15 +340,15 @@ export class ClimbScene extends Scene<Climb> {
       case "beaten": return { ...gather, turn: gather.turn - 0.1 };
       case "boot": {
         if (m.t < rig.boot.wind) return { ...gather, turn: gather.turn + 0.25, dx: gather.dx - 8 };
-        const kick: CelName = posed(id, "run4", "strike");
+        const kick: CelName = "run4";
         if (m.aim === "down") return { cel: kick, turn: 0.55, dx: -30, dy: -10 };
         if (m.aim === "up") return { ...reach, turn: reach.turn - 0.25 };
         return { cel: kick, turn: -0.7, dx: -20, dy: -20 };
       }
       default: {
-        // The hand goes up as the ring closes, and the body follows on the pull.
-        if (m.since < rig.pull.for) return tuck;
-        return m.since < m.beat * 0.55 ? gather : reach;
+        // Ease from one handhold to the next while the legs tuck under the hips.
+        const t = sat(m.since / m.beat);
+        return { cel: "reach", turn: 0, dx: -38, dy: -9 * Math.sin(t * Math.PI) };
       }
     }
   }
@@ -370,6 +369,10 @@ export class ClimbScene extends Scene<Climb> {
     const q = this.squash[s],
       blink = m.safe > 0 && m.act !== "hurt" && Math.sin(this.now * 34) > 0.4;
     this.cast.draw(c, this.players[s], p.cel, x, y, tall, {
+      rope: m.act === "climb" ? {
+        x: (ropeX(m.lane) - x) * face * q * 200 / tall,
+        pull: (m.hand ? 1 : -1) * Math.cos(Math.PI * sat(m.since / m.beat)),
+      } : undefined,
       face, sx: 1 / q, sy: q, turn: p.turn * face, tone: this.flash[s] > 0 || blink ? paper : undefined,
     });
     if (s && m.act === "boot" && m.t < rig.boot.wind) {

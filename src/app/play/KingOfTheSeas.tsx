@@ -2,7 +2,7 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { ArrowLeft, CalendarDays, CirclePlay, Download, Flag, Moon, ShipWheel, Sun, Trophy } from "lucide-react";
+import { ArrowLeft, BookOpen, CalendarDays, CirclePlay, Download, Flag, Moon, ShipWheel, Sun, Trophy } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import { downloadPoster } from "./poster";
 import { isleById } from "./king/sim/map";
@@ -14,6 +14,7 @@ import { best, clearVoyage, loadVoyage, record, verdict } from "./king/store";
 import s from "./arcade.module.css";
 import k from "./king/title.module.css";
 
+const CharacterLog = dynamic(() => import("./king/CharacterLog"));
 const load = () => import("./king/Game");
 const Game = dynamic(load, { ssr: false, loading: () => <div className={k.wait} role="status">Raising the sails</div> });
 const today = () => new Date().toISOString().slice(0, 10);
@@ -27,6 +28,7 @@ export default function KingOfTheSeas() {
   const { theme, setTheme } = useTheme();
   const dark = theme === "blackbeard";
   const [run, setRun] = useState<Run | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
   const [won, setWon] = useState(false);
   const [level, setLevel] = useState<Difficulty>("supernova");
   const [ship, setShip] = useState<ShipId>("merry");
@@ -81,6 +83,7 @@ export default function KingOfTheSeas() {
         <Link prefetch={false} href="/#gl-arcade" className={s.back}><ArrowLeft size={18} /> Arcade</Link>
         <div className={s.logo}><ShipWheel size={28} /><span>Grand Line Arcade</span></div>
         <div className={s.controls}>
+          {!end && <button className={s.back} aria-haspopup="dialog" onClick={() => setLogOpen(true)}><BookOpen size={18} /> Character log</button>}
           {!end && (
             <button className={s.icon} title={dark ? "Switch to Dawn" : "Switch to Eclipse"} aria-label={dark ? "Switch to Dawn" : "Switch to Eclipse"}
               onClick={() => setTheme(dark ? "gear5" : "blackbeard", { instant: true })}>
@@ -89,6 +92,7 @@ export default function KingOfTheSeas() {
           )}
         </div>
       </header>
+      {logOpen && <CharacterLog close={() => setLogOpen(false)} />}
       {!end || !run ? (
         <div className={s.lobby}>
           <section className={s.hero}>

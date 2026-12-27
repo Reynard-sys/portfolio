@@ -1,10 +1,11 @@
+import { anchors } from "../core/anatomy";
 import type { Cue, Side } from "../core/bout";
 import { other } from "../core/bout";
 import { backdrop } from "../core/backdrop";
 import { CelName, runLoop } from "../core/cast";
 import { Hud, Scene } from "../core/scene";
 import { blue, ease, gold, ink, lettering, mix, paper, poly, red, sat, shape } from "../core/stage";
-import { celFor, limb } from "./limbs";
+import { limb } from "./limbs";
 import { kit } from "./roster";
 import { Puller, Tug, TugMind, rope } from "./tug";
 
@@ -18,6 +19,7 @@ const floor = 424,
   tell = "#ff6a2b";
 
 export class TugScene extends Scene<Tug> {
+  private joints = [anchors(), anchors()];
   private at = 0;
   private slack = 0;
   private hum = 0;
@@ -139,16 +141,15 @@ export class TugScene extends Scene<Tug> {
     }
   }
 
-  private cel(p: Puller, s: Side): CelName {
-    const id = this.players[s];
+  private cel(p: Puller): CelName {
     switch (p.act) {
       case "win": return "win";
       case "fall": return p.t < 0.22 ? "hurt" : "down";
-      case "heave": return celFor(id, "ram");
-      case "dig": return celFor(id, "brace");
+      case "heave": return "ram";
+      case "dig": return "brace";
       case "slip": return "hurt";
-      case "stumble": return p.t < 0.12 ? "hurt" : celFor(id, runLoop[Math.floor(this.now * 18) % 8]);
-      default: return celFor(id, "crouch");
+      case "stumble": return p.t < 0.12 ? "hurt" : runLoop[Math.floor(this.now * 18) % 8];
+      default: return "crouch";
     }
   }
   private hold(s: Side) {
@@ -175,8 +176,8 @@ export class TugScene extends Scene<Tug> {
     const breath = p.breath < 25 ? Math.sin(this.now * 13) * 0.03 : Math.sin(this.now * 3 + s) * 0.012,
       h = this.squash[s] * (1 + breath);
     shape(c, "#0c10244d", 0, () => c.ellipse(x, floor + 4, 58, 9, 0, 0, 7));
-    this.cast.draw(c, this.players[s], this.cel(p, s), x, y, tall, {
-      face, sx: 1 / h, sy: h, turn: -face * this.lean[s], tone: this.flash[s] > 0 ? paper : undefined,
+    this.cast.draw(c, this.players[s], this.cel(p), x, y, tall, {
+      stride: this.now * 18, anchors: this.joints[s], arms: p.act === "win" || p.act === "fall" ? "both" : "none", face, sx: 1 / h, sy: h, turn: -face * this.lean[s], tone: this.flash[s] > 0 ? paper : undefined,
     });
     if (p.act === "dig") {
       const k = sat(p.t / 0.12);
@@ -217,11 +218,9 @@ export class TugScene extends Scene<Tug> {
     if (p.act === "win" || p.act === "fall") return;
     const face = this.face(s),
       h = this.hold(s),
-      tip = this.lean[s],
-      sx = this.foot(s) - face * Math.sin(tip) * 92 + face * 6,
-      sy = floor - 98 * Math.cos(tip);
-    if (near) limb(this.stage.pen, this.players[s], sx, sy, h.x - face * 24, h.y + 2, { bend: face * 14, wide: 28, hand: "fist", sleeve: 0.55, flash: this.flash[s] > 0 });
-    else limb(this.stage.pen, this.players[s], sx + face * 14, sy + 2, h.x, h.y, { bend: face * 8, wide: 26, hand: "fist", sleeve: 0.5, flash: this.flash[s] > 0 });
+      [sx, sy] = near ? this.joints[s].near : this.joints[s].far;
+    if (near) limb(this.cast, this.stage.pen, this.players[s], sx, sy, h.x - face * 24, h.y + 2, { bend: face * 14, wide: 28 });
+    else limb(this.cast, this.stage.pen, this.players[s], sx, sy, h.x, h.y, { bend: face * 8, wide: 26 });
   }
   private line(from: { x: number; y: number }, to: { x: number; y: number }, sag: number) {
     const { pen: c } = this.stage,

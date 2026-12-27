@@ -2,6 +2,7 @@ import { aimAt, charge, lead, muzzle, ring, windUp, type Script } from "./foes";
 import { ARENA } from "./map";
 import { along, angleTo, dist, side, TAU, turnTo } from "./math";
 import type { Actor, Sea } from "./sea";
+import { BOSSES } from "./story";
 import type { Vec } from "./types";
 
 /** Phase changes: a moment of safety, shots cleared, a roar, then the next set of moves. */
@@ -88,7 +89,7 @@ function* axehand(sea: Sea, f: Actor): Script {
   yield 0.1;
 }
 
-/* ------------------------------------- Gatekeeper: shields up until he attacks */
+/* ------------------------------------- Lucci: shields up until he attacks */
 function* gatekeeper(sea: Sea, f: Actor): Script {
   const m = f.mind;
   if (f.phase === 1 && f.hp < f.maxHp * 0.55) yield* nextPhase(sea, f, 2);
@@ -152,7 +153,7 @@ function* gatekeeper(sea: Sea, f: Actor): Script {
   yield 0.3;
 }
 
-/* -------------------------------------------- Ignis: the floor is magma */
+/* -------------------------------------------- Akainu: the floor is magma */
 function* admiral(sea: Sea, f: Actor): Script {
   const m = f.mind;
   if (f.phase === 1 && f.hp < f.maxHp * 0.55) {
@@ -246,10 +247,10 @@ function* conqueror(sea: Sea, f: Actor, waves: number): Script {
 function* reynard(sea: Sea, f: Actor): Script {
   const m = f.mind;
   if (f.phase === 1 && f.hp < f.maxHp * 0.68) {
-    sea.say("Captain Reynard", "Good! Now I can stop holding back.", "bosses", 3);
+    sea.say(BOSSES.reynard.name, "Good! Now I can stop holding back.", BOSSES.reynard.portrait);
     yield* nextPhase(sea, f, 2);
   } else if (f.phase === 2 && f.hp < f.maxHp * 0.34) {
-    sea.say("Captain Reynard", "This is it! Show me the man who will be King!", "bosses", 3);
+    sea.say(BOSSES.reynard.name, "This is it! Show me the man who will be King!", BOSSES.reynard.portrait);
     yield* nextPhase(sea, f, 3);
     yield* conqueror(sea, f, 1);
   }

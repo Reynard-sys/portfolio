@@ -136,8 +136,8 @@ export class DrawScene extends Scene<Draw> {
       } else {
         x = -x * 0.62;
         const fall = sat((t - 0.42) / 0.26);
-        cel = t < 0.5 ? "hurt" : t < 0.66 ? "hurt" : "down";
-        turn = -face * 0.5 * fall * (t < 0.66 ? 1 : 0);
+        cel = t < 0.66 ? "hurt" : "down";
+        turn = -face * 0.43 * Math.sin(Math.PI*fall);
         lift = Math.sin(fall * Math.PI) * 26;
       }
     } else if (bout.phase === "clash") {
@@ -163,7 +163,7 @@ export class DrawScene extends Scene<Draw> {
     const breathe = cel === "coil" ? 1 + 0.018 * Math.sin(this.now * 3.4 + s * 2) : 1,
       h = this.squash[s] * breathe;
     shape(c, "#7a5a2c4d", 0, () => c.ellipse(x, floor + 3, 58 - lift * 0.4, 10, 0, 0, 7));
-    this.cast.draw(c, this.players[s], cel, x, floor - lift, tall, { face: look, sx: 1 / h, sy: h, turn });
+    this.cast.draw(c, this.players[s], cel, x, floor - lift, tall, { sword: true, face: look, sx: 1 / h, sy: h, turn });
     if (bout.phase !== "slash") for (let i = 0; i < m.strikes; i++) this.cross(x + (i * 34 - (m.strikes - 1) * 17), floor + 30);
   }
   private cross(x: number, y: number) {

@@ -105,11 +105,7 @@ export class RingScene extends Scene<Ring> {
   }
   private trail(s: Side) {
     const m = this.bout.men[s];
-    for (let i = 1; i < 4; i++) {
-      const face = this.face[s];
-      this.fx.ghost(m.x - m.ax * i * 20, (m.y - m.ay * i * 20) * tilt, 0.14 + i * 0.04, (c, k) =>
-        this.cast.draw(c, this.players[s], "ram", 0, 0, tall, { face, sx: k, sy: 0.7 + 0.3 * k, tone: s ? "#7fb7ff" : "#ffb09b" }));
-    }
+    this.fx.streaks(m.x - m.ax * 20, m.y * tilt - 42, 5, Math.atan2(-m.ay * tilt, -m.ax), 56);
   }
 
   step(dt: number) {
@@ -128,7 +124,7 @@ export class RingScene extends Scene<Ring> {
       if (bout.freeze > 0) continue;
       if (m.act === "free" || m.act === "charge") {
         const before = Math.floor(this.stride[s] / 4);
-        this.stride[s] += (v * dt) / 22;
+        this.stride[s] += this.cast.stride(this.players[s], tall, v * dt);
         if (Math.floor(this.stride[s] / 4) !== before && v > 90) this.sound.play("step");
       }
       const look = m.act === "free" && v > 120 && Math.abs(m.vx) > 70 ? m.vx : m.act === "hurt" ? -m.kx : m.ax;
@@ -325,7 +321,7 @@ export class RingScene extends Scene<Ring> {
         shape(c, null, 5, () => c.ellipse(m.x, floor + 2, 58 * grow, 20 * grow, 0, 0, 7), danger);
       }
     }
-    this.cast.draw(c, this.players[s], this.cel(m, s), x, y - lift, tall, { face: this.face[s], sx: 1 / h, sy: h, turn, tone: this.flash[s] > 0 ? paper : undefined });
+    this.cast.draw(c, this.players[s], this.cel(m, s), x, y - lift, tall, { stride: this.stride[s], face: this.face[s], sx: 1 / h, sy: h, turn, tone: this.flash[s] > 0 ? paper : undefined });
     if (m.act === "brace" && m.t <= ring.brace.live) {
       for (const [w, tone] of [[10, ink], [5.5, "#8ff0ff"]] as const) shape(c, null, w, () => c.ellipse(m.x, y - 66, 74, 84, 0, this.face[s] > 0 ? -0.95 : Math.PI - 0.95, this.face[s] > 0 ? 0.95 : Math.PI + 0.95), tone);
     }

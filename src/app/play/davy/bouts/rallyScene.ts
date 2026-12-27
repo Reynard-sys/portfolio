@@ -152,7 +152,7 @@ export class RallyScene extends Scene<Rally> {
       const m = bout.men[s];
       if (m.moving) {
         const before = Math.floor(this.stride[s] / 4);
-        this.stride[s] += dt * 15 * m.moving * m.face;
+        this.stride[s] += this.cast.stride(this.players[s], tall, dt * court.run * m.moving * m.face);
         if (Math.floor(this.stride[s] / 4) !== before) sound.play("step");
       }
     }
@@ -193,7 +193,7 @@ export class RallyScene extends Scene<Rally> {
     else if (m.moving) turn = m.moving * 0.05;
     const h = this.squash[s];
     shape(c, "#0c10244d", 0, () => c.ellipse(m.x, floor + 3, 46 - lift * 0.25, 8, 0, 0, 7));
-    this.cast.draw(c, this.players[s], this.cel(m, s), x, floor - lift, tall, { face: m.face, sx: 1 / h, sy: h, turn });
+    this.cast.draw(c, this.players[s], this.cel(m, s), x, floor - lift, tall, { stride: this.stride[s], face: m.face, sx: 1 / h, sy: h, turn });
   }
 
   /** Posts, a lashed spar overhead and padded walls: everything the keg can touch is drawn as solid. */
