@@ -7,7 +7,8 @@ import type { Picture } from "~/lib/shapes";
 import { fieldClass } from "./bits";
 
 const MOST = 10;
-const drop = "press mt-1.5 flex w-full cursor-pointer items-center justify-center gap-3 rounded-xl border-2 border-dashed border-line px-4 font-semibold text-muted focus-within:border-accent";
+// "relative" keeps the hidden file input inside its box. Without it the input stretches the page
+const drop = "press relative mt-1.5 flex w-full cursor-pointer items-center justify-center gap-3 rounded-xl border-2 border-dashed border-line px-4 font-semibold text-muted focus-within:border-accent";
 const icon = "grid size-11 place-items-center rounded-lg text-muted disabled:opacity-30";
 
 export function Thumb({ path, className = "" }: { path: string; className?: string }) {
