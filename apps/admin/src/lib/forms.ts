@@ -68,7 +68,7 @@ const FORMS: Partial<Record<ItemKind, Form>> = {
     site: "Poster",
     modal: "Case study",
     fields: [
-      { key: "ownership", label: "Your role", kind: "choice", options: ["Author", "Lead", "Contributor"], at: "both" },
+      { key: "ownership", label: "Your role", kind: "suggest", options: ["Author", "Lead", "Contributor"], note: "Pick one or type your own", at: "both" },
       { key: "featured", label: "Flagship", kind: "switch", note: "Pins it to the front of the board", at: "site" },
       { key: "logo", label: "Logo", kind: "logo", options: ["sunny", "logpose", "poneglyph", "grandline"], at: "site" },
       { key: "epithet", label: "Tagline", kind: "text", note: "The small line beside the logo", at: "site" },

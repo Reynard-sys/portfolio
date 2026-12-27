@@ -356,18 +356,20 @@ export const ProjectPosterItem = memo(function ProjectPosterItem({
 
       {/* Poster Header: Position Only + Flagship */}
       <div className="relative z-10 flex items-center justify-between gap-2">
-        <span
-          className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-md border px-2.5 py-0.5 font-mono text-xs font-extrabold ${
-            armamentOn
-              ? "border-[#FBBF24]/60 bg-black/65 text-[#FDE047]"
-              : "border-[#1B1136]/30 bg-[var(--poster-chip)] text-[#1B1136]"
-          }`}
-        >
-          {project.ownership}
-        </span>
+        {project.ownership ? (
+          <span
+            className={`min-w-0 rounded-md border px-2.5 py-0.5 font-mono text-xs font-extrabold [overflow-wrap:anywhere] ${
+              armamentOn
+                ? "border-[#FBBF24]/60 bg-black/65 text-[#FDE047]"
+                : "border-[#1B1136]/30 bg-[var(--poster-chip)] text-[#1B1136]"
+            }`}
+          >
+            {project.ownership}
+          </span>
+        ) : null}
         {project.isEmperorTier ? (
           <span
-            className={`shrink-0 whitespace-nowrap font-mono text-xs font-extrabold uppercase ${
+            className={`ml-auto shrink-0 whitespace-nowrap font-mono text-xs font-extrabold uppercase ${
               armamentOn
                 ? "text-[#FDE047]"
                 : "text-[var(--poster-red)]"

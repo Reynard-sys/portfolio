@@ -64,7 +64,7 @@ export const V4DetailModals = memo(function V4DetailModals({
                   {selectedProject.bounty} · {selectedProject.arcTag}
                 </span>
                 <span className="rounded-md border border-border-ink bg-surface-alt px-2 py-0.5 text-[10px] uppercase text-ink">
-                  {selectedProject.ownership} · {selectedProject.category}
+                  {[selectedProject.ownership, selectedProject.category].filter(Boolean).join(" · ")}
                 </span>
               </div>
               <h3 className="mt-1 font-display text-2xl font-extrabold text-ink sm:text-3xl">
