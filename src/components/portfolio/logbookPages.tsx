@@ -176,18 +176,71 @@ function Roles({ block, look }: { block: Block<"roles">; look: Look }) {
   );
 }
 
-function Facts({ facts, look }: { facts: { label: string; value: string; strong?: boolean }[]; look: Look }) {
-  const { pocket } = look;
+function SpotifyIcon() {
   return (
-    <div className={`grid ${pocket ? "grid-cols-2 gap-1.5 sm:gap-3" : "grid-cols-1 gap-3 sm:grid-cols-2"}`}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0">
+      <circle cx="12" cy="12" r="12" fill="#1ED760" />
+      <g fill="none" stroke="#121212" strokeLinecap="round">
+        <path d="M4.7 8.2c4.4-1.4 10.6-1.2 14.6 1.2" strokeWidth="2.2" />
+        <path d="M5.7 12c4-1.2 8.7-1 12.4 1.2" strokeWidth="1.9" />
+        <path d="M6.5 15.6c3.6-1 7.1-.8 10.1 1" strokeWidth="1.6" />
+      </g>
+    </svg>
+  );
+}
+
+function factCard(look: Look) {
+  return `${look.card} ${look.pocket ? "px-2 py-1.5 sm:p-3" : "p-3"}`;
+}
+
+function FactContent({ label, value, strong, look }: { label: ReactNode; value: string; strong?: boolean; look: Look }) {
+  return (
+    <>
+      <div className={`font-mono font-bold uppercase ${look.pocket ? "text-xs" : "text-[11px]"} ${look.muted}`}>{label}</div>
+      <div className={`font-display text-sm font-extrabold ${look.pocket ? "mt-0.5 leading-tight" : "mt-1"} ${strong ? look.accent : look.ink}`}>
+        {value}
+      </div>
+    </>
+  );
+}
+
+function SongCard({ look }: { look: Look }) {
+  const song = useLastSong();
+  if (song === null) return null;
+  const card = `${factCard(look)} min-w-0 odd:col-span-full`;
+  const label = (
+    <span className="flex items-center gap-1.5">
+      <SpotifyIcon />
+      {song?.label ?? "Listening To"}
+      {song && <ArrowUpRight aria-hidden="true" className="ml-auto h-3.5 w-3.5 shrink-0" />}
+    </span>
+  );
+  return song ? (
+    <a
+      href={song.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`${card} wrap-break-word hover:border-[#1ED760] focus-visible:outline-2 focus-visible:outline-offset-2`}
+    >
+      <FactContent look={look} label={label} value={song.title} />
+      <span className="sr-only">Open on Spotify in a new tab</span>
+    </a>
+  ) : (
+    <div className={card}>
+      <FactContent look={look} label={label} value="Loading…" />
+    </div>
+  );
+}
+
+function Facts({ facts, look, children }: { facts: { label: string; value: string; strong?: boolean }[]; look: Look; children?: ReactNode }) {
+  return (
+    <div className={`grid ${look.pocket ? "grid-cols-2 gap-1.5 sm:gap-3" : "grid-cols-1 gap-3 sm:grid-cols-2"}`}>
       {facts.map((fact, i) => (
-        <div key={i} className={`${look.card} ${pocket ? "px-2 py-1.5 sm:p-3" : "p-3"}`}>
-          <div className={`font-mono font-bold uppercase ${pocket ? "text-xs" : "text-[11px]"} ${look.muted}`}>{fact.label}</div>
-          <div className={`font-display text-sm font-extrabold ${pocket ? "mt-0.5 leading-tight" : "mt-1"} ${fact.strong ? look.accent : look.ink}`}>
-            {fact.value}
-          </div>
+        <div key={i} className={factCard(look)}>
+          <FactContent {...fact} look={look} />
         </div>
       ))}
+      {children}
     </div>
   );
 }
@@ -231,7 +284,6 @@ function Progress({ entries, look }: { entries: Block<"progress">["entries"]; lo
 function Now({ block, look }: { block: Block<"now">; look: Look }) {
   const { pocket, armament } = look;
   const { goals } = useContent();
-  const song = useLastSong(block.showMusic === true);
   const building = goals.find((goal) => goal.id === block.goalId && !goal.claimed);
   const next = goals.filter((goal) => goal !== building && !goal.claimed).slice(0, 4);
   return (
@@ -242,9 +294,10 @@ function Now({ block, look }: { block: Block<"now">; look: Look }) {
           { label: "Currently Building", value: building?.title ?? "" },
           { label: "Home Port", value: block.location ?? "" },
           { label: "Availability", value: block.availability ?? "", strong: true },
-          { label: "On Repeat", value: song },
         ].filter((fact) => fact.value)}
-      />
+      >
+        {block.showMusic === true && <SongCard look={look} />}
+      </Facts>
       {next.length > 0 && (
         <div
           className={`border-dashed ${pocket ? "border-t-2 pt-2.5 sm:rounded-xl sm:border-2 sm:p-3.5" : "rounded-xl border-2 p-4"} ${
