@@ -1,8 +1,8 @@
 /* Full-screen bounty board. Same cork, oak and paper as .op-bounty-board. */
 .wall {
   --rail: 8px;
-  --cork: #c99a66;
-  --oak: #7a4a28;
+  --cork: #efe1c6;
+  --oak: #865431;
   --plank: #fff8e7;
   --plank-ink: #1b1136;
   --plank-line: #3b1f0e;
@@ -29,8 +29,8 @@
   -webkit-tap-highlight-color: transparent;
 }
 :global([data-theme="blackbeard"]) .wall {
-  --cork: #3a2415;
-  --oak: #452815;
+  --cork: #6b5038;
+  --oak: #4c2d19;
   --plank: #1e150e;
   --plank-ink: #faf2e1;
   --plank-line: #8c6239;
@@ -58,17 +58,17 @@
 }
 .cork {
   background:
-    radial-gradient(ellipse at 50% 40%, rgba(255, 236, 200, 0.16) 0%, rgba(34, 16, 6, 0.3) 100%),
+    radial-gradient(ellipse at 50% 35%, rgba(255, 252, 244, 0.58) 0%, rgba(242, 228, 200, 0.4) 100%),
     url("/textures/cork.webp") 0 0 / 300px,
     var(--cork);
-  background-blend-mode: normal, hard-light, normal;
+  background-blend-mode: normal, soft-light, normal;
 }
 :global([data-theme="blackbeard"]) .cork {
   background:
-    radial-gradient(ellipse at 50% 30%, rgba(217, 155, 76, 0.2) 0%, rgba(8, 4, 2, 0.6) 90%),
+    radial-gradient(ellipse at 50% 30%, rgba(248, 220, 172, 0.28) 0%, rgba(24, 15, 8, 0.44) 90%),
     url("/textures/cork.webp") 0 0 / 300px,
     var(--cork);
-  background-blend-mode: normal, hard-light, normal;
+  background-blend-mode: normal, soft-light, normal;
 }
 
 /* Padding is the room kept clear for the controls; the camera centres inside it. */
@@ -203,11 +203,11 @@
   min-height: 2.15em;
   margin-top: 0.35em;
   place-items: center;
-  font-family: var(--font-display);
+  font-family: "GrandLineAmpersand", var(--font-treasuremap), var(--font-playfair), Georgia, serif;
   font-size: var(--face-title);
   font-weight: 800;
-  line-height: 1.04;
-  letter-spacing: -0.025em;
+  line-height: 1.12;
+  letter-spacing: 0.02em;
   text-wrap: balance;
 }
 .kind {
@@ -243,14 +243,19 @@
   -webkit-tap-highlight-color: transparent;
 }
 .smallSheet {
+  --wanted-slice: 14px;
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   aspect-ratio: 331 / 450;
   padding: 9cqw 7cqw 6cqw;
-  color: #1b1136;
+  color: #1a1006;
   text-align: center;
+}
+.smallSheet > :not(:first-child) {
+  position: relative;
+  z-index: 1;
 }
 .smallSheet[data-hardened] {
   color: #fde047 !important;

@@ -53,3 +53,6 @@ next-env.d.ts
 /apps/admin/public/textures
 /apps/admin/tsconfig.tsbuildinfo
 /supabase/functions/studio/shared/
+
+# local planning notes
+/Hero-Redesign-Plan*.md

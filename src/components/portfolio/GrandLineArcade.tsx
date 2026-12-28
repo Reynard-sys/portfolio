@@ -135,7 +135,7 @@ export function GrandLineArcade({
             <Title
               id="arcade-title"
               tabIndex={-1}
-              className="font-display text-[36px] leading-[1.02] font-extrabold tracking-[-0.03em] text-balance text-ink outline-none sm:text-[48px] lg:text-[clamp(48px,4.7vw,68px)] landscape-phone:text-[clamp(25px,3.6vw,30px)]"
+              className="font-wanted text-[30px] leading-[1.08] font-extrabold tracking-[0.02em] text-balance text-ink outline-none sm:text-[42px] lg:text-[clamp(38px,3.8vw,56px)] landscape-phone:text-[clamp(22px,3.1vw,28px)]"
             >
               Grand Line Arcade
             </Title>

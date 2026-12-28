@@ -37,9 +37,7 @@ export const SiteHeader = React.memo(function SiteHeader({
           onHere={() => scrollToSection("gl-top", gearMode)}
           className="tap flex min-h-11 shrink-0 items-center gap-2 min-[380px]:gap-2.5"
         >
-          <span className="grid size-11 place-items-center rounded-xl border-[2.5px] border-border-ink bg-[#6d28d9] shadow-[3px_3px_0_var(--color-shadow-cel)]">
-            <SiteLogo className="size-10" />
-          </span>
+          <SiteLogo className="h-11 w-auto shrink-0" />
           <span className="hidden font-display text-[15px] leading-[1.05] font-extrabold tracking-tight text-ink min-[350px]:inline sm:hidden lg:inline xl:text-lg">
             Reynard <br className="xl:hidden" />
             Rabanal

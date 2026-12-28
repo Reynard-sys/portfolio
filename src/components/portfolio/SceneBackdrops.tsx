@@ -31,8 +31,6 @@ export const TownSquare = memo(function TownSquare() {
   return (
     <Scene name="town">
       <div className="op-scene-view" />
-      <div className="op-scene-prop op-town-planter" />
-      <div className="op-scene-prop op-town-sign" />
     </Scene>
   );
 });

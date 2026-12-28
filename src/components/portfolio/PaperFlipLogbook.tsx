@@ -7,7 +7,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -216,7 +215,6 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
   const lastBackSheenRef = useRef<string[]>([]);
 
   const isPocket = spreads.length > 0 && spreads.every((sp) => sp.rightPage == null);
-  const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   // Drag gesture state (all refs — zero re-renders while dragging)
   const dragRef = useRef<{
@@ -713,26 +711,6 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
       spreads.length,
       startAnimationSegment,
     ]
-  );
-
-  const handleTabKeyDown = useCallback(
-    (idx: number, e: ReactKeyboardEvent<HTMLButtonElement>) => {
-      let targetIdx: number | null = null;
-      if (e.key === "ArrowRight") {
-        targetIdx = (idx + 1) % spreads.length;
-      } else if (e.key === "ArrowLeft") {
-        targetIdx = (idx - 1 + spreads.length) % spreads.length;
-      } else if (e.key === "Home") {
-        targetIdx = 0;
-      } else if (e.key === "End") {
-        targetIdx = spreads.length - 1;
-      }
-      if (targetIdx === null) return;
-      e.preventDefault();
-      goToSpread(targetIdx, "tab");
-      tabButtonRefs.current[targetIdx]?.focus();
-    },
-    [goToSpread, spreads.length]
   );
 
   /**
@@ -1638,156 +1616,93 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
   };
 
   // Visual thickness cues on left/right stacked paper margins shift subtly with spread index
-  const leftStackDepth = 5 + displayIndex * 2;
-  const rightStackDepth = 5 + Math.max(0, spreads.length - 1 - displayIndex) * 2;
+  const leftStackDepth = 7 + displayIndex * 2;
+  const rightStackDepth = 7 + Math.max(0, spreads.length - 1 - displayIndex) * 2;
 
   return (
-    <div
-      data-dominion=""
-      data-flipping={activeFlip ? "true" : undefined}
-      className={`op-logbook-cover gear-reactive-frame relative flex flex-1 flex-col rounded-2xl p-1.5 sm:p-3 lg:block lg:p-4 ${
-        armamentOn
-          ? "haki-armament-surface"
-          : observationOn
-            ? "haki-observation-surface"
-            : ""
-      }`}
-    >
-      <ArmamentShineOverlay active={armamentOn} variant="hero" />
-      <ObservationFutureSightOverlay
-        active={observationOn && !armamentOn}
-        burstKey={obsBurstKey}
-      />
-
-      {/* Top Spread Bookmark Tabs & Controls */}
+    <div className="flex flex-1 flex-col lg:block">
       <div
-        className={`relative z-10 flex items-center justify-between gap-2 ${
-          isPocket ? "mb-1.5 px-0.5" : "mb-3 flex-wrap px-1"
+        data-dominion=""
+        data-flipping={activeFlip ? "true" : undefined}
+        className={`op-logbook-cover gear-reactive-frame relative flex flex-1 flex-col rounded-[14px] p-2 sm:p-3.5 lg:block lg:px-7 lg:py-4 ${
+          armamentOn
+            ? "haki-armament-surface"
+            : observationOn
+              ? "haki-observation-surface"
+              : ""
         }`}
       >
-        <div
-          role="tablist"
-          aria-label={isPocket ? "Logbook pages" : "Logbook spreads"}
-          className={
-            isPocket
-              ? "flex w-full flex-nowrap items-stretch gap-1"
-              : "flex flex-wrap items-center gap-2"
-          }
-        >
-          {spreads.map((sp, idx) => {
-            const active = idx === displayIndex;
-            return (
-              <button
-                key={sp.id}
-                ref={(el) => {
-                  tabButtonRefs.current[idx] = el;
-                }}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                tabIndex={active ? 0 : -1}
-                onKeyDown={(e) => handleTabKeyDown(idx, e)}
-                onClick={() => goToSpread(idx, "tab")}
-                className={`rubber-pill cursor-pointer rounded-t-lg border-2 font-mono text-xs font-extrabold transition-[background-color,color,border-color,transform] duration-150 ${
-                  isPocket
-                    ? "flex min-h-11 flex-auto items-center justify-center whitespace-nowrap px-1.5"
-                    : "px-3 py-1.5"
-                } ${
-                  active
-                    ? armamentOn
-                      ? "border-[#F59E0B] bg-[#F59E0B] text-[#08050E]"
-                      : "border-[#1B1136] bg-[#FCF9F0] text-[#1B1136]"
-                    : armamentOn
-                      ? "border-[#A855F7]/50 bg-black/60 text-[#E9DFFC] hover:border-[#FBBF24]"
-                      : "border-[#3B1F0E] bg-[#7C4D2B] text-[#FFF8E7] hover:bg-[#935D36]"
-                }`}
-              >
-                {sp.tabLabel}
-              </button>
-            );
-          })}
-        </div>
+        <ArmamentShineOverlay active={armamentOn} variant="hero" />
+        <ObservationFutureSightOverlay
+          active={observationOn && !armamentOn}
+          burstKey={obsBurstKey}
+        />
 
-        {!isPocket ? (
-          <div className="hidden items-center gap-2 lg:flex">
+        {/* Leather traveler's journal stitched details: perimeter thread, corner tacks, side elastic bands & spine ribbon */}
+        {!armamentOn ? (
+          <>
             <span
-              aria-live="polite"
-              className={`tabular-nums font-mono text-xs font-bold ${
-                armamentOn
-                  ? "text-[#FDE047]"
-                  : "text-[#FFF8E7]/85"
-              }`}
-            >
-              Pages {displayLeftNum}–{displayRightNum} /{" "}
-              {String(totalPages).padStart(2, "0")}
-            </span>
-            <button
-              type="button"
-              disabled={displayIndex === 0}
-              onClick={() => goToSpread(displayIndex - 1, "button")}
-              aria-label="Previous logbook spread"
-              className={`rubber-pill inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 px-2.5 py-1 font-mono text-xs font-extrabold transition-[background-color,border-color,opacity,transform] duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
-                armamentOn
-                  ? "border-[#FBBF24]/60 bg-black/70 text-[#FDE047]"
-                  : "border-[#1B1136] bg-[#FCF9F0] text-[#1B1136] hover:bg-white"
-              }`}
-            >
-              <ChevronLeft className="h-3.5 w-3.5" /> Prev
-            </button>
-            <button
-              type="button"
-              disabled={displayIndex >= spreads.length - 1}
-              onClick={() => goToSpread(displayIndex + 1, "button")}
-              aria-label="Next logbook spread"
-              className={`rubber-pill inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 px-2.5 py-1 font-mono text-xs font-extrabold transition-[filter,opacity,transform] duration-150 hover:brightness-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
-                armamentOn
-                  ? "border-[#1E1007] bg-[#F59E0B] text-[#1A0E06]"
-                  : "border-[#1B1136] bg-[#FACC15] text-[#1B1136]"
-              }`}
-            >
-              Flip <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-[5px] z-0 rounded-[10px] border border-dashed border-[#d6b284]/30"
+            />
+            {/* Four diagonal corner binding stitches matching Image 1 */}
+            <span aria-hidden="true" className="pointer-events-none absolute top-2.5 left-2.5 z-10 hidden h-[2px] w-3 -rotate-45 rounded-full bg-[#e5d2b3]/70 lg:block" />
+            <span aria-hidden="true" className="pointer-events-none absolute top-2.5 right-2.5 z-10 hidden h-[2px] w-3 rotate-45 rounded-full bg-[#e5d2b3]/70 lg:block" />
+            <span aria-hidden="true" className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 hidden h-[2px] w-3 rotate-45 rounded-full bg-[#e5d2b3]/70 lg:block" />
+            <span aria-hidden="true" className="pointer-events-none absolute right-2.5 bottom-2.5 z-10 hidden h-[2px] w-3 -rotate-45 rounded-full bg-[#e5d2b3]/70 lg:block" />
+
+            {/* Left & Right leather closure band loops */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 -left-2 z-10 hidden h-3 w-4 -translate-y-1/2 rounded-l-sm border border-[#1d0e06] bg-gradient-to-b from-[#4c2c18] via-[#341c0e] to-[#221107] shadow-sm lg:block"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 -right-2 z-10 hidden h-3 w-4 -translate-y-1/2 rounded-r-sm border border-[#1d0e06] bg-gradient-to-b from-[#4c2c18] via-[#341c0e] to-[#221107] shadow-sm lg:block"
+            />
+
+            {/* Top & bottom center leather spine cord/ribbon markers */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-2 left-1/2 z-0 hidden h-3 w-4 -translate-x-1/2 rounded-t-full border-2 border-[#231208] bg-[#3b2011] lg:block"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-3 left-1/2 z-0 hidden h-4 w-2 -translate-x-1/2 rotate-[12deg] rounded-b-sm bg-[#2b170b] shadow-sm lg:block"
+            />
+          </>
         ) : null}
-      </div>
 
-      {/* Sewn Spine Cloth Ribbon Bookmark with Notched Tail (desktop center spine only so it never covers pocket tabs) */}
-      <div
-        aria-hidden="true"
-        style={{ clipPath: "polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%)" }}
-        className="pointer-events-none absolute -top-2 left-1/2 z-10 hidden h-12 w-5 -translate-x-1/2 border-x-2 border-t-0 border-[#1B1136] bg-[#D91B7A] shadow-md lg:block"
-      />
-
-      {/* 3D Perspective Book Stage (z-20 so curving paper arches cleanly above cover & ribbon!) */}
-      <div
-        ref={perspectiveStageRef}
-        className="op-logbook-perspective-stage relative z-20 flex flex-1 flex-col lg:block"
-        style={{
-          perspective: "1900px",
-          perspectiveOrigin: "50% 52%",
-        }}
-      >
-        {/* Layered Paper Stack Edge Striations (Desktop Left & Right Margins) */}
-        <span
-          aria-hidden="true"
-          style={{ width: `${leftStackDepth}px` }}
-          className="op-paper-stack-edge op-paper-stack-edge-left pointer-events-none absolute inset-y-1.5 -left-1.5 z-0 hidden rounded-l-sm lg:block"
-        />
-        <span
-          aria-hidden="true"
-          style={{ width: `${rightStackDepth}px` }}
-          className="op-paper-stack-edge op-paper-stack-edge-right pointer-events-none absolute inset-y-1.5 -right-1.5 z-0 hidden rounded-r-sm lg:block"
-        />
-
-        {/* Open Spread Stack — CSS Grid sizers keep outer height locked to the tallest spread */}
+        {/* 3D Perspective Book Stage (z-20 so curving paper arches cleanly above cover & binding!) */}
         <div
-          ref={stageRef}
-          onPointerDown={handleStagePointerDown}
-          onPointerMove={handleStagePointerMove}
-          onPointerUp={finishCornerDrag}
-          onPointerCancel={finishCornerDrag}
-          className={`op-logbook-spread-stack relative grid flex-1 grid-cols-1 grid-rows-[1fr] touch-pan-y rounded-md border-2 border-border-ink/60 lg:flex-none lg:grid-rows-none lg:touch-auto`}
+          ref={perspectiveStageRef}
+          className="op-logbook-perspective-stage relative z-20 flex flex-1 flex-col lg:block"
+          style={{
+            perspective: "1900px",
+            perspectiveOrigin: "50% 52%",
+          }}
         >
+          {/* Layered Paper Stack Edge Striations (Desktop Left & Right Margins) */}
+          <span
+            aria-hidden="true"
+            style={{ width: `${leftStackDepth}px` }}
+            className="op-paper-stack-edge op-paper-stack-edge-left pointer-events-none absolute inset-y-1.5 -left-2 z-0 hidden rounded-l-md lg:block"
+          />
+          <span
+            aria-hidden="true"
+            style={{ width: `${rightStackDepth}px` }}
+            className="op-paper-stack-edge op-paper-stack-edge-right pointer-events-none absolute inset-y-1.5 -right-2 z-0 hidden rounded-r-md lg:block"
+          />
+
+          {/* Open Spread Stack — CSS Grid sizers keep outer height locked to the tallest spread */}
+          <div
+            ref={stageRef}
+            onPointerDown={handleStagePointerDown}
+            onPointerMove={handleStagePointerMove}
+            onPointerUp={finishCornerDrag}
+            onPointerCancel={finishCornerDrag}
+            className="op-logbook-spread-stack relative grid flex-1 grid-cols-1 grid-rows-[1fr] touch-pan-y rounded-[10px] border border-[#6e5232]/55 lg:flex-none lg:grid-rows-none lg:touch-auto"
+          >
           {/* Hidden intrinsic-height sizers for every spread: zero first-paint flash,
               automatic recomputation on width change, font load, and Gear Third type growth */}
           {spreads.map((sp, idx) => (
@@ -1837,8 +1752,8 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
             <div
               className={`relative flex flex-auto flex-col overflow-hidden ${
                 isPocket
-                  ? "rounded-md"
-                  : "rounded-t-md lg:rounded-l-md lg:rounded-tr-none lg:border-r-[3px] lg:border-border-ink/40"
+                  ? "rounded-[9px]"
+                  : "rounded-t-[9px] lg:rounded-l-[9px] lg:rounded-tr-none lg:border-r lg:border-[#7a5a36]/35"
               }`}
             >
               <LogbookPageContent
@@ -1904,9 +1819,7 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
             {/* Right Page Slot (desktop two-page spreads only) */}
             {!isPocket && staticRightSpread.rightPage != null ? (
               <div
-                className={`relative flex flex-auto flex-col overflow-hidden rounded-b-md border-t-[3px] lg:rounded-r-md lg:rounded-bl-none lg:border-t-0 ${
-                  "border-border-ink/40"
-                }`}
+                className="relative flex flex-auto flex-col overflow-hidden rounded-b-[9px] border-t border-[#7a5a36]/35 lg:rounded-r-[9px] lg:rounded-bl-none lg:border-t-0"
               >
                 <LogbookPageContent
                   content={staticRightSpread.rightPage}
@@ -2009,53 +1922,68 @@ export const PaperFlipLogbook = memo(function PaperFlipLogbook({
           {renderMobileTurningLeaf()}
         </div>
       </div>
+      </div>
 
-      {/* Pocket Book Bottom Navigation (always mounted with lg:hidden so PowersDock observes data-clear-corner on initial mount) */}
+      {/* Unified Previous / Next Page Flip Toggle (cleanly beneath the leather journal on all viewports) */}
       <div
         data-clear-corner=""
-        className="relative z-10 mt-1.5 flex items-center justify-between gap-2 px-0.5 lg:hidden"
+        className="relative z-10 mt-3 flex items-center justify-center lg:mt-5"
       >
         <span
           aria-hidden="true"
           data-clear-corner=""
-          className="pointer-events-none absolute inset-x-0 -top-12 bottom-0"
+          className="pointer-events-none absolute inset-x-0 -top-10 bottom-0 lg:hidden"
         />
-        <button
-          type="button"
-          disabled={displayIndex === 0}
-          onClick={() => goToSpread(displayIndex - 1, "button")}
-          aria-label="Previous page"
-          className={`rubber-pill relative z-10 inline-flex min-h-11 min-w-[84px] cursor-pointer items-center justify-center gap-1 rounded-lg border-2 px-3 font-mono text-xs font-extrabold transition-[background-color,border-color,opacity,transform] duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
+        <div
+          role="group"
+          aria-label="Flip logbook pages"
+          className={`relative z-10 inline-flex items-center gap-1 rounded-full border-2 p-1 shadow-[0_8px_18px_rgba(24,12,4,0.34)] ${
             armamentOn
-              ? "border-[#FBBF24]/60 bg-black/70 text-[#FDE047]"
-              : "border-[#1B1136] bg-[#FCF9F0] text-[#1B1136] hover:bg-white"
+              ? "border-[#FBBF24]/70 bg-[#120a1f]/95"
+              : "border-[#2a1508] bg-[#3c2112]/95"
           }`}
         >
-          <ChevronLeft className="h-4 w-4" /> Prev
-        </button>
+          <button
+            type="button"
+            disabled={displayIndex === 0}
+            onClick={() => goToSpread(displayIndex - 1, "button")}
+            aria-label={isPocket ? "Previous page" : "Previous logbook spread"}
+            className={`rubber-pill inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 font-mono text-xs font-extrabold transition-[background-color,color,border-color,opacity,transform] duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 ${
+              armamentOn
+                ? "border-[#FBBF24]/50 bg-black/75 text-[#FDE047] hover:bg-[#231438]"
+                : "border-[#6e4628] bg-[#f4e6cc] text-[#281508] hover:bg-[#fbf2df]"
+            }`}
+          >
+            <ChevronLeft className="h-4 w-4" />
+            <span>Prev</span>
+          </button>
 
-        <span
-          aria-live="polite"
-          className={`relative z-10 tabular-nums font-mono text-xs font-extrabold ${
-            armamentOn ? "text-[#FDE047]" : "text-[#FFF8E7]"
-          }`}
-        >
-          {displayIndex + 1} of {spreads.length}
-        </span>
+          <span
+            aria-live="polite"
+            className={`min-w-[84px] px-3 text-center font-mono text-xs font-extrabold tabular-nums sm:min-w-[116px] ${
+              armamentOn ? "text-[#FDE047]" : "text-[#f5e6cc]"
+            }`}
+          >
+            {isPocket
+              ? `${displayIndex + 1} / ${spreads.length}`
+              : `${displayLeftNum}–${displayRightNum} / ${String(totalPages).padStart(2, "0")}`}
+          </span>
 
-        <button
-          type="button"
-          disabled={displayIndex >= spreads.length - 1}
-          onClick={() => goToSpread(displayIndex + 1, "button")}
-          aria-label="Next page"
-          className={`rubber-pill relative z-10 inline-flex min-h-11 min-w-[84px] cursor-pointer items-center justify-center gap-1 rounded-lg border-2 px-3 font-mono text-xs font-extrabold transition-[filter,opacity,transform] duration-150 hover:brightness-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${
-            armamentOn
-              ? "border-[#1E1007] bg-[#F59E0B] text-[#1A0E06]"
-              : "border-[#1B1136] bg-[#FACC15] text-[#1B1136]"
-          }`}
-        >
-          Next <ChevronRight className="h-4 w-4" />
-        </button>
+          <button
+            type="button"
+            disabled={displayIndex >= spreads.length - 1}
+            onClick={() => goToSpread(displayIndex + 1, "button")}
+            aria-label={isPocket ? "Next page" : "Next logbook spread"}
+            className={`rubber-pill inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-4 font-mono text-xs font-extrabold transition-[background-color,color,border-color,opacity,transform] duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35 ${
+              armamentOn
+                ? "border-[#1E1007] bg-[#F59E0B] text-[#1A0E06] hover:brightness-110"
+                : "border-[#6e4628] bg-[#f4e6cc] text-[#281508] hover:bg-[#fbf2df]"
+            }`}
+          >
+            <span>Next</span>
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
       </div>
     </div>
   );

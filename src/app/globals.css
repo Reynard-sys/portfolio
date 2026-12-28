@@ -3,11 +3,32 @@
 /* A phone held sideways: room for two columns, but very little height */
 @custom-variant landscape-phone (@media (36rem <= width < 64rem) and (height <= 31.25rem));
 
+@font-face {
+  font-family: "GrandLineAmpersand";
+  src: url("/fonts/ampersand.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 95%;
+  unicode-range: U+0026;
+}
+
+@font-face {
+  font-family: "GrandLineAmpersand";
+  src: url("/fonts/ampersand.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+  size-adjust: 95%;
+  unicode-range: U+0026;
+}
+
 @theme inline {
-  --font-display: var(--font-bricolage), system-ui, sans-serif;
-  --font-sans: var(--font-jakarta), system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
-  --font-sfx: var(--font-dela), sans-serif;
+  --font-display: "GrandLineAmpersand", var(--font-bricolage), system-ui, sans-serif;
+  --font-sans: "GrandLineAmpersand", var(--font-jakarta), system-ui, sans-serif;
+  --font-mono: "GrandLineAmpersand", var(--font-jetbrains), ui-monospace, monospace;
+  --font-sfx: "GrandLineAmpersand", var(--font-dela), sans-serif;
+  --font-wanted: "GrandLineAmpersand", var(--font-treasuremap), var(--font-playfair), Georgia, serif;
 
   --color-canvas: var(--color-bg-canvas);
   --color-surface: var(--color-bg-surface);
@@ -916,7 +937,7 @@ a {
    Straw Hat Gold & Crimson Manga Ink Palette!
    ========================================================= */
 .op-sfx-stamp {
-  font-family: var(--font-dela), sans-serif;
+  font-family: "GrandLineAmpersand", var(--font-dela), sans-serif;
   color: #fbbf24;
   text-shadow:
     3px 3px 0 #dc2626,
@@ -2573,36 +2594,36 @@ section[data-in-view="false"] *::after,
    Full Light (Gear 5 Dawn) & Dark (Blackbeard Eclipse) + Gear 0–5 & Haki Parity
    ============================================================================ */
 
-/* 1. Tavern / Marine Bounty Corkboard (Timber Slats + Cork Grain) */
+/* 1. Tavern / Marine Bounty Corkboard (Lighter sunlit cork so darker-edged Wanted posters pop) */
 .op-bounty-board {
-  background-color: #d7b385;
+  background-color: #f0e3cc;
   background-image:
-    radial-gradient(rgba(110, 66, 28, 0.16) 1px, transparent 1px),
-    radial-gradient(rgba(255, 248, 232, 0.25) 1px, transparent 1px);
+    radial-gradient(rgba(110, 66, 28, 0.1) 1px, transparent 1px),
+    radial-gradient(rgba(255, 252, 244, 0.35) 1px, transparent 1px);
   background-size: 14px 14px, 22px 22px;
   background-position: 0 0, 7px 7px;
-  border: 12px solid #6b4226;
+  border: 12px solid #75492b;
   border-radius: 8px;
   box-shadow:
-    inset 0 8px 22px rgba(45, 24, 10, 0.32),
+    inset 0 8px 22px rgba(45, 24, 10, 0.24),
     inset 0 0 0 3px #472916,
     0 14px 30px rgba(27, 17, 54, 0.16);
 }
 
 [data-theme="blackbeard"] .op-bounty-board {
-  background-color: #20140c;
+  background-color: #5d4530;
   background-image:
-    radial-gradient(ellipse at 50% 28%, rgba(217, 155, 76, 0.13) 0%, rgba(8, 4, 2, 0.56) 84%),
-    radial-gradient(rgba(168, 118, 68, 0.34) 1.2px, transparent 1.2px),
-    radial-gradient(rgba(12, 6, 2, 0.55) 1.4px, transparent 1.4px),
-    radial-gradient(rgba(235, 191, 130, 0.16) 1px, transparent 1px);
+    radial-gradient(ellipse at 50% 28%, rgba(244, 210, 154, 0.22) 0%, rgba(16, 9, 4, 0.42) 84%),
+    radial-gradient(rgba(196, 152, 102, 0.28) 1.2px, transparent 1.2px),
+    radial-gradient(rgba(20, 11, 5, 0.35) 1.4px, transparent 1.4px),
+    radial-gradient(rgba(248, 222, 178, 0.16) 1px, transparent 1px);
   background-size: 100% 100%, 10px 10px, 16px 16px, 24px 24px;
   background-position: 0 0, 0 0, 5px 6px, 9px 11px;
-  border: 14px solid #3c2212;
+  border: 14px solid #442715;
   box-shadow:
-    inset 0 16px 38px rgba(6, 3, 1, 0.88),
+    inset 0 16px 38px rgba(6, 3, 1, 0.72),
     inset 0 0 0 3px #1c0e05,
-    0 0 0 2px #6b4125,
+    0 0 0 2px #7a4c2d,
     0 20px 42px rgba(0, 0, 0, 0.78);
 }
 
@@ -2624,84 +2645,147 @@ section[data-in-view="false"] *::after,
   }
 }
 
-/* Pinned Poster Card on the Corkboard */
+/* Expandable 9-Slice Weathered Wanted Poster Parchment Base
+   Preserves crisp weathered sepia corners & ink edges at any width or height */
+.op-wanted-parchment {
+  position: relative;
+  isolation: isolate;
+}
+
+.op-wanted-parchment:not(.haki-armament-surface)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-style: solid;
+  border-width: var(--wanted-slice, 26px);
+  border-color: transparent;
+  border-image-source: url("/images/wanted-parchment-9slice.webp");
+  border-image-slice: 72 fill;
+  border-image-repeat: stretch;
+  border-radius: inherit;
+}
+
+[data-theme="blackbeard"] .op-wanted-parchment:not(.haki-armament-surface)::before {
+  filter: brightness(0.84) contrast(1.06);
+}
+
+/* Pinned Poster Card on the Corkboard (uses expandable 9-slice Wanted Parchment) */
 .op-pinned-poster {
-  --poster-chip: #ffffff;
-  --poster-inset: #fbf6e8;
-  --poster-red: #c2136a;
-  background-color: #fffdf7;
-  border: 2.5px solid #1b1136;
-  border-radius: 4px;
-  box-shadow: 4px 8px 16px rgba(45, 24, 10, 0.24);
+  --wanted-slice: 24px;
+  --color-text-primary: #1a1006;
+  --color-text-muted: #463119;
+  --color-accent-primary: #5b21b6;
+  --color-stroke-subtle: rgba(74, 48, 22, 0.32);
+  --poster-chip: rgba(255, 249, 234, 0.72);
+  --poster-inset: rgba(255, 248, 230, 0.52);
+  --poster-red: #9f1239;
+  position: relative;
+  isolation: isolate;
+  background-color: transparent;
+  border: 0;
+  border-radius: 3px;
+  box-shadow:
+    0 2px 3px rgba(34, 18, 6, 0.42),
+    6px 10px 14px -4px rgba(34, 18, 6, 0.4),
+    12px 22px 28px -12px rgba(24, 12, 4, 0.48);
+}
+
+.op-pinned-poster:not(.haki-armament-surface)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-style: solid;
+  border-width: var(--wanted-slice, 24px);
+  border-color: transparent;
+  border-image-source: url("/images/wanted-parchment-9slice.webp");
+  border-image-slice: 72 fill;
+  border-image-repeat: stretch;
+  border-radius: inherit;
 }
 
 /* Night dims the paper, it never turns it into leather: same ink, lower light. */
 [data-theme="blackbeard"] .op-pinned-poster:not(.haki-armament-surface) {
-  --color-text-primary: #1b1136;
-  --color-text-muted: #4a3d63;
+  --color-text-primary: #1a1006;
+  --color-text-muted: #422e18;
   --color-accent-primary: #5b21b6;
-  --color-stroke-subtle: rgba(27, 17, 54, 0.24);
-  --poster-chip: #ece5d5;
-  --poster-inset: #e4dcc9;
-  --poster-red: #a3123f;
+  --color-stroke-subtle: rgba(74, 48, 22, 0.34);
+  --poster-chip: rgba(246, 236, 212, 0.74);
+  --poster-inset: rgba(242, 230, 202, 0.56);
+  --poster-red: #9f1239;
+}
+
+[data-theme="blackbeard"] .op-pinned-poster:not(.haki-armament-surface)::before {
+  filter: brightness(0.84) contrast(1.06);
 }
 
 @media (hover: hover) and (pointer: fine) {
   [data-gear="0"] .op-pinned-poster:hover {
-    box-shadow: 6px 12px 22px rgba(27, 17, 54, 0.28);
+    box-shadow:
+      0 3px 5px rgba(34, 18, 6, 0.46),
+      8px 14px 20px -4px rgba(27, 17, 54, 0.38),
+      16px 28px 34px -12px rgba(24, 12, 4, 0.52);
   }
   [data-theme="blackbeard"] [data-gear="0"] .op-pinned-poster:hover {
-    box-shadow: 8px 16px 28px rgba(0, 0, 0, 0.8);
+    box-shadow: 8px 16px 28px rgba(0, 0, 0, 0.82);
   }
 }
 
-/* 2. Captain's Open Logbook (Layered Paper-Stack Book Silhouette) */
+/* 2. Captain's Open Logbook (Leather-Bound Traveler's Journal — Image 1 reference) */
 .op-logbook-cover {
-  background: linear-gradient(135deg, #5c3317 0%, #3d200d 100%);
-  border: 3px solid #2a1508;
-  border-radius: 14px 18px 18px 14px;
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(122, 74, 42, 0.22) 0%, transparent 72%),
+    linear-gradient(145deg, #4b2b17 0%, #3a2011 48%, #28150a 100%);
+  border: 2.5px solid #221107;
+  border-radius: 14px;
   box-shadow:
-    0 18px 34px -10px rgba(27, 17, 54, 0.35),
-    inset 0 1px 0 rgba(255, 232, 195, 0.25);
+    0 20px 38px -10px rgba(24, 12, 5, 0.55),
+    inset 0 1px 0 rgba(235, 198, 152, 0.24),
+    inset 0 -2px 6px rgba(15, 7, 2, 0.55);
 }
 
 [data-theme="blackbeard"] .op-logbook-cover {
   background:
     radial-gradient(ellipse at 50% 0%, rgba(168, 110, 56, 0.16) 0%, transparent 60%),
-    linear-gradient(135deg, #432514 0%, #2b170c 52%, #1b0e07 100%);
-  border-color: #704528;
+    linear-gradient(145deg, #3f2313 0%, #2a160b 52%, #190d06 100%);
+  border-color: #633d23;
   box-shadow:
-    inset 0 0 0 2px rgba(212, 163, 89, 0.22),
-    inset 0 2px 0 rgba(255, 224, 178, 0.18),
+    inset 0 0 0 1px rgba(212, 163, 89, 0.2),
+    inset 0 2px 0 rgba(255, 224, 178, 0.16),
     0 22px 46px -10px rgba(0, 0, 0, 0.88);
 }
 
 .op-logbook-spread-stack {
   box-shadow:
-    -5px 5px 0 -1px #e7dec8,
-    -5px 5px 0 0 #8c7a5b,
-    5px 5px 0 -1px #e7dec8,
-    5px 5px 0 0 #8c7a5b,
-    0 10px 20px rgba(0, 0, 0, 0.28);
+    -6px 4px 0 -1px #e2d1b2,
+    -6px 4px 0 0 #7b6040,
+    6px 4px 0 -1px #e2d1b2,
+    6px 4px 0 0 #7b6040,
+    0 12px 24px rgba(18, 8, 2, 0.42);
 }
 
 @media (max-width: 1023.98px) {
   .op-logbook-spread-stack {
     box-shadow:
-      3px 3px 0 -0.5px #e7dec8,
-      3px 3px 0 0.5px #8c7a5b,
-      0 8px 16px rgba(0, 0, 0, 0.24);
+      3px 3px 0 -0.5px #e2d1b2,
+      3px 3px 0 0.5px #7b6040,
+      0 8px 16px rgba(18, 8, 2, 0.34);
   }
 }
 
 .op-logbook-page {
-  background-color: #fcf9f0;
-  background-image: linear-gradient(
-    to bottom,
-    transparent 27px,
-    rgba(109, 40, 217, 0.08) 28px
-  );
-  background-size: 100% 28px;
+  background-color: #f3e6cc;
+  background-image:
+    radial-gradient(ellipse at 50% 50%, rgba(255, 250, 238, 0.52) 48%, rgba(178, 140, 88, 0.22) 100%),
+    linear-gradient(
+      to bottom,
+      transparent 27px,
+      rgba(124, 92, 54, 0.095) 28px
+    );
+  background-size: 100% 100%, 100% 28px;
 }
 
 .op-logbook-cover.haki-armament-surface .op-logbook-page {
@@ -2711,6 +2795,7 @@ section[data-in-view="false"] *::after,
     transparent 27px,
     rgba(251, 191, 36, 0.1) 28px
   );
+  background-size: 100% 28px;
   color: #f8f6ff;
 }
 
@@ -2722,12 +2807,12 @@ section[data-in-view="false"] *::after,
   --color-on-accent-primary: #ffffff;
   --color-stroke-ink: #1b1136;
   --color-stroke-subtle: rgba(27, 17, 54, 0.22);
-  --color-bg-surface: #f7f0df;
-  --color-bg-surface-alt: #eae1cd;
-  --color-bg-canvas: #efe7d5;
+  --color-bg-surface: #f5ead4;
+  --color-bg-surface-alt: #e6d7b9;
+  --color-bg-canvas: #ede0c6;
 }
 [data-theme="blackbeard"] .op-logbook-cover:not(.haki-armament-surface) .op-logbook-page {
-  background-color: #efe7d5;
+  background-color: #ebddc1;
   color: #1b1136;
 }
 
@@ -2907,27 +2992,256 @@ section[data-in-view="false"] *::after,
   --poneglyph-rim: #ed1641;
 }
 
-/* 6. Den Den Mushi Signal Station Console */
+/* 6. Viewport-Locked Responsive Section Backdrops (Den Den Mushi Deck & Projects Sunny Deck)
+   Sticky framing keeps background artwork locked to viewport proportions instead of stretching
+   across 2000px+ tall sections, while portrait screens use dedicated vertical artwork. */
+.op-sticky-scene-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: -10;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.op-sticky-scene {
+  position: sticky;
+  top: 72px;
+  width: 100%;
+  height: min(100%, calc(100svh - 72px));
+}
+
+.op-contact-scene {
+  background:
+    linear-gradient(180deg, rgba(255, 248, 232, 0.14) 0%, rgba(255, 244, 218, 0.04) 45%, rgba(45, 22, 6, 0.12) 100%),
+    url("/images/contact-deck-bg.webp") 50% 62% / cover no-repeat;
+}
+
+[data-theme="blackbeard"] .op-contact-scene {
+  background:
+    linear-gradient(180deg, rgba(10, 6, 20, 0.56) 0%, rgba(12, 8, 24, 0.42) 50%, rgba(8, 5, 16, 0.68) 100%),
+    url("/images/contact-deck-bg.webp") 50% 62% / cover no-repeat;
+  filter: saturate(0.82) contrast(1.06);
+}
+
+/* Projects section: Thousand Sunny main mast & lawn deck backdrop */
+.op-projects-scene {
+  background:
+    linear-gradient(180deg, rgba(255, 250, 238, 0.14) 0%, rgba(255, 246, 224, 0.05) 50%, rgba(28, 20, 10, 0.16) 100%),
+    url("/images/projects-deck-bg.webp") 50% 48% / cover no-repeat;
+}
+
+[data-theme="blackbeard"] .op-projects-scene {
+  background:
+    linear-gradient(180deg, rgba(12, 7, 24, 0.56) 0%, rgba(16, 10, 32, 0.44) 50%, rgba(8, 5, 18, 0.68) 100%),
+    url("/images/projects-deck-bg.webp") 50% 48% / cover no-repeat;
+  filter: saturate(0.84) contrast(1.06);
+}
+
+/* Portrait phones & tablets: swap to custom 9:16 vertical art so the deck never hyper-crops */
+@media (max-width: 767px), (orientation: portrait) {
+  .op-contact-scene {
+    background-image:
+      linear-gradient(180deg, rgba(255, 248, 232, 0.12) 0%, rgba(255, 244, 218, 0.04) 45%, rgba(45, 22, 6, 0.14) 100%),
+      url("/images/contact-deck-bg-portrait.webp");
+    background-position: 50% 68%;
+  }
+
+  [data-theme="blackbeard"] .op-contact-scene {
+    background-image:
+      linear-gradient(180deg, rgba(10, 6, 20, 0.54) 0%, rgba(12, 8, 24, 0.42) 50%, rgba(8, 5, 16, 0.68) 100%),
+      url("/images/contact-deck-bg-portrait.webp");
+    background-position: 50% 68%;
+  }
+
+  .op-projects-scene {
+    background-image:
+      linear-gradient(180deg, rgba(255, 250, 238, 0.14) 0%, rgba(255, 246, 224, 0.05) 50%, rgba(28, 20, 10, 0.16) 100%),
+      url("/images/projects-deck-bg-portrait.webp");
+    background-position: 50% 46%;
+  }
+
+  [data-theme="blackbeard"] .op-projects-scene {
+    background-image:
+      linear-gradient(180deg, rgba(12, 7, 24, 0.54) 0%, rgba(16, 10, 32, 0.42) 50%, rgba(8, 5, 18, 0.68) 100%),
+      url("/images/projects-deck-bg-portrait.webp");
+    background-position: 50% 46%;
+  }
+}
+
+/* Lens centers on the 960 x 840 illustration. */
+.op-snail-eyes {
+  position: absolute;
+  inset: 6.3% auto auto 14.6%;
+  width: 30.4%;
+  height: 10.4%;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.op-snail-eyes > span {
+  display: grid;
+  place-items: center;
+  width: 36.8%;
+  border-radius: 48%;
+  background: radial-gradient(ellipse, #fffdf5 30%, #f7efe0 70%, #ecdfce);
+}
+
+.op-snail-eyes > span::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: 33%;
+  height: 60%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 26%, white 0 10%, transparent 12%),
+    linear-gradient(#26160e 55%, #694024);
+}
+
+.op-signal-station:has(:is(input, textarea):is(:hover, :focus-visible)) .op-snail-eyes > span::before {
+  width: 73%;
+  height: 88%;
+  border-radius: 0;
+  background: radial-gradient(circle, #fffac1, #ffca16 42%, #be5700 73%);
+  clip-path: polygon(50% 0, 64% 34%, 100% 38%, 72% 61%, 81% 100%, 50% 79%, 19% 100%, 28% 61%, 0 38%, 36% 34%);
+  transform: none;
+  animation: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .op-snail-eyes > span::before {
+    transform: translate(var(--look-x, 0%), var(--look-y, 0%));
+    transition: transform 150ms var(--ease-out);
+    animation: snail-blink 6s ease-in-out infinite;
+  }
+
+  .op-signal-station:has(:is(input, textarea):is(:hover, :focus-visible)) .op-snail-eyes > span::before {
+    animation: snail-sparkle 900ms ease-in-out infinite alternate;
+  }
+}
+
+@keyframes snail-blink {
+  0%, 36%, 40%, 84%, 88%, 100% { scale: 1; }
+  38%, 86% { scale: 1.2 0.1; }
+}
+
+@keyframes snail-sparkle {
+  from { transform: rotate(-10deg) scale(0.86); }
+  to { transform: rotate(10deg) scale(1.06); }
+}
+
+@keyframes op-denden-ring-wiggle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  20% { transform: rotate(-2.5deg) scale(1.02, 0.98); }
+  45% { transform: rotate(2.5deg) scale(0.98, 1.03); }
+  70% { transform: rotate(-1.8deg) scale(1.015, 0.99); }
+}
+
+.op-denden-ring {
+  animation: op-denden-ring-wiggle 520ms var(--ease-out) infinite;
+}
+
+/* Den Den Mushi phone slot, bouncing receiver handset, coiled cord & sound arcs */
+.op-denden-handset {
+  transform-box: fill-box;
+  transform-origin: 50% 82%;
+  transition: transform 220ms var(--ease-out);
+}
+
+.op-denden-handset-ring {
+  animation: op-handset-ring-bounce 340ms cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+}
+
+.op-denden-cord {
+  transform-box: fill-box;
+  transform-origin: 50% 96%;
+}
+
+.op-denden-cord-ring {
+  animation: op-cord-ring-flex 340ms ease-in-out infinite;
+}
+
+.op-denden-wave-1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: op-denden-wave-pulse 720ms ease-out infinite;
+}
+
+.op-denden-wave-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: op-denden-wave-pulse 720ms ease-out 240ms infinite;
+}
+
+@keyframes op-handset-ring-bounce {
+  0%, 100% { transform: translate3d(0, -16px, 0) rotate(-8deg); }
+  25% { transform: translate3d(4px, -28px, 0) rotate(11deg); }
+  50% { transform: translate3d(-4px, -12px, 0) rotate(-10deg); }
+  75% { transform: translate3d(3px, -26px, 0) rotate(9deg); }
+}
+
+@keyframes op-cord-ring-flex {
+  0%, 100% { transform: scaleY(1) translateY(0); }
+  25% { transform: scaleY(1.035) translateY(-6px); }
+  50% { transform: scaleY(0.99) translateY(-2px); }
+  75% { transform: scaleY(1.03) translateY(-5px); }
+}
+
+@keyframes op-denden-wave-pulse {
+  0% { opacity: 0; transform: scale(0.72); }
+  28% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.24); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .op-denden-ring,
+  .op-denden-cord-ring,
+  .op-denden-wave-1,
+  .op-denden-wave-2 {
+    animation: none;
+  }
+  .op-denden-handset-ring {
+    animation: none;
+    transform: translate3d(0, -12px, 0) rotate(-4deg);
+  }
+}
+
 .op-dispatch-desk {
   background: transparent;
 }
 
 .op-dispatch-panel {
-  background: var(--color-bg-surface);
-  border: 3px solid var(--color-stroke-ink);
-  border-radius: 20px;
-  box-shadow: 7px 8px 0 var(--color-shadow-cel);
-  transition: transform 240ms var(--ease-out), box-shadow 240ms var(--ease-out),
-    border-color 220ms var(--ease-out), background-color 220ms var(--ease-out);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transition: transform 240ms var(--ease-out);
 }
 
-[data-theme="blackbeard"] .op-dispatch-panel {
-  background: linear-gradient(170deg, #1a112d 0%, #120c20 100%);
-  border-color: #a855f7;
+.op-dispatch-scroll-body {
+  position: relative;
+  isolation: isolate;
+}
+
+.op-dispatch-scroll-body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: url("/images/contact-scroll-body.webp") 50% 50% / 100% 100% no-repeat;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    7px 8px 0 #4c1d95,
-    0 18px 38px rgba(0, 0, 0, 0.65);
+    inset 0 12px 16px -10px rgba(58, 32, 10, 0.42),
+    inset 0 -12px 16px -10px rgba(58, 32, 10, 0.42);
+}
+
+[data-theme="blackbeard"] .op-dispatch-scroll-body::before {
+  filter: brightness(0.84) contrast(1.06);
+}
+
+[data-theme="blackbeard"] .op-dispatch-panel:not(.haki-armament-surface) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 /* 7. Cross-Guild / Marine Target Scroll Rack & Hanging Parchment Scrolls */
@@ -3116,8 +3430,8 @@ section[data-in-view="false"] *::after,
   background: linear-gradient(
     to right,
     transparent 0%,
-    rgba(68, 42, 18, 0.04) 45%,
-    rgba(48, 28, 12, 0.14) 100%
+    rgba(88, 56, 24, 0.07) 42%,
+    rgba(56, 33, 14, 0.22) 100%
   );
 }
 
@@ -3125,8 +3439,8 @@ section[data-in-view="false"] *::after,
   background: linear-gradient(
     to left,
     transparent 0%,
-    rgba(68, 42, 18, 0.04) 45%,
-    rgba(48, 28, 12, 0.14) 100%
+    rgba(88, 56, 24, 0.07) 42%,
+    rgba(56, 33, 14, 0.22) 100%
   );
 }
 
@@ -3135,9 +3449,9 @@ section[data-in-view="false"] *::after,
   background: linear-gradient(
     to right,
     transparent 0%,
-    rgba(45, 25, 10, 0.12) 34%,
-    rgba(28, 14, 5, 0.28) 50%,
-    rgba(45, 25, 10, 0.12) 66%,
+    rgba(62, 36, 15, 0.16) 32%,
+    rgba(32, 16, 6, 0.36) 50%,
+    rgba(62, 36, 15, 0.16) 68%,
     transparent 100%
   );
 }
@@ -3170,13 +3484,13 @@ section[data-in-view="false"] *::after,
 .op-paper-stack-edge {
   background-image: repeating-linear-gradient(
     to right,
-    #f2ead7 0px,
-    #f2ead7 1px,
-    #c9bc9f 1px,
-    #c9bc9f 2px
+    #efe1c4 0px,
+    #efe1c4 1.5px,
+    #b79c73 1.5px,
+    #b79c73 2.5px
   );
-  border-top: 1px solid rgba(92, 62, 34, 0.45);
-  border-bottom: 1px solid rgba(92, 62, 34, 0.45);
+  border-top: 1px solid rgba(92, 62, 34, 0.52);
+  border-bottom: 1px solid rgba(92, 62, 34, 0.52);
   transition: width 240ms var(--ease-out);
 }
 
@@ -3437,9 +3751,9 @@ section[data-in-view="false"] *::after,
    rules are more specific or !important, so they still win when active.
    ============================================================================ */
 
-/* Hero sky: complete on its own, and the backdrop while WebGL loads */
+/* Hero sky: sunlit blue-to-cyan day sky over sea, complete on its own while WebGL loads */
 .hero-sea {
-  background: linear-gradient(180deg, #7f9fc6 0%, #c9cfd6 34%, #f6dcae 66%, #6f8f9c 78%, #2b5a74 100%);
+  background: linear-gradient(180deg, #1979ce 0%, #52b6e8 28%, #81d8f4 54%, #bfe8f7 68%, #4d8aa6 79%, #235370 100%);
 }
 [data-theme="blackbeard"] .hero-sea {
   background: linear-gradient(180deg, #1c0f33 0%, #43204f 36%, #9a5230 66%, #3b2036 78%, #150b26 100%);
@@ -3450,6 +3764,54 @@ section[data-in-view="false"] *::after,
 }
 .hero-sea-canvas[data-ready] {
   opacity: 1;
+}
+
+/* Site footer: editorial top canvas dissolving seamlessly into the animated Going Merry seascape */
+.site-footer-merry-stage {
+  background-color: #9dc6e8;
+  background-image: url("/images/footer-merry-day.webp");
+  background-position: 40% 100%;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+@media (min-width: 768px) {
+  .site-footer-merry-stage {
+    background-position: 46% 100%;
+  }
+}
+
+@media (min-width: 1024px) {
+  .site-footer-merry-stage {
+    background-position: 50% 100%;
+  }
+}
+
+@media (min-width: 1920px) {
+  .site-footer-merry-stage {
+    background-position: 50% 82%;
+  }
+}
+
+[data-theme="blackbeard"] .site-footer-merry-stage {
+  background-color: #150b26;
+  background-image: url("/images/footer-merry-night.webp");
+}
+
+.site-footer-merry-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    var(--color-bg-canvas) 0%,
+    var(--color-bg-canvas) 4%,
+    color-mix(in srgb, var(--color-bg-canvas) 74%, transparent) 14%,
+    color-mix(in srgb, var(--color-bg-canvas) 24%, transparent) 26%,
+    transparent 40%
+  );
 }
 
 /* Wano arcade: CSS sky under the 3D scene, and mist that keeps text readable */
@@ -3508,64 +3870,47 @@ section[data-in-view="false"] *::after,
   }
 }
 
-/* Corkboard in an oak frame */
+/* Corkboard in an oak frame — lighter warm sunlit cork so the weathered Wanted posters stand out */
 .op-bounty-board {
   border-color: transparent;
   background:
+    radial-gradient(ellipse at 50% 22%, rgba(255, 252, 244, 0.62) 0%, rgba(244, 231, 206, 0.48) 100%) padding-box,
     url("/textures/cork.webp") 0 0 / 300px padding-box,
-    linear-gradient(#c99a66, #c99a66) padding-box,
+    linear-gradient(#efe1c6, #efe1c6) padding-box,
     url("/textures/oak.webp") 0 0 / 360px border-box,
-    #7a4a28 border-box;
-  background-blend-mode: hard-light, normal, hard-light, normal;
+    #865431 border-box;
+  background-blend-mode: normal, soft-light, normal, hard-light, normal;
   box-shadow:
-    inset 0 0 0 2px rgba(34, 16, 6, 0.75),
-    inset 5px 9px 20px rgba(34, 16, 6, 0.5),
-    inset -1px -2px 0 rgba(255, 232, 196, 0.28),
+    inset 0 0 0 2px rgba(48, 26, 10, 0.55),
+    inset 4px 8px 18px rgba(48, 26, 10, 0.28),
+    inset -1px -2px 0 rgba(255, 242, 220, 0.4),
     0 0 0 1px #2c1609,
-    0 2px 3px rgba(27, 17, 54, 0.3),
-    0 24px 44px -12px rgba(27, 17, 54, 0.42);
+    0 2px 3px rgba(27, 17, 54, 0.26),
+    0 24px 44px -12px rgba(27, 17, 54, 0.36);
 }
 [data-theme="blackbeard"] .op-bounty-board {
   border-color: transparent;
   background:
-    radial-gradient(ellipse at 50% 20%, rgba(217, 155, 76, 0.16) 0%, rgba(8, 4, 2, 0.6) 86%) padding-box,
+    radial-gradient(ellipse at 50% 24%, rgba(248, 220, 172, 0.28) 0%, rgba(24, 15, 8, 0.42) 88%) padding-box,
     url("/textures/cork.webp") 0 0 / 300px padding-box,
-    linear-gradient(#3a2415, #3a2415) padding-box,
+    linear-gradient(#6b5038, #6b5038) padding-box,
     url("/textures/oak.webp") 0 0 / 360px border-box,
-    #452815 border-box;
-  background-blend-mode: normal, hard-light, normal, hard-light, normal;
+    #4c2d19 border-box;
+  background-blend-mode: normal, soft-light, normal, hard-light, normal;
   box-shadow:
-    inset 0 0 0 2px #0e0703,
-    inset 6px 12px 30px rgba(4, 2, 1, 0.85),
-    inset -1px -1px 0 rgba(229, 169, 60, 0.18),
+    inset 0 0 0 2px #140a04,
+    inset 6px 12px 28px rgba(4, 2, 1, 0.68),
+    inset -1px -1px 0 rgba(235, 184, 92, 0.22),
     0 0 0 1px #120802,
     0 26px 50px -10px rgba(0, 0, 0, 0.85);
 }
 
-/* Paper: fibre, a soft roll of light, and contact plus cast shadow */
-.op-pinned-poster {
-  background:
-    linear-gradient(102deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 32%, rgba(96, 62, 24, 0.07) 100%),
-    url("/textures/parchment.webp") 0 0 / 460px,
-    #fbf4e2;
-  background-blend-mode: normal, hard-light, normal;
-  box-shadow:
-    inset 0 -14px 22px -18px rgba(74, 44, 24, 0.5),
-    0 1px 1px rgba(45, 24, 10, 0.4),
-    5px 9px 9px -4px rgba(45, 24, 10, 0.36),
-    12px 24px 30px -12px rgba(45, 24, 10, 0.5);
-}
+/* Contact + cast shadow tuning for 9-slice Wanted Posters in dark mode */
 [data-theme="blackbeard"] .op-pinned-poster {
-  background:
-    linear-gradient(102deg, rgba(255, 238, 204, 0.4) 0%, rgba(255, 238, 204, 0) 36%, rgba(52, 28, 10, 0.2) 100%),
-    url("/textures/parchment.webp") 0 0 / 460px,
-    #d8cfbb;
-  background-blend-mode: normal, hard-light, normal;
   box-shadow:
-    inset 0 -14px 22px -18px rgba(52, 28, 10, 0.6),
-    0 1px 1px rgba(0, 0, 0, 0.6),
-    5px 9px 9px -4px rgba(0, 0, 0, 0.5),
-    12px 24px 30px -12px rgba(0, 0, 0, 0.75);
+    0 2px 3px rgba(0, 0, 0, 0.65),
+    6px 10px 14px -4px rgba(0, 0, 0, 0.56),
+    12px 24px 30px -12px rgba(0, 0, 0, 0.78);
 }
 
 /* Marine warrant: a heavier sheet than a poster. Night only dims the paper. */
@@ -4015,20 +4360,6 @@ section:has(.op-hall-door:is(:hover, :focus-visible)) .op-poneglyph-slab .op-pon
 .op-scene-prop {
   position: absolute;
   background: 0 100% / contain no-repeat;
-}
-.op-town-planter {
-  bottom: 14px;
-  left: 1.5%;
-  width: clamp(84px, 11vw, 176px);
-  aspect-ratio: 420 / 520;
-  background-image: url("/textures/scene-town-planter.webp");
-}
-.op-town-sign {
-  right: 2%;
-  bottom: 14px;
-  width: clamp(84px, 11vw, 176px);
-  aspect-ratio: 400 / 520;
-  background-image: url("/textures/scene-town-sign.webp");
 }
 .op-deck-barrels {
   bottom: 14px;
