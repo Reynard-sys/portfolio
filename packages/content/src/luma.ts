@@ -19,6 +19,8 @@ interface RawEvent {
   url?: string;
   organizerCn?: string;
   status?: string;
+  registration?: string;
+  attendees?: string[];
   sequence?: string;
 }
 
@@ -674,6 +676,21 @@ function parseSequence(raw: string | undefined): number {
   return Number.isSafeInteger(n) ? n : 0;
 }
 
+/** Personal feeds can label a pending registration separately from the event's own status. */
+function pendingRegistration(raw: RawEvent, title: string, description: string): boolean {
+  const pending = /^(?:PENDING(?:[ _-]APPROVAL)?|TENTATIVE|NEEDS-ACTION|WAITLIST(?:ED)?)$/i;
+  if (raw.registration) return pending.test(raw.registration.trim());
+  // Never infer the owner's RSVP from another guest in a group invitation.
+  if (raw.attendees?.length === 1 && pending.test(raw.attendees[0])) return true;
+  if (pending.test(raw.status?.trim() ?? "")) return true;
+  // Match status labels at the edges, not an ordinary mention in the event copy.
+  const prefix = title.match(/^(?:\[|\()?(.+?)(?:\]|\)|: | - )/)?.[1];
+  const suffix = title.match(/(?:\[|\()([^()[\]]+)(?:\)|\])$/)?.[1];
+  if (pending.test(prefix ?? "") || pending.test(suffix ?? "")) return true;
+  return /^(?:your )?(?:registration|rsvp)(?: status)?(?: is|:) (?:pending(?: approval)?|waitlisted)\b/im.test(description) ||
+    /^pending approval\.?$/im.test(description);
+}
+
 function buildEvent(
   raw: RawEvent,
   calendarTz: string,
@@ -712,6 +729,7 @@ function buildEvent(
       organizer,
       description,
       cancelled,
+      ...(pendingRegistration(raw, title, description) && { registration: "pending" as const }),
     },
     startUtcMs: start.utcMs,
     sequence: parseSequence(raw.sequence),
@@ -802,6 +820,14 @@ export function parseLumaFeed(ics: string): LumaEvent[] {
           break;
         case "STATUS":
           current.status = prop.value;
+          break;
+        case "X-LUMA-REGISTRATION-STATUS":
+        case "X-LUMA-APPROVAL-STATUS":
+        case "X-LUMA-GUEST-STATUS":
+          current.registration = prop.value;
+          break;
+        case "ATTENDEE":
+          (current.attendees ??= []).push(prop.params.PARTSTAT?.trim() ?? "");
           break;
         case "SEQUENCE":
           current.sequence = prop.value;

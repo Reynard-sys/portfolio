@@ -74,6 +74,8 @@ export interface LumaEvent {
   organizer: string;
   description: string;
   cancelled: boolean;
+  /** Registration on the personal calendar, independent of approval in the admin app. */
+  registration?: "pending" | "missed";
 }
 
 export interface Links {
