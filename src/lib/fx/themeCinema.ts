@@ -74,6 +74,10 @@ export function playThemeCinema(target: ThemeMode, layers: CinemaLayers, hooks: 
     window.removeEventListener("keydown", onKey);
     window.removeEventListener("pointerdown", onSkip);
     cut?.release();
+    // React may unmount the overlay a frame later. Never paint a lost WebGL
+    // context (or a skipped cut's last drawing) over the finished page.
+    layers.stage.style.display = "none";
+    layers.host.style.display = "none";
     cinema?.destroy();
     delete root.dataset.themeCinema;
     root.style.removeProperty("--cinema-backdrop");
