@@ -35,27 +35,29 @@
   z-index: 2;
   max-width: 1360px;
   margin-inline: auto;
-  padding: 26px 16px 0;
+  padding: 24px 16px 0;
   pointer-events: none;
   transition: opacity 220ms;
 }
 .head h2 {
-  font-family: var(--font-display);
-  font-size: 34px;
+  font-family: "GrandLineAmpersand", var(--font-treasuremap), var(--font-playfair), Georgia, serif;
+  font-size: 32px;
   font-weight: 800;
-  line-height: 1.04;
-  letter-spacing: -0.01em;
-  -webkit-text-stroke: 8px var(--line);
+  line-height: 1.18;
+  letter-spacing: 0.035em;
+  word-spacing: 0.14em;
+  -webkit-text-stroke: 6px var(--line);
   text-wrap: balance;
 }
 .head p {
   max-width: 34ch;
-  margin-top: 6px;
+  margin-top: 12px;
   font-size: 16px;
   font-weight: 600;
   line-height: 1.45;
+  letter-spacing: 0.015em;
   -webkit-text-stroke: 4px var(--line);
-  word-spacing: 0.06em;
+  word-spacing: 0.08em;
 }
 .head :is(h2, p) {
   color: #fff;
@@ -206,7 +208,7 @@
 }
 .ashore li {
   position: absolute;
-  top: 74px;
+  top: 82px;
   left: 16px;
   width: calc(50% - 22px);
   opacity: 0;
@@ -329,10 +331,12 @@
     padding: 34px 24px 0;
   }
   .head h2 {
-    font-size: 48px;
+    font-size: 44px;
+    -webkit-text-stroke-width: 7px;
   }
   .head p {
     max-width: none;
+    margin-top: 14px;
     font-size: 18px;
   }
   .section:not([data-live]) .ports {
@@ -346,7 +350,7 @@
     display: block;
   }
   .ashore li {
-    top: 138px;
+    top: 152px;
     left: calc(50% - 268px);
     width: 256px;
   }
@@ -356,11 +360,11 @@
 }
 @media (width >= 60rem) {
   .head {
-    padding: 22px 32px 0;
+    padding: 36px 32px 0;
     text-align: center;
   }
   .head h2 {
-    -webkit-text-stroke-width: 10px;
+    -webkit-text-stroke-width: 8px;
   }
   /* Laid on the rail, either side of the Log Pose and clear of the powers dock */
   .ashore li {
@@ -383,14 +387,11 @@
 }
 @media (width < 40rem) {
   .head {
-    padding-top: 22px;
+    padding-top: 24px;
   }
   .head h2 {
-    font-size: clamp(22px, 7.4vw, 29px);
-  }
-  /* The pictures say it better, and need the room */
-  .section[data-live] .head p {
-    display: none;
+    font-size: clamp(24px, 7.2vw, 30px);
+    -webkit-text-stroke-width: 6px;
   }
 }
 @media (width < 22rem) {
@@ -408,10 +409,11 @@
     height: calc(100svh - 75px);
   }
   .head {
-    padding-top: 12px;
+    padding-top: 14px;
   }
   .head h2 {
     font-size: 24px;
+    -webkit-text-stroke-width: 5px;
   }
   .head {
     text-align: left;

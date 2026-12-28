@@ -48,7 +48,10 @@ export function whenStagesReady(maxMs: number, quietMs = 180): Promise<void> {
  * soon as it opens and keep it, so nobody scrolls into a half-made one. Weak devices
  * build only what is close and let it go again.
  */
-export function useStage(ref: RefObject<HTMLElement | null>): { near: boolean; settled: () => void } {
+export function useStage(
+  ref: RefObject<HTMLElement | null>,
+  enabled = true
+): { near: boolean; settled: () => void } {
   const [near, setNear] = useState(false);
   const token = useRef({});
   const settled = useCallback(() => {
@@ -56,6 +59,7 @@ export function useStage(ref: RefObject<HTMLElement | null>): { near: boolean; s
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
     const el = ref.current;
     if (!el) return;
     const key = token.current;
@@ -83,7 +87,7 @@ export function useStage(ref: RefObject<HTMLElement | null>): { near: boolean; s
       io.disconnect();
       settled();
     };
-  }, [ref, settled]);
+  }, [enabled, ref, settled]);
 
   return { near, settled };
 }

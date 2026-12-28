@@ -7,7 +7,7 @@ export const WORDING = {
     headline: "Full-stack & AI systems engineer.",
     highlight: "Full-stack, AI",
     name: "Reynard John Rabanal",
-    intro: "a software engineer, agentic developer, and AI enthusiast based in Manila. I design and build fast web apps, applied AI tools, and reliable products made for real-world use.",
+    intro: "a software engineer based in Manila. I build web and mobile apps, AI agents, and data tools that solve everyday business problems.",
     // Addresses of Rey's own portraits. Blank keeps the built-in one.
     portrait: "", portraitArmament: "", portraitObservation: "",
     gear5: "", gear5Armament: "", gear5Observation: "",

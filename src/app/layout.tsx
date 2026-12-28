@@ -3,8 +3,12 @@ import {
   Bricolage_Grotesque,
   Dela_Gothic_One,
   JetBrains_Mono,
+  Newsreader,
+  Oswald,
+  Playfair_Display,
   Plus_Jakarta_Sans,
 } from "next/font/google";
+import localFont from "next/font/local";
 import Script from "next/script";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
@@ -31,6 +35,36 @@ const dela = Dela_Gothic_One({
   subsets: ["latin"],
   weight: ["400"],
   variable: "--font-dela",
+  display: "swap",
+});
+
+const treasuremap = localFont({
+  src: "./fonts/Treasuremap.ttf",
+  weight: "100 900",
+  style: "normal",
+  variable: "--font-treasuremap",
+  display: "swap",
+});
+
+const newsreader = Newsreader({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-newsreader",
+  display: "swap",
+});
+
+const oswald = Oswald({
+  subsets: ["latin"],
+  weight: ["600", "700"],
+  variable: "--font-oswald",
+  display: "swap",
+});
+
+const playfair = Playfair_Display({
+  subsets: ["latin"],
+  weight: ["700", "800", "900"],
+  variable: "--font-playfair",
   display: "swap",
 });
 
@@ -80,7 +114,7 @@ export default function RootLayout({
       data-theme="gear5"
       data-scroll-behavior="smooth"
       suppressHydrationWarning
-      className={`${bricolage.variable} ${jakarta.variable} ${jetbrains.variable} ${dela.variable}`}
+      className={`${bricolage.variable} ${jakarta.variable} ${jetbrains.variable} ${dela.variable} ${treasuremap.variable} ${newsreader.variable} ${oswald.variable} ${playfair.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />

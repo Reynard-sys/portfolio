@@ -64,7 +64,7 @@ function Text({ block, look }: { block: Block<"text">; look: Look }) {
   return (
     <div>
       {block.heading ? (
-        <h4 className={`mb-1 font-display text-base font-extrabold ${look.ink}`}>{block.heading}</h4>
+        <h4 className={`mb-1 font-wanted text-lg font-extrabold tracking-[0.02em] ${look.ink}`}>{block.heading}</h4>
       ) : null}
       <p className={`gear-scalable-copy text-sm leading-relaxed whitespace-pre-line ${look.pocket ? "sm:text-base" : ""} ${look.muted}`}>
         {block.body}
@@ -73,41 +73,389 @@ function Text({ block, look }: { block: Block<"text">; look: Look }) {
   );
 }
 
-function Timeline({ block, look }: { block: Block<"timeline">; look: Look }) {
-  const { pocket, armament } = look;
-  const pin = armament ? "border-[#FBBF24] bg-black text-[#FDE047]" : "border-border-ink bg-surface text-accent";
+/** Hand-drawn ink landmark icon for each voyage stop on the sketched notebook chart. */
+function SketchedLandmark({
+  kind,
+  armament,
+  compact,
+}: {
+  kind: "harbor" | "lighthouse" | "peaks" | "destination";
+  armament: boolean;
+  compact: boolean;
+}) {
+  const ink = armament ? "#FAF5FF" : "#2D1E14";
+  const accent = armament ? "#FDE047" : "var(--color-accent, #6D28D9)";
+  const size = compact ? "h-10 w-10" : "h-14 w-14";
+
+  if (kind === "harbor") {
+    return (
+      <svg
+        viewBox="0 0 52 52"
+        fill="none"
+        aria-hidden="true"
+        className={`${size} shrink-0 overflow-visible`}
+      >
+        {/* Rough hand-drawn double-ring island contour */}
+        <path
+          d="M11 33C9 24 14 14 25 12C35 10 44 18 43 28C42 36 33 41 23 40C15 39 12 37 11 33Z"
+          stroke={ink}
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeDasharray="3 2"
+          opacity="0.55"
+        />
+        {/* Sketched island mound */}
+        <path
+          d="M10 34C15 28 21 26 27 27C33 28 38 30 43 34"
+          stroke={ink}
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+        {/* Sketched anchor */}
+        <path
+          d="M26 15V31M22 19H30M19 27C20 31 23 33 26 33C29 33 32 31 33 27"
+          stroke={accent}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="26" cy="14" r="2.2" stroke={accent} strokeWidth="1.8" />
+        {/* Tiny hand-drawn wave ticks */}
+        <path
+          d="M11 39C14 37.5 17 37.5 20 39C23 40.5 26 40.5 29 39C32 37.5 35 37.5 39 39"
+          stroke={ink}
+          strokeWidth="1.35"
+          strokeLinecap="round"
+          opacity="0.5"
+        />
+      </svg>
+    );
+  }
+
+  if (kind === "lighthouse") {
+    return (
+      <svg
+        viewBox="0 0 52 52"
+        fill="none"
+        aria-hidden="true"
+        className={`${size} shrink-0 overflow-visible`}
+      >
+        {/* Sketchy irregular chart circle */}
+        <path
+          d="M9 28C8 17 17 9 28 10C39 11 45 20 43 31C41 40 31 44 21 42C12 40 9 34 9 28Z"
+          stroke={ink}
+          strokeWidth="1.45"
+          strokeLinecap="round"
+          strokeDasharray="4 2.5"
+          opacity="0.52"
+        />
+        {/* Sketched coastal beacon / lighthouse */}
+        <path
+          d="M22 36L24 19H29L31 36M21 36H32M23 19L26.5 14L30 19M23.5 25H29.5M23 30.5H30"
+          stroke={ink}
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Radiant sketch rays from beacon */}
+        <path
+          d="M16 16L20 18M37 16L33 18M26.5 10V12.5M14 22L19 22M39 22L34 22"
+          stroke={accent}
+          strokeWidth="1.9"
+          strokeLinecap="round"
+        />
+        {/* Cove shore ticks */}
+        <path
+          d="M14 39.5C19 38 24 38 28 39.5C32 41 36 40.5 39 39"
+          stroke={ink}
+          strokeWidth="1.3"
+          strokeLinecap="round"
+          opacity="0.5"
+        />
+      </svg>
+    );
+  }
+
+  if (kind === "peaks") {
+    return (
+      <svg
+        viewBox="0 0 52 52"
+        fill="none"
+        aria-hidden="true"
+        className={`${size} shrink-0 overflow-visible`}
+      >
+        {/* Sketchy ring */}
+        <path
+          d="M10 26C11 15 20 10 31 11C41 12 45 22 42 32C39 41 28 44 19 41C11 38 9 32 10 26Z"
+          stroke={ink}
+          strokeWidth="1.45"
+          strokeLinecap="round"
+          strokeDasharray="3 2.5"
+          opacity="0.52"
+        />
+        {/* Twin island mountain peaks */}
+        <path
+          d="M11 35L20 21L27 31L33 23L41 35Z"
+          stroke={ink}
+          strokeWidth="1.85"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Hatching lines on mountain slope */}
+        <path
+          d="M18 28L21 33M22 27L24.5 31M33 28L36 33"
+          stroke={ink}
+          strokeWidth="1.15"
+          strokeLinecap="round"
+          opacity="0.45"
+        />
+        {/* Fluttering summit flag */}
+        <path
+          d="M20 21V12M20 12.5C23 11.5 26 14 29 12.8L27.5 16.5C25 17.5 22.5 15.8 20 16.6"
+          stroke={accent}
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
+  // Final destination: hand-drawn treasure X & compass star
   return (
-    <ol
-      className={`border-l-2 border-dashed ${armament ? "border-[#FBBF24]/55" : "border-accent/45"} ${
-        pocket ? "space-y-2 pl-5 sm:grid sm:grid-cols-2 sm:gap-3 sm:space-y-0 sm:border-l-0 sm:pl-0" : "ml-2.5 space-y-5 pl-6"
+    <svg
+      viewBox="0 0 52 52"
+      fill="none"
+      aria-hidden="true"
+      className={`${size} shrink-0 overflow-visible`}
+    >
+      {/* Double hand-drawn destination ring */}
+      <path
+        d="M8 26C8 15 17 8 27 9C38 10 45 18 44 29C43 39 34 44 23 43C13 42 8 34 8 26Z"
+        stroke={accent}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M12 27C11 19 18 12 27 13C36 14 41 21 40 29C39 37 32 40 23 39"
+        stroke={ink}
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeDasharray="2.5 2.5"
+        opacity="0.5"
+      />
+      {/* Bold hand-drawn treasure X */}
+      <path
+        d="M19 19C23 23.5 28 28.5 33 33M33.5 18.5C28.5 23.5 23.5 28.5 18.5 33.5"
+        stroke={accent}
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+      {/* Tiny 4-point compass glint */}
+      <path
+        d="M42 10V15M39.5 12.5H44.5"
+        stroke={ink}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        opacity="0.7"
+      />
+    </svg>
+  );
+}
+
+/** Winding hand-drawn dashed ink trail connecting two different map locations across the page. */
+function SketchedRouteLeg({
+  fromLeft,
+  variant,
+  armament,
+  compact,
+}: {
+  fromLeft: boolean;
+  variant: number;
+  armament: boolean;
+  compact: boolean;
+}) {
+  const ink = armament ? "#FAF5FF" : "#3B2415";
+  const accent = armament ? "#FDE047" : "var(--color-accent, #6D28D9)";
+  // Alternate sweeping S-curves between left (~10%) and right (~90%) waypoints
+  const pathD = fromLeft
+    ? variant % 2 === 0
+      ? "M 32 3 C 38 42, 118 14, 178 30 C 234 46, 288 12, 326 53"
+      : "M 38 3 C 64 40, 134 44, 190 26 C 248 8, 296 22, 324 53"
+    : variant % 2 === 0
+      ? "M 326 3 C 306 40, 232 44, 176 26 C 120 8, 66 20, 34 53"
+      : "M 322 3 C 282 38, 220 14, 166 32 C 110 48, 62 20, 36 53";
+
+  // Subtle graphite under-stroke offset slightly for hand-sketched double-pen feel
+  const underD = fromLeft
+    ? "M 34 6 C 42 45, 120 18, 180 33 C 236 48, 286 16, 324 54"
+    : "M 324 6 C 304 43, 230 47, 174 29 C 118 11, 68 23, 36 54";
+
+  // Small direction chevron near the midpoint of the leg
+  const arrowD = fromLeft
+    ? "M 176 22 L 185 29.5 L 175 36"
+    : "M 182 19 L 173 27 L 182 34.5";
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none flex w-full flex-1 items-center select-none ${
+        compact ? "my-0.5 min-h-[28px]" : "my-1 min-h-[48px]"
       }`}
     >
-      {block.entries.map((entry, i) => (
-        <li
-          key={i}
-          className={`relative ${
-            pocket
-              ? `sm:rounded-xl sm:border-2 sm:p-3.5 ${
-                  armament ? "sm:border-[#FBBF24]/35 sm:bg-black/55" : "sm:border-border-subtle sm:bg-surface/85"
-                }`
-              : ""
-          }`}
-        >
-          <span
-            aria-hidden="true"
-            className={`absolute top-0.5 grid place-items-center rounded-full border-2 shadow-sm ${pin} ${
-              pocket ? "-left-[29px] h-4 w-4 sm:hidden" : "-left-[35px] h-5 w-5"
-            }`}
+      <svg
+        viewBox="0 0 360 56"
+        preserveAspectRatio="none"
+        fill="none"
+        className="h-full w-full overflow-visible"
+      >
+        {/* Faint pencil-sketch guide stroke */}
+        <path
+          d={underD}
+          stroke={ink}
+          strokeWidth="1.2"
+          strokeLinecap="round"
+          strokeDasharray="2 7"
+          vectorEffect="non-scaling-stroke"
+          opacity="0.22"
+        />
+        {/* Primary hand-drawn charted voyage line */}
+        <path
+          d={pathD}
+          stroke={accent}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeDasharray="6 5 2 5"
+          vectorEffect="non-scaling-stroke"
+          opacity={armament ? "0.85" : "0.72"}
+        />
+        {/* Tiny directional sketch arrow along the route */}
+        <path
+          d={arrowD}
+          stroke={accent}
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+          opacity={armament ? "0.9" : "0.82"}
+        />
+        {/* Tiny hand-drawn ocean wave doodles beside the trail */}
+        {fromLeft ? (
+          <path
+            d="M 88 43 Q 93 38 98 43 Q 103 48 108 43 M 254 15 Q 259 11 264 15"
+            stroke={ink}
+            strokeWidth="1.25"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+            opacity="0.32"
+          />
+        ) : (
+          <path
+            d="M 248 43 Q 253 38 258 43 Q 263 48 268 43 M 92 16 Q 97 12 102 16"
+            stroke={ink}
+            strokeWidth="1.25"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+            opacity="0.32"
+          />
+        )}
+      </svg>
+    </div>
+  );
+}
+
+const LANDMARK_CYCLE: ReadonlyArray<"harbor" | "lighthouse" | "peaks"> = [
+  "harbor",
+  "lighthouse",
+  "peaks",
+];
+
+function Timeline({ block, look }: { block: Block<"timeline">; look: Look }) {
+  const { pocket, armament } = look;
+  const total = block.entries.length;
+  return (
+    <ol className={`relative flex flex-1 flex-col ${pocket ? "justify-between" : "justify-between pb-1"}`}>
+      {block.entries.map((entry, i) => {
+        const isLast = i === total - 1;
+        const onRight = i % 2 === 1;
+        const kind = isLast
+          ? "destination"
+          : LANDMARK_CYCLE[i % LANDMARK_CYCLE.length];
+        // Slight horizontal variation so each stop sits at its own drawn location on the page
+        const indentClass = onRight
+          ? pocket
+            ? "pl-1 pr-0"
+            : "pl-2 pr-0.5"
+          : pocket
+            ? "pl-0 pr-1"
+            : i === 2
+              ? "pl-2 pr-1"
+              : "pl-0 pr-2";
+
+        return (
+          <li
+            key={i}
+            className={`relative flex flex-col ${isLast ? "shrink-0" : "flex-1"}`}
           >
-            <MapPin className={pocket ? "h-2.5 w-2.5" : "h-3 w-3"} />
-          </span>
-          <div className={`flex flex-wrap items-baseline ${pocket ? "gap-x-1.5 gap-y-0.5" : "gap-2"}`}>
-            <span className={`font-mono text-xs font-extrabold ${look.accent}`}>{entry.label}</span>
-            <span className={`font-display text-sm font-extrabold ${pocket ? "leading-snug" : ""} ${look.ink}`}>{entry.title}</span>
-          </div>
-          <p className={`${pocket ? "mt-0.5 text-sm leading-[1.3]" : "mt-1 text-xs leading-relaxed"} ${look.muted}`}>{entry.body}</p>
-        </li>
-      ))}
+            <div
+              className={`flex items-start ${pocket ? "gap-2.5" : "gap-3.5"} ${
+                onRight ? "flex-row-reverse" : "flex-row"
+              } ${indentClass}`}
+            >
+              <div className="relative flex shrink-0 flex-col items-center pt-0.5">
+                <SketchedLandmark
+                  kind={kind}
+                  armament={armament}
+                  compact={pocket}
+                />
+                <span
+                  aria-hidden="true"
+                  className={`mt-0.5 font-mono text-[9.5px] font-extrabold tracking-widest uppercase ${
+                    armament ? "text-[#FDE047]/75" : "text-muted/75"
+                  }`}
+                >
+                  {isLast ? "NOW" : `PT.${i + 1}`}
+                </span>
+              </div>
+
+              <div className={`min-w-0 flex-1 ${onRight ? "text-right" : "text-left"}`}>
+                <div
+                  className={`flex flex-wrap items-baseline ${
+                    onRight ? "justify-end" : "justify-start"
+                  } ${pocket ? "gap-x-1.5 gap-y-0.5" : "gap-x-2 gap-y-0.5"}`}
+                >
+                  <span className={`font-mono text-xs font-extrabold ${look.accent}`}>
+                    {entry.label}
+                  </span>
+                  <span
+                    className={`font-display font-extrabold leading-snug ${
+                      pocket ? "text-sm" : "text-[15px]"
+                    } ${look.ink}`}
+                  >
+                    {entry.title}
+                  </span>
+                </div>
+                <p
+                  className={`${
+                    pocket ? "mt-0.5 text-sm leading-[1.32]" : "mt-1 text-[13px] leading-relaxed"
+                  } ${look.muted}`}
+                >
+                  {entry.body}
+                </p>
+              </div>
+            </div>
+
+            {!isLast ? (
+              <SketchedRouteLeg
+                fromLeft={!onRight}
+                variant={i}
+                armament={armament}
+                compact={pocket}
+              />
+            ) : null}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -130,6 +478,23 @@ function Tags({ block, look }: { block: Block<"tags">; look: Look }) {
   );
 }
 
+/** Maps legacy themed labels from published content to clear, informative engineering labels. */
+const ROLE_LABEL_MAP: Record<string, string> = {
+  "luffy · captain": "Product & Frontend",
+  "zoro · swordsman": "AI & Security",
+  "nami · navigator": "Backend & Data",
+  "franky · shipwright": "Mobile & Web3",
+};
+
+const PAGE_COPY_MAP: Record<string, string> = {
+  "crew roles & engineering focus": "Engineering Focus & Capabilities",
+  "how i contribute on any crew": "How I Contribute to Engineering Teams",
+};
+
+function cleanLabel(text: string, table: Record<string, string>): string {
+  return table[text.trim().toLowerCase()] ?? text;
+}
+
 function Roles({ block, look }: { block: Block<"roles">; look: Look }) {
   const { pocket, armament } = look;
   return (
@@ -142,7 +507,7 @@ function Roles({ block, look }: { block: Block<"roles">; look: Look }) {
     >
       {block.roles.map((role, i) => {
         const color = armament ? (ON_BLACK[role.accent?.toLowerCase()] ?? "#F59E0B") : role.accent;
-        const [who, ...post] = role.character.split(" · ");
+        const badge = cleanLabel(role.character, ROLE_LABEL_MAP);
         return (
           <div
             key={i}
@@ -156,15 +521,14 @@ function Roles({ block, look }: { block: Block<"roles">; look: Look }) {
           >
             <div className={`flex items-center justify-between gap-2 ${pocket ? "sm:flex-wrap sm:gap-y-0.5" : "flex-wrap"}`}>
               <span className={`font-display text-sm font-extrabold ${pocket ? "leading-snug" : ""} ${look.ink}`}>{role.title}</span>
-              {who ? (
+              {badge ? (
                 <span
                   style={{ borderColor: color, color }}
                   className={`shrink-0 rounded-md border py-0.5 font-mono font-extrabold ${
                     pocket ? "px-1.5 text-xs leading-none" : "px-2 text-[11px]"
                   }`}
                 >
-                  {who}
-                  {post.length ? <span className={pocket ? "max-sm:sr-only" : ""}> · {post.join(" · ")}</span> : null}
+                  {badge}
                 </span>
               ) : null}
             </div>
@@ -403,7 +767,8 @@ function PageBody({ page, look }: { page: LogbookPage; look: Look }) {
   const Icon = ICONS[page.blocks.find((block) => ICONS[block.type])?.type ?? "text"] ?? BookOpen;
   // A small page saves room by using its title as the small heading, unless it opens with writing
   const compact = pocket && page.blocks[0]?.type !== "text";
-  const eyebrow = compact ? "" : page.eyebrow;
+  const eyebrow = compact ? "" : cleanLabel(page.eyebrow, PAGE_COPY_MAP);
+  const pageTitle = cleanLabel(page.title, PAGE_COPY_MAP);
   const heading = `flex items-center gap-2 ${LABEL} tracking-wider ${look.accent}`;
   return (
     <div className={`flex h-full flex-1 flex-col justify-between ${pocket ? "gap-4" : "gap-6"}`}>
@@ -412,7 +777,7 @@ function PageBody({ page, look }: { page: LogbookPage; look: Look }) {
           {compact ? (
             <h3 className={heading}>
               <Icon className="h-4 w-4 shrink-0" />
-              {page.title}
+              {pageTitle}
             </h3>
           ) : (
             <>
@@ -423,11 +788,11 @@ function PageBody({ page, look }: { page: LogbookPage; look: Look }) {
                 </div>
               ) : null}
               <h3
-                className={`font-display font-extrabold ${eyebrow ? (pocket ? "mt-1.5" : "mt-2") : ""} ${
-                  pocket ? "text-lg leading-snug sm:text-2xl" : "text-2xl"
+                className={`font-wanted font-extrabold tracking-[0.02em] ${eyebrow ? (pocket ? "mt-1.5" : "mt-2") : ""} ${
+                  pocket ? "text-lg leading-snug sm:text-2xl" : "text-2xl leading-tight"
                 } ${look.ink}`}
               >
-                {page.title}
+                {pageTitle}
               </h3>
             </>
           )}
@@ -461,7 +826,7 @@ function OpenPage({ look }: { look: Look }) {
     <div className="grid h-full flex-1 place-items-center">
       <div className="grid justify-items-center gap-3 text-center opacity-70">
         <Compass aria-hidden="true" strokeWidth={1.25} className={`h-20 w-20 ${look.accent}`} />
-        <p className={`font-display text-xl font-extrabold ${look.ink}`}>To be continued</p>
+        <p className={`font-wanted text-2xl font-extrabold tracking-[0.02em] ${look.ink}`}>To be continued</p>
       </div>
     </div>
   );
