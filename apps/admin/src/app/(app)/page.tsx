@@ -4,7 +4,7 @@ import { Award, BookOpen, CalendarPlus, Flag, FolderKanban, Target, Trophy } fro
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { keepAlerts } from "~/lib/alerts";
 import { listenForReturn } from "~/lib/auth";
-import { putOff, skipped } from "~/lib/events";
+import { pendingRegistrations, putOff, skipped } from "~/lib/events";
 import { EVENTS, SECTIONS, newId } from "~/lib/forms";
 import { listenForAnswers, planReminders, type Answer } from "~/lib/reminder";
 import { go, useRoute } from "~/lib/route";
@@ -74,9 +74,13 @@ export default function App() {
     void skipped(event).then(say);
   }, [answered, s.loaded]);
   // Reminders follow the events: moved, added, deleted or switched off
-  const times = useMemo(() => entries(s, "event").map((e) => [e.id, e.data.title, e.data.endsAt, e.data.attendance].join("|")).join("\n"), [s]);
+  const reminders = useMemo(() => {
+    const pending = pendingRegistrations(s);
+    return entries(s, "event").filter((e) => !pending.has(e.id));
+  }, [s]);
+  const times = reminders.map((e) => [e.id, e.data.title, e.data.endsAt, e.data.attendance].join("|")).join("\n");
   useEffect(() => {
-    if (s.loaded) void planReminders(entries(getState(), "event"), alerts.attend).catch(() => {});
+    if (s.loaded) void planReminders(reminders, alerts.attend).catch(() => {});
   }, [times, s.loaded, alerts.attend]);
   useEffect(() => {
     if (s.loaded) void keepAlerts(alerts.luma, alerts.notes).catch(() => {});

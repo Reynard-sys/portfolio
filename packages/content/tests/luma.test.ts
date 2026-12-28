@@ -551,3 +551,19 @@ test("malformed inputs never throw", () => {
   assert.equal(validDespiteExtras[0].lumaUrl, "");
   assert.equal(validDespiteExtras[0].organizer, "");
 });
+
+test("reads pending registrations without treating another guest's RSVP as the owner's", () => {
+  const read = (fields: string, title = "Tech Meetup") => parseLumaFeed(wrapCalendar([
+    "BEGIN:VEVENT", "UID:test", "DTSTART:20260101T000000Z", "SUMMARY:" + title, fields, "END:VEVENT",
+  ].join("\r\n")))[0].registration;
+  for (const fields of [
+    "STATUS:PENDING", "STATUS:TENTATIVE", "X-LUMA-REGISTRATION-STATUS:pending_approval",
+    "ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:guest@example.test", "DESCRIPTION:Your registration is pending approval.",
+  ]) assert.equal(read(fields), "pending", fields);
+  assert.equal(read("STATUS:CONFIRMED", "[Pending Approval] Tech Meetup"), "pending");
+  assert.equal(read("STATUS:CONFIRMED", "Tech Meetup (Pending)"), "pending");
+  assert.equal(read("STATUS:CONFIRMED", "Pending Changes in Tech"), undefined);
+  assert.equal(read("DESCRIPTION:Talk about pending approvals"), undefined);
+  assert.equal(read("X-LUMA-REGISTRATION-STATUS:approved"), undefined);
+  assert.equal(read("ATTENDEE;PARTSTAT=ACCEPTED:mailto:one@example.test\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:two@example.test"), undefined);
+});

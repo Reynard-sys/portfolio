@@ -330,7 +330,8 @@ async function loadConnections() {
 /* ---- Starting up ---- */
 
 const NOTE = "id, author, message, created_at, featured, removed_at, reviewed_at";
-export async function load(): Promise<void> {
+/** A history import needs both lists refreshed before it can safely offer events. */
+export async function load(): Promise<{ voyageReady: boolean }> {
   const [items, comments, tips, luma] = await Promise.all([
     db.from("content_items").select("*").order("position"),
     db.from("comments").select(`${NOTE}, role`).order("created_at", { ascending: false }).limit(500),
@@ -340,7 +341,7 @@ export async function load(): Promise<void> {
   ]);
   if (items.error) {
     set({ online: !unreachable(items.error), loaded: state.loaded });
-    return;
+    return { voyageReady: false };
   }
   set({
     loaded: true,
@@ -352,6 +353,7 @@ export async function load(): Promise<void> {
   });
   void cache();
   await flush();
+  return { voyageReady: !luma.error };
 }
 
 /** The sign-in this device still holds, when it belongs to the owner. */
