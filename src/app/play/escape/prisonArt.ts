@@ -42,7 +42,7 @@ export function loadPrisonArt(campaign = false) {
 
   const art = {
     sunny: makeImage(campaign ? undefined : "/images/thousand-sunny.png"),
-    hero: loadHero(),
+    hero: loadHero(campaign ? "straw-hat" : "gear-five"),
     keepers: load("keepers"),
     dock: campaign ? makeImage() : load("dock"),
     pumps,

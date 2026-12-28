@@ -5,11 +5,11 @@ import { heroCels } from "./heroCels";
 type Sheet = keyof typeof heroCels;
 const sheets = Object.keys(heroCels) as Sheet[];
 
-export function loadHero() {
+export function loadHero(form: "straw-hat" | "gear-five") {
   return sheets.map((name, i) => {
     const image = new Image();
     image.decoding = "async";
-    image.src = "/arcade/escape/gear-five/" + name + ".webp";
+    image.src = `/arcade/escape/${form}/${name}.webp`;
     if (typeof image.decode === "function") {
       // One sheet at a time, behind the title, so no pose costs a frame the first time it is struck
       image.decode().then(() => setTimeout(() => steady(image), 60 * i)).catch(() => {});

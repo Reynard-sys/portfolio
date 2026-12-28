@@ -77,7 +77,7 @@ export function drawnFist(which: keyof typeof cuts, size: number, tint?: string)
   const image = sheets[sheet];
   if (!loaded(image)) return;
   const long = (size * sh) / sw;
-  return cel(`fist-${which}-${size}-${tint}`, [-long - 2, -size / 2 - 2, 2, size / 2 + 2], (g) => {
+  return cel(`fist-${image.src}-${which}-${size}-${tint}`, [-long - 2, -size / 2 - 2, 2, size / 2 + 2], (g) => {
     g.save();
     g.rotate((turn * Math.PI) / 2);
     g.imageSmoothingQuality = "high";

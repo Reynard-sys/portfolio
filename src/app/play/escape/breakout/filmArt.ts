@@ -21,11 +21,14 @@ const gestures = {
   inazuma: ["wardens", 2],
 } as const satisfies Partial<Record<Face, [Sheet, number]>>;
 
-const cast = new Map<Sheet, HTMLImageElement>();
+const classic = new Map<Sheet, HTMLImageElement>();
+const awakened = new Map<Sheet, HTMLImageElement>();
+let cast = classic;
 
 // Start behind the title, after the gameplay sheets. No per-frame decoding
 // or dependency on the pose currently being played in the live game.
-export function loadCast() {
+export function loadCast(gearFive: boolean) {
+  cast = gearFive ? awakened : classic;
   if (!cast.size) {
     for (const name of [
       "focus",
@@ -46,10 +49,17 @@ export function loadCast() {
       "cry",
       "rage",
     ] as const) {
+      const hero = name === "focus" || name === "watch" || name === "rise" || name === "vault";
+      const shared = !hero && classic.get(name);
+      if (shared) {
+        cast.set(name, shared);
+        continue;
+      }
       const image = new Image();
       image.decoding = "async";
       image.fetchPriority = name === "focus" || name === "watch" ? "auto" : "low";
-      image.src = "/arcade/escape/story/cast/" + name + ".webp";
+      const folder = hero && !gearFive ? "straw-hat" : "story/cast";
+      image.src = `/arcade/escape/${folder}/${name}.webp`;
       cast.set(name, image);
     }
   }

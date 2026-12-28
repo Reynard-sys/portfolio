@@ -2,6 +2,7 @@ import { drawCardPickup, drawTreasure, drawRestSnail, loadStoryProps } from "./s
 import { drawWatchSnail } from "./snailArt";
 import { enterRoom } from "./ink";
 import { loadPrisonArt, pool, sprite } from "../prisonArt";
+import { loadHero } from "../gearFive";
 import { drawCaptive, drawCrewAboard, drawCamps, drawFreed, type Ally } from "./allyArt";
 import { drawShip, loadShipArt, moor, sceneTime, swell } from "./shipArt";
 import { conversation, drawParticipants } from "./conversation";
@@ -38,11 +39,22 @@ export function loadArt() {
   loadFrames();
   const depths = new Image();
   depths.src = "/arcade/escape/depths.webp";
-  const art = { ...loadPrisonArt(true), ...loadStoryProps(), navy: loadShipArt(), depths };
-  loadCast();
-  return art;
+  const classic = { ...loadPrisonArt(true), ...loadStoryProps(), navy: loadShipArt(), depths };
+  let awakened: typeof classic | undefined;
+  loadCast(false);
+  function forRun(g: Run) {
+    const gearFive = g.crest === "Gear 5";
+    // Warm the second set while the unlock is on screen. Equipping is a separate choice.
+    if (!awakened && (gearFive || g.has("Gear 5"))) {
+      awakened = { ...classic, hero: loadHero("gear-five") };
+    }
+    loadCast(gearFive);
+    return gearFive && awakened ? awakened : classic;
+  }
+  return { ...classic, forRun };
 }
-type Art = ReturnType<typeof loadArt>;
+type CampaignArt = ReturnType<typeof loadArt>;
+type Art = ReturnType<CampaignArt["forRun"]>;
 
 const gold = "#ffdc87",
   mint = "#89ffdc",
@@ -775,8 +787,9 @@ export function followCamera(
 }
 
 export function draw(
-  c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number, alpha = 1,
+  c: Pen, g: Run, art: CampaignArt, w: number, h: number, reduce: boolean, elapsed: number, alpha = 1,
 ) {
+  const a = art.forRun(g);
   if (g.tale?.scene.kind === "talk") {
     const group = conversation(g, g.tale);
     // Keep feet above the text. A narrow viewport must still fit the whole group.

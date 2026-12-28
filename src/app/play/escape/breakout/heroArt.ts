@@ -373,7 +373,7 @@ const sheetOf = (a: PrisonArt, s: Sheet) => a.hero[sheets.indexOf(s)];
 function silhouette(a: PrisonArt, p: Pose, color: string) {
   const image = sheetOf(a, p.sheet), [x, y, w, h] = heroCels[p.sheet][p.index], k = 74 / h;
   if (!loaded(image)) return;
-  return cel(`sil-${p.sheet}-${p.index}-${color}`, [(-w * k) / 2, -74, (w * k) / 2, 0], (g) => {
+  return cel(`sil-${image.src}-${p.index}-${color}`, [(-w * k) / 2, -74, (w * k) / 2, 0], (g) => {
     g.drawImage(image, x, y, w, h, (-w * k) / 2, -74, w * k, 74);
     g.globalCompositeOperation = "source-in";
     g.fillStyle = color;
@@ -394,7 +394,7 @@ const KICK = { k: 0.235, cut: 96, hipX: 140, hipY: 185, turn: -1.08 };
 function kickCel(a: PrisonArt) {
   const image = sheetOf(a, "jump"), [x, y, w, h] = heroCels.jump[7];
   if (!loaded(image)) return;
-  return cel("kick", [-210, -210, 210, 210], (g) => {
+  return cel(`kick-${image.src}`, [-210, -210, 210, 210], (g) => {
     g.imageSmoothingQuality = "high";
     g.rotate(KICK.turn);
     g.drawImage(image, x, y, w, h, -KICK.hipX, -KICK.hipY, w, h);
@@ -413,21 +413,21 @@ function drawKick(c: Pen, a: PrisonArt, reach: number, glow?: string) {
 }
 
 /** Gomu Gomu no Fusen. Real head, real legs, and a great drum of a belly between them. */
-function drawBalloon(c: Pen, a: PrisonArt, swell: number) {
+function drawBalloon(c: Pen, a: PrisonArt, swell: number, gearFive: boolean) {
   const image = sheetOf(a, "ready"), legs = sheetOf(a, "guard");
   if (!loaded(image) || !loaded(legs)) return;
   const w = 15 + swell * 21, h = 12 + swell * 17, k = 0.222;
   const cy = -24 - h * 0.82;
   const [lx, ly, lw, lh] = heroCels.guard[0], cut = 196;
   c.drawImage(legs, lx, ly + cut, lw, lh - cut, -lw * k * 0.52, -(lh - cut) * k, lw * k, (lh - cut) * k);
-  stamp(c, cel(`balloon-${Math.round(swell * 8)}`, [-60, -100, 60, 4], (g) => {
+  stamp(c, cel(`balloon-${gearFive}-${Math.round(swell * 8)}`, [-60, -100, 60, 4], (g) => {
     const belly = path((p) => smooth(p, Array.from({ length: 12 }, (_, i) => {
       const q = (i / 12) * TAU;
       return [Math.cos(q) * w * (1 + 0.07 * Math.sin(q)) * 1.05, cy + Math.sin(q) * h * 1.05] as V;
     })));
-    // Sleeves pushed out to the sides, fists still clenched
+    // Arms pushed out to the sides, fists still clenched
     for (const s of [-1, 1]) {
-      paint(g, path((p) => smooth(p, [[s * w * 0.62, cy - h * 0.9], [s * (w * 0.8 + 9), cy - h * 0.72], [s * (w * 0.86 + 12), cy - h * 0.34], [s * w * 0.8, cy - h * 0.1]])), "#ffffff", 1.5, "", "#251a4d");
+      paint(g, path((p) => smooth(p, [[s * w * 0.62, cy - h * 0.9], [s * (w * 0.8 + 9), cy - h * 0.72], [s * (w * 0.86 + 12), cy - h * 0.34], [s * w * 0.8, cy - h * 0.1]])), gearFive ? "#ffffff" : "#f5b97d", 1.5, "", "#251a4d");
       g.save();
       g.translate(s * (w * 0.86 + 21), cy - h * 0.66);
       g.scale(s, 1);
@@ -444,13 +444,13 @@ function drawBalloon(c: Pen, a: PrisonArt, swell: number) {
     g.fill(path((p) => crescent(p, w * 0.5, h * 0.86, -2.5, -1.2, h * 0.16)));
     // The open shirt rides up over both sides
     for (const s of [-1, 1]) {
-      paint(g, path((p) => smooth(p, [[s * w * 1.3, cy - h * 1.2], [s * w * 0.5, cy - h * 1.05], [s * w * 0.64, cy - h * 0.2], [s * w * 0.86, cy + h * 0.5], [s * w * 1.3, cy + h * 0.6]])), "#ffffff", 1.4, "", "#251a4d");
+      paint(g, path((p) => smooth(p, [[s * w * 1.3, cy - h * 1.2], [s * w * 0.5, cy - h * 1.05], [s * w * 0.64, cy - h * 0.2], [s * w * 0.86, cy + h * 0.5], [s * w * 1.3, cy + h * 0.6]])), gearFive ? "#ffffff" : "#df2023", 1.4, "", "#251a4d");
       g.fillStyle = "#ffd15b";
       g.fill(path((p) => { for (const v of [-0.45, 0.05]) smooth(p, [[s * w * 0.74 - 2, cy + h * v], [s * w * 0.74, cy + h * v - 2.4], [s * w * 0.74 + 2, cy + h * v], [s * w * 0.74, cy + h * v + 2.4]]); }));
     }
     // The scar stretches with him
     g.fillStyle = "#b5532f";
-    g.fill(path((p) => { for (const s of [-1, 1]) lick(p, s * w * 0.3, cy - h * 0.5, s > 0 ? Math.PI - 0.75 : 0.75, w * 0.82, 1.7, 0, 0.5); }));
+    if (gearFive) g.fill(path((p) => { for (const s of [-1, 1]) lick(p, s * w * 0.3, cy - h * 0.5, s > 0 ? Math.PI - 0.75 : 0.75, w * 0.82, 1.7, 0, 0.5); }));
     g.fill(path((p) => lick(p, -3, cy + h * 0.52, 0.2, 7, 1.3, -1.5, 0.5)));
     g.restore();
   }));
@@ -1287,7 +1287,7 @@ function drawPlain(c: Pen, image: HTMLImageElement, pose: Pose) {
   if (pose.angle) c.translate(0, -pose.height / 2), c.rotate(pose.angle), c.translate(0, pose.height / 2);
   c.translate(pose.shift, 0);
   c.scale(k, k);
-  asOne(c, [-half, -77, half, 3], HERO, (q) => paintCel(q, steady(image), 1, { ...pose, height: 74, lift: 0, shift: 0, angle: 0 }, 0), 1, `hero:${pose.sheet}:${pose.index}`);
+  asOne(c, [-half, -77, half, 3], HERO, (q) => paintCel(q, steady(image), 1, { ...pose, height: 74, lift: 0, shift: 0, angle: 0 }, 0), 1, `hero:${image.src}:${pose.index}`);
 }
 
 function drawBody(c: Pen, g: Run, a: PrisonArt, m: Mem, pose: Pose, age: number, reduce: boolean) {
@@ -1297,7 +1297,7 @@ function drawBody(c: Pen, g: Run, a: PrisonArt, m: Mem, pose: Pose, age: number,
     // In with a gulp, out with a wobble
     const u = g.time - m.parryAt;
     const swell = u < 0.05 ? 0.35 + (u / 0.05) * 0.8 : g.parry < 0.04 ? 0.5 : 1 + 0.12 * Math.sin((u - 0.05) * 58) * Math.exp(-u * 11);
-    asOne(c, [-90, -124, 90, 20], HERO, (q) => drawBalloon(q, a, swell), 1);
+    asOne(c, [-90, -124, 90, 20], HERO, (q) => drawBalloon(q, a, swell, g.crest === "Gear 5"), 1);
     return;
   }
   // Fresh from a blow he flickers between two flat tones, never through

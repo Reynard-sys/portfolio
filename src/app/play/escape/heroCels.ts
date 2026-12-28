@@ -1,4 +1,4 @@
-// Native source rectangles, ordered by row then column, in public/arcade/escape/gear-five.
+// Shared source rectangles for both straw-hat and gear-five in public/arcade/escape.
 // Keep each cel tightly bounded so hair, sandals and fists have stable registration.
 export const heroCels = {
   ready: [
