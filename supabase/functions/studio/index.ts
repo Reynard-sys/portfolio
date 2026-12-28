@@ -9,7 +9,7 @@ const db = createClient(URL_, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "apikey, authorization, content-type, x-client-info",
-  "access-control-allow-methods": "POST, OPTIONS",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
 };
 const answer = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "content-type": "application/json" } });
@@ -232,12 +232,14 @@ async function spotifyReturn(params: URLSearchParams): Promise<string> {
 }
 
 /** What Rey is playing, or played last. Asked of Spotify at most once a minute, however many people visit. */
-async function song(): Promise<string> {
+async function song() {
   const refresh = await secret("spotify_refresh");
-  if (!refresh) return "";
-  let held = { song: "", at: 0, token: "", until: 0 };
+  if (!refresh) return { song: "" };
+  let held = { song: "", trackId: "", isPlaying: false, at: 0, token: "", until: 0 };
   try { held = { ...held, ...JSON.parse(await secret("spotify_song")) }; } catch { /* nothing held yet */ }
-  if (Date.now() - held.at < 60_000) return held.song;
+  // The private cache also holds the access token. Only publish playback details.
+  const playback = () => ({ song: held.song, trackId: held.trackId, isPlaying: held.isPlaying });
+  if (Date.now() - held.at < 60_000) return playback();
   // Held first, so a rush of visitors or a failing Spotify doesn't repeat the question
   await keep("spotify_song", JSON.stringify({ ...held, at: Date.now() }));
   if (held.until < Date.now()) {
@@ -245,7 +247,7 @@ async function song(): Promise<string> {
     if (got.problem) {
       if (got.problem === "invalid_grant") await keep("spotify_error", "Spotify's access ran out. Connect it again.");
       if (got.problem === "invalid_client") await keep("spotify_error", "Spotify refused the keys. Check them and connect again.");
-      return held.song;
+      return playback();
     }
     if (got.refresh_token) await keep("spotify_refresh", got.refresh_token);
     held = { ...held, token: got.access_token, until: Date.now() + (Number(got.expires_in) - 120) * 1000 };
@@ -257,10 +259,15 @@ async function song(): Promise<string> {
     if (response.status !== 204) console.warn("spotify", path, response.status);
     return null;
   };
-  const track = (await ask("currently-playing"))?.item ?? (await ask("recently-played?limit=1"))?.items?.[0]?.track;
-  if (track?.name) held.song = [track.name, track.artists?.[0]?.name].filter(Boolean).join(", ");
+  const current = await ask("currently-playing");
+  const track = current?.item ?? (await ask("recently-played?limit=1"))?.items?.[0]?.track;
+  held.isPlaying = Boolean(current?.item && current.is_playing);
+  if (track?.name) {
+    held.song = [track.name, track.artists?.[0]?.name].filter(Boolean).join(", ");
+    held.trackId = track.type === "track" ? track.id ?? "" : "";
+  }
   await keep("spotify_song", JSON.stringify({ ...held, at: Date.now() }));
-  return held.song;
+  return playback();
 }
 
 Deno.serve(async (request) => {
@@ -268,7 +275,7 @@ Deno.serve(async (request) => {
   if (request.method === "GET") {
     const { searchParams } = new URL(request.url);
     try {
-      if (searchParams.has("song")) return answer(200, { song: await song() });
+      if (searchParams.has("song")) return answer(200, await song());
       if (searchParams.has("state")) return new Response(await spotifyReturn(searchParams), { headers: { "content-type": "text/plain; charset=utf-8" } });
     } catch (error) {
       console.error("spotify", error);
