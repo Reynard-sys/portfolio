@@ -591,6 +591,7 @@ export const LogbookExperienceSection = memo(
     return (
       <section
         id={sectionId}
+        data-theme-keep-together=""
         className="relative isolate flex flex-col py-1.5 max-sm:min-h-[calc(100svh-75px-var(--tabbar))] sm:py-4 lg:block lg:min-h-0 lg:py-20 lg:pb-52"
       >
         <NavigatorDesk />

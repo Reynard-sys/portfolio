@@ -14,7 +14,7 @@ export interface Piece {
   h: number;
 }
 
-const SKIP = "script,style,svg,canvas,video,iframe,[data-theme-fx],[hidden],sakuga-tooltip";
+const SKIP = "script,style,svg,canvas,video,iframe,[data-theme-fx],[data-theme-keep-together],[hidden],sakuga-tooltip";
 
 /** Walks down from the page root until blocks are card-sized, and names those on screen. */
 export function nameVisiblePieces(prefix: string): { pieces: Piece[]; release: () => void } {
