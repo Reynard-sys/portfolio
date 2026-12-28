@@ -200,6 +200,13 @@ export function stamp(c: Pen, name: string, index: number, scale: number) {
 export const looped = loop;
 export const stepped = at;
 
+/** Draw the same idle loop the encounter starts with, without creating a combatant. */
+export function stampIdle(c: Pen, kind: Kind, t: number) {
+  const name = reelName({ kind, phase: 1 });
+  const frames = reels[name]?.clips.idle?.f;
+  if (frames) stamp(c, name, loop(frames, t * breathing(frames)), sizeOf(kind));
+}
+
 /** Who stands on each row of the old keeper sheet, for the scenes that still ask by number. */
 const rows = Object.entries(roster).reduce<Kind[]>((out, [kind, [row]]) => ((out[row] ??= kind as Kind), out), []);
 /** The four poses a story scene can ask for. */

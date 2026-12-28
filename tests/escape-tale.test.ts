@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Run, readSave, type Controls } from "../src/app/play/escape/breakout/run";
+import { conversation } from "../src/app/play/escape/breakout/conversation";
 import { HOLD, inkMarks, scenes, speakers } from "../src/app/play/escape/breakout/tale";
 import { COLS, TILE, world } from "../src/app/play/escape/breakout/world";
 
@@ -138,6 +139,46 @@ test("notes stand on solid floor, clear of other things to use, and can be read 
     g.step({ ...none, use: true });
     assert.equal(g.tale?.id, "ink:" + inkMarks[0].id);
     hear(g);
+  }
+});
+
+test("dialogue waits for input in the room, including on a fresh checkpoint load", () => {
+  const g = teller();
+  g.teleport(2400, 720);
+  assert.ok(g.tell("rescue:Buggy"));
+  const t = g.tale!;
+  const group = conversation(g, t);
+  assert.equal(group.actors[0].ally, "Buggy");
+  assert.ok((group.actors[0].x - g.x) * group.facing > 60);
+  const before = [g.x, g.y, g.time, g.seconds];
+  for (let i = 0; i < 600; i++) g.step({ ...none, dir: 1 });
+  assert.equal(g.veil, 0);
+  assert.deepEqual([g.x, g.y, g.time, g.seconds], before);
+  assert.equal(t.beat, 0);
+  g.step({ ...none, jump: true });
+  assert.equal(t.beat, 1);
+  assert.equal(conversation(g, t), group);
+  hear(g);
+});
+
+test("keepers appear before combat without spawning enemies or moving the player", () => {
+  for (const [id, kind] of [
+    ["alpha", "alpha"], ["pit", "bull"], ["cauldron", "venom"],
+    ["duo", "hanny"], ["gates", "demon"], ["clash", "teach"],
+  ]) {
+    const g = teller();
+    const arena = world.arenaById[id];
+    g.teleport(arena.triggerX, arena.y + arena.h);
+    g.mark("Mr. 3");
+    const before = [g.x, g.y, g.enemies.length, g.wave];
+    assert.ok(g.tell(id === "clash" ? "teach" : "fight:" + id));
+    assert.equal(g.tale!.scene.kind, "talk");
+    const group = conversation(g, g.tale!);
+    assert.equal(group.actors[0].keeper, kind);
+    if (id === "gates") assert.deepEqual(group.actors.slice(1).map(a => a.ally), ["Ivankov", "Mr. 3"]);
+    const positions = [group.heroX, ...group.actors.map(a => a.x)].sort((a, b) => a - b);
+    for (let i = 1; i < positions.length; i++) assert.ok(positions[i] - positions[i - 1] >= 75, id);
+    assert.deepEqual([g.x, g.y, g.enemies.length, g.wave], before);
   }
 });
 

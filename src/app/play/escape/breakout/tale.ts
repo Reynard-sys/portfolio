@@ -21,7 +21,6 @@ export type Shot =
   | "treatment" | "clock" | "recovery"
   | "cell" | "alarm" | "climbing" | "upward"
   | "shaft" | "wake" | "ledges"
-  | "arrival" | "accusation" | "grasp" | "breakaway"
   | "boat" | "switch" | "gates";
 
 export type Beat = {
@@ -167,11 +166,11 @@ export const scenes: Record<string, Scene> = {
     say("guard", "Blackbeard’s crew broke in! They’re heading for Level 6!"),
     say("luffy", "Blackbeard… He’s the one who handed Ace to the Navy!"),
     say("iva", "His men are buying him time! When he reaches for you, jump clear of the darkness!")),
-  teach: paint("The man who caught Ace",
-    { ...shot("arrival", "Zehahaha! All that racket upstairs… I should’ve known it was you, Straw Hat.", 5.7), who: "teach" },
-    { ...shot("accusation", "You’re Blackbeard. You’re the one who turned Ace over to the Navy!", 4.7), who: "luffy" },
-    { ...shot("grasp", "I was hunting you. Your brother got in my way. Now look what he brought me!", 5.5), who: "teach" },
-    { ...shot("breakaway", "Ace is still alive! And you’re in my way!", 4.6), who: "luffy" }),
+  teach: talk(
+    say("teach", "Zehahaha! All that racket upstairs… I should’ve known it was you, Straw Hat."),
+    say("luffy", "You’re Blackbeard. You’re the one who turned Ace over to the Navy!"),
+    say("teach", "I was hunting you. Your brother got in my way. Now look what he brought me!"),
+    say("luffy", "Ace is still alive! And you’re in my way!")),
   "fight:lift": talk(
     say("guard", "Cargo lift moving! Every squad between here and Level 3, get on that platform!"),
     say("luffy", "Good. They’ll all be chasing us. Everybody else can use the stairs!")),
