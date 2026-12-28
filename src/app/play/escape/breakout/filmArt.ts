@@ -1,33 +1,25 @@
 import type { Pen } from "../cel";
-import type { Speaker } from "./tale";
 import type { Ally } from "./allyArt";
 
-export type Face = Speaker | "laugh" | "tears";
-type Motion = "incursion" | "rise" | "vault" | "rescue" | "pack" | "duel" | "deck";
+type Motion = "rise" | "vault" | "rescue" | "pack" | "duel" | "deck";
+// Guard, Buggy and Inazuma also need a still while their gesture sheet loads.
 const faces = {
-  teach: ["teach", 0],
-  luffy: ["captain", 0],
-  laugh: ["captain", 1],
   guard: ["watch", 0],
   tears: ["watch", 1],
   magellan: ["rivals", 0],
-  hanny: ["rivals", 1],
   buggy: ["prisoners", 0],
-  three: ["prisoners", 1],
   bon: ["friends", 0],
-  iva: ["friends", 1],
   inazuma: ["crew", 0],
-  jinbe: ["crew", 1],
-} as const satisfies Record<Face, [string, number]>;
-type Insert = "teach" | "focus" | "cry" | "rage";
+} as const;
+export type Face = keyof typeof faces;
+type Insert = "focus" | "cry" | "rage";
 type Sheet = "revolt" | "wardens" | "resolve" | Insert | (typeof faces)[Face][0] | Motion;
 // The action at the end of a line is a second take, drawn separately from speech.
 const gestures = {
-  luffy: ["resolve", 0], laugh: ["resolve", 1], guard: ["resolve", 2], tears: ["resolve", 3],
-  buggy: ["revolt", 0], three: ["revolt", 1], bon: ["revolt", 2], iva: ["revolt", 3],
-  magellan: ["wardens", 0], hanny: ["wardens", 1], inazuma: ["wardens", 2], jinbe: ["wardens", 3],
-  teach: ["teach", 1],
-} as const satisfies Record<Face, [Sheet, number]>;
+  guard: ["resolve", 2],
+  buggy: ["revolt", 0],
+  inazuma: ["wardens", 2],
+} as const satisfies Partial<Record<Face, [Sheet, number]>>;
 
 const cast = new Map<Sheet, HTMLImageElement>();
 
@@ -37,7 +29,6 @@ export function loadCast() {
   if (!cast.size) {
     for (const name of [
       "focus",
-      "captain",
       "vault",
       "watch",
       "prisoners",
@@ -49,8 +40,6 @@ export function loadCast() {
       "pack",
       "duel",
       "deck",
-      "teach",
-      "incursion",
       "resolve",
       "revolt",
       "wardens",
@@ -101,7 +90,7 @@ export function flank(x: number, size: number, dir: number, w: number) {
 }
 
 /** The accents are on twos and threes. Leave time at either end for the eyes to settle. */
-export function reaction(c: Pen, who: Face, progress: number, x: number, bottom: number, size: number, dir = 1) {
+export function reaction(c: Pen, who: keyof typeof gestures, progress: number, x: number, bottom: number, size: number, dir = 1) {
   const [sheet, row] = gestures[who];
   if (!cast.get(sheet)?.naturalWidth) return portrait(c, who, 0, x, bottom, size, dir);
   const i = progress < 0.19 ? 0 : progress < 0.36 ? 1 : progress < 0.54 ? 2 : 3;

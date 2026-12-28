@@ -5,7 +5,7 @@ import { boards, crew } from "./allyArt";
 import type { Run } from "./run";
 import { deckSpot, drawShip, type ShipArt } from "./shipArt";
 import type { Shot, Telling } from "./tale";
-import { drawExchange, chain, disc, ease, fill, glow, line, mix, rnd, S, seg, TAU, unit } from "./taleArt";
+import { chain, disc, ease, fill, glow, line, mix, rnd, S, seg, TAU, unit } from "./taleArt";
 import * as film from "./filmArt";
 import { action, flank, onDeck } from "./filmArt";
 import { floors } from "./world";
@@ -388,7 +388,7 @@ function stage({ c, cx, w, h, t, k }: Frame, y: number, color: string) {
 type Closing = [frame: number, x: number, bottom: number, size: number, dir?: number];
 const portrait = (f: Frame, who: film.Face, ...[i, x, y, size, dir = 1]: Closing) =>
   film.portrait(f.c, who, i, flank(x, size, dir, f.w), y, size, dir);
-const reaction = (f: Frame, who: film.Face, ...[p, x, y, size, dir = 1]: Closing) =>
+const reaction = (f: Frame, who: Parameters<typeof film.reaction>[1], ...[p, x, y, size, dir = 1]: Closing) =>
   film.reaction(f.c, who, p, flank(x, size, dir, f.w), y, size, dir);
 const closeup = (f: Frame, sheet: Parameters<typeof film.closeup>[1], ...[i, x, y, size, dir = 1]: Closing) =>
   film.closeup(f.c, sheet, i, flank(x, size, dir, f.w), y, size, dir);
@@ -396,116 +396,7 @@ const closeup = (f: Frame, sheet: Parameters<typeof film.closeup>[1], ...[i, x, 
 // Mouth shapes for acted lines that run independently of the captions.
 const delivery = (t: number) => [0, 2, 3, 2, 0, 2, 3, 3, 2, 0, 0][Math.floor(t * 12) % 11];
 
-// Teach stays on the right side of the axis. The reach comes across the
-// screen from the actual palm positions on the twelve attack drawings.
-function darkHand(f: Frame, beat: number, x: number, feet: number, size: number, reach: number) {
-  const { c, t, k } = f;
-  const hand = [[146, 177], [225, 111], [239, 97], [247, 83], [232, 92], [209, 113], [200, 121], [124, 132]];
-  const [hx, hy] = hand[beat - 8];
-  const px = x + size * (0.5 - hx / 314), py = feet - size * (1 - hy / 314);
-  c.save();
-  c.translate(px, py);
-  for (let n = 0; n < 8; n++) {
-    const p = (t * 1.8 + n * 0.37) % 1;
-    const a = -0.08 + n * 0.115, len = (90 + 365 * p) * k * reach;
-    const y = len * a + 18 * S(n + t * 8);
-    const curl = (n % 2 ? -1 : 1) * (42 + 35 * S(t * 5 + n)) * reach;
-    c.beginPath();
-    c.moveTo(3, 0);
-    c.bezierCurveTo(-len * 0.35, curl, -len * 0.72, y - curl, -len, y);
-    c.bezierCurveTo(-len * 0.69, y - curl + 7, -len * 0.33, curl + 42 * reach, 3, 0);
-    c.globalAlpha = (1 - p ** 3) * reach;
-    c.strokeStyle = "#b383e6";
-    c.lineWidth = 2;
-    c.stroke();
-    c.fillStyle = n % 3 ? "#0d0619" : "#301543";
-    c.fill();
-  }
-  c.restore();
-  action(c, "incursion", beat, x, feet, size, -1);
-  // Stone chips accelerate inwards, the heavy pieces lag behind the dust.
-  for (let i = 0; i < 37; i++) {
-    const v = 1 - (rnd(i) + t * (0.74 + rnd(i + 1))) % 1;
-    const r = (2 + 7 * rnd(i + 2)) * reach * k;
-    const dx = px - k * (v * (190 + 387 * rnd(i + 7)));
-    const dy = mix(py, feet, v * v) + 51 * S(Math.PI * v) * S(i * 39);
-    c.save();
-    c.translate(dx, dy);
-    c.rotate(7 * v + i);
-    c.scale(r, r);
-    fill(c, "M-1,-0.6 L0,-1 L1,0 L0.7,1 L-1,0.4Z", "#140e25");
-    fill(c, "M-1,-0.6 L0,-1 L1,0 L-0.3,-0.2Z", "#b497d7");
-    c.restore();
-  }
-}
-
-function encounter(f: Frame, shot: "arrival" | "accusation" | "grasp" | "breakaway") {
-  const { c, w, h, k, cx, t, u } = f;
-  const push = ease(u);
-  const distance = Math.min(w * 0.23, 206);
-  backdrop(f, "cell", 1.15 + 0.27 * push, 0.32 - 0.64 * push, 0.12);
-  shade(c, w, h, "#0e071c70");
-  glow(c, cx + distance, 190, 336, "#8455d1", 0.47);
-  if (shot === "arrival" && u < 0.44) {
-    stage(f, 371, "#956bbd");
-    const step = t * 5, walk = ease(u / 0.41);
-    const x = cx + mix(w * 0.49, 55 * k, walk);
-    const bob = 6 * Math.abs(S(step * Math.PI / 2));
-    disc(c, x, 372, 123 * k, 10, "#070416ad");
-    action(c, "incursion", u > 0.38 ? 4 : [0, 1, 2, 3, 2, 1][Math.floor(step) % 6], x, 373 - bob, (210 + 126 * walk) * k, -1);
-    for (let i = 0; i < 4; i++) chain(c, (i - 0.18 - u * 1.42) * w * 0.49, -80, 599, 2.6, 4 * S(t), "#080616");
-  } else if (shot === "arrival" || (shot === "grasp" && u < 0.31)) {
-    const laugh = shot === "arrival" && t < 3.66;
-    const cel = laugh ? [4, 5, 6, 7, 6, 6, 7, 5][Math.floor((t - 2.49) * 10) % 8] : delivery(t);
-    const size = Math.min(513 + 45 * u, w * 0.69 + 262) + (laugh ? 8 * S(t * 16) : 0);
-    closeup(f, "teach", cel, cx + Math.min(0.27 * w, 240), 543 + (laugh ? 6 * S(t * 16) : 0), size, -1);
-  } else if (shot === "accusation") {
-    const heat = ease((u - 0.33) / 0.14);
-    glow(c, cx - distance, 247, 345, "#e65533", 0.29 + heat * 0.54);
-    const x = cx - Math.min(162, w * 0.31) + 24 * heat;
-    const scale = Math.min(1, 0.61 + w / 1620);
-    if (u < 0.38) closeup(f, "focus", Math.floor(7.99 * ease(u / 0.37)), x, 523, (493 + 120 * u) * scale);
-    else if (u < 0.72) portrait(f, "luffy", delivery(t), x, 533, (565 + 30 * heat) * scale);
-    else reaction(f, "luffy", ease((u - 0.72) / 0.24), x, 530, (525 + 48 * push) * scale);
-    sparks(f);
-  } else {
-    const dodge = shot === "breakaway";
-    const snatch = dodge ? ease((u - 0.09) / 0.36) : ease((u - 0.39) / 0.25);
-    const air = dodge ? unit((u - 0.34) / 0.39) : 0;
-    const reach = dodge ? 1 - snatch : snatch;
-    const pull = dodge ? 0.49 + snatch * 0.49 - 0.93 * air : snatch * 0.49;
-    const x = cx + distance * 0.81;
-    const y = 367, hero = cx - distance + distance * pull;
-    const beat = dodge ? 12 + Math.floor(snatch * 3.99) : 8 + Math.floor(4.99 * snatch);
-    stage(f, y, "#ba79f7");
-    darkHand(f, beat, x, y, (294 + 14 * snatch + 3 * S(5 * t)) * k, reach);
-    disc(c, hero, y + 2, 52 * k, 6, "#090415aa");
-    const height = 164 * S(Math.PI * air);
-    if (air > 0) action(c, "vault", Math.min(15, Math.floor(air * 15) + 2), hero, y - height, 169 * k);
-    else action(c, "rise", Math.floor(3.99 * pull), hero, y, 158 * k);
-    if (dodge && u > 0.83) {
-      backdrop(f, "cell", 1.5, -0.22);
-      glow(c, cx, 181, 307, "#d85924", 0.5);
-      reaction(f, "luffy", (u - 0.83) * 6, cx - Math.min(135, w * 0.33), 523, Math.min(552, w * 0.5 + 271));
-      sparks(f);
-    }
-    if (dodge && u > 0.72) {
-      const land = ease((u - 0.72) / 0.24);
-      c.globalAlpha = 1 - land;
-      for (let i = 0; i < 17; i++) {
-        const dx = (rnd(i) - 0.5) * 258 * land * k;
-        disc(c, hero + dx, y - 34 * land * rnd(1 + i), 17 * k, 8, "#c9bad9");
-      }
-      c.globalAlpha = 1;
-    }
-  }
-}
-
 const paintings: Record<Shot, (f: Frame) => void> = {
-  arrival: f => encounter(f, "arrival"),
-  accusation: f => encounter(f, "accusation"),
-  grasp: f => encounter(f, "grasp"),
-  breakaway: f => encounter(f, "breakaway"),
   prison(f) {
     const { c, w, h, u, t, cx, k } = f;
     const zoom = 1 + ease(u) * 0.16;
@@ -698,14 +589,10 @@ const paintings: Record<Shot, (f: Frame) => void> = {
     const airborne = progress > 0 && progress < 1;
     const leap = S(Math.PI * progress);
     glow(c, cx, 252, 210, "#ffdf82", 0.32 + leap * 0.53);
-    if (u > 0.78) {
-      reaction(f, "iva", (u - 0.78) * 5.4, cx + w * 0.12, 519, 477 + 220 * (u - 0.78), -1);
-    } else {
-      action(c, "duel", 8 + Math.floor((1 - progress) * 6), cx + 147 * k, 360, 231 * k, -1);
-      action(c, "rescue", 12 + Math.round(3 * progress), cx - 150 * k, 360, 203 * k);
-      if (u < 0.26) action(c, "rise", 7 + Math.floor(4.99 * unit(u / 0.24)), cx, 366, 176 * k);
-      else action(c, "vault", airborne ? Math.floor(3 + 12 * progress) : 15, cx, 366 - 111 * leap, 177 * k);
-    }
+    action(c, "duel", 8 + Math.floor((1 - progress) * 6), cx + 147 * k, 360, 231 * k, -1);
+    action(c, "rescue", 12 + Math.round(3 * progress), cx - 150 * k, 360, 203 * k);
+    if (u < 0.26) action(c, "rise", 7 + Math.floor(4.99 * unit(u / 0.24)), cx, 366, 176 * k);
+    else action(c, "vault", airborne ? Math.floor(3 + 12 * progress) : 15, cx, 366 - 111 * leap, 177 * k);
     sparks(f);
   },
   cell(f) {
@@ -825,7 +712,7 @@ function gateLever(c: Pen, img: HTMLImageElement, x: number, y: number, size: nu
 
 const contacts: Partial<Record<Shot, number>> = {
   venom: 0.51, ice: 0.41, treatment: 0.42, recovery: 0.73, climbing: 0.26,
-  arrival: 0.43, accusation: 0.37, grasp: 0.61, breakaway: 0.72, wake: 0.46, switch: 0.43,
+  wake: 0.46, switch: 0.43,
 };
 
 export function drawPainting(c: Pen, g: Run, a: Art, tale: Telling, w: number, h: number, calm: boolean) {
@@ -876,48 +763,5 @@ export function drawPainting(c: Pen, g: Run, a: Art, tale: Telling, w: number, h
     c.globalAlpha = 1 - ease(edge / 0.27);
     shade(c, w, h, "#04050c");
   }
-  c.restore();
-}
-
-/** The conversation is staged in its original district even on a later notebook replay. */
-const location: Record<string, number> = {
-  "rescue:Buggy": 1,
-  "fight:alpha": 1,
-  "rescue:Mr. 3": 2,
-  roost: 2,
-  "rescue:Bon Clay": 3,
-  "fight:lock": 3,
-  "fight:pit": 3,
-  "rescue:Inazuma": 4,
-  "fight:cauldron": 4,
-  cured: 6,
-  "fight:forgotten": 7,
-  "rescue:Jinbe": 7,
-  empty: 7,
-  "fight:clash": 7,
-  "fight:lift": 4,
-  "fight:duo": 4,
-  "fight:riot": 1,
-  daylight: 0,
-  "fight:gates": 0,
-};
-export function drawConversation(c: Pen, g: Run, a: Art, tale: Telling, w: number, h: number, calm: boolean) {
-  if (tale.id === "empty") preparePlate("cell");
-  if (tale.id === "fight:riot") preparePlate("shaft");
-  const stage = location[tale.id] ?? g.zone.scene;
-  const room = tale.id.startsWith("hell:") ? Number(tale.id.slice(5)) : stage;
-  const t = calm ? 1 : tale.total;
-  const frame = { c, g, a, w, h, cx: w / 2, k: Math.min(1, w / 426), u: 0, t, calm, ending: false };
-  c.save();
-  shade(c, w, h, "#07132a");
-  const direction = tale.scene.beats[tale.beat].who === "luffy" ? 1 : -1;
-  const pan = ease((calm ? 1 : tale.age) / 2.5);
-  backdrop(frame, room, 1.12 + 0.08 * pan, direction * (0.21 - 0.12 * pan));
-  if (room === 5) sparks(frame, true);
-  if (room === 7 || room === 3) {
-    for (const side of [-1, 1]) chain(c, frame.cx + side * w * 0.42 + direction * 35 * pan, -30, h, 1.6, 6 * S(t), "#08091d");
-  }
-  if (room === 4 || room === 1) sparks(frame);
-  drawExchange(c, tale, w, h, calm);
   c.restore();
 }

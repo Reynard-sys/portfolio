@@ -4,8 +4,7 @@ import { enterRoom } from "./ink";
 import { loadPrisonArt, pool, sprite } from "../prisonArt";
 import { drawCaptive, drawCrewAboard, drawCamps, drawFreed, type Ally } from "./allyArt";
 import { drawShip, loadShipArt, moor, sceneTime, swell } from "./shipArt";
-import { paintCel } from "../gearFive";
-import { heroCels } from "../heroCels";
+import { conversation, drawParticipants } from "./conversation";
 import { dot, type Pen } from "../cel";
 import {
   BIOME_THEME,
@@ -17,19 +16,19 @@ import {
   drawLandmark,
   drawSculptedPlatform,
 } from "./architecture";
-import { COLS, depthAtY, hazardPos, roster, ROWS, SEA_Y, springs, TILE, world, WORLD_H, WORLD_W } from "./world";
+import { COLS, depthAtY, hazardPos, ROWS, SEA_Y, springs, TILE, world, WORLD_H, WORLD_W } from "./world";
 import { drawBackdrop, drawGlint, drawAir, drawHeroLight, drawVignette } from "./atmosphere";
 import { drawArenaGate, drawBarrier } from "./barriers";
 import { drawInkMark } from "./taleArt";
 import { loadCast } from "./filmArt";
-import { drawPainting, drawConversation, preparePlate } from "./cinema";
+import { drawPainting, preparePlate } from "./cinema";
 import { inkMarks } from "./tale";
 import { drawForeground, drawLife, drawLifeBehind } from "./life";
 import { loadFrames } from "./frameArt";
 import { flow } from "./liquid";
 import { ABYSS_FLOOR, trailAt } from "./escapes";
 import { awaitFoes, drawFoes, drawJudgment, drawSphinx, drawSurge, stageFoes } from "./foeArt";
-import { drawHero, drawHeroAboard, drawRings, drawSparks, drawBoon } from "./heroArt";
+import { drawHero, drawListeningHero, drawHeroAboard, drawRings, drawSparks, drawBoon } from "./heroArt";
 import { drawShot } from "./shotArt";
 import { drawRock, drawSupport, syncWalls } from "./rock";
 import { Run, clamp, HIT_KEY, JOLT, SPARK, DYING } from "./run";
@@ -778,6 +777,24 @@ export function followCamera(
 export function draw(
   c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number, alpha = 1,
 ) {
+  if (g.tale?.scene.kind === "talk") {
+    const group = conversation(g, g.tale);
+    // Keep feet above the text. A narrow viewport must still fit the whole group.
+    const zoom = Math.min(1.36, w / group.width, h * 0.46 / group.height);
+    const { camX, camY } = g;
+    g.camX = group.center - w / (2 * zoom);
+    g.camY = group.floor - h * 0.53 / zoom;
+    c.save();
+    try {
+      c.scale(zoom, zoom);
+      paint(c, g, a, w / zoom, h / zoom, reduce, elapsed, 1);
+    } finally {
+      c.restore();
+      g.camX = camX;
+      g.camY = camY;
+    }
+    return;
+  }
   // On portrait screens leave room for the coat, both hands and the player.
   // Widen during the entrance, then hold the same scale throughout the duel.
   const duel = g.activeArena?.id === "clash" && g.enemies.some(e => e.kind === "teach");
@@ -795,18 +812,21 @@ export function draw(
 
 function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number, alpha: number) {
   enterRoom(g.tale?.scene.kind === "paint" ? undefined : g.zone.biome);
-  if (g.tale && g.tale.scene.kind !== "mark") awaitFoes(c, g);
-  if (g.tale?.scene.kind === "paint") return drawPainting(c, g, a, g.tale, w, h, reduce);
-  if (g.tale?.scene.kind === "talk") return drawConversation(c, g, a, g.tale, w, h, reduce);
+  if (g.tale?.scene.kind === "paint") {
+    awaitFoes(c, g);
+    return drawPainting(c, g, a, g.tale, w, h, reduce);
+  }
+  const talk = g.tale?.scene.kind === "talk" ? g.tale : undefined;
+  const group = talk && conversation(g, talk);
   const t = reduce ? 0 : g.time + g.taleTime;
   const x = g.previousX + (g.x - g.previousX) * alpha;
   const y = g.previousY + (g.y - g.previousY) * alpha;
-  followCamera(g, w, h, reduce, elapsed, x, y);
+  if (!talk) followCamera(g, w, h, reduce, elapsed, x, y);
   landscape(c, g, a, w, h, t, elapsed, reduce);
 
   c.save();
-  const shake = reduce ? 0 : g.trauma * g.trauma * 12;
-  const lean = reduce ? 0 : 1;
+  const shake = reduce || talk ? 0 : g.trauma * g.trauma * 12;
+  const lean = reduce || talk ? 0 : 1;
   c.translate(
     -g.camX - g.kickX * lean + Math.sin(g.clock * 51) * shake,
     -g.camY - g.kickY * lean + Math.sin(g.clock * 69 + 1) * shake,
@@ -930,6 +950,7 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
   // Labels wait until the player is close enough to care
   const close = (px: number, py: number, reach = 250) => clamp((reach - Math.hypot(px - x, (py - y) * 1.3)) / 70, 0, 1);
   const label = (text: string, px: number, py: number, color = gold, size = 14, reach = 250) => {
+    if (talk) return;
     const alpha = close(px, py, reach);
     if (!alpha) return;
     c.globalAlpha = alpha;
@@ -1020,6 +1041,11 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     if (!g.activeItem(it)) continue;
     if (it.x + 100 < vx1 || it.x - 100 > vx2 || it.y + 60 < vy1 || it.y - 160 > vy2) continue;
     const { x: ix, y: iy, type } = it;
+    // Keep a checkpoint or a second copy of a guest out of the conversation.
+    if (group && Math.abs(iy - group.floor) < 100 && (
+      (type === "cell" && Math.abs(ix - group.center) < group.width / 2 + 55) ||
+      group.actors.some(actor => actor.ally === it.id)
+    )) continue;
     if (type !== "crate" && type !== "cell" && type !== "chest" && it.id !== "Flame") pool(c, ix, iy - 34, 80, 78, "#ffb53755");
     if (type === "cell") {
       drawRestSnail(c, a.restSnail, ix, iy, t, Math.hypot(x - ix, y - iy), g.cell === it.id, reduce);
@@ -1078,9 +1104,11 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     }
   }
   if (g.tales) for (const m of inkMarks) if (m.x > vx1 && m.x < vx2 && m.y > vy1 && m.y - 90 < vy2) drawInkMark(c, m.x, m.y, t, g.has("ink:" + m.id));
-  drawCamps(c, g, world.cells.map((k) => k.item), reduce);
-  drawFreed(c, g, reduce, (x, y) => sprite(c, a, "cage", x - 46, y - 130, 92, 132));
-  if (g.bypass) caption(c, "← Bon Clay Hatch (Press R)", world.metrics.bypassX - 40, g.liftY - 82, mint, 15);
+  if (!talk) {
+    drawCamps(c, g, world.cells.map((k) => k.item), reduce);
+    drawFreed(c, g, reduce, (x, y) => sprite(c, a, "cage", x - 46, y - 130, 92, 132));
+  }
+  if (!talk && g.bypass) caption(c, "← Bon Clay Hatch (Press R)", world.metrics.bypassX - 40, g.liftY - 82, mint, 15);
 
   // 7. Enemies, Bosses, Sleeping/Chasing Sphinx, Bolts, Grapple & Hero
   drawFoes(c, g, a.keepers, t, reduce, alpha);
@@ -1108,13 +1136,18 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
   drawAbyssRise(c, g, w, t, reduce);
   c.save();
   c.translate(x - g.x, y - g.y);
-  if (g.fresh > 0) {
+  if (!talk && g.fresh > 0) {
     // Air moves are back: a brief halo says so without a glance at the HUD
     const u = g.fresh / 0.3;
     pool(c, g.x, g.y - 34, 62, 66, "#fff0c0" + Math.round(u * 120).toString(16).padStart(2, "0"));
   }
   shipAlongside(c, g, a, w, t, reduce);
-  drawHero(c, g, a, t, reduce);
+  if (group && talk) {
+    box(c, g.camX, g.camY, w, h, "#03071538");
+    drawParticipants(c, group, talk, a.phone, reduce);
+    c.translate(group.heroX - g.x, group.floor - g.y);
+    drawListeningHero(c, g, a, reduce ? 0 : talk.total, group.facing);
+  } else drawHero(c, g, a, t, reduce);
   c.restore();
 
 

@@ -202,6 +202,58 @@
     justify-content: center;
   }
 }
+/* Dialogue leaves the room visible. The unrevealed text reserves its final lines. */
+.dialogue {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  justify-items: center;
+  gap: clamp(4px, 1dvh, 12px);
+  padding: 11dvh max(6vw, env(safe-area-inset-right), env(safe-area-inset-left)) max(2.8dvh, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, #050713cf 34%, #03050ef5 76%);
+  color: #ffda93;
+  text-align: center;
+  animation: show 180ms ease-out;
+}
+.dialogue strong {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font: 700 clamp(13px, 1.1vw, 18px)/1.2 var(--font-bricolage), sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+}
+.dialogue strong::before,
+.dialogue strong::after {
+  content: "";
+  width: min(14vw, 128px);
+  height: 8px;
+  background:
+    linear-gradient(90deg, transparent, currentColor) left center / calc(100% - 8px) 1px no-repeat,
+    radial-gradient(circle, transparent 2px, currentColor 2.5px 3px, transparent 3.5px) right center / 8px 8px no-repeat;
+}
+.dialogue strong::after {
+  transform: scaleX(-1);
+}
+.tale .dialogue p.words {
+  margin: 0;
+  width: min(100%, 39em);
+  min-height: 2.6em;
+  font: 500 clamp(19px, 2vw, 30px)/1.3 var(--font-newsreader), Georgia, serif;
+  text-wrap: balance;
+}
+@media (max-height: 500px) {
+  .dialogue {
+    gap: 2px;
+    padding-bottom: max(5px, env(safe-area-inset-bottom));
+  }
+  .tale .dialogue p.words {
+    font-size: clamp(16px, 4.4dvh, 19px);
+  }
+  .dialogue svg {
+    height: 16px;
+  }
+}
 @keyframes drop {
   from {
     transform: translateY(-100%);

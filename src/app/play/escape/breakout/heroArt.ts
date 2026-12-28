@@ -254,7 +254,10 @@ function idle(g: Run, m: Mem, pose: Make) {
   // Whatever he was doing before, the breath starts from its first drawing
   if (g.time - m.restedAt > 0.05) m.idleAt = g.time;
   m.restedAt = g.time;
-  const t = g.time - m.idleAt;
+  return restingPose(g, g.time - m.idleAt, pose);
+}
+
+function restingPose(g: Run, t: number, pose: Make) {
   if (g.hp <= 1.5) {
     // Bent over his ribs, breathing hard
     const b = Math.sin(t * 5.2);
@@ -1261,6 +1264,32 @@ export function drawHeroAboard(c: Pen, g: Run, reduce: boolean) {
     action(c, "rise", frame, x, y, (frame === 15 ? 93 : 84) * k);
   }
 }
+/** The simulation may have stopped mid-swing or stride. Only the idle loop runs here. */
+export function drawListeningHero(c: Pen, g: Run, a: PrisonArt & StoryProps, t: number, dir: number) {
+  const pose = restingPose(g, t, (sheet, index, height) => ({ sheet, index, height, dir, lift: 0, shift: 0, angle: 0 }));
+  const image = sheetOf(a, pose.sheet);
+  if (!loaded(image)) {
+    drawHero(c, g, a, t, true);
+    return;
+  }
+  c.save();
+  c.translate(g.x, g.y);
+  c.scale(dir, 1);
+  pool(c, 0, -2, 50, 10, "#000013dd");
+  drawPlain(c, image, pose);
+  c.restore();
+}
+
+function drawPlain(c: Pen, image: HTMLImageElement, pose: Pose) {
+  // Breathing changes his height by a hair every frame. The drawing is inked once and resized
+  const k = pose.height / 74, half = (heroCels[pose.sheet][pose.index][2] * 74) / heroCels[pose.sheet][pose.index][3] / 2 + 3;
+  c.translate(0, -pose.lift);
+  if (pose.angle) c.translate(0, -pose.height / 2), c.rotate(pose.angle), c.translate(0, pose.height / 2);
+  c.translate(pose.shift, 0);
+  c.scale(k, k);
+  asOne(c, [-half, -77, half, 3], HERO, (q) => paintCel(q, steady(image), 1, { ...pose, height: 74, lift: 0, shift: 0, angle: 0 }, 0), 1, `hero:${pose.sheet}:${pose.index}`);
+}
+
 function drawBody(c: Pen, g: Run, a: PrisonArt, m: Mem, pose: Pose, age: number, reduce: boolean) {
   c.scale(pose.dir, 1);
   const free = !g.hurt && g.time - m.wonAt >= 0.2;
@@ -1286,13 +1315,7 @@ function drawBody(c: Pen, g: Run, a: PrisonArt, m: Mem, pose: Pose, age: number,
       c.save();
       if (loaded(image)) {
         if (plain(pose)) {
-          // Breathing changes his height by a hair every frame. The drawing is inked once and resized
-          const k = pose.height / 74, half = (heroCels[pose.sheet][pose.index][2] * 74) / heroCels[pose.sheet][pose.index][3] / 2 + 3;
-          c.translate(0, -pose.lift);
-          if (pose.angle) c.translate(0, -pose.height / 2), c.rotate(pose.angle), c.translate(0, pose.height / 2);
-          c.translate(pose.shift, 0);
-          c.scale(k, k);
-          asOne(c, [-half, -77, half, 3], HERO, (q) => paintCel(q, steady(image), 1, { ...pose, height: 74, lift: 0, shift: 0, angle: 0 }, 0), 1, `hero:${pose.sheet}:${pose.index}`);
+          drawPlain(c, image, pose);
         } else {
           const reach = reachNow(g, age), up = pose.sheet === "vertical", tall = up ? Math.max(100, reach + 50) : 112;
           asOne(c, up ? [-60, -tall, 60, tall] : [-80, -tall, Math.max(90, reach + 30), 12], HERO, (q) => paintCel(q, steady(image), 1, pose, reach), 1);

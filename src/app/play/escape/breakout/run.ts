@@ -227,10 +227,6 @@ export const keeperNames: Partial<Record<Kind, readonly [string, string]>> = {
 };
 
 const shotCues: Partial<Record<SceneShot, [number, Cue][]>> = {
-  arrival: [[0.11, "shutter"], [0.43, "slam"]],
-  accusation: [[0.37, "cut"]],
-  grasp: [[0.31, "shade"], [0.61, "bossAttack"]],
-  breakaway: [[0.35, "jump"], [0.72, "slam"]],
   orders: [[0.42, "cut"]],
   card: [[0.24, "relicHum"]],
   descent: [[0.14, "shade"]],
@@ -702,6 +698,8 @@ export class Run {
         if (t.age < at * secs && t.age + dt >= at * secs) this.cue(sound);
       }
     }
+    // Let the room finish fading in even when the first line starts on arrival.
+    if (t.scene.kind === "talk") this.veil = Math.max(0, this.veil - 2.6 * dt);
     this.taleTime += dt;
     this.clock += dt;
     this.trauma = Math.max(0, this.trauma - 2.8 * dt);

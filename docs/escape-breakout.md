@@ -32,7 +32,7 @@ A beaten keeper drops what it was guarding. Walk up and press **R** (**↑** on 
 ### Map, story and defeat
 
 - **M** opens the hand-inked map ([Atlas.tsx](../src/app/play/escape/breakout/Atlas.tsx)). Choose **Notebook** for a recap, to replay unlocked scenes and conversations before the finale, or to reread any of the ten wall notes you’ve found.
-- Cutscenes play automatically. Press **Space** or **A**, or tap the screen, to reveal the rest of a line. Press again to advance, or hold to skip the scene. With reduced motion enabled, advance each shot at your own pace.
+- Conversations stay in the room, with the speaker’s name and dialogue at the bottom. Each line waits for you. Illustrated cutscenes play automatically. Press **Space** or **A**, or tap the screen, to reveal the rest of a line. Press again to advance, or hold to skip the scene. With reduced motion enabled, advance each shot at your own pace.
 - After a defeat he wakes at the last Den Den Mushi, with no menu in between.
 
 Strike enemies to build Haki. A cast costs three Haki. A heal costs five and returns two hearts, and you can start one in the air, where everything stops and you hang still until it is done. Let go early and you must touch something before you can hang again. Walk past a Den Den Mushi on its platform to set your return point. Rest there to refill health and Haki or change crests. Your active Den Den Mushi pulses in mint on both the mini-map and full chart. Before the first one, a defeat sends you back to the dock.
@@ -142,7 +142,7 @@ The escapes are laid out in [escapes.ts](../src/app/play/escape/breakout/escapes
 The active campaign lives in [breakout](../src/app/play/escape/breakout/).
 - [world.ts](../src/app/play/escape/breakout/world.ts) builds the continuous 10,400×18,400 Impel Down geometry, greedy-meshed bedrock, platforms (`flip`, `motion`, `motionX`, `lift`, `rest`, `crumble`), traversal hazards (`saw`, `retract`, `watchSnail`, `spring`, `ring`, `orb`, `updraft`, `soar`, `boulder`), landmarks, arenas, and items.
 - [run.ts](../src/app/play/escape/breakout/run.ts) advances at 60 fixed steps per second with horizontal-only Clawline physics, grounded **Silk Soar** charging (`soarCharge`, `clawHeld`), whole-tick coyote/buffer timers, moving ferry jump momentum, and rising Venom/Abyss chases.
-- [tale.ts](../src/app/play/escape/breakout/tale.ts) defines dialogue, scene timing and notebook entries. [cinema.ts](../src/app/play/escape/breakout/cinema.ts) animates the cutscenes and [taleArt.ts](../src/app/play/escape/breakout/taleArt.ts) stages conversations.
+- [tale.ts](../src/app/play/escape/breakout/tale.ts) defines dialogue, scene timing and notebook entries. [cinema.ts](../src/app/play/escape/breakout/cinema.ts) animates the cutscenes and [conversation.ts](../src/app/play/escape/breakout/conversation.ts) positions the in-game sprites for dialogue.
 - [draw.ts](../src/app/play/escape/breakout/draw.ts) renders the sculpted cavern scenery, dynamic lighting, particles, contraptions, Clawline harpoon, Silk Soar charge effects, and character animations.
 - [foes.ts](../src/app/play/escape/breakout/foes.ts) runs every foe’s attacks, posture, turns and movement. [keepers.ts](../src/app/play/escape/breakout/keepers.ts) holds the bosses’ attacks and rules, and [shots.ts](../src/app/play/escape/breakout/shots.ts) moves projectiles and pools.
 - [crest.ts](../src/app/play/escape/breakout/crest.ts) holds what each Devil Fruit crest changes about strikes and casts.
