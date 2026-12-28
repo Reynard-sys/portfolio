@@ -10,6 +10,7 @@ import { load, useStore } from "~/lib/store";
 import { ago, longDate, pastDate } from "~/lib/when";
 import { Button, Island, Segments, StatusMark } from "~/ui/bits";
 import { Title } from "~/ui/Shell";
+import { LumaHistory } from "./LumaHistory";
 
 export function Voyage({ say }: { say: (text: string) => void }) {
   const s = useStore();
@@ -42,6 +43,7 @@ export function Voyage({ say }: { say: (text: string) => void }) {
           <Button look="quiet" onClick={() => go("settings")}>Connect Luma</Button>
         )}
       </div>
+      {linked && view === "past" && <LumaHistory say={say} />}
       <ol>
         {events.map((e) => {
           const { data } = e;

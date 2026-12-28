@@ -1,7 +1,7 @@
 // The admin app's helpers: Luma sync, writing help and filling a friend from their link.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { parseLumaFeed } from "./shared/luma.ts";
-import { lumaChanges } from "./shared/lumaEvent.ts";
+import { lumaChanges, lumaEnded, registrationAt } from "./shared/lumaEvent.ts";
 import type { LumaEvent } from "./shared/types.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -35,7 +35,7 @@ async function isAdmin(request: Request): Promise<boolean> {
   return response.ok;
 }
 
-async function syncLuma() {
+async function syncLuma(includePast: boolean) {
   const link = await secret("luma_feed");
   if (!link) throw new Said("Paste your Luma calendar link in Settings first.");
   const feed = new URL(link.replace(/^webcal:/i, "https:"));
@@ -50,11 +50,17 @@ async function syncLuma() {
   const seen = new Map((known ?? []).map((row) => [row.uid, row]));
   let added = 0;
   let changed = 0;
-  for (const event of events) {
+  const history: LumaEvent[] = [];
+  const now = Date.now();
+  for (const raw of events) {
+    const event = registrationAt(raw, now);
     const old = seen.get(event.uid);
     if (!old) {
-      // Only what is still ahead is offered; history is added by hand
-      if (event.cancelled || Date.parse(event.endsAt ?? event.startsAt) < Date.now()) continue;
+      if (event.cancelled || event.registration === "missed") continue;
+      if (lumaEnded(event, now)) {
+        if (includePast) history.push(event);
+        continue;
+      }
       const { error } = await db.from("luma_events").insert({ uid: event.uid, payload: event });
       if (error) throw error;
       added++;
@@ -78,6 +84,14 @@ async function syncLuma() {
     const { error } = await db.from("luma_events").update({ payload: event, noticed_at: new Date().toISOString() }).eq("uid", event.uid);
     if (error) throw error;
     changed++;
+  }
+  if (history.length) {
+    // Private review only. Backfills must not trigger new-event phone alerts.
+    const { error } = await db.from("luma_events").upsert(
+      history.map((payload) => ({ uid: payload.uid, payload, noticed_at: new Date(0).toISOString() })),
+      { onConflict: "uid", ignoreDuplicates: true },
+    );
+    if (error) throw error;
   }
   return { added, changed };
 }
@@ -289,9 +303,10 @@ Deno.serve(async (request) => {
     const scheduled = Boolean(clock) && body.action === "luma-sync" && clock === (await secret("cron_key"));
     if (!scheduled && !(await isAdmin(request))) return answer(403, { error: "Only the owner can do this." });
     switch (body.action) {
+      case "luma-history":
       case "luma-sync":
         try {
-          const result = await syncLuma();
+          const result = await syncLuma(body.action === "luma-history");
           await db.rpc("note_sync", { name: "luma_synced_at", value: new Date().toISOString() });
           await db.rpc("note_sync", { name: "luma_error", value: "" });
           return answer(200, result);

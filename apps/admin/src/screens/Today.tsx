@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
+import { lumaEnded } from "@content/lumaEvent";
 import { useState } from "react";
 import { approveLuma, putOff, skipped, snoozed, unanswered, upcomingEvents } from "~/lib/events";
 import { SECTIONS, text, titleOf } from "~/lib/forms";
@@ -18,7 +19,7 @@ export const editorPath = (e: Pick<Entry, "id" | "kind">) =>
 export function waitingOn(s: State) {
   const later = snoozed();
   const ask = unanswered(s).filter((e) => !(later[e.id] > Date.now()));
-  const found = s.luma.filter((l) => l.status === "new" && !l.payload.cancelled && Date.parse(l.payload.endsAt ?? l.payload.startsAt) > Date.now());
+  const found = s.luma.filter((l) => l.status === "new" && !l.payload.cancelled && !lumaEnded(l.payload, Date.now()));
   const cancelled = s.luma.filter((l) => l.status === "approved" && l.payload.cancelled && l.item_id && entry(s, l.item_id));
   const notes = [...s.comments.map((n) => ({ ...n, list: "comments" as const })), ...s.tips.map((n) => ({ ...n, list: "tips" as const }))].filter((n) => !n.reviewed_at && !n.removed_at);
   const stuck = Object.entries(s.waiting).filter(([, w]) => w.conflict || w.problem).map(([id]) => entry(s, id)).filter((e): e is Entry => Boolean(e));
@@ -89,6 +90,7 @@ export function Today({ say }: { say: (text: string) => void }) {
             {found.map((l) => (
               <li key={l.uid}>
                 <p className="font-semibold">{l.payload.title}</p>
+                {l.payload.registration === "pending" && <p className="text-sm text-warn">Pending on Luma</p>}
                 <p className="text-sm text-muted">{[longDate(l.payload.startsAt, l.payload.timeZone), l.payload.city].filter(Boolean).join(", ")}</p>
                 <div className="mt-3 flex gap-2.5">
                   <Button className="flex-1 sm:flex-none" disabled={busy === l.uid} onClick={() => add(l)}>{busy === l.uid ? "Adding…" : "Add to voyage"}</Button>
