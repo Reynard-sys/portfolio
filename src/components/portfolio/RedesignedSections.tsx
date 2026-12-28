@@ -14,6 +14,7 @@ import {
   ArrowUpRight,
   Calendar,
   Check,
+  ChevronsDown,
   Copy,
   ExternalLink,
   Github,
@@ -23,6 +24,7 @@ import {
   Terminal,
   Trophy,
 } from "lucide-react";
+import { saveData, whenIdle } from "@/lib/calm";
 import { useContent } from "@/lib/content/ContentProvider";
 import { bold, useWording } from "@/lib/content/wording";
 import { logbookSpreads } from "./logbookPages";
@@ -56,6 +58,9 @@ const BountyWall = dynamic(
   () => import("./BountyWall").then((m) => m.BountyWall),
   { ssr: false }
 );
+
+const loadHall = () => import("./PoneglyphHall");
+const PoneglyphHall = dynamic(() => loadHall().then((m) => m.PoneglyphHall), { ssr: false });
 
 const TreasureVault = dynamic(
   () => import("./TreasureVault").then((m) => m.TreasureVault),
@@ -638,28 +643,13 @@ export const LogbookExperienceSection = memo(
     prev.obsBurstKey === next.obsBurstKey
 );
 
-/** One hackathon or event, carved on its own stone. */
-export const EventSlab = memo(function EventSlab({
-  ev,
-  build,
-  idx,
-  isDark,
-  armamentOn,
-  observationOn,
-  obsBurstKey,
-  onSelectEvent,
-  onSelectProject,
-  onHoverReadout,
-  onActionBurst,
-}: {
+interface InscriptionProps {
   ev: PortfolioEvent;
   /** The project that came out of it. */
   build?: PortfolioProject;
-  idx: number;
   isDark: boolean;
   armamentOn: boolean;
   observationOn: boolean;
-  obsBurstKey: number;
   onSelectEvent: (ev: PortfolioEvent) => void;
   onSelectProject: (project: PortfolioProject) => void;
   onHoverReadout?: (text: string) => void;
@@ -667,17 +657,22 @@ export const EventSlab = memo(function EventSlab({
     el: Element | null,
     variant?: "armament" | "dawn" | "eclipse" | "observation"
   ) => void;
-}) {
+}
+
+/** What a stone says about its event, on the page and in the hall below it. */
+const EventInscription = memo(function EventInscription({
+  ev,
+  build,
+  isDark,
+  armamentOn,
+  observationOn,
+  onSelectEvent,
+  onSelectProject,
+  onHoverReadout,
+  onActionBurst,
+}: InscriptionProps) {
   return (
-    <PoneglyphSlab
-      isDark={isDark}
-      decipherDelayMs={250 + (idx % 2) * 120}
-      glyphSeed={idx + 1}
-      sideFace={idx % 2 === 0 ? "right" : "left"}
-      armamentOn={armamentOn}
-      observationOn={observationOn}
-      obsBurstKey={obsBurstKey}
-    >
+    <>
       {/* Title First with Luminous Carved Gold Highlight Bar */}
       <div className="border-l-[4px] border-[#F59E0B] pl-3.5">
         <h3 className="font-display text-2xl font-extrabold leading-tight tracking-tight text-white drop-shadow-[0_2px_10px_rgba(245,158,11,0.28)]">
@@ -700,13 +695,12 @@ export const EventSlab = memo(function EventSlab({
         </div>
       </div>
 
-      <p className="gear-scalable-copy mt-4 flex-1 text-sm leading-relaxed text-[#E9E2F8]">
+      <p data-part="summary" className="gear-scalable-copy mt-4 flex-1 text-sm leading-relaxed text-[#E9E2F8]">
         {ev.summary}
       </p>
 
-
       {/* Event Tech Stack */}
-      <div className="mt-4 flex flex-wrap gap-1.5">
+      <div data-part="stack" className="mt-4 flex flex-wrap gap-1.5">
         {ev.stack.slice(0, 4).map((tech) => (
           <span
             key={tech}
@@ -721,7 +715,7 @@ export const EventSlab = memo(function EventSlab({
         ))}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-3.5">
+      <div data-part="actions" className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-3.5">
         <button
           type="button"
           onMouseEnter={() =>
@@ -730,7 +724,7 @@ export const EventSlab = memo(function EventSlab({
           onMouseLeave={() => onHoverReadout?.("OBSERVATION · X-RAY INVERT")}
           onClick={(e) => {
             const cardEl =
-              e.currentTarget.closest("[data-dominion]") ?? e.currentTarget;
+              e.currentTarget.closest("[data-dominion], [data-plate]") ?? e.currentTarget;
             if (armamentOn) {
               fireArmamentClang(cardEl, "BUSOSHOKU KOKA!");
             }
@@ -761,14 +755,38 @@ export const EventSlab = memo(function EventSlab({
           </button>
         )}
       </div>
+    </>
+  );
+});
+
+/** One hackathon or event, carved on its own stone. */
+export const EventSlab = memo(function EventSlab({
+  idx,
+  obsBurstKey,
+  ...words
+}: InscriptionProps & { idx: number; obsBurstKey: number }) {
+  return (
+    <PoneglyphSlab
+      isDark={words.isDark}
+      decipherDelayMs={250 + (idx % 2) * 120}
+      glyphSeed={idx + 1}
+      sideFace={idx % 2 === 0 ? "right" : "left"}
+      armamentOn={words.armamentOn}
+      observationOn={words.observationOn}
+      obsBurstKey={obsBurstKey}
+    >
+      <EventInscription {...words} />
     </PoneglyphSlab>
   );
 });
 
 /* ============================================================================
    3. CARVED ROAD PONEGLYPH EVENTS SECTION
-   Upgrades Hackathon & Community cards into chiseled stone monoliths.
+   Upgrades Hackathon & Community cards into chiseled stone monoliths. The first
+   few stand in the glade; all of them stand in the hall buried under it.
    ============================================================================ */
+const IN_THE_GLADE = 4;
+
 export const PoneglyphEventsSection = memo(
   function PoneglyphEventsSection({
     sectionId,
@@ -776,10 +794,12 @@ export const PoneglyphEventsSection = memo(
     armamentOn = false,
     observationOn = false,
     obsBurstKey = 0,
+    soundOn = false,
     onSelectEvent,
     onSelectProject,
     onHoverReadout,
     onActionBurst,
+    onAhead,
   }: {
     sectionId: string;
     isDark: boolean;
@@ -787,6 +807,7 @@ export const PoneglyphEventsSection = memo(
     armamentOn?: boolean;
     observationOn?: boolean;
     obsBurstKey?: number;
+    soundOn?: boolean;
     onSelectEvent: (ev: PortfolioEvent) => void;
     onSelectProject: (project: PortfolioProject) => void;
     onHoverReadout?: (text: string) => void;
@@ -794,11 +815,58 @@ export const PoneglyphEventsSection = memo(
       el: Element | null,
       variant?: "armament" | "dawn" | "eclipse" | "observation"
     ) => void;
+    /** Leaves for the events still to come. */
+    onAhead?: () => void;
   }) {
   const { hackathons, projects } = useContent();
   const words = useWording("hackathons");
+  const sectionRef = useRef<HTMLElement>(null);
+  const [below, setBelow] = useState(false);
+  const surface = useCallback(() => setBelow(false), []);
+  const leave = useCallback(() => {
+    setBelow(false);
+    onAhead?.();
+  }, [onAhead]);
+
+  // The hall's code and pictures arrive while the stones are being read
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section || saveData()) return;
+    let cancel = () => {};
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        cancel = whenIdle(() => {
+          void loadHall().catch(() => {});
+          void import("./poneglyphHallScene").then((m) => m.loadHallArt()).catch(() => {});
+        }, 400);
+      },
+      { rootMargin: "200px 0px" }
+    );
+    io.observe(section);
+    return () => {
+      io.disconnect();
+      cancel();
+    };
+  }, []);
+
+  const inscribe = (ev: PortfolioEvent) => (
+    <EventInscription
+      ev={ev}
+      build={projects.find((p) => p.id === ev.projectId)}
+      isDark={isDark}
+      armamentOn={armamentOn}
+      observationOn={observationOn}
+      onSelectEvent={onSelectEvent}
+      onSelectProject={onSelectProject}
+      onHoverReadout={onHoverReadout}
+    />
+  );
+
   return (
     <section
+      ref={sectionRef}
       id={sectionId}
       className="relative isolate py-14 pb-36 sm:py-20 sm:pb-44"
     >
@@ -816,7 +884,7 @@ export const PoneglyphEventsSection = memo(
         </RubberScrollReveal>
 
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 md:gap-x-8 md:gap-y-12">
-          {hackathons.map((ev, idx) => {
+          {hackathons.slice(0, IN_THE_GLADE).map((ev, idx) => {
             const build = projects.find((p) => p.id === ev.projectId);
             return (
             <RubberScrollReveal
@@ -825,6 +893,7 @@ export const PoneglyphEventsSection = memo(
               direction={idx % 2 === 0 ? "left" : "right"}
               className="h-full"
             >
+              <div data-stone={ev.id} className="h-full">
               <EventSlab
                 ev={ev}
                 build={build}
@@ -838,11 +907,38 @@ export const PoneglyphEventsSection = memo(
                 onHoverReadout={onHoverReadout}
                 onActionBurst={onActionBurst}
               />
+              </div>
             </RubberScrollReveal>
             );
           })}
         </div>
+
+        {hackathons.length > 0 && (
+          <div className="relative z-10 mt-14 flex justify-center sm:mt-16">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setBelow(true)}
+              className="op-hall-door rubber-pill"
+            >
+              {hackathons.length > IN_THE_GLADE ? `See all ${hackathons.length} events` : "Enter the buried hall"}
+              <ChevronsDown aria-hidden="true" className="h-5 w-5" />
+            </button>
+          </div>
+        )}
       </div>
+      {below && (
+        <PoneglyphHall
+          sectionRef={sectionRef}
+          events={hackathons}
+          isDark={isDark}
+          armamentOn={armamentOn}
+          soundOn={soundOn}
+          renderInscription={inscribe}
+          onAhead={onAhead && leave}
+          onClosed={surface}
+        />
+      )}
     </section>
   );
   },
@@ -852,6 +948,8 @@ export const PoneglyphEventsSection = memo(
     prev.armamentOn === next.armamentOn &&
     prev.observationOn === next.observationOn &&
     prev.obsBurstKey === next.obsBurstKey &&
+    prev.soundOn === next.soundOn &&
+    prev.onAhead === next.onAhead &&
     prev.onSelectEvent === next.onSelectEvent &&
     prev.onSelectProject === next.onSelectProject &&
     prev.onHoverReadout === next.onHoverReadout &&

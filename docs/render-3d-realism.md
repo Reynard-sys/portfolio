@@ -41,12 +41,14 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 | `src/components/portfolio/CommentsSection.tsx`, `CommentStream.tsx`, `commentHelix.ts`, `commentsSeaScene.ts` | Comments for Me: the section, its motion and touch, the maths that places each note, and the sea behind them |
 | `src/lib/render3d/merryDeck.ts` | The Merry's foredeck: planks, rails, rope and lanterns, for scenes that stand on board |
 | `src/components/portfolio/GoingMerryNakamaSection.tsx`, `nakamaRing.ts`, `nakamaSeaScene.ts` | Sail With My Nakama: the section, its motion and touch, the maths that hangs each sail around the mast, and the deck and sea behind them |
+| `src/components/portfolio/PoneglyphHall.tsx`, `poneglyphHallLayout.ts`, `poneglyphHallScene.ts`, `poneglyphAudio.ts` | The buried hall behind "See all events": the view, its motion and touch, the maths that seats every stone, the temple itself, and its sounds |
 | `src/components/portfolio/CrewFlag.tsx` | Each friend's own Jolly Roger, dressed for their craft |
 | `src/app/globals.css`, "RELIEF" section | Physical materials for page props |
 | `src/components/portfolio/NavigatorDesk.tsx` | Charts and drafting tools behind the logbook |
 | `src/components/portfolio/SceneBackdrops.tsx` | Section scenery: rendered town behind the board and ship deck behind the chest (day and night), painted jungle behind the poneglyphs |
 | `src/components/portfolio/seaChartIslands.ts` | Every island the sea chart can draw. Set an event's `island` to one of these keys |
 | `scripts/generate-relief-textures.mjs` | Rebuilds the relief tiles, script and charts in `public/textures` (needs ffmpeg) |
+| `scripts/generate-strata.mjs` | Rebuilds the ground you sink through on the way to the buried hall, `strata.webp` |
 | `scripts/generate-glade.mjs` | Rebuilds the painted jungle, `glade*.webp` (uses the `sharp` that ships with Next.js) |
 | `scripts/render-scenes/` | Models the town, the deck and the 40 sea chart islands (`isles-*.js`, built with `isle-kit.js` and listed in `islands.js`) in three.js and renders them to `public/textures/scene-*.webp` in headless Chrome. Run `node scripts/render-scenes/render.mjs [job,job] [--draft]`; the page only loads the finished images |
 
@@ -86,6 +88,13 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 1. Friends' sails are page elements. `nakamaRing.ts` places them; the scene only fits the Merry's mainsail into `view.sail`.
 2. The ropes are SVG paths drawn each frame from `yardarms()`, which gives the ends of the 3D yard in page pixels. Without WebGL there is no yard, so no ropes.
 3. A new `previewStyle` needs an entry in `MARKS` in `CrewFlag.tsx`, or the friend gets the default goggles.
+
+### Buried hall
+1. Event text is page elements laid on the stones. The camera never turns and stone faces stay parallel to the screen, so the text only needs moving and scaling. Turning either one pulls the text off its stone.
+2. `poneglyphHallLayout.ts` holds every position, for the page and the scene. Change seats, steps and timing there and never in one place only.
+3. On the way down, each stone on the page is swapped for a 3D one with the same rectangle. The page shows the first `IN_THE_GLADE` events, and the hall shows all of them.
+4. The scene draws only while something moves. Never add an idle loop.
+5. Without WebGL the hall is a plain list of every event. With reduced motion it opens without the descent.
 
 ## Performance
 

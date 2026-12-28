@@ -1,0 +1,448 @@
+/* The hall buried under the poneglyph glade. Controls are cut from the same slate. */
+.hall {
+  --slate: #29325a;
+  --slate-lift: #3a4678;
+  --slate-line: #0e1430;
+  --slate-ink: #ffffff;
+  --gold: #fcd34d;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: clip;
+  outline: none;
+  background: transparent;
+  color: var(--slate-ink);
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.hall::backdrop {
+  background: transparent;
+}
+.host,
+.plates {
+  position: absolute;
+  inset: 0;
+}
+.plates {
+  pointer-events: none;
+}
+.hall[data-phase="loading"] .host {
+  visibility: hidden;
+}
+
+/* ---- The ground on the way down ---- */
+.earth {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 105%;
+  will-change: transform;
+  background: url("/textures/strata.webp") 50% 0 / cover #2f365c;
+}
+.earth[hidden] {
+  display: none;
+}
+.turf {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% - 26px);
+  height: 74px;
+  background: url("/textures/glade-grass.webp") 50% 100% / auto 100% repeat-x;
+}
+/* Cut courses of the hall's roof. Its straight edge is where the hall begins. */
+.roof {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 118px;
+  border-top: 5px solid #efdab4;
+  border-bottom: 12px solid #6e5440;
+  background:
+    linear-gradient(180deg, transparent 47px, #94785c 47px 52px, transparent 52px),
+    repeating-linear-gradient(90deg, transparent 0 168px, #94785c 168px 173px),
+    url("/textures/poneglyph.webp") 0 0 / 512px,
+    #cdb28b;
+  background-blend-mode: normal, normal, hard-light, normal;
+  box-shadow: 0 -10px 22px rgba(20, 12, 34, 0.55);
+}
+:global([data-theme="blackbeard"]) .earth {
+  filter: brightness(0.5) saturate(0.85);
+}
+
+/* ---- Words on a stone ---- */
+.plate {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px 6px;
+  overflow: hidden;
+  transform-origin: 0 0;
+  pointer-events: auto;
+  background: var(--slate);
+  box-shadow:
+    inset 0 3px 7px rgba(8, 12, 34, 0.75),
+    inset 0 0 0 1px rgba(14, 20, 48, 0.8),
+    0 1.5px 0 rgba(200, 212, 255, 0.45);
+}
+:global([data-theme="blackbeard"]) .hall {
+  --slate: #161d3c;
+  --slate-lift: #29325a;
+  --slate-line: #5d6b9e;
+}
+.plate[data-armament] {
+  background: #0d0817;
+  box-shadow: inset 0 0 0 2px rgba(251, 191, 36, 0.55);
+}
+.plate h3 {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 22px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.plate [data-part="summary"] {
+  display: -webkit-box;
+  flex: 0 1 auto;
+  min-height: 0;
+  margin-top: 12px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines, 6);
+}
+.plates[data-big] .plate {
+  padding: 20px 22px 8px;
+}
+.plates[data-big] h3 {
+  font-size: 25px;
+}
+.plates[data-big] [data-part="summary"] {
+  margin-top: 16px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.plates[data-big] [data-part="stack"] {
+  margin-top: 18px;
+}
+.plate [data-part="stack"] {
+  flex-shrink: 0;
+  max-height: 24px;
+  margin-top: 12px;
+  overflow: hidden;
+}
+.plate [data-part="actions"] {
+  flex-shrink: 0;
+  margin-top: auto;
+  padding-top: 4px;
+  flex-wrap: nowrap;
+}
+.plate [data-part="actions"] button:first-child {
+  flex-shrink: 0;
+}
+.plate [data-part="actions"] button + button {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plate [data-part="actions"] button + button svg {
+  display: none;
+}
+.plates[data-low] .plate {
+  padding: 10px 14px 0;
+}
+.plates[data-low] [data-part="stack"] {
+  display: none;
+}
+.plates[data-low] [data-part="summary"] {
+  margin-top: 8px;
+}
+.plates[data-low] h3 {
+  font-size: 18px;
+}
+
+.blank {
+  --slate: #7a2d2a;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  font-size: 15px;
+  color: #ffe9dc;
+}
+:global([data-theme="blackbeard"]) .blank {
+  --slate: #47191f;
+}
+.blank .blankTitle {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #ffffff;
+}
+.ahead {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 0 16px;
+  border: 2.5px solid #3b0f10;
+  border-radius: 10px;
+  background: #fcd34d;
+  color: #2a0d0c;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ahead svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---- Controls ---- */
+.rail,
+.dock {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  gap: 10px;
+  transition: opacity 220ms ease-out;
+}
+.hall:is([data-phase="loading"], [data-phase="way"]) :is(.rail, .dock) {
+  opacity: 0;
+  pointer-events: none;
+}
+.rail {
+  top: calc(14px + env(safe-area-inset-top));
+  left: calc(14px + env(safe-area-inset-left));
+}
+.dock {
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+}
+.slab {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 0 18px;
+  border: 2.5px solid var(--slate-line);
+  border-radius: 10px;
+  background: var(--slate);
+  box-shadow:
+    inset 0 1.5px 0 rgba(214, 224, 255, 0.35),
+    3px 4px 0 rgba(10, 8, 26, 0.5);
+  color: var(--slate-ink);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 160ms ease-out, color 160ms ease-out, transform 160ms ease-out;
+}
+.slab svg {
+  width: 18px;
+  height: 18px;
+}
+.step {
+  width: 48px;
+  padding: 0;
+}
+.count {
+  min-width: 164px;
+  font-variant-numeric: tabular-nums;
+}
+.slab:active:not(:disabled) {
+  transform: translate(2px, 3px);
+}
+.slab:disabled {
+  color: rgba(255, 255, 255, 0.4);
+  cursor: default;
+}
+.hall :is(button):focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .slab:hover:not(:disabled) {
+    background: var(--slate-lift);
+    color: var(--gold);
+  }
+  .ahead:hover {
+    background: #ffe58a;
+  }
+}
+/* A phone on its side: everything shares the top edge so stones get the height */
+@media (max-height: 519px) {
+  .rail {
+    top: 6px;
+  }
+  .dock {
+    top: 6px;
+    right: calc(14px + env(safe-area-inset-right));
+    bottom: auto;
+    left: auto;
+    translate: none;
+  }
+}
+
+/* ---- Rubbing of the whole hall: every title at once ---- */
+.list {
+  position: absolute;
+  z-index: 4;
+  bottom: calc(82px + env(safe-area-inset-bottom));
+  left: 50%;
+  display: flex;
+  width: min(460px, calc(100% - 28px));
+  max-height: min(560px, calc(100% - 170px));
+  flex-direction: column;
+  translate: -50% 0;
+  border: 2px solid #8a7a58;
+  border-radius: 4px;
+  background:
+    url("/textures/parchment.webp") 0 0 / 460px,
+    #fbf4e2;
+  background-blend-mode: hard-light, normal;
+  box-shadow: 0 18px 40px rgba(12, 8, 26, 0.55);
+  color: #1b1136;
+  animation: unroll 260ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+@keyframes unroll {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.listHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 20px;
+  border-bottom: 1.5px solid rgba(90, 72, 40, 0.4);
+}
+.listHead h3 {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 800;
+}
+.listHead button {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.listHead svg {
+  width: 20px;
+  height: 20px;
+}
+.list ol {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 6px;
+}
+.list li button {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 6px;
+  text-align: left;
+  cursor: pointer;
+}
+.list li strong {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.list li span {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #5b4a78;
+}
+.list li button[aria-current] {
+  background: var(--slate);
+  color: #ffffff;
+}
+.list li button[aria-current] span {
+  color: #fde047;
+}
+.list button:focus-visible {
+  outline-color: #6d28d9;
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .list li button:not([aria-current]):hover,
+  .listHead button:hover {
+    background: rgba(90, 72, 40, 0.16);
+  }
+}
+@media (max-height: 519px) {
+  .list {
+    top: 62px;
+    right: 14px;
+    bottom: 10px;
+    left: auto;
+    max-height: none;
+    translate: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .list {
+    animation: none;
+  }
+}
+
+/* ---- Without WebGL ---- */
+.flat {
+  display: grid;
+  height: 100%;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 20px;
+  padding: 84px max(16px, calc(50vw - 640px)) 40px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  background: #6b4f39;
+}
+:global([data-theme="blackbeard"]) .flat {
+  background: #1d1838;
+}
+.flat li {
+  display: flex;
+  min-height: 260px;
+  flex-direction: column;
+  padding: 20px;
+  border: 2.5px solid var(--slate-line);
+  background: var(--slate);
+}
+.flat [data-part="summary"] {
+  flex: 1 0 auto;
+}
