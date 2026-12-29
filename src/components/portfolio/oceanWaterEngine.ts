@@ -13,7 +13,7 @@ import {
   subscribePerfTier,
   type PerfTier,
 } from "@/lib/perfProfile";
-import { Beast, createBeastAtlas, type AbyssalShadowSpecies } from "./seaBeastMasks";
+import { Beast, createBeastAtlas, type BeastSpecies } from "./seaBeastMasks";
 
 export interface OceanIslandAnchor {
   /** Screen-space X inside the stage (CSS px) */
@@ -26,7 +26,7 @@ export interface OceanIslandAnchor {
   emphasis: number;
 }
 
-export interface OceanAbyssalShadow {
+export interface SeaBeastShadow {
   /** Screen-space X inside stage (CSS px) */
   x: number;
   /** Screen-space Y inside stage (CSS px) */
@@ -35,7 +35,7 @@ export interface OceanAbyssalShadow {
   angle: number;
   /** Animation phase for body/wing undulation */
   phase: number;
-  species: AbyssalShadowSpecies;
+  species: BeastSpecies;
   /** Scale multiplier (1.0 = canonical size for species) */
   scale: number;
   /** Depth submergence (0.20 = eerie visible shadow, 0.85 = nearly dissolved in abyss) */
@@ -62,7 +62,7 @@ export interface OceanFrameParams {
   /** Visible islands in stage CSS px for shallow turquoise shoals & soft shadows */
   islands: OceanIslandAnchor[];
   /** Submerged sea beast shadows (max 6 visible) */
-  shadows?: OceanAbyssalShadow[];
+  shadows?: SeaBeastShadow[];
   /** Respect prefers-reduced-motion */
   reducedMotion: boolean;
 }

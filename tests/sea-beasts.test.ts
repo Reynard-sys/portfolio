@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { AbyssalShadowsController } from "../src/components/portfolio/oceanAbyssalShadows";
+import { SeaBeastPatrols } from "../src/components/portfolio/seaBeastPatrols";
 import { Beast } from "../src/components/portfolio/seaBeastMasks";
 import { getPerfTier, setSessionPerfTier } from "../src/lib/perfProfile";
 
@@ -13,7 +13,7 @@ const chart = {
 test("each silhouette appears on the chart, within the original shadow budgets", t => {
   const previousTier = getPerfTier();
   t.after(() => setSessionPerfTier(previousTier));
-  const patrol = new AbyssalShadowsController();
+  const patrol = new SeaBeastPatrols();
   for (const tier of ["high", "low"] as const) {
     setSessionPerfTier(tier);
     const seen = new Set<number>();
@@ -33,7 +33,7 @@ test("each silhouette appears on the chart, within the original shadow budgets",
 });
 
 test("the adrift pair stays still with reduced motion and fits a phone after rotation", () => {
-  const patrol = new AbyssalShadowsController("adrift");
+  const patrol = new SeaBeastPatrols("adrift");
   const adrift = { ...chart, stageH: 480, worldContentH: 480, worldOffsetLeft: 0 };
   const initial = structuredClone(patrol.update(adrift));
   assert.deepEqual(initial.map(s => s.species), [Beast.whiskerDragon, Beast.seaCow]);
@@ -46,7 +46,7 @@ test("the adrift pair stays still with reduced motion and fits a phone after rot
 });
 
 test("switching to a long route keeps both ends populated even with motion off", () => {
-  const patrol = new AbyssalShadowsController();
+  const patrol = new SeaBeastPatrols();
   const full = { ...chart, worldContentH: 24000 };
   patrol.update(chart);
   assert.ok(patrol.update(full).length > 0);
@@ -54,8 +54,8 @@ test("switching to a long route keeps both ends populated even with motion off",
 });
 
 test("only the splashed beast dives, then rejoins its normal depth cycle", () => {
-  const patrol = new AbyssalShadowsController();
-  const control = new AbyssalShadowsController();
+  const patrol = new SeaBeastPatrols();
+  const control = new SeaBeastPatrols();
   const [target] = patrol.update(chart);
   patrol.onSurfaceSplash(target.x - chart.worldOffsetLeft, target.y);
   const swim = { ...chart, reducedMotion: false };

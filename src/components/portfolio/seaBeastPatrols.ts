@@ -1,14 +1,11 @@
 /** Sparse sea beast patrols, drawn in the chart's refracted seabed pass. */
 import { getPerfTier } from "@/lib/perfProfile";
-import { Beast, type AbyssalShadowSpecies } from "./seaBeastMasks";
-import type {
-  OceanAbyssalShadow,
-  OceanWaterEngine,
-} from "./oceanWaterEngine";
+import { Beast, type BeastSpecies } from "./seaBeastMasks";
+import type { OceanWaterEngine, SeaBeastShadow } from "./oceanWaterEngine";
 
-interface AbyssalActor {
-  species: AbyssalShadowSpecies;
-  isSeaKing: boolean;
+interface PatrolActor {
+  species: BeastSpecies;
+  isGiant: boolean;
   /** World X (CSS px relative to worldContent left) */
   x: number;
   /** World Y in chart CSS pixels */
@@ -30,7 +27,7 @@ interface AbyssalActor {
   scale: number;
   /** Base depth (0.20 = clearest shadow, 0.85 = faded into abyss) */
   baseDepth: number;
-  /** Slow abyssal emergence/submersion cycle amplitude */
+  /** Amplitude of the gradual rise and dive cycle */
   depthAmp: number;
   depthFreq: number;
   depthPhase: number;
@@ -41,12 +38,12 @@ interface AbyssalActor {
 }
 
 const INITIAL_ACTORS: Omit<
-  AbyssalActor,
+  PatrolActor,
   "x" | "y" | "depth" | "spookDepth" | "swellTimer"
 >[] = [
   {
     species: Beast.whiskerDragon,
-    isSeaKing: true,
+    isGiant: true,
     homeXFrac: 0.23,
     homeY: 475,
     patrolRx: 340,
@@ -66,7 +63,7 @@ const INITIAL_ACTORS: Omit<
   },
   {
     species: Beast.crownedBeak,
-    isSeaKing: true,
+    isGiant: true,
     homeXFrac: 0.72,
     homeY: 960,
     patrolRx: 360,
@@ -86,7 +83,7 @@ const INITIAL_ACTORS: Omit<
   },
   {
     species: Beast.kraken,
-    isSeaKing: true,
+    isGiant: true,
     homeXFrac: 0.27,
     homeY: 1910,
     patrolRx: 350,
@@ -106,7 +103,7 @@ const INITIAL_ACTORS: Omit<
   },
   {
     species: Beast.seaCow,
-    isSeaKing: false,
+    isGiant: false,
     homeXFrac: 0.78,
     homeY: 447,
     patrolRx: 210,
@@ -126,7 +123,7 @@ const INITIAL_ACTORS: Omit<
   },
   {
     species: Beast.fightingFish,
-    isSeaKing: false,
+    isGiant: false,
     homeXFrac: 0.22,
     homeY: 1060,
     patrolRx: 240,
@@ -146,7 +143,7 @@ const INITIAL_ACTORS: Omit<
   },
   {
     species: Beast.seaRabbit,
-    isSeaKing: false,
+    isGiant: false,
     homeXFrac: 0.32,
     homeY: 1440,
     patrolRx: 175,
@@ -166,7 +163,7 @@ const INITIAL_ACTORS: Omit<
   },
   {
     species: Beast.reefSerpent,
-    isSeaKing: false,
+    isGiant: false,
     homeXFrac: 0.77,
     homeY: 1960,
     patrolRx: 220,
@@ -187,18 +184,18 @@ const INITIAL_ACTORS: Omit<
 ];
 
 // Keep one encounter near each end even on the long Full voyage chart.
-function patrolY(actor: AbyssalActor, height: number) {
+function patrolY(actor: PatrolActor, height: number) {
   const y = actor.homeY * height / 2400;
   if (actor.species === Beast.seaCow) return Math.min(y, 560);
   if (actor.species === Beast.reefSerpent) return Math.max(y, height - 490);
   return y;
 }
 
-export class AbyssalShadowsController {
-  private actors: AbyssalActor[];
-  private outBuffer: OceanAbyssalShadow[] = [];
+export class SeaBeastPatrols {
+  private actors: PatrolActor[];
+  private outBuffer: SeaBeastShadow[] = [];
   // Pre-allocated shadow slots to eliminate per-frame object allocations
-  private shadowPool: OceanAbyssalShadow[] = Array.from({ length: 6 }, () => ({
+  private shadowPool: SeaBeastShadow[] = Array.from({ length: 6 }, () => ({
     x: 0,
     y: 0,
     angle: 0,
@@ -227,8 +224,9 @@ export class AbyssalShadowsController {
       : INITIAL_ACTORS;
     this.actors = patrols.map((cfg) => ({
       ...cfg,
-      x: cfg.homeXFrac * 1280,
-      y: cfg.homeY,
+      // The first update places each patrol using the measured chart size.
+      x: 0,
+      y: 0,
       depth: cfg.baseDepth,
       spookDepth: 0,
       swellTimer: 1.2 + Math.random() * 1.8,
@@ -244,7 +242,7 @@ export class AbyssalShadowsController {
       const radius = 124 * a.scale * this.sizeFactor;
       const dist = Math.hypot(worldX - a.x, worldY - a.y);
       if (dist < radius) {
-        a.spookDepth = Math.min(0.42, a.spookDepth + (a.isSeaKing ? 0.28 : 0.36));
+        a.spookDepth = Math.min(0.42, a.spookDepth + (a.isGiant ? 0.28 : 0.36));
       }
     }
   }
@@ -261,7 +259,7 @@ export class AbyssalShadowsController {
     worldContentH: number;
     reducedMotion: boolean;
     engine: OceanWaterEngine | null;
-  }): OceanAbyssalShadow[] {
+  }): SeaBeastShadow[] {
     const {
       dt,
       time,
@@ -305,10 +303,10 @@ export class AbyssalShadowsController {
         const desiredAngle = Math.atan2(targetY - a.y, targetX - a.x);
         let da = desiredAngle - a.angle;
         da = Math.atan2(Math.sin(da), Math.cos(da));
-        const maxTurn = a.isSeaKing ? 0.42 : 0.95;
+        const maxTurn = a.isGiant ? 0.42 : 0.95;
         a.angle += Math.max(-maxTurn, Math.min(maxTurn, da * 1.1)) * dt;
 
-        const boost = 1 + a.spookDepth * (a.isSeaKing ? 0.25 : 0.95);
+        const boost = 1 + a.spookDepth * (a.isGiant ? 0.25 : 0.95);
         a.x += Math.cos(a.angle) * a.speed * boost * dt;
         a.y += Math.sin(a.angle) * a.speed * boost * dt;
         a.swimPhase += dt * a.swimRate * boost;
@@ -318,12 +316,12 @@ export class AbyssalShadowsController {
           a.spookDepth = Math.max(0, a.spookDepth - dt * 0.085);
         }
 
-        // Slow, eerie abyssal depth breathing (emerge slightly -> sink back into mystery)
+        // Blend the gradual dive cycle with any extra depth from a splash.
         const breath = Math.sin(time * a.depthFreq + a.depthPhase) * a.depthAmp;
         a.depth = Math.max(0.22, Math.min(0.88, a.baseDepth + breath + a.spookDepth));
 
-        // Colossal Sea Kings emit a very subtle, slow deep-water surface swell when shallower
-        if (a.isSeaKing && a.depth < 0.44) {
+        // Only the largest beasts stir the surface as they rise.
+        if (a.isGiant && a.depth < 0.44) {
           a.swellTimer -= dt;
           if (a.swellTimer <= 0) {
             a.swellTimer = 2.3 + Math.random() * 1.1;

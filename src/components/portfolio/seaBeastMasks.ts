@@ -9,7 +9,7 @@ export const Beast = {
   reefSerpent: 6,
 } as const;
 
-export type AbyssalShadowSpecies = (typeof Beast)[keyof typeof Beast];
+export type BeastSpecies = (typeof Beast)[keyof typeof Beast];
 
 interface Mask {
   // Half profile, facing right. The centreline is y=0. Overlap it by one pixel.
@@ -20,7 +20,7 @@ interface Mask {
   arms?: string[];
 }
 
-const masks: Record<AbyssalShadowSpecies, Mask> = {
+const masks: Record<BeastSpecies, Mask> = {
   [Beast.whiskerDragon]: {
     // Long taper, rayed cheek fans and a pair of trailing barbels.
     body: `M8 -1 Q19 18 38 19 L29 10 Q55 14 81 10 L71 15 L103 11

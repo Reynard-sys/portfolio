@@ -11,7 +11,7 @@ import { voyageSample } from "./voyageSample";
 import { playToot } from "@/lib/tootAudio";
 import { fireGear5Pop } from "./sakugaHelpers";
 import { OceanWaterEngine, type OceanIslandAnchor } from "./oceanWaterEngine";
-import { AbyssalShadowsController } from "./oceanAbyssalShadows";
+import { SeaBeastPatrols } from "./seaBeastPatrols";
 import { burstAt, drawGas, drawSurface, tootAt, type GasPuff, splashAt, trailTo, type WaterDroplet, type WaterRipple } from "./seaChartRipples";
 import {
   buildLane,
@@ -237,7 +237,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const waterCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const oceanEngineRef = useRef<OceanWaterEngine | null>(null);
-  const abyssalShadowsRef = useRef<AbyssalShadowsController | null>(null);
+  const seaBeastsRef = useRef<SeaBeastPatrols | null>(null);
   const isDarkRef = useRef<boolean>(isDark);
   isDarkRef.current = isDark;
 
@@ -456,9 +456,9 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
       miniature?.draw(heading, isDarkRef.current);
     }).catch(() => { /* The rendered ship remains visible without WebGL. */ });
 
-    // Boot WebGL2 Ocean Water Engine & Restrained Underwater Abyssal Shadows
-    if (!abyssalShadowsRef.current) {
-      abyssalShadowsRef.current = new AbyssalShadowsController();
+    // Keep one set of sea beast patrols across water engine restarts.
+    if (!seaBeastsRef.current) {
+      seaBeastsRef.current = new SeaBeastPatrols();
     }
     const glCanvas = glCanvasRef.current;
     let engine: OceanWaterEngine | null = null;
@@ -577,9 +577,9 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
         shipRockRef.current.style.transform = `translate3d(0, ${bob.toFixed(2)}px, 0) rotate(${rock.toFixed(2)}deg)`;
       }
 
-      // 3. Real-Time WebGL2 Ocean Water Simulation + Refracted Abyssal Sea King & Marine Shadows!
+      // 3. Update sea beasts in chart coordinates before rendering the water.
       const glEngine = oceanEngineRef.current;
-      const shadows = abyssalShadowsRef.current?.update({
+      const shadows = seaBeastsRef.current?.update({
         dt,
         time: tSec,
         camY,
@@ -802,7 +802,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
     // Spawn a crisp concentric broken surface ripple ring + tiny water droplets at click spot!
     const wx = x - worldOffsetLeft;
     const wy = y + camY;
-    abyssalShadowsRef.current?.onSurfaceSplash(wx, wy);
+    seaBeastsRef.current?.onSurfaceSplash(wx, wy);
 
     splashAt(ripplesRef.current, dropletsRef.current, wx, wy);
   }, []);
