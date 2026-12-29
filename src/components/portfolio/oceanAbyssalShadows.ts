@@ -1,16 +1,7 @@
-/**
- * Restrained Abyssal Shadow Patrol Controller for the Voyage Sea Chart.
- *
- * Orchestrates sparse, eerie underwater silhouettes rendered exclusively inside
- * the WebGL2 underwater pass (physically refracted by ripples & dappled with
- * live caustics — zero 2D surface clutter):
- *   - 3 distinct One Piece Sea King archetypes spread sparsely across the 2400px ocean
- *   - 4 subtle real-world ocean animals (manta rays, reef shark, sea turtle) for eerie scale
- */
-
+/** Sparse sea beast patrols, drawn in the chart's refracted seabed pass. */
 import { getPerfTier } from "@/lib/perfProfile";
+import { Beast, type AbyssalShadowSpecies } from "./seaBeastMasks";
 import type {
-  AbyssalShadowSpecies,
   OceanAbyssalShadow,
   OceanWaterEngine,
 } from "./oceanWaterEngine";
@@ -20,7 +11,7 @@ interface AbyssalActor {
   isSeaKing: boolean;
   /** World X (CSS px relative to worldContent left) */
   x: number;
-  /** World Y (0..2400) */
+  /** World Y in chart CSS pixels */
   y: number;
   /** Home anchor fraction of worldContentW (0..1) */
   homeXFrac: number;
@@ -53,157 +44,155 @@ const INITIAL_ACTORS: Omit<
   AbyssalActor,
   "x" | "y" | "depth" | "spookDepth" | "swellTimer"
 >[] = [
-  // --- 3 ICONIC ONE PIECE SEA KINGS (Spaced far apart vertically so only ~1 is in view!) ---
   {
-    // Upper-mid corridor: Noah Horned Leviathan Sea King (swept twin bull horns + barbels)
-    species: 1,
+    species: Beast.whiskerDragon,
     isSeaKing: true,
-    homeXFrac: 0.72,
-    homeY: 640,
+    homeXFrac: 0.23,
+    homeY: 475,
     patrolRx: 340,
     patrolRy: 210,
     patrolFreqX: 0.085,
     patrolFreqY: 0.062,
     patrolPhase: 0.35,
-    angle: 2.45,
+    angle: 0.16,
     speed: 20,
     swimPhase: 0.4,
-    swimRate: 1.55,
-    scale: 1.08,
-    baseDepth: 0.35,
+    swimRate: 1.46,
+    scale: 1.75,
+    baseDepth: 0.3,
     depthAmp: 0.18,
     depthFreq: 0.14,
     depthPhase: 0.2,
   },
   {
-    // Mid-lower corridor: Lord of the Coast / Calm Belt Horned Sea Serpent
-    species: 0,
+    species: Beast.crownedBeak,
     isSeaKing: true,
-    homeXFrac: 0.28,
-    homeY: 1340,
+    homeXFrac: 0.72,
+    homeY: 960,
     patrolRx: 360,
     patrolRy: 240,
     patrolFreqX: 0.078,
     patrolFreqY: 0.056,
     patrolPhase: 2.1,
-    angle: -0.35,
+    angle: 2.92,
     speed: 23,
     swimPhase: 1.8,
-    swimRate: 2.05,
-    scale: 1.12,
+    swimRate: 1.76,
+    scale: 1.48,
     baseDepth: 0.34,
     depthAmp: 0.18,
     depthFreq: 0.12,
     depthPhase: 2.4,
   },
   {
-    // Southern deep corridor: Calm Belt Multi-Finned Crested Titan
-    species: 2,
+    species: Beast.kraken,
     isSeaKing: true,
-    homeXFrac: 0.68,
-    homeY: 1980,
+    homeXFrac: 0.27,
+    homeY: 1910,
     patrolRx: 350,
     patrolRy: 220,
     patrolFreqX: 0.072,
     patrolFreqY: 0.054,
     patrolPhase: 4.0,
-    angle: 2.9,
+    angle: -0.25,
     speed: 19,
     swimPhase: 3.1,
-    swimRate: 1.65,
-    scale: 1.06,
-    baseDepth: 0.36,
+    swimRate: 1.38,
+    scale: 1.28,
+    baseDepth: 0.34,
     depthAmp: 0.18,
     depthFreq: 0.13,
     depthPhase: 4.5,
   },
-
-  // --- 4 NORMAL OCEAN ANIMAL SHADOWS (Restrained, realistic scale contrast!) ---
   {
-    // Pelagic Manta Ray gliding slowly in upper open sea
-    species: 3,
+    species: Beast.seaCow,
     isSeaKing: false,
-    homeXFrac: 0.20,
-    homeY: 790,
+    homeXFrac: 0.78,
+    homeY: 447,
     patrolRx: 210,
     patrolRy: 160,
     patrolFreqX: 0.12,
     patrolFreqY: 0.09,
-    patrolPhase: 1.1,
-    angle: 0.55,
+    patrolPhase: 2.9,
+    angle: 2.98,
     speed: 26,
     swimPhase: 0.0,
-    swimRate: 2.2,
-    scale: 0.90,
-    baseDepth: 0.28,
+    swimRate: 1.85,
+    scale: 0.82,
+    baseDepth: 0.3,
     depthAmp: 0.09,
     depthFreq: 0.18,
     depthPhase: 0.8,
   },
   {
-    // Open-Ocean Reef Shark patrolling quietly between mid islands
-    species: 4,
+    species: Beast.fightingFish,
     isSeaKing: false,
-    homeXFrac: 0.78,
-    homeY: 1120,
+    homeXFrac: 0.22,
+    homeY: 1060,
     patrolRx: 240,
     patrolRy: 180,
     patrolFreqX: 0.15,
     patrolFreqY: 0.11,
     patrolPhase: 3.4,
-    angle: -2.2,
+    angle: 0.48,
     speed: 38,
     swimPhase: 2.1,
-    swimRate: 3.6,
-    scale: 0.88,
-    baseDepth: 0.30,
+    swimRate: 3.4,
+    scale: 0.68,
+    baseDepth: 0.3,
     depthAmp: 0.09,
     depthFreq: 0.20,
     depthPhase: 1.9,
   },
   {
-    // Peaceful Sea Turtle cruising near mid-lower reefs
-    species: 5,
+    species: Beast.seaRabbit,
     isSeaKing: false,
-    homeXFrac: 0.24,
-    homeY: 1680,
+    homeXFrac: 0.32,
+    homeY: 1440,
     patrolRx: 175,
     patrolRy: 140,
     patrolFreqX: 0.10,
     patrolFreqY: 0.08,
     patrolPhase: 5.0,
-    angle: 0.4,
+    angle: -0.12,
     speed: 17,
     swimPhase: 0.9,
-    swimRate: 2.1,
-    scale: 0.85,
-    baseDepth: 0.30,
+    swimRate: 2.25,
+    scale: 0.49,
+    baseDepth: 0.3,
     depthAmp: 0.08,
     depthFreq: 0.16,
     depthPhase: 3.3,
   },
   {
-    // Second Pelagic Manta Ray in deep southern waters
-    species: 3,
+    species: Beast.reefSerpent,
     isSeaKing: false,
-    homeXFrac: 0.74,
-    homeY: 2150,
+    homeXFrac: 0.77,
+    homeY: 1960,
     patrolRx: 220,
     patrolRy: 165,
     patrolFreqX: 0.11,
     patrolFreqY: 0.085,
     patrolPhase: 2.6,
-    angle: -2.6,
+    angle: 2.7,
     speed: 25,
     swimPhase: 1.4,
-    swimRate: 2.1,
-    scale: 0.82,
-    baseDepth: 0.36,
+    swimRate: 2.4,
+    scale: 1.0,
+    baseDepth: 0.32,
     depthAmp: 0.10,
     depthFreq: 0.17,
     depthPhase: 4.1,
   },
 ];
+
+// Keep one encounter near each end even on the long Full voyage chart.
+function patrolY(actor: AbyssalActor, height: number) {
+  const y = actor.homeY * height / 2400;
+  if (actor.species === Beast.seaCow) return Math.min(y, 560);
+  if (actor.species === Beast.reefSerpent) return Math.max(y, height - 490);
+  return y;
+}
 
 export class AbyssalShadowsController {
   private actors: AbyssalActor[];
@@ -214,14 +203,29 @@ export class AbyssalShadowsController {
     y: 0,
     angle: 0,
     phase: 0,
-    species: 0 as AbyssalShadowSpecies,
+    species: Beast.whiskerDragon,
     scale: 1,
     depth: 0.35,
   }));
-  private initializedWorld = false;
+  private worldWidth = 0;
+  private worldHeight = 0;
+  private sizeFactor = 1;
 
-  constructor() {
-    this.actors = INITIAL_ACTORS.map((cfg) => ({
+  constructor(view: "chart" | "adrift" = "chart") {
+    // The short, stationary sea has just two open lanes around the Log Pose.
+    const patrols = view === "adrift"
+      ? INITIAL_ACTORS.flatMap((cfg) => {
+          switch (cfg.species) {
+            case Beast.whiskerDragon:
+              return [{ ...cfg, homeXFrac: 0.38, homeY: 412, angle: -0.08, patrolRy: 65, scale: 1.38 }];
+            case Beast.seaCow:
+              return [{ ...cfg, homeXFrac: 0.84, homeY: 1890, angle: 2.9, patrolRy: 84 }];
+            default:
+              return [];
+          }
+        })
+      : INITIAL_ACTORS;
+    this.actors = patrols.map((cfg) => ({
       ...cfg,
       x: cfg.homeXFrac * 1280,
       y: cfg.homeY,
@@ -237,7 +241,7 @@ export class AbyssalShadowsController {
    */
   onSurfaceSplash(worldX: number, worldY: number) {
     for (const a of this.actors) {
-      const radius = a.isSeaKing ? 150 : 95;
+      const radius = 124 * a.scale * this.sizeFactor;
       const dist = Math.hypot(worldX - a.x, worldY - a.y);
       if (dist < radius) {
         a.spookDepth = Math.min(0.42, a.spookDepth + (a.isSeaKing ? 0.28 : 0.36));
@@ -271,16 +275,21 @@ export class AbyssalShadowsController {
       engine,
     } = params;
 
-    const stretch = worldContentH / 2400;
-    if (!this.initializedWorld && worldContentW > 0) {
-      this.initializedWorld = true;
+    // Scale continuously through phone and tablet widths. The longest
+    // serpent spans about half a phone, leaving room for the ship.
+    this.sizeFactor = Math.min(1, Math.max(0.48, stageW / 800));
+    // A route switch or rotation can move a patrol by thousands of pixels.
+    // Keep its relative position, even when reduced motion freezes swimming.
+    if (worldContentW !== this.worldWidth || worldContentH !== this.worldHeight) {
       for (const a of this.actors) {
-        a.x = a.homeXFrac * worldContentW;
-        a.y = a.homeY * stretch;
+        a.x = this.worldWidth ? a.x * worldContentW / this.worldWidth : a.homeXFrac * worldContentW;
+        const offsetY = this.worldHeight ? a.y - patrolY(a, this.worldHeight) : 0;
+        a.y = patrolY(a, worldContentH) + offsetY;
       }
+      this.worldWidth = worldContentW;
+      this.worldHeight = worldContentH;
     }
 
-    const mobileScale = stageW < 640 ? 0.72 : 1.0;
     const maxVisible = getPerfTier() === "low" ? 4 : 6;
     this.outBuffer.length = 0;
 
@@ -291,7 +300,7 @@ export class AbyssalShadowsController {
         const homeX = a.homeXFrac * worldContentW;
         const rx = Math.min(a.patrolRx, worldContentW * 0.34);
         const targetX = homeX + Math.cos(time * a.patrolFreqX + a.patrolPhase) * rx;
-        const targetY = a.homeY * stretch + Math.sin(time * a.patrolFreqY + a.patrolPhase) * a.patrolRy;
+        const targetY = patrolY(a, worldContentH) + Math.sin(time * a.patrolFreqY + a.patrolPhase) * a.patrolRy;
 
         const desiredAngle = Math.atan2(targetY - a.y, targetX - a.x);
         let da = desiredAngle - a.angle;
@@ -329,7 +338,8 @@ export class AbyssalShadowsController {
 
       const sx = worldOffsetLeft + a.x;
       const sy = a.y - camY;
-      const cullMargin = a.isSeaKing ? 340 : 180;
+      // Enclose the rotated 124 x 96 half-extents, including the tail stroke.
+      const cullMargin = 157 * a.scale * this.sizeFactor;
       if (sy < -cullMargin || sy > stageH + cullMargin) continue;
       if (sx < -cullMargin || sx > stageW + cullMargin) continue;
 
@@ -341,7 +351,7 @@ export class AbyssalShadowsController {
         slot.angle = a.angle;
         slot.phase = a.swimPhase;
         slot.species = a.species;
-        slot.scale = a.scale * mobileScale;
+        slot.scale = a.scale * this.sizeFactor;
         slot.depth = a.depth;
         this.outBuffer.push(slot);
       }

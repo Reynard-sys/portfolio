@@ -65,7 +65,7 @@ export const SeaChartAdrift = memo(function SeaChartAdrift({
     const foam = foamRef.current;
     if (!stage || !seaCanvas || !foam) return;
     const r = sea.current;
-    r.shadows ??= new AbyssalShadowsController();
+    r.shadows ??= new AbyssalShadowsController("adrift");
     const ctx = foam.getContext("2d");
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let dpr = 1;
@@ -174,7 +174,7 @@ export const SeaChartAdrift = memo(function SeaChartAdrift({
         islands: [],
         shadows: r.shadows?.update({
           dt, time, camY: 0, stageW: r.w, stageH: r.h, worldOffsetLeft: 0, worldContentW: r.w,
-          worldContentH: r.h * 2.2, reducedMotion: still, engine,
+          worldContentH: r.h, reducedMotion: still, engine,
         }),
         reducedMotion: still,
       });
