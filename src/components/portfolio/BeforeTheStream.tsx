@@ -380,24 +380,26 @@ export const BeforeTheStream = memo(function BeforeTheStream({
       {/* Reduced-motion gentle cross-fade mist veil */}
       <div aria-hidden="true" className={s.fadeVeil} />
 
-      {/* Real HTML text & action over the open sky, clear of barrel and whirlpool */}
+      {/* Wanted Poster / weathered parchment paper card over the open sky */}
       <div className={s.overlay}>
-        <div className={s.copy}>
-          {embedded ? <h3 id={titleId}>{copy.heading}</h3> : <h2 id={titleId}>{copy.heading}</h2>}
-          <p>{copy.line}</p>
-          <button
-            type="button"
-            disabled={erupting}
-            onClick={onAction}
-            className={`rubber-pill ${s.action} ${variant === "waiting" ? s.actionWaiting : s.actionPrimary}`}
-          >
-            {variant === "waiting" ? (
-              <LayoutGrid aria-hidden="true" />
-            ) : (
-              <PenLine aria-hidden="true" />
-            )}
-            {copy.button}
-          </button>
+        <div className={`op-pinned-poster ${s.copy}`}>
+          <div className={s.copyInner}>
+            {embedded ? <h3 id={titleId}>{copy.heading}</h3> : <h2 id={titleId}>{copy.heading}</h2>}
+            <p>{copy.line}</p>
+            <button
+              type="button"
+              disabled={erupting}
+              onClick={onAction}
+              className={`rubber-pill ${s.action} ${variant === "waiting" ? s.actionWaiting : s.actionPrimary}`}
+            >
+              {variant === "waiting" ? (
+                <LayoutGrid aria-hidden="true" />
+              ) : (
+                <PenLine aria-hidden="true" />
+              )}
+              {copy.button}
+            </button>
+          </div>
         </div>
       </div>
     </div>

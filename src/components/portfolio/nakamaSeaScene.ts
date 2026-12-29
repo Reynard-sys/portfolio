@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { getDetailTier } from "@/lib/perfProfile";
 import { createAtmosphereState, createOcean, createSkyDome, sampleOceanWave } from "@/lib/render3d/atmosphere";
-import { createMerryMast } from "@/lib/render3d/goingMerry";
-import { DECK_HALF, DECK_BEAM, createMerryDeck, deckEdge } from "@/lib/render3d/merryDeck";
+import { DECK_HALF, DECK_BEAM, deckEdge } from "@/lib/render3d/merryDeck";
+import { createReynardDeck, createReynardMast } from "@/lib/render3d/reynardShip";
 import { createCinematicPipeline } from "@/lib/render3d/pipeline";
 import { ResourceTracker } from "./nakama-mockups/goingMerry3DKit";
 import type { RingView } from "./nakamaRing";
@@ -76,8 +76,8 @@ export function mountNakamaSea(
   scene.add(sea.mesh);
 
   const ship = new THREE.Group();
-  const deck = createMerryDeck(tracker);
-  const mast = createMerryMast(tracker, {
+  const deck = createReynardDeck(tracker);
+  const mast = createReynardMast(tracker, {
     foot: -RAISED,
     sheet: (s) => new THREE.Vector3(2.4, 0.9 - RAISED, s * deckEdge(MAST_Z + 2.4)),
     shroud: (i, s) => {
