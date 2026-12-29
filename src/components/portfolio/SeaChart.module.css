@@ -351,7 +351,7 @@
 .cardSlot {
   position: relative;
   z-index: 30;
-  width: min(100%, 440px);
+  width: min(100%, 460px);
   margin-top: 8px;
   contain: layout style;
 }
@@ -360,6 +360,107 @@
   padding: 16px;
   text-align: left;
   cursor: pointer;
+}
+.scrollCard,
+:global([data-gear]) .scrollCard,
+:global([data-gear]) .scrollCard:hover,
+:global([data-gear]) .scrollCard:active {
+  position: relative;
+  text-align: left;
+  cursor: pointer;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0;
+  box-shadow: none !important;
+}
+.scrollShell {
+  position: relative;
+  z-index: 10;
+  filter: drop-shadow(0 14px 22px rgba(10, 18, 32, 0.42));
+}
+.scrollRod {
+  pointer-events: none;
+  position: relative;
+  z-index: 20;
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+.scrollBody {
+  position: relative;
+  z-index: 10;
+  isolation: isolate;
+  margin: -2px 4.4%;
+  padding: 16px 18px 18px;
+  color: #1c1106;
+}
+.scrollBody::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: url("/images/voyage-scroll-body.png") 50% 50% / 100% 100% no-repeat;
+  box-shadow:
+    inset 0 12px 16px -10px rgba(58, 32, 10, 0.42),
+    inset 0 -12px 16px -10px rgba(58, 32, 10, 0.42);
+}
+:global([data-theme="blackbeard"]) .scrollRod,
+:global([data-theme="blackbeard"]) .scrollBody::before {
+  filter: brightness(0.86) contrast(1.06);
+}
+.chartHeading {
+  font-family: var(--font-wanted);
+  font-size: 19px;
+  line-height: 1.15;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--color-text-primary);
+}
+.eventTitle {
+  font-family: var(--font-wanted);
+  font-size: 21px;
+  line-height: 1.18;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-wrap: balance;
+}
+.dialogTitle {
+  font-family: var(--font-wanted);
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-wrap: balance;
+  color: #1b1006;
+}
+.scrollTitle {
+  color: #1b1006;
+}
+.scrollDate {
+  color: #8f1d1d;
+}
+.scrollMeta {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: #4f361d;
+}
+.scrollSummary {
+  color: #362210;
+}
+.scrollOpen {
+  color: #fff6e2;
+  background: #241509;
+  border-color: #140b04;
+}
+.scrollStatus {
+  color: #52391f;
+}
+.scrollAttended {
+  color: #166534;
 }
 .forged {
   --color-text-primary: #ffffff;
@@ -462,23 +563,50 @@
 .dialog::backdrop {
   background: var(--color-scrim);
 }
-.sheet {
+.sheet,
+.modalScrollSheet {
   position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
   max-height: calc(100dvh - 28px);
-  overflow: hidden;
-  background: var(--color-bg-surface);
-  border: 3px solid var(--color-stroke-ink);
-  border-bottom: 0;
-  border-radius: 24px 24px 0 0;
   animation: sheet 320ms var(--ease-drawer);
+}
+.modalScrollSheet {
+  filter: drop-shadow(0 18px 34px rgba(10, 12, 22, 0.52));
+}
+.modalScrollBody {
+  position: relative;
+  z-index: 10;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  margin: -3px 4.4%;
+  overflow: hidden;
+  color: #1c1106;
+}
+.modalScrollBody::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: url("/images/voyage-scroll-body.png") 50% 50% / 100% 100% no-repeat;
+  box-shadow:
+    inset 0 14px 18px -10px rgba(58, 32, 10, 0.45),
+    inset 0 -14px 18px -10px rgba(58, 32, 10, 0.45);
+}
+:global([data-theme="blackbeard"]) .modalScrollBody::before {
+  filter: brightness(0.86) contrast(1.06);
 }
 @keyframes sheet {
   from { transform: translateY(100%); }
 }
 .scroll {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -486,25 +614,27 @@
 }
 .close {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   top: 12px;
   right: 12px;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  color: var(--color-text-primary);
-  background: var(--color-bg-surface);
-  border: 2.5px solid var(--color-stroke-ink);
-  border-radius: 14px;
+  width: 42px;
+  height: 42px;
+  color: #1b1006;
+  background: rgba(255, 248, 232, 0.92);
+  border: 2px solid #3b220d;
+  border-radius: 12px;
   cursor: pointer;
 }
 .banner {
   position: relative;
-  height: 196px;
+  height: 186px;
+  margin: 14px 14px 0;
   overflow: hidden;
+  border-radius: 6px;
   background: linear-gradient(#59b6d2, #1f80ab);
-  border-bottom: 2.5px solid var(--color-stroke-ink);
+  border: 2px solid rgba(75, 48, 22, 0.55);
 }
 :global([data-theme="blackbeard"]) .banner {
   background: linear-gradient(#071a33, #10395c);
@@ -518,21 +648,17 @@
   height: auto;
   translate: -50% 0;
 }
-.banner .name {
-  position: absolute;
-  left: 20px;
-  bottom: 14px;
-  font-size: 22px;
-}
 .copy {
-  padding: 20px 20px 28px;
+  padding: 20px 20px 26px;
+  color: #1c1106;
 }
 .copy h4 {
-  margin-top: 28px;
-  font-family: var(--font-display);
-  font-size: 19px;
-  font-weight: 700;
-  letter-spacing: -0.015em;
+  margin-top: 26px;
+  font-family: var(--font-wanted);
+  font-size: 21px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: #1b1006;
 }
 .facts {
   display: grid;
@@ -546,26 +672,53 @@
   line-height: 1.45;
 }
 .facts dt {
-  color: var(--color-text-muted);
+  color: #5b3e21;
+  font-weight: 600;
 }
 .facts dd {
-  font-weight: 600;
+  font-weight: 700;
+  color: #1b1006;
+}
+.modalLink {
+  margin-top: 16px;
+  display: inline-block;
+  font-weight: 700;
+  color: #5b21b6;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.modalOverview {
+  margin-top: 22px;
+  max-width: 65ch;
+  font-size: 15px;
+  line-height: 1.6;
+  white-space: pre-line;
+  color: #28190b;
+}
+.modalCaption {
+  margin-top: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #52391f;
 }
 .insight {
   margin-top: 24px;
   padding: 18px;
-  background: var(--color-bg-surface-alt);
-  border-radius: 16px;
+  background: rgba(94, 58, 24, 0.11);
+  border: 1.5px dashed rgba(75, 46, 20, 0.35);
+  border-radius: 10px;
 }
 .insight p {
   font-size: 16px;
   font-weight: 500;
   line-height: 1.55;
+  color: #1c1106;
 }
 .insight footer {
   margin-top: 10px;
   font-size: 14px;
-  color: var(--color-text-muted);
+  font-weight: 600;
+  color: #5b3e21;
 }
 .takeaways,
 .schedule {
@@ -573,6 +726,7 @@
   margin-top: 12px;
   font-size: 15px;
   line-height: 1.6;
+  color: #241609;
 }
 .takeaways {
   display: grid;
@@ -581,25 +735,27 @@
   list-style: disc;
 }
 .takeaways li::marker {
-  color: var(--color-accent-primary);
+  color: #7c2d12;
 }
 .schedule li {
   display: grid;
   gap: 2px;
   padding-block: 12px;
-  border-top: 1.5px solid var(--color-stroke-subtle);
+  border-top: 1.5px dashed rgba(75, 46, 20, 0.32);
 }
 .schedule li:first-child {
   border-top: 0;
 }
 .schedule span:first-child {
   font-weight: 700;
-  color: var(--color-accent-primary);
+  color: #6d28d9;
   font-variant-numeric: tabular-nums;
 }
 .actions {
+  position: relative;
+  z-index: 1;
   padding: 14px 20px calc(14px + env(safe-area-inset-bottom));
-  border-top: 1.5px solid var(--color-stroke-subtle);
+  border-top: 1.5px dashed rgba(75, 46, 20, 0.34);
 }
 .sail {
   width: 100%;
@@ -607,9 +763,9 @@
   padding: 10px 22px;
   font-size: 15px;
   font-weight: 700;
-  color: var(--color-on-accent-primary);
-  background: var(--color-accent-primary);
-  border: 2.5px solid var(--color-stroke-ink);
+  color: #ffffff;
+  background: #6d28d9;
+  border: 2.5px solid #1b1136;
   border-radius: 14px;
   cursor: pointer;
 }
@@ -704,6 +860,18 @@
   .card {
     padding: 22px;
   }
+  .scrollBody {
+    padding: 20px 24px 22px;
+  }
+  .chartHeading {
+    font-size: 23px;
+  }
+  .eventTitle {
+    font-size: 25px;
+  }
+  .scrollMeta {
+    font-size: 14px;
+  }
   .cardBody {
     gap: 18px;
   }
@@ -744,31 +912,27 @@
     align-items: safe center;
     padding: 24px;
   }
-  .sheet {
-    max-width: 640px;
+  .modalScrollSheet {
+    max-width: 660px;
     max-height: calc(100dvh - 48px);
-    border-bottom: 3px solid var(--color-stroke-ink);
-    border-radius: 24px;
-    box-shadow: 10px 10px 0 var(--color-shadow-cel);
     animation: dialog 260ms var(--ease-out);
   }
   @keyframes dialog {
     from { transform: translateY(18px) scale(0.97); opacity: 0; }
   }
   .banner {
-    height: 236px;
+    height: 224px;
+    margin: 18px 22px 0;
   }
   .banner img {
     width: 330px;
     bottom: -44px;
   }
-  .banner .name {
-    left: 32px;
-    bottom: 18px;
-    font-size: 28px;
-  }
   .copy {
-    padding: 26px 32px 34px;
+    padding: 24px 30px 32px;
+  }
+  .dialogTitle {
+    font-size: 34px;
   }
   .facts {
     grid-template-columns: 1fr 1fr;
@@ -803,11 +967,14 @@
   .sail:hover {
     background: var(--color-accent-hover);
   }
+  .scrollCard:hover .scrollOpen {
+    background: #8f1d1d;
+  }
   .forged:hover .open {
     background: #ffe08a;
   }
   .close:hover {
-    background: var(--color-bg-surface-alt);
+    background: #fffdf7;
   }
 }
 
@@ -816,7 +983,8 @@
     animation: none;
     opacity: 0;
   }
-  .sheet {
+  .sheet,
+  .modalScrollSheet {
     animation: none;
   }
 }
@@ -902,7 +1070,7 @@
     font-size: 13px;
   }
 }
-.card, .copy {
+.card, .scrollCard, .copy {
   overflow-wrap: anywhere;
 }
 .schedule li span:only-child {

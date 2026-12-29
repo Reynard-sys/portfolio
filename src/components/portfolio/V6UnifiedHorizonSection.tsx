@@ -28,6 +28,7 @@ import {
 import type { SiteGoal } from "@/lib/content/types";
 import { MAX_MESSAGE_LEN } from "./commentsData";
 import { EmptyBountyBoard } from "./EmptyBountyBoard";
+import { BountyBoardContainer, PosterPin } from "./OnePieceContainers";
 import type {
   BountySuggestion,
   BountyTipKind,
@@ -126,249 +127,278 @@ export const BountyScrollCard = memo(function BountyScrollCard({
           )
         }
         onMouseLeave={() => onHoverReadout?.("OBSERVATION · X-RAY INVERT")}
-        className={`g3-stack-item relative flex h-full flex-col pt-1 [contain:layout_style] ${
+        className={`g3-stack-item relative flex h-full flex-col pt-4 [contain:layout_style] ${
           isJustRaised ? "animate-g5-boing" : ""
         }`}
       >
-        {/* V-Shaped Braided Hanging Cord & Brass Ring */}
-        <svg
-          viewBox="0 0 120 26"
-          fill="none"
-          aria-hidden="true"
-          className="pointer-events-none mx-auto -mb-1 h-6 w-28 overflow-visible"
-        >
-          <path
-            d="M58 6 L16 25 M62 6 L104 25"
-            stroke={isDark ? "#C49558" : "#8B5A2B"}
-            strokeWidth="2.4"
-            strokeDasharray="4.5 2.5"
-            strokeLinecap="round"
-          />
-          <circle
-            cx="60"
-            cy="5"
-            r="4"
-            fill={isDark ? "#E5A93C" : "#D97706"}
-            stroke={isDark ? "#1A0D05" : "#3B1F0E"}
-            strokeWidth="2"
-          />
-        </svg>
-
-        {/* Cohesive Scroll Unit: Both Dowels + Parchment Body move together under Gears & Haki */}
+        {/* Cohesive Scroll Unit: Red Pushpin + PNG Rollers + Parchment Body */}
         <article
           data-dominion=""
           className="op-target-scroll-card rubber-card poster-swing gear-reactive-frame relative flex h-full flex-col"
         >
-          {/* Top Turned Wooden Scroll Roller with Brass Finials */}
-          <div aria-hidden="true" className="op-scroll-dowel relative z-20 -mx-3 h-4" />
+          <PosterPin isDark={isDark} />
 
-          {/* Unrolled Vertical Parchment Scroll Body */}
-          <div
-            className={`op-target-scroll relative flex flex-1 flex-col justify-between p-5 ${
-              armamentOn
-                ? "haki-armament-surface"
-                : observationOn
-                  ? "haki-observation-surface"
-                  : !isClaimed && isPinned
-                    ? "ring-2 ring-[#DC2626]"
-                    : ""
-            }`}
-          >
-            <ArmamentShineOverlay active={armamentOn} />
-            <ObservationFutureSightOverlay
-              active={observationOn && !armamentOn}
-              burstKey={obsBurstKey}
-            />
+          {armamentOn ? (
+            <div className="haki-armament-surface relative flex flex-1 flex-col justify-between rounded-2xl p-5 pt-7">
+              <ArmamentShineOverlay active={armamentOn} />
+              <div className="relative z-10">
+                <div className="flex items-center justify-between gap-2 font-mono text-[9.5px] font-extrabold">
+                  <span
+                    className="rounded px-2 py-0.5 text-white"
+                    style={{ backgroundColor: accentHex }}
+                  >
+                    {plan.category.toUpperCase()}
+                  </span>
+                  {(!isClaimed || tipsCount > 0) && (
+                    <button
+                      type="button"
+                      onClick={(e) => onOpenRaiseModal(plan, e.currentTarget)}
+                      className="tap inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#FBBF24]/60 bg-black/60 px-2 py-0.5 text-[9.5px] font-extrabold text-[#FDE047] transition-colors hover:bg-[#F59E0B] hover:text-black"
+                    >
+                      <MessageSquare className="h-2.5 w-2.5" />
+                      {tipsCount} {tipsCount === 1 ? "Tip" : "Tips"}
+                    </button>
+                  )}
+                </div>
 
-            <div className="relative z-10">
-              <div className="flex items-center justify-between gap-2 font-mono text-[9.5px] font-extrabold">
-                <span
-                  className="rounded px-2 py-0.5 text-white"
-                  style={{ backgroundColor: accentHex }}
-                >
-                  {plan.category.toUpperCase()}
-                </span>
-                {(!isClaimed || tipsCount > 0) && (
+                <div className="mt-2 border-y-2 border-dashed border-[#FBBF24]/45 py-1.5 text-center font-wanted text-sm tracking-[0.16em] text-[#FDE047]">
+                  {isClaimed ? "CLAIMED TARGET" : "UNCLAIMED TARGET"}
+                </div>
+
+                {isClaimed && (
+                  <div className="mt-3 flex justify-center">
+                    <span className="inline-block -rotate-6 select-none rounded-md border-[3px] border-[#F87171] bg-[#2D1014]/90 px-3.5 py-1 font-display text-sm font-black tracking-[0.26em] text-[#FCA5A5] uppercase shadow-[2px_2px_0_rgba(0,0,0,0.2)] ring-1 ring-inset ring-[#F87171]/50">
+                      CLAIMED
+                    </span>
+                  </div>
+                )}
+
+                <h3 className="mt-3 font-wanted text-xl leading-snug text-white sm:text-2xl">
+                  {plan.title}
+                </h3>
+                <p className="gear-scalable-copy mt-1.5 text-xs leading-relaxed text-white/80">
+                  {plan.why}
+                </p>
+
+                {latestTip && (
                   <button
                     type="button"
-                    onClick={(e) => onOpenRaiseModal(plan, e.currentTarget)}
-                    className={`tap inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-extrabold transition-colors ${
-                      armamentOn
-                        ? "border-[#FBBF24]/60 bg-black/60 text-[#FDE047] hover:bg-[#F59E0B] hover:text-black"
-                        : isDark
-                          ? "border-[#7D5E3F] bg-[#1A130D] text-[#F2E5CD] hover:border-[#F59E0B] hover:text-[#F5B942]"
-                          : "border-border-ink bg-surface-alt text-accent hover:bg-accent hover:text-on-accent"
-                    }`}
+                    onClick={() => onOpenRaiseModal(plan)}
+                    className="mt-3 block w-full cursor-pointer rounded-xl border border-dashed border-white/25 bg-black/45 p-2.5 text-left transition-colors hover:bg-black/65"
                   >
-                    <MessageSquare className="h-2.5 w-2.5" />
-                    {tipsCount} {tipsCount === 1 ? "Tip" : "Tips"}
+                    <div className="flex items-center justify-between gap-2 font-mono text-[9px] font-extrabold">
+                      <span className="inline-flex items-center gap-1 text-[#F5B942]">
+                        <Lightbulb className="h-2.5 w-2.5 text-punch" />
+                        LATEST TIP · {latestTip.author}
+                      </span>
+                      <span className="text-punch">{latestTip.kind}</span>
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-white/85">
+                      &ldquo;{latestTip.comment}&rdquo;
+                    </p>
                   </button>
                 )}
               </div>
 
-              <div
-                className={`mt-2 border-y-2 border-dashed py-1.5 text-center font-display text-sm font-extrabold tracking-[0.2em] ${
-                  armamentOn
-                    ? "border-[#FBBF24]/45 text-[#FDE047]"
-                    : isDark
-                      ? "border-[#C89646]/45 text-[#F5B942]"
-                      : "border-border-ink/40 text-punch"
-                }`}
-              >
-                {isClaimed ? "CLAIMED TARGET" : "UNCLAIMED TARGET"}
-              </div>
-
-              {isClaimed && (
-                <div className="mt-3 flex justify-center">
-                  <span
-                    className={`inline-block -rotate-6 select-none rounded-md border-[3px] px-3.5 py-1 font-display text-sm font-black tracking-[0.26em] uppercase shadow-[2px_2px_0_rgba(0,0,0,0.2)] ${
-                      isDark
-                        ? "border-[#F87171] bg-[#2D1014]/90 text-[#FCA5A5] ring-1 ring-inset ring-[#F87171]/50"
-                        : "border-[#B91C1C] bg-[#FEE2E2]/85 text-[#991B1B] ring-1 ring-inset ring-[#B91C1C]/40"
-                    }`}
-                  >
-                    CLAIMED
+              <div className="relative z-10 mt-4 border-t-2 border-dashed border-[#FBBF24]/45 pt-3">
+                <div className="flex items-baseline justify-between">
+                  <span className="font-mono text-[10px] font-bold text-[#C4B5FD]">
+                    {isClaimed ? "FINAL BOUNTY" : "AMBITION BOUNTY"}
+                  </span>
+                  <span className="font-mono text-base font-extrabold tabular-nums text-[#FCD34D]">
+                    ฿ {totalBountyM.toLocaleString()}M-
                   </span>
                 </div>
-              )}
 
-              <h3
-                className={`mt-3 font-display text-lg leading-snug font-extrabold sm:text-xl ${
-                  armamentOn
-                    ? "text-white"
-                    : isDark
-                      ? "text-[#FAF2E1]"
-                      : "text-ink"
-                }`}
-              >
-                {plan.title}
-              </h3>
-              <p
-                className={`gear-scalable-copy mt-1.5 text-xs leading-relaxed ${
-                  armamentOn
-                    ? "text-white/80"
-                    : isDark
-                      ? "text-[#D0C1A8]"
-                      : "text-muted"
-                }`}
-              >
-                {plan.why}
-              </p>
-
-              {/* Latest Featured Crew Tip Preview right on the Bounty Slip */}
-              {latestTip && (
-                <button
-                  type="button"
-                  onClick={() => onOpenRaiseModal(plan)}
-                  className={`mt-3 block w-full cursor-pointer rounded-xl border border-dashed p-2.5 text-left transition-colors ${
-                    armamentOn
-                      ? "border-white/25 bg-black/45 hover:bg-black/65"
-                      : isDark
-                        ? "border-[#8C6B46]/55 bg-[#19130D] hover:bg-[#221A12]"
-                        : "border-border-ink/45 bg-surface-alt/85 hover:bg-surface-alt"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 font-mono text-[9px] font-extrabold">
-                    <span
-                      className={`inline-flex items-center gap-1 ${
-                        isDark ? "text-[#F5B942]" : "text-accent"
-                      }`}
-                    >
-                      <Lightbulb className="h-2.5 w-2.5 text-punch" />
-                      LATEST TIP · {latestTip.author}
-                    </span>
-                    <span className="text-punch">{latestTip.kind}</span>
-                  </div>
-                  <p
-                    className={`mt-1 line-clamp-2 text-[11px] leading-snug ${
-                      armamentOn
-                        ? "text-white/85"
-                        : isDark
-                          ? "text-[#E8DAC2]"
-                          : "text-ink/85"
-                    }`}
-                  >
-                    &ldquo;{latestTip.comment}&rdquo;
-                  </p>
-                </button>
-              )}
-            </div>
-
-            <div
-              className={`relative z-10 mt-4 border-t-2 border-dashed pt-3 ${
-                armamentOn
-                  ? "border-[#FBBF24]/45"
-                  : isDark
-                    ? "border-[#8C6B46]/45"
-                    : "border-border-ink"
-              }`}
-            >
-              <div className="flex items-baseline justify-between">
-                <span
-                  className={`font-mono text-[10px] font-bold ${
-                    armamentOn
-                      ? "text-[#C4B5FD]"
-                      : isDark
-                        ? "text-[#C4B297]"
-                        : "text-muted"
-                  }`}
-                >
-                  {isClaimed ? "FINAL BOUNTY" : "AMBITION BOUNTY"}
-                </span>
-                <span
-                  className={`font-mono text-base font-extrabold tabular-nums ${
-                    armamentOn
-                      ? "text-[#FCD34D]"
-                      : isDark
-                        ? "text-[#F5B942]"
-                        : "text-accent"
-                  }`}
-                >
-                  ฿ {totalBountyM.toLocaleString()}M-
-                </span>
-              </div>
-
-              {!isClaimed && (
-                <div className="mt-2.5 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={(e) => onOpenRaiseModal(plan, e.currentTarget)}
-                    className={`rubber-pill inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 px-3 py-1.5 font-mono text-[10.5px] font-extrabold ${
-                      isDark && !armamentOn
-                        ? "border-[#1E1007] bg-[#F59E0B] text-[#1A0E06] shadow-[3px_3px_0_rgba(0,0,0,0.6)] hover:bg-[#FBBF24]"
-                        : "border-border-ink bg-accent text-on-accent"
-                    }`}
-                  >
-                    <TrendingUp className="h-3.5 w-3.5" />
-                    Suggest &amp; Raise (+50M)
-                  </button>
-                  <sakuga-tooltip
-                    wrap="true"
-                    placement="top"
-                    text={isPinned ? "Pinned Top Target" : "Pin Top Target"}
-                    className="inline-flex shrink-0"
-                  >
+                {!isClaimed && (
+                  <div className="mt-2.5 flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={(e) => onPinTarget(plan.id, e.currentTarget)}
-                      className={`rubber-pill cursor-pointer rounded-xl border-2 px-2.5 py-1.5 font-mono text-[10.5px] font-extrabold ${
-                        isPinned
-                          ? "border-[#1E1007] bg-[#DC2626] text-white"
-                          : isDark
-                            ? "border-[#8C673E] bg-[#1A130D] text-[#FAF2E1] hover:border-[#F59E0B]"
-                            : "border-border-ink bg-surface-alt text-ink hover:bg-surface"
-                      }`}
+                      onClick={(e) => onOpenRaiseModal(plan, e.currentTarget)}
+                      className="rubber-pill inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-border-ink bg-accent px-3 py-1.5 font-mono text-[10.5px] font-extrabold text-on-accent"
                     >
-                      {isPinned ? "Top ★" : "Pin"}
+                      <TrendingUp className="h-3.5 w-3.5" />
+                      Suggest &amp; Raise (+50M)
                     </button>
-                  </sakuga-tooltip>
-                </div>
-              )}
+                    <sakuga-tooltip
+                      wrap="true"
+                      placement="top"
+                      text={isPinned ? "Pinned Top Target" : "Pin Top Target"}
+                      className="inline-flex shrink-0"
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => onPinTarget(plan.id, e.currentTarget)}
+                        className={`rubber-pill cursor-pointer rounded-xl border-2 px-2.5 py-1.5 font-mono text-[10.5px] font-extrabold ${
+                          isPinned
+                            ? "border-[#1E1007] bg-[#DC2626] text-white"
+                            : "border-border-ink bg-surface-alt text-ink hover:bg-surface"
+                        }`}
+                      >
+                        {isPinned ? "Top ★" : "Pin"}
+                      </button>
+                    </sakuga-tooltip>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="relative flex flex-1 flex-col drop-shadow-[0_14px_22px_rgba(24,12,4,0.38)]">
+              {/* Top Wooden Scroll Roller PNG */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/voyage-scroll-top.png"
+                alt=""
+                aria-hidden="true"
+                width={960}
+                height={48}
+                decoding="async"
+                draggable={false}
+                className={`pointer-events-none relative z-20 block w-full select-none ${
+                  isDark ? "brightness-[0.86] contrast-[1.06]" : ""
+                }`}
+              />
 
-          {/* Bottom Turned Wooden Scroll Roller with Brass Finials */}
-          <div aria-hidden="true" className="op-scroll-dowel relative z-20 -mx-3 h-4" />
+              {/* Unrolled Vertical Parchment Scroll Body PNG */}
+              <div
+                className={`relative z-10 -my-[2px] mx-[4.4%] flex flex-1 flex-col justify-between p-5 text-[#1c1106] ${
+                  observationOn
+                    ? "haki-observation-surface"
+                    : !isClaimed && isPinned
+                      ? "ring-2 ring-[#DC2626]"
+                      : ""
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-0 z-0 bg-[url('/images/voyage-scroll-body.png')] bg-[length:100%_100%] bg-center bg-no-repeat shadow-[inset_0_12px_16px_-10px_rgba(58,32,10,0.42),inset_0_-12px_16px_-10px_rgba(58,32,10,0.42)] ${
+                    isDark ? "brightness-[0.86] contrast-[1.06]" : ""
+                  }`}
+                />
+                <ObservationFutureSightOverlay
+                  active={observationOn}
+                  burstKey={obsBurstKey}
+                />
+
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between gap-2 font-mono text-[9.5px] font-extrabold">
+                    <span
+                      className="rounded px-2 py-0.5 text-white"
+                      style={{ backgroundColor: accentHex }}
+                    >
+                      {plan.category.toUpperCase()}
+                    </span>
+                    {(!isClaimed || tipsCount > 0) && (
+                      <button
+                        type="button"
+                        onClick={(e) => onOpenRaiseModal(plan, e.currentTarget)}
+                        className="tap inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#4a2e14] bg-[#fff8e7]/85 px-2 py-0.5 text-[9.5px] font-extrabold text-[#5b21b6] transition-colors hover:bg-[#6d28d9] hover:text-white"
+                      >
+                        <MessageSquare className="h-2.5 w-2.5" />
+                        {tipsCount} {tipsCount === 1 ? "Tip" : "Tips"}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="mt-2 border-y-2 border-dashed border-[#4a2e14]/40 py-1.5 text-center font-wanted text-sm tracking-[0.16em] text-[#8f1d1d]">
+                    {isClaimed ? "CLAIMED TARGET" : "UNCLAIMED TARGET"}
+                  </div>
+
+                  {isClaimed && (
+                    <div className="mt-3 flex justify-center">
+                      <span className="inline-block -rotate-6 select-none rounded-md border-[3px] border-[#B91C1C] bg-[#FEE2E2]/90 px-3.5 py-1 font-display text-sm font-black tracking-[0.26em] text-[#991B1B] uppercase shadow-[2px_2px_0_rgba(0,0,0,0.2)] ring-1 ring-inset ring-[#B91C1C]/40">
+                        CLAIMED
+                      </span>
+                    </div>
+                  )}
+
+                  <h3 className="mt-3 font-wanted text-xl leading-snug text-[#1b1006] sm:text-2xl">
+                    {plan.title}
+                  </h3>
+                  <p className="gear-scalable-copy mt-1.5 text-xs leading-relaxed font-medium text-[#4a321b]">
+                    {plan.why}
+                  </p>
+
+                  {/* Latest Featured Crew Tip Preview right on the Bounty Slip */}
+                  {latestTip && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenRaiseModal(plan)}
+                      className="mt-3 block w-full cursor-pointer rounded-xl border border-dashed border-[#5a3a1e]/50 bg-[#fff8e7]/65 p-2.5 text-left transition-colors hover:bg-[#fff8e7]/90"
+                    >
+                      <div className="flex items-center justify-between gap-2 font-mono text-[9px] font-extrabold">
+                        <span className="inline-flex items-center gap-1 text-[#5b21b6]">
+                          <Lightbulb className="h-2.5 w-2.5 text-[#b91c1c]" />
+                          LATEST TIP · {latestTip.author}
+                        </span>
+                        <span className="text-[#991b1b]">{latestTip.kind}</span>
+                      </div>
+                      <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#2b1a0c]">
+                        &ldquo;{latestTip.comment}&rdquo;
+                      </p>
+                    </button>
+                  )}
+                </div>
+
+                <div className="relative z-10 mt-4 border-t-2 border-dashed border-[#4a2e14]/45 pt-3">
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-mono text-[10px] font-bold text-[#52391f]">
+                      {isClaimed ? "FINAL BOUNTY" : "AMBITION BOUNTY"}
+                    </span>
+                    <span className="font-mono text-base font-extrabold tabular-nums text-[#6d28d9]">
+                      ฿ {totalBountyM.toLocaleString()}M-
+                    </span>
+                  </div>
+
+                  {!isClaimed && (
+                    <div className="mt-2.5 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => onOpenRaiseModal(plan, e.currentTarget)}
+                        className="rubber-pill inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-[#1b1136] bg-[#6d28d9] px-3 py-1.5 font-mono text-[10.5px] font-extrabold text-white shadow-[3px_3px_0_rgba(27,17,54,0.3)] hover:bg-[#5b21b6]"
+                      >
+                        <TrendingUp className="h-3.5 w-3.5" />
+                        Suggest &amp; Raise (+50M)
+                      </button>
+                      <sakuga-tooltip
+                        wrap="true"
+                        placement="top"
+                        text={isPinned ? "Pinned Top Target" : "Pin Top Target"}
+                        className="inline-flex shrink-0"
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => onPinTarget(plan.id, e.currentTarget)}
+                          className={`rubber-pill cursor-pointer rounded-xl border-2 px-2.5 py-1.5 font-mono text-[10.5px] font-extrabold ${
+                            isPinned
+                              ? "border-[#1E1007] bg-[#DC2626] text-white"
+                              : "border-[#3b1f0e] bg-[#fff8e7] text-[#1b1136] hover:bg-white"
+                          }`}
+                        >
+                          {isPinned ? "Top ★" : "Pin"}
+                        </button>
+                      </sakuga-tooltip>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Bottom Wooden Scroll Roller PNG */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/voyage-scroll-bottom.png"
+                alt=""
+                aria-hidden="true"
+                width={960}
+                height={48}
+                decoding="async"
+                draggable={false}
+                className={`pointer-events-none relative z-20 block w-full select-none ${
+                  isDark ? "brightness-[0.86] contrast-[1.06]" : ""
+                }`}
+              />
+            </div>
+          )}
         </article>
       </div>
     </RubberScrollReveal>
@@ -935,75 +965,54 @@ export const V6UnifiedHorizonSection = memo(function V6UnifiedHorizonSection({
       >
         <div className="voyage-content mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
           <RubberScrollReveal direction="up">
-            <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
-              <div>
-                <h2 className="font-display text-[34px] leading-[1.05] font-extrabold tracking-[-0.03em] text-ink sm:text-[48px]">
-                  {words.heading}
-                </h2>
-                <p className="gear-scalable-copy mt-2 max-w-[62ch] text-sm font-medium text-muted sm:text-base">
-                  {bold(words.intro)}
-                </p>
-              </div>
-
-              {goals.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {filters.map((cat) => {
-                    const active = category === cat;
-                    return (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={(e) => {
-                          setCategory(cat);
-                          fireGear5Pop(e.currentTarget, { sfxText: "SANTORYU!!" });
-                        }}
-                        className={`rubber-pill rounded-full border-2 px-3.5 py-1.5 font-mono text-xs font-extrabold transition-colors ${
-                          active
-                            ? "border-border-ink bg-accent text-on-accent shadow-[3px_3px_0_var(--color-shadow-cel)]"
-                            : "border-border-ink bg-surface text-ink hover:bg-surface-alt"
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+            <div data-dominion="" className="op-desk-note rubber-card gear-reactive-frame power-frame mb-10 flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7">
+              <h2 className="font-wanted text-2xl leading-tight font-extrabold tracking-[0.02em] text-ink sm:shrink-0 sm:text-3xl lg:text-[34px]">
+                {words.heading}
+              </h2>
+              <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
+                {bold(words.intro)}
+              </p>
             </div>
           </RubberScrollReveal>
 
           {goals.length === 0 ? (
-            <div className="mt-10">
-              <EmptyBountyBoard />
-            </div>
+            <EmptyBountyBoard />
           ) : (
-            <div className="mt-10">
-              <div className="op-scroll-rack-beam relative mx-auto mb-8 flex h-5 items-center justify-between px-6">
-                <span
-                  aria-hidden="true"
-                  className={`h-3 w-3 rounded-full border-2 bg-[#FACC15] ${
-                    isDark ? "border-[#1A0D05]" : "border-[#1B1136]"
-                  }`}
-                />
-                <span
-                  className={`rounded-sm px-3 py-0.5 font-mono text-[11px] font-extrabold uppercase tracking-widest text-[#FDE68A] ${
-                    isDark
-                      ? "border border-[#D49B38]/75 bg-[#22140B] shadow-[0_2px_8px_rgba(0,0,0,0.65)]"
-                      : "bg-[#1B1136]"
-                  }`}
-                >
-                  {category === "Claimed" ? "Claimed goals" : "Goals without a date yet"}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`h-3 w-3 rounded-full border-2 bg-[#FACC15] ${
-                    isDark ? "border-[#1A0D05]" : "border-[#1B1136]"
-                  }`}
-                />
-              </div>
-
+            <BountyBoardContainer
+              isDark={isDark}
+              plaqueTitle={
+                category === "Claimed"
+                  ? `CLAIMED TARGETS · ${filtered.length}`
+                  : `BOUNTY TARGETS · ${filtered.length} PINNED`
+              }
+              plaqueSubtitle="Suggest an idea or study tip to raise the bounty"
+              filterRail={filters.map((cat) => {
+                const active = category === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={(e) => {
+                      setCategory(cat);
+                      fireGear5Pop(e.currentTarget, { sfxText: "SANTORYU!!" });
+                    }}
+                    className={`rubber-pill cursor-pointer rounded-lg border-2 px-3 py-1.5 font-mono text-xs font-extrabold transition ${
+                      active
+                        ? isDark
+                          ? "border-[#1E1006] bg-[#F59E0B] text-[#1A0E06] shadow-[3px_3px_0_rgba(0,0,0,0.65)]"
+                          : "border-[#1B1136] bg-[#6D28D9] text-white shadow-[3px_3px_0_#1B1136]"
+                        : isDark
+                          ? "border-[#8C6239] bg-[#1E150E] text-[#FAF2E1] hover:border-[#F59E0B]"
+                          : "border-[#3B1F0E]/60 bg-[#FFF8E7] text-[#1B1136] hover:bg-white"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            >
               {filtered.length === 0 ? (
-                <p className="rounded-2xl border-2 border-dashed border-border-ink/40 bg-surface/60 px-6 py-10 text-center font-mono text-sm font-bold text-muted">
+                <p className="op-desk-note px-6 py-10 text-center font-mono text-sm font-bold text-muted">
                   No open goals in this category yet.
                 </p>
               ) : (
@@ -1033,7 +1042,7 @@ export const V6UnifiedHorizonSection = memo(function V6UnifiedHorizonSection({
                   })}
                 </div>
               )}
-            </div>
+            </BountyBoardContainer>
           )}
         </div>
       </section>
