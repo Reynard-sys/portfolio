@@ -46,9 +46,9 @@ export function createCliffGeometry(): THREE.BufferGeometry {
 }
 
 /** Soft cumulus lump: overlapping spherical lobes pushed out of one sphere. */
-export function createCloudPuffGeometry(seed = 1): THREE.BufferGeometry {
+export function createCloudPuffGeometry(seed = 1, fine?: number): THREE.BufferGeometry {
   const tier = getDetailTier();
-  const detail = tier === "high" ? 8 : tier === "medium" ? 6 : 4;
+  const detail = fine ?? (tier === "high" ? 8 : tier === "medium" ? 6 : 4);
   const geo = new THREE.IcosahedronGeometry(1, detail);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const lobes = Array.from({ length: 18 }, (_, i) => {

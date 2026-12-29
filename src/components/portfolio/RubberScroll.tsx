@@ -311,6 +311,7 @@ export function Gear5ScrollStage({
       {/* Top Elastic Rubber Scroll Progress Ribbon (GPU transform scaleX, zero layout thrash!) */}
       <div
         aria-hidden="true"
+        data-scroll-ribbon=""
         className="pointer-events-none fixed inset-x-0 top-0 z-50 h-1.5 bg-surface-alt/80"
       >
         <div

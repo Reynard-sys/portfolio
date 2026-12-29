@@ -1,0 +1,1526 @@
+.root {
+  --ink: #12162f;
+  --paper: #fff9dc;
+  --gold: #ffdc4b;
+  --red: #e8301f;
+  --red-btn: #d42215;
+  --blue: #1a75d6;
+  --heavy: var(--font-dela), Impact, sans-serif;
+  --ui: var(--font-bricolage), sans-serif;
+  --loop: 5.4s;
+
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--ink);
+  font-family: var(--ui);
+}
+
+/* Sunburst backdrop */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background: #ffcf46;
+}
+
+.sunburst {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 150vmax;
+  height: 150vmax;
+  margin: -75vmax 0 0 -75vmax;
+  background: repeating-conic-gradient(from 0deg, #ffe27a 0deg 7.5deg, #ffcf46 7.5deg 15deg);
+  animation: spinSun 48s linear infinite;
+}
+
+/* Main portrait layout: cohesive centered poster stack with intentional rhythm */
+.inner {
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 2.5dvh, 26px);
+  padding:
+    max(12px, env(safe-area-inset-top))
+    max(14px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
+}
+
+.wordmark {
+  flex: 0 0 auto;
+  width: clamp(128px, min(48vw, 22dvh), 236px);
+  aspect-ratio: 754 / 310;
+  background: url("/arcade/davy/wordmark.svg") center / contain no-repeat;
+  transform: rotate(-3deg);
+}
+
+/* Hero stage: phone is the star (~min(87vw, 41dvh) on phones, up to 560px on tablets) */
+.stage {
+  --phone-h: clamp(220px, min(87vw, 41dvh), 440px);
+  --phone-w: calc(var(--phone-h) * 0.56);
+  --glass-w: calc(var(--phone-w) * 0.855);
+  --glass-h: calc(var(--phone-h) * 0.83);
+  --world: calc(var(--phone-h) * 1.04);
+
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  height: calc(var(--phone-h) * 1.22);
+  display: grid;
+  place-items: center;
+}
+
+/* Comic ink impact star behind the phone: opaque pop-in & rapid pop-away */
+.impactStar {
+  position: absolute;
+  z-index: 0;
+  width: min(94vw, calc(var(--phone-h) * 1.28));
+  height: min(94vw, calc(var(--phone-h) * 1.28));
+  pointer-events: none;
+  opacity: 0;
+  animation: impactPop var(--loop) linear infinite;
+}
+
+.starOuter {
+  fill: var(--ink);
+}
+
+.starInner {
+  fill: var(--paper);
+}
+
+.starCore {
+  fill: var(--gold);
+  stroke: var(--ink);
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+
+/* Reduced-motion upright ghost reference (hidden when animating) */
+.ghost {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  width: var(--phone-w);
+  height: var(--phone-h);
+  border-radius: calc(var(--phone-w) * 0.17);
+  border: 3px dashed rgba(18, 22, 47, 0.48);
+  background: rgba(255, 249, 220, 0.34);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.ghostSlot {
+  position: absolute;
+  top: 4%;
+  left: 50%;
+  width: 24%;
+  height: 2.2%;
+  margin-left: -12%;
+  border-radius: 99px;
+  background: rgba(18, 22, 47, 0.35);
+}
+
+/* Curved counter-clockwise comic direction cue hugged tightly around the phone */
+.arrow {
+  position: absolute;
+  width: calc(var(--phone-h) * 1.28);
+  height: calc(var(--phone-h) * 1.28);
+  pointer-events: none;
+  overflow: visible;
+  z-index: 1;
+}
+
+.arrowGroup {
+  transform-origin: 0 0;
+  animation: arrowCue var(--loop) linear infinite;
+}
+
+.arrowShadow {
+  fill: var(--ink);
+}
+
+.arrowBody {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 7;
+  stroke-linejoin: round;
+}
+
+.arrowTicks {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+
+/* Phone rig handles upright shudder, anticipation squash, and punch-hit recoil */
+.phoneRig {
+  position: relative;
+  z-index: 2;
+  animation: rigMotion var(--loop) linear infinite;
+}
+
+/* Chunky comic red slab: shadow stays below the phone across 0deg..-90deg */
+.phone {
+  --bezel-stroke: clamp(3.5px, calc(var(--phone-h) * 0.013), 6.5px);
+  --slab-shadow: clamp(6px, calc(var(--phone-h) * 0.022), 11px);
+
+  position: relative;
+  width: var(--phone-w);
+  height: var(--phone-h);
+  border-radius: calc(var(--phone-w) * 0.17);
+  background: var(--red);
+  border: var(--bezel-stroke) solid var(--ink);
+  box-sizing: border-box;
+  box-shadow:
+    inset 4px 4px 0 #ff6f5b,
+    inset -4px -5px 0 #ae1819,
+    calc(var(--slab-shadow) * -1) var(--slab-shadow) 0 var(--ink);
+  transform-origin: center;
+  animation: phoneTurn var(--loop) linear infinite;
+}
+
+/* Protruding gold side buttons so the silhouette reads as a phone immediately */
+.btnVolUp,
+.btnVolDown,
+.btnPower {
+  --btn-w: clamp(7px, calc(var(--phone-h) * 0.022), 11px);
+  position: absolute;
+  background: var(--gold);
+  border: clamp(2.5px, calc(var(--phone-h) * 0.009), 4.5px) solid var(--ink);
+  box-sizing: border-box;
+}
+
+.btnVolUp {
+  left: calc(var(--btn-w) * -1 - 1px);
+  top: 20%;
+  width: var(--btn-w);
+  height: 11%;
+  border-right: 0;
+  border-radius: 4px 0 0 4px;
+}
+
+.btnVolDown {
+  left: calc(var(--btn-w) * -1 - 1px);
+  top: 34%;
+  width: var(--btn-w);
+  height: 11%;
+  border-right: 0;
+  border-radius: 4px 0 0 4px;
+}
+
+.btnPower {
+  right: calc(var(--btn-w) * -1 - 1px);
+  top: 26%;
+  width: var(--btn-w);
+  height: 15%;
+  border-left: 0;
+  border-radius: 0 4px 4px 0;
+}
+
+.bezelTop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 8.5%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8%;
+}
+
+.speaker {
+  width: 24%;
+  height: 30%;
+  border-radius: 99px;
+  background: var(--ink);
+}
+
+.camera {
+  width: clamp(6px, calc(var(--phone-w) * 0.075), 16px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #2f8df5;
+  border: 2px solid var(--ink);
+  box-shadow: inset 1.5px 1.5px 0 #fff;
+}
+
+.bezelBottom {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 8.5%;
+  display: grid;
+  place-items: center;
+}
+
+.homeBar {
+  width: 34%;
+  height: 32%;
+  border-radius: 99px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+}
+
+/* Inner glass window: exact center matches .phone pivot */
+.glass {
+  position: absolute;
+  top: 8.5%;
+  left: 50%;
+  width: var(--glass-w);
+  height: var(--glass-h);
+  margin-left: calc(var(--glass-w) / -2);
+  border-radius: calc(var(--phone-w) * 0.085);
+  border: clamp(2.5px, calc(var(--phone-h) * 0.009), 4.5px) solid var(--ink);
+  box-sizing: border-box;
+  overflow: hidden;
+  background: #1993f2;
+}
+
+/* Opaque 2-frame white-gold comic flash shape hiding the upright <-> wide art cut */
+.swapFlash {
+  position: absolute;
+  inset: -4%;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: center;
+  animation: swapFlash var(--loop) linear infinite;
+}
+
+.swapFlashArt {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Static flat cel sheen on the glass */
+.glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  background: linear-gradient(
+    125deg,
+    transparent 0 12%,
+    rgba(255, 255, 255, 0.16) 12% 18%,
+    transparent 18% 21%,
+    rgba(255, 255, 255, 0.12) 21% 24%,
+    transparent 24%
+  );
+}
+
+/* Square world >= glass diagonal; counter-rotates identically to stay level */
+.world {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--world);
+  height: var(--world);
+  margin: calc(var(--world) / -2) 0 0 calc(var(--world) / -2);
+  transform-origin: center;
+  background: linear-gradient(to bottom, #1993f2 0 54%, #f4d69c 54% 100%);
+  animation: worldCounter var(--loop) linear infinite;
+}
+
+/* Wide landscape title.webp scene (extra bleed so 3deg hit jolts never expose edges) */
+.wideArt {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  height: calc(var(--glass-w) * 1.07);
+  width: calc(var(--glass-w) * 1.07 * 1672 / 941);
+  margin-left: calc(var(--glass-w) * -1.07 * 1672 / 941 / 2);
+  margin-top: calc(var(--glass-w) * -1.07 / 2);
+  background: url("/arcade/davy/title.webp") center / cover no-repeat;
+  transform-origin: center;
+  opacity: 0;
+  animation: wideReveal var(--loop) linear infinite;
+}
+
+/* Fist clash sparks + twin ink "whack" ticks anchored at title.webp contact point (49%, 65%) */
+.clashSparks {
+  position: absolute;
+  left: 49%;
+  top: 65%;
+  width: 42%;
+  aspect-ratio: 1;
+  margin-left: -21%;
+  margin-top: -21%;
+  pointer-events: none;
+}
+
+.sparkBurst,
+.whackTickA,
+.whackTickB {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transform-origin: center;
+}
+
+.sparkBurst {
+  animation: sparkPulse var(--loop) linear infinite;
+}
+
+.sparkRays {
+  fill: #ffdc33;
+  stroke: var(--ink);
+  stroke-width: 5.5;
+  stroke-linejoin: round;
+}
+
+.sparkCore {
+  fill: #fffdd9;
+}
+
+.whackTickA {
+  animation: whackBurstA var(--loop) linear infinite;
+}
+
+.whackTickB {
+  animation: whackBurstB var(--loop) linear infinite;
+}
+
+.whackInk {
+  fill: var(--ink);
+}
+
+.whackFill {
+  fill: var(--paper);
+}
+
+/* Upright cramped scene inside the narrow vertical glass */
+.cramped {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--glass-w);
+  height: var(--glass-h);
+  margin-left: calc(var(--glass-w) / -2);
+  margin-top: calc(var(--glass-h) / -2);
+  animation: crampedVis var(--loop) linear infinite;
+}
+
+.crampedBg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--world);
+  height: var(--world);
+  margin: calc(var(--world) / -2) 0 0 calc(var(--world) / -2);
+}
+
+/* Flat comic halftone dots + darker speed bands in both rival halves */
+.crampedHalfL,
+.crampedHalfR {
+  --dot: clamp(8px, calc(var(--glass-w) * 0.085), 18px);
+  --band: clamp(14px, calc(var(--glass-w) * 0.14), 32px);
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+}
+
+.crampedHalfL {
+  left: 0;
+  background-color: #ff5a45;
+  background-image:
+    radial-gradient(circle, #d62b1c 28%, transparent 30%),
+    radial-gradient(circle, #d62b1c 28%, transparent 30%),
+    repeating-linear-gradient(
+      -28deg,
+      #ff5a45 0 var(--band),
+      #eb402e var(--band) calc(var(--band) * 1.55)
+    );
+  background-size:
+    var(--dot) var(--dot),
+    var(--dot) var(--dot),
+    100% 100%;
+  background-position:
+    0 0,
+    calc(var(--dot) / 2) calc(var(--dot) / 2),
+    0 0;
+}
+
+.crampedHalfR {
+  right: 0;
+  background-color: #2f8df5;
+  background-image:
+    radial-gradient(circle, #145db5 28%, transparent 30%),
+    radial-gradient(circle, #145db5 28%, transparent 30%),
+    repeating-linear-gradient(
+      28deg,
+      #2f8df5 0 var(--band),
+      #1e7ae0 var(--band) calc(var(--band) * 1.55)
+    );
+  background-size:
+    var(--dot) var(--dot),
+    var(--dot) var(--dot),
+    100% 100%;
+  background-position:
+    0 0,
+    calc(var(--dot) / 2) calc(var(--dot) / 2),
+    0 0;
+}
+
+.crampedSeam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: clamp(3.5px, calc(var(--glass-w) * 0.024), 6px);
+  transform: translateX(-50%);
+  background: var(--ink);
+}
+
+/* Oversized heads crushed cheek-to-cheek & cropped by the glass frame */
+.headWrapL,
+.headWrapR {
+  position: absolute;
+  top: 50%;
+  width: calc(var(--glass-w) * 1.3);
+  aspect-ratio: 1;
+  margin-top: calc(var(--glass-w) * -0.65);
+}
+
+.headWrapL {
+  left: calc(var(--glass-w) * -0.51);
+  animation: luffyShove var(--loop) linear infinite;
+}
+
+.headWrapR {
+  right: calc(var(--glass-w) * -0.51);
+  animation: reynardShove var(--loop) linear infinite;
+}
+
+/* 4-frame horizontal sprite strips (0=calm, 33.33%=shouting, 66.67%=wincing, 100%=laughing) */
+.headL,
+.headR {
+  width: 100%;
+  height: 100%;
+  background-repeat: no-repeat;
+  background-size: 400% 100%;
+  animation: faceSwap var(--loop) steps(1, end) infinite;
+}
+
+.headL {
+  background-image: url("/arcade/davy/cast/luffy.webp");
+}
+
+/* Both cast sprites face right; flip Reynard so the rivals face each other */
+.headR {
+  background-image: url("/arcade/davy/cast/reynard.webp");
+  transform: scaleX(-1);
+}
+
+/* Sweat drops + ink strain marks filling the tight margins around the crushed heads */
+.strain {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transform-origin: center;
+  animation: strainPulse var(--loop) linear infinite;
+}
+
+.sweatL {
+  transform-origin: 20px 30px;
+  animation: sweatJitterL var(--loop) linear infinite;
+}
+
+.sweatR {
+  transform-origin: 80px 30px;
+  animation: sweatJitterR var(--loop) linear infinite;
+}
+
+.sweatDrop {
+  fill: #e8fbff;
+  stroke: var(--ink);
+  stroke-width: 2.8;
+  stroke-linejoin: round;
+}
+
+.strainInk {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+
+.strainGold {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.veinBg {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 6.5;
+  stroke-linecap: round;
+}
+
+.vein {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+}
+
+/* Copy & action stack */
+.copy {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 540px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: clamp(5px, 1.1dvh, 11px);
+}
+
+.title {
+  margin: 0;
+  font: 400 clamp(20px, min(6.5vw, 3.3dvh), 34px) / 1.05 var(--heavy);
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.why {
+  margin: 0;
+  max-width: 36ch;
+  font: 650 clamp(15px, min(4vw, 2.05dvh), 18.5px) / 1.24 var(--ui);
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.back:focus-visible {
+  outline: 4px solid #0f4fb4;
+  outline-offset: 3px;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 18px;
+  color: var(--ink);
+  font: 800 clamp(15px, min(4vw, 2dvh), 18px) / 1.15 var(--ui);
+  text-decoration: underline;
+  text-decoration-thickness: 2.5px;
+  text-underline-offset: 4px;
+  border-radius: 8px;
+  transition: transform 0.1s ease-out;
+}
+
+.back:active {
+  transform: translateY(2px);
+}
+
+/* Always mounted with 2 lines reserved so nothing jumps when advice appears */
+.help {
+  margin: 0;
+  max-width: 38ch;
+  min-height: 2.45em;
+  font: 700 clamp(15px, min(3.7vw, 1.85dvh), 16.5px) / 1.22 var(--ui);
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+/* Landscape way-out: jagged comic diagonal split */
+.split {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.splitL,
+.splitR {
+  position: absolute;
+  inset: 0;
+}
+
+.splitArt {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.splitBadgeL,
+.splitBadgeR {
+  --badge: clamp(128px, min(28vw, 56dvh), 290px);
+  position: absolute;
+  top: 50%;
+  width: var(--badge);
+  aspect-ratio: 1;
+  margin-top: calc(var(--badge) / -2);
+  display: grid;
+  place-items: center;
+}
+
+.splitBadgeL {
+  left: 10%;
+}
+
+.splitBadgeR {
+  right: 10%;
+}
+
+.splitBurst {
+  position: absolute;
+  inset: -14%;
+  width: 128%;
+  height: 128%;
+}
+
+.splitHeadL,
+.splitHeadR {
+  position: relative;
+  width: 92%;
+  height: 92%;
+  background-repeat: no-repeat;
+  background-size: 400% 100%;
+  background-position: 33.3333% 0;
+}
+
+.splitHeadL {
+  background-image: url("/arcade/davy/cast/luffy.webp");
+}
+
+.splitHeadR {
+  background-image: url("/arcade/davy/cast/reynard.webp");
+  transform: scaleX(-1);
+}
+
+.splitBolt {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transform-origin: 50% 50%;
+}
+
+/* Leaving state (<= 620ms total, covers 100% of landscape viewport at t=0) */
+.root[data-leaving="true"] .backdrop,
+.root[data-leaving="true"] .inner {
+  animation: fadeQuick 80ms ease-out forwards;
+}
+
+.root[data-leaving="true"] .split {
+  opacity: 1;
+  visibility: visible;
+}
+
+.root[data-leaving="true"] .splitL {
+  will-change: transform, opacity;
+  animation: flyLeft 590ms linear forwards;
+}
+
+.root[data-leaving="true"] .splitR {
+  will-change: transform, opacity;
+  animation: flyRight 590ms linear forwards;
+}
+
+.root[data-leaving="true"] .splitBolt {
+  animation: boltFlash 190ms ease-out forwards;
+}
+
+/* Headline >= 24px from 360px wide upward */
+@media (min-width: 360px) {
+  .title {
+    font-size: clamp(24px, min(6.7vw, 3.6dvh), 34px);
+  }
+}
+
+/* Mid-short phones (e.g. 360x640): keep tight vertical fit with zero scroll */
+@media (max-height: 680px) {
+  .inner {
+    gap: clamp(6px, 1.4dvh, 12px);
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+
+  .wordmark {
+    width: clamp(120px, min(42vw, 20dvh), 180px);
+  }
+
+  .stage {
+    height: calc(var(--phone-h) * 1.2);
+  }
+
+  .copy {
+    gap: 4px;
+  }
+}
+
+/* Compact vertical tuning for 320x568: phone as large as fits with zero clip or scroll */
+@media (max-height: 620px) {
+  .inner {
+    gap: 6px;
+    padding-top: max(6px, env(safe-area-inset-top));
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+
+  .wordmark {
+    width: clamp(114px, min(40vw, 20.5dvh), 160px);
+  }
+
+  .stage {
+    --phone-h: clamp(216px, min(86vw, 41.5dvh), 258px);
+    height: calc(var(--phone-h) * 1.24);
+  }
+
+  .copy {
+    gap: 3px;
+  }
+
+  .help {
+    line-height: 1.18;
+    min-height: 2.36em;
+  }
+}
+
+/* Tablets: scale logo, hero phone (up to 560px) and typography to own the canvas */
+@media (min-width: 700px) and (min-height: 900px) {
+  .inner {
+    gap: clamp(20px, 2.5dvh, 34px);
+    padding:
+      max(24px, env(safe-area-inset-top))
+      max(28px, env(safe-area-inset-right))
+      max(24px, env(safe-area-inset-bottom))
+      max(28px, env(safe-area-inset-left));
+  }
+
+  .wordmark {
+    width: clamp(260px, min(40vw, 29dvh), 420px);
+  }
+
+  .stage {
+    --phone-h: clamp(360px, min(72vw, 41.5dvh), 560px);
+    height: calc(var(--phone-h) * 1.18);
+  }
+
+  .copy {
+    max-width: min(86vw, 760px);
+    gap: clamp(9px, 1.2dvh, 15px);
+  }
+
+  .title {
+    font-size: clamp(36px, min(5vw, 3.8dvh), 52px);
+  }
+
+  .why {
+    max-width: 34ch;
+    font-size: clamp(20px, min(2.7vw, 2.15dvh), 27px);
+  }
+
+  .back {
+    min-height: 48px;
+    font-size: clamp(19px, min(2.5vw, 2.05dvh), 25px);
+    text-decoration-thickness: 3px;
+    text-underline-offset: 5px;
+  }
+
+  .help {
+    max-width: 38ch;
+    font-size: clamp(17px, min(2.2vw, 1.8dvh), 22px);
+  }
+}
+
+/* ==========================================================================
+   Core 5.4s Comic Loop Keyframes
+   0-24%: upright struggle & wind-up (1.30s)
+   24-41%: BAM shove, white-gold flash swap, CCW swing, overshoot, settle (0.92s)
+   41-86%: wide arena hold with two punchy clash hits + ink whack ticks (2.43s)
+   86-100%: return swing, quick flash swap & heads slam back in (0.76s)
+   ========================================================================== */
+
+@keyframes spinSun {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Exact equal-and-opposite stops & per-segment timing functions cancel rotation */
+@keyframes phoneTurn {
+  0% { transform: rotate(0deg); }
+  20% {
+    transform: rotate(0deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0.2);
+  }
+  24% {
+    transform: rotate(9deg);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  33% {
+    transform: rotate(-101deg);
+    animation-timing-function: cubic-bezier(0.35, 0, 0.55, 1);
+  }
+  38% {
+    transform: rotate(-87deg);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1);
+  }
+  41% { transform: rotate(-90deg); }
+  86% {
+    transform: rotate(-90deg);
+    animation-timing-function: cubic-bezier(0.55, 0.05, 0.3, 1);
+  }
+  96% {
+    transform: rotate(3deg);
+    animation-timing-function: ease-out;
+  }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes worldCounter {
+  0% { transform: rotate(0deg); }
+  20% {
+    transform: rotate(0deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0.2);
+  }
+  24% {
+    transform: rotate(-9deg);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  33% {
+    transform: rotate(101deg);
+    animation-timing-function: cubic-bezier(0.35, 0, 0.55, 1);
+  }
+  38% {
+    transform: rotate(87deg);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1);
+  }
+  41% { transform: rotate(90deg); }
+  86% {
+    transform: rotate(90deg);
+    animation-timing-function: cubic-bezier(0.55, 0.05, 0.3, 1);
+  }
+  96% {
+    transform: rotate(-3deg);
+    animation-timing-function: ease-out;
+  }
+  100% { transform: rotate(0deg); }
+}
+
+/* Shudder in upright, squash/stretch on shove, two punchy recoil kicks in hold */
+@keyframes rigMotion {
+  0% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  3% { transform: translate3d(-3px, 1px, 0) scale(1.01, 0.99); }
+  6% { transform: translate3d(3px, -1px, 0) scale(0.99, 1.01); }
+  9% { transform: translate3d(-3px, 0, 0) scale(1.02, 0.98); }
+  12% { transform: translate3d(4px, 1px, 0) scale(0.98, 1.02); }
+  15% { transform: translate3d(-4px, -1px, 0) scale(1.02, 0.98); }
+  18% { transform: translate3d(3px, 0, 0) scale(1, 1); }
+  20% {
+    transform: translate3d(0, 0, 0) scale(1, 1);
+    animation-timing-function: ease-in;
+  }
+  /* Anticipation squash before shove */
+  24% {
+    transform: translate3d(0, 4px, 0) scale(1.07, 0.93);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  /* Stretch mid-swing */
+  28% { transform: translate3d(0, -4px, 0) scale(0.94, 1.06); }
+  /* Squash on landing overshoot */
+  33% { transform: translate3d(0, 3px, 0) scale(1.05, 0.95); }
+  38% { transform: translate3d(0, -1px, 0) scale(0.985, 1.015); }
+  41%, 51% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  /* Hold punch hit 1 recoil */
+  52.8% { transform: translate3d(-3px, -3px, 0) scale(1.04, 0.965); }
+  55.4% { transform: translate3d(2px, 1px, 0) scale(0.99, 1.01); }
+  58.5%, 69% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  /* Hold punch hit 2 recoil */
+  70.8% { transform: translate3d(3px, -4px, 0) scale(1.05, 0.955); }
+  73.8% { transform: translate3d(-2px, 1px, 0) scale(0.985, 1.015); }
+  77.5%, 94% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  /* Small pop when heads slam back in */
+  96% { transform: translate3d(0, 2px, 0) scale(1.04, 0.96); }
+  100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+}
+
+/* Fully opaque impact burst: pops in, holds punch, scales fast to 0 (no grey ghost) */
+@keyframes impactPop {
+  0%, 23.4% {
+    opacity: 0;
+    transform: scale(0) rotate(-18deg);
+  }
+  23.5% {
+    opacity: 1;
+    transform: scale(0.22) rotate(-14deg);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  27.5% {
+    opacity: 1;
+    transform: scale(1.05) rotate(4deg);
+    animation-timing-function: cubic-bezier(0.25, 0.8, 0.35, 1);
+  }
+  30.5% {
+    opacity: 1;
+    transform: scale(0.96) rotate(8deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  34.5% {
+    opacity: 1;
+    transform: scale(0) rotate(24deg);
+  }
+  34.6%, 100% {
+    opacity: 0;
+    transform: scale(0) rotate(24deg);
+  }
+}
+
+/* Fully opaque direction cue: beckons, whips with turn, pops away via scale (no grey ghost) */
+@keyframes arrowCue {
+  0% {
+    opacity: 1;
+    transform: rotate(2deg) scale(0.98);
+  }
+  10% {
+    opacity: 1;
+    transform: rotate(-4deg) scale(1.03);
+  }
+  20% {
+    opacity: 1;
+    transform: rotate(3deg) scale(0.98);
+  }
+  24% {
+    opacity: 1;
+    transform: rotate(6deg) scale(1.04);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  28.5% {
+    opacity: 1;
+    transform: rotate(-15deg) scale(1.06);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  32.5% {
+    opacity: 1;
+    transform: rotate(-28deg) scale(0);
+  }
+  32.6%, 92.8% {
+    opacity: 0;
+    transform: rotate(10deg) scale(0);
+  }
+  92.9% {
+    opacity: 1;
+    transform: rotate(10deg) scale(0);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  96.5% {
+    opacity: 1;
+    transform: rotate(-3deg) scale(1.08);
+    animation-timing-function: ease-out;
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(2deg) scale(0.98);
+  }
+}
+
+/* Opaque white-gold flash hiding both the forward (1.5s) and return swaps */
+@keyframes swapFlash {
+  0%, 26.5% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  26.6% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  29.1% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  29.2%, 90.7% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  90.8% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  92% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  92.1%, 100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+/* Hard-cut behind flash, then two punchy 2-3deg scale/offset clash jolts in wide hold */
+@keyframes wideReveal {
+  0%, 27.7% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(1.1) rotate(0deg);
+  }
+  27.8% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.1) rotate(0deg);
+  }
+  29.2% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.08) rotate(-1.5deg);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  34%, 51.2% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  /* Clash hit 1: sharp jolt (-2.8deg, offset, scale) */
+  52.8% {
+    opacity: 1;
+    transform: translate3d(-2.4%, -2%, 0) scale(1.075) rotate(-2.8deg);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1);
+  }
+  55.4% {
+    opacity: 1;
+    transform: translate3d(1.4%, 0.8%, 0) scale(1.03) rotate(1.4deg);
+    animation-timing-function: ease-out;
+  }
+  58.5%, 69.2% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  /* Clash hit 2: heavier opposite-angle jolt (+3deg, offset, scale) */
+  70.8% {
+    opacity: 1;
+    transform: translate3d(2.6%, -2.2%, 0) scale(1.09) rotate(3deg);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1);
+  }
+  73.8% {
+    opacity: 1;
+    transform: translate3d(-1.5%, 1%, 0) scale(1.035) rotate(-1.5deg);
+    animation-timing-function: ease-out;
+  }
+  77.5%, 91.3% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  91.4%, 100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+/* Fully opaque clash spark: bursts and collapses via scale (zero grey ink) */
+@keyframes sparkPulse {
+  0%, 29.2% {
+    opacity: 0;
+    transform: scale(0) rotate(-18deg);
+  }
+  /* Initial clash spark right after flash clears */
+  29.3% {
+    opacity: 1;
+    transform: scale(0.28) rotate(-14deg);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  32% {
+    opacity: 1;
+    transform: scale(1.1) rotate(5deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  35.5% {
+    opacity: 1;
+    transform: scale(0) rotate(18deg);
+  }
+  35.6%, 51.3% {
+    opacity: 0;
+    transform: scale(0) rotate(-16deg);
+  }
+  /* Hit 1 burst */
+  51.4% {
+    opacity: 1;
+    transform: scale(0.28) rotate(-14deg);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  54% {
+    opacity: 1;
+    transform: scale(1.18) rotate(10deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(0) rotate(24deg);
+  }
+  58.1%, 69.3% {
+    opacity: 0;
+    transform: scale(0) rotate(16deg);
+  }
+  /* Hit 2 burst */
+  69.4% {
+    opacity: 1;
+    transform: scale(0.28) rotate(14deg);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  72.2% {
+    opacity: 1;
+    transform: scale(1.28) rotate(-8deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  76.5% {
+    opacity: 1;
+    transform: scale(0) rotate(-22deg);
+  }
+  76.6%, 100% {
+    opacity: 0;
+    transform: scale(0) rotate(-22deg);
+  }
+}
+
+/* Twin ink "whack" ticks bursting radially from the fists on each clash hit */
+@keyframes whackBurstA {
+  0%, 51.5% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0) rotate(8deg);
+  }
+  51.6% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(0.3) rotate(6deg);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  54.2% {
+    opacity: 1;
+    transform: translate3d(-12%, -12%, 0) scale(1.12) rotate(-6deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  57.8% {
+    opacity: 1;
+    transform: translate3d(-20%, -20%, 0) scale(0) rotate(-14deg);
+  }
+  57.9%, 69.5% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0) rotate(8deg);
+  }
+  69.6% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(0.3) rotate(6deg);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  72.4% {
+    opacity: 1;
+    transform: translate3d(-16%, -16%, 0) scale(1.22) rotate(-10deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  76.2% {
+    opacity: 1;
+    transform: translate3d(-24%, -24%, 0) scale(0) rotate(-18deg);
+  }
+  76.3%, 100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0) rotate(8deg);
+  }
+}
+
+@keyframes whackBurstB {
+  0%, 51.5% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0) rotate(-8deg);
+  }
+  51.6% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(0.3) rotate(-6deg);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  54.2% {
+    opacity: 1;
+    transform: translate3d(12%, -12%, 0) scale(1.12) rotate(6deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  57.8% {
+    opacity: 1;
+    transform: translate3d(20%, -20%, 0) scale(0) rotate(14deg);
+  }
+  57.9%, 69.5% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0) rotate(-8deg);
+  }
+  69.6% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(0.3) rotate(-6deg);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  72.4% {
+    opacity: 1;
+    transform: translate3d(16%, -16%, 0) scale(1.22) rotate(10deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  76.2% {
+    opacity: 1;
+    transform: translate3d(24%, -24%, 0) scale(0) rotate(18deg);
+  }
+  76.3%, 100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0) rotate(-8deg);
+  }
+}
+
+/* Instant hard-cut hidden completely behind the opaque white-gold flash */
+@keyframes crampedVis {
+  0%, 27.7% { opacity: 1; }
+  27.8%, 91.3% { opacity: 0; }
+  91.4%, 100% { opacity: 1; }
+}
+
+/* Squished horizontally inside the narrow glass, then shoving outward on BAM */
+@keyframes luffyShove {
+  0% { transform: translate3d(0, 0, 0) rotate(-2deg) scale(0.93, 1.07); }
+  5% { transform: translate3d(4%, -1.5%, 0) rotate(2deg) scale(0.9, 1.1); }
+  10% { transform: translate3d(-3%, 1.5%, 0) rotate(-4deg) scale(0.95, 1.05); }
+  15% { transform: translate3d(5%, -1%, 0) rotate(3deg) scale(0.89, 1.11); }
+  20% { transform: translate3d(2%, 1%, 0) rotate(-2deg) scale(0.92, 1.08); }
+  23.5% { transform: translate3d(7%, 0, 0) rotate(5deg) scale(0.87, 1.13); }
+  /* BAM shove left before flash */
+  27.5% { transform: translate3d(-34%, -4%, 0) rotate(-14deg) scale(1.1, 0.94); }
+  91.3% { transform: translate3d(-24%, 0, 0) rotate(-8deg) scale(1.04, 0.96); }
+  95.5% { transform: translate3d(5%, 0, 0) rotate(4deg) scale(0.89, 1.11); }
+  100% { transform: translate3d(0, 0, 0) rotate(-2deg) scale(0.93, 1.07); }
+}
+
+@keyframes reynardShove {
+  0% { transform: translate3d(0, 0, 0) rotate(2deg) scale(0.93, 1.07); }
+  5% { transform: translate3d(3%, 1.5%, 0) rotate(4deg) scale(0.95, 1.05); }
+  10% { transform: translate3d(-5%, -1.5%, 0) rotate(-3deg) scale(0.89, 1.11); }
+  15% { transform: translate3d(2%, 1%, 0) rotate(3deg) scale(0.94, 1.06); }
+  20% { transform: translate3d(-2%, -1%, 0) rotate(2deg) scale(0.92, 1.08); }
+  23.5% { transform: translate3d(-7%, 0, 0) rotate(-5deg) scale(0.87, 1.13); }
+  /* BAM shove right before flash */
+  27.5% { transform: translate3d(34%, -4%, 0) rotate(14deg) scale(1.1, 0.94); }
+  91.3% { transform: translate3d(24%, 0, 0) rotate(8deg) scale(1.04, 0.96); }
+  95.5% { transform: translate3d(-5%, 0, 0) rotate(-4deg) scale(0.89, 1.11); }
+  100% { transform: translate3d(0, 0, 0) rotate(2deg) scale(0.93, 1.07); }
+}
+
+/* Wincing while squished -> shouting on the shove -> wincing on return */
+@keyframes faceSwap {
+  0%, 17% { background-position: 66.6667% 0; }
+  18%, 31% { background-position: 33.3333% 0; }
+  32%, 100% { background-position: 66.6667% 0; }
+}
+
+/* Fully opaque strain marks & sweat drops while crushed, scale-pop away before flash */
+@keyframes strainPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+  6%, 16% {
+    opacity: 1;
+    transform: scale(1.05) rotate(2deg);
+  }
+  11%, 21% {
+    opacity: 1;
+    transform: scale(0.98) rotate(-2deg);
+  }
+  24% {
+    opacity: 1;
+    transform: scale(1.08) rotate(3deg);
+  }
+  26.5% {
+    opacity: 1;
+    transform: scale(0);
+  }
+  26.6%, 91.9% {
+    opacity: 0;
+    transform: scale(0);
+  }
+  92% {
+    opacity: 1;
+    transform: scale(0);
+  }
+  96% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes sweatJitterL {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  8%, 18% { transform: translate3d(-2px, -3px, 0) scale(1.08); }
+  13%, 23% { transform: translate3d(1px, 2px, 0) scale(0.94); }
+}
+
+@keyframes sweatJitterR {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  6%, 16% { transform: translate3d(2px, -3px, 0) scale(1.08); }
+  11%, 21% { transform: translate3d(-1px, 2px, 0) scale(0.94); }
+}
+
+/* ==========================================================================
+   Way-Out Keyframes (finish <= 590ms)
+   ========================================================================== */
+
+@keyframes fadeQuick {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes flyLeft {
+  0%, 14% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(-1.5%, -0.5%, 0) rotate(-0.4deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.85, 0.35);
+  }
+  85% {
+    opacity: 1;
+    transform: translate3d(-108%, -9%, 0) rotate(-4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-118%, -10%, 0) rotate(-5deg);
+  }
+}
+
+@keyframes flyRight {
+  0%, 14% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(1.5%, 0.5%, 0) rotate(0.4deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.85, 0.35);
+  }
+  85% {
+    opacity: 1;
+    transform: translate3d(108%, 9%, 0) rotate(4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(118%, 10%, 0) rotate(5deg);
+  }
+}
+
+@keyframes boltFlash {
+  0% {
+    opacity: 1;
+    transform: scaleX(0.5);
+  }
+  45% {
+    opacity: 1;
+    transform: scaleX(1.35);
+  }
+  99% {
+    opacity: 1;
+    transform: scaleX(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+@keyframes fadeOutReduced {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* ==========================================================================
+   Reduced Motion: static sideways phone + upright ghost + curved arrow, short fade out
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .sunburst,
+  .impactStar,
+  .arrowGroup,
+  .phoneRig,
+  .phone,
+  .world,
+  .wideArt,
+  .sparkBurst,
+  .whackTickA,
+  .whackTickB,
+  .swapFlash,
+  .cramped,
+  .headWrapL,
+  .headWrapR,
+  .headL,
+  .headR,
+  .strain,
+  .sweatL,
+  .sweatR {
+    animation: none;
+  }
+
+  .ghost {
+    display: block;
+  }
+
+  .impactStar,
+  .cramped,
+  .swapFlash,
+  .whackTickA,
+  .whackTickB {
+    opacity: 0;
+  }
+
+  .phone {
+    transform: rotate(-90deg);
+  }
+
+  .world {
+    transform: rotate(90deg);
+  }
+
+  .wideArt {
+    opacity: 1;
+  }
+
+  .sparkBurst {
+    opacity: 1;
+    transform: scale(0.94);
+  }
+
+  .arrowGroup {
+    opacity: 1;
+    transform: rotate(-4deg);
+  }
+
+  .back {
+    transition: none;
+  }
+
+  .root[data-leaving="true"] .split {
+    display: none;
+  }
+
+  .root[data-leaving="true"] .backdrop,
+  .root[data-leaving="true"] .inner {
+    animation: none;
+  }
+
+  .root[data-leaving="true"] {
+    animation: fadeOutReduced 260ms ease-out forwards;
+  }
+}

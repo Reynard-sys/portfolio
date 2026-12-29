@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { getDetailTier } from "@/lib/perfProfile";
 import { createAtmosphereState, createOcean, createSkyDome, sampleOceanWave } from "@/lib/render3d/atmosphere";
-import { createMerryMast } from "@/lib/render3d/goingMerry";
-import { DECK_HALF, DECK_BEAM, createMerryDeck, deckEdge } from "@/lib/render3d/merryDeck";
+import { DECK_BEAM, DECK_HALF, createFoxDeck } from "@/lib/render3d/foxDeck";
+import { RIG } from "@/lib/render3d/foxRig";
 import { createCinematicPipeline } from "@/lib/render3d/pipeline";
 import { ResourceTracker } from "./nakama-mockups/goingMerry3DKit";
 import type { RingView } from "./nakamaRing";
@@ -14,9 +14,9 @@ const CAMERA_Z = 10;
 const MAST_Z = -7;
 /** How far the mast stands above the ship in the hero, so there is headroom under the sail. */
 const RAISED = 0.5;
-const YARD = 8.4 + RAISED;
-const FOOT = 3.1 + RAISED;
-const SAIL_W = 9.3;
+const YARD = RIG.yard + RAISED;
+const FOOT = RIG.clew + RAISED;
+const MASTHEAD = RIG.top - RIG.yard;
 
 export interface Point {
   x: number;
@@ -27,15 +27,15 @@ export interface NakamaSea {
   resize: (view: RingView) => void;
   /** Draws one frame. Returns false until the first one is on screen. */
   draw: (frame: { dt: number; time: number; still: boolean; dark: boolean; lean: number; look: number }) => boolean;
-  /** Ends of the Merry's yard on the page, left then right, where the crew's lines are made fast. */
+  /** Ends of the ship's yard on the page, left then right, where the crew's lines are made fast. */
   yardarms: () => [Point, Point];
   dispose: () => void;
 }
 
-/** The Merry's deck, mast and mainsail under way on the open sea, seen by someone standing on board. */
+/** Reynard's fox ship under way on the open sea, seen by someone standing on board. */
 export function mountNakamaSea(
   host: HTMLElement,
-  opts: { dark: boolean; wide: boolean; onLost: () => void; onRestored: () => void }
+  opts: { dark: boolean; wide: boolean; onPainted: () => void; onLost: () => void; onRestored: () => void }
 ): NakamaSea | null {
   if (typeof window === "undefined" || !window.WebGLRenderingContext) return null;
   const tier = getDetailTier();
@@ -76,18 +76,8 @@ export function mountNakamaSea(
   scene.add(sea.mesh);
 
   const ship = new THREE.Group();
-  const deck = createMerryDeck(tracker);
-  const mast = createMerryMast(tracker, {
-    foot: -RAISED,
-    sheet: (s) => new THREE.Vector3(2.4, 0.9 - RAISED, s * deckEdge(MAST_Z + 2.4)),
-    shroud: (i, s) => {
-      const aft = -0.5 - i * 0.62;
-      return new THREE.Vector3(aft, 0.95 - RAISED, s * (deckEdge(MAST_Z + aft) + 0.05));
-    },
-  });
-  mast.group.position.set(0, RAISED, MAST_Z);
-  mast.group.rotation.y = -Math.PI / 2 + 0.12;
-  ship.add(deck.group, mast.group);
+  const deck = createFoxDeck(tracker, { mastZ: MAST_Z, raise: RAISED, onTextureReady: opts.onPainted });
+  ship.add(deck.group);
   scene.add(ship);
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x1d4a58, 0.7);
@@ -102,7 +92,8 @@ export function mountNakamaSea(
     camera,
     sky: sky.mesh,
     keyLight: key,
-    shadowRadius: 13,
+    // As in the hero: shadows of a swaying rig come and go
+    shadowRadius: 0,
     bloom: 0.16,
     vignette: 0.1,
     pixelFloor: tier === "low" ? 320_000 : tier === "medium" ? 520_000 : 700_000,
@@ -118,11 +109,7 @@ export function mountNakamaSea(
   let glance = 0;
   let shown = false;
   let size = { width: 1, height: 1 };
-  const tips = [-1, 1].map((s) => ({
-    local: new THREE.Vector3(0.24 + s * 0.96, 8.4, -s * 4.58),
-    at: { x: 0, y: 0 },
-    p: new THREE.Vector3(),
-  }));
+  const tips = [0, 1].map(() => ({ at: { x: 0, y: 0 }, p: new THREE.Vector3() }));
   let lost = false;
 
   const onContextLost = (e: Event) => {
@@ -141,10 +128,14 @@ export function mountNakamaSea(
   return {
     resize: ({ width, height, sail }) => {
       // Fit the mainsail into the gap the page leaves for it
-      const ppu = Math.min((sail.bottom - sail.top) / (YARD - FOOT), sail.maxWidth / SAIL_W);
+      const ppu = Math.min(
+        (sail.bottom - sail.top) / (YARD - FOOT),
+        sail.maxWidth / RIG.width,
+        // The masthead and its flag stay below the words, or the top of the section
+        (sail.bottom - sail.clear - 6) / (YARD - FOOT + MASTHEAD)
+      );
       const top = Math.max(sail.top, sail.bottom - ppu * (YARD - FOOT));
       const horizon = top + (YARD - EYE) * ppu;
-      mast.flag.visible = top - ppu * 2.6 > sail.clear;
       camera.aspect = width / height;
       camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(height / (2 * ppu * (CAMERA_Z - MAST_Z))));
       // Lens shift keeps the mast upright wherever it stands
@@ -179,8 +170,7 @@ export function mountNakamaSea(
       ship.position.y = wave.y * 0.5;
       ship.rotation.z = wave.roll * 0.45 + heel * 0.05;
       ship.rotation.x = wave.pitch * 0.4;
-      mast.update(time);
-      mast.setNight(dark);
+      deck.update(time);
       deck.setNight(dark, 1 + 0.07 * Math.sin(time * 7.3) * Math.sin(time * 3.1));
 
       // On board, so the view rides most of the ship's motion and the horizon does the tilting
@@ -191,8 +181,8 @@ export function mountNakamaSea(
 
       ship.updateMatrixWorld(true);
       camera.updateMatrixWorld();
-      for (const tip of tips) {
-        mast.group.localToWorld(tip.p.copy(tip.local)).project(camera);
+      for (const [i, tip] of tips.entries()) {
+        deck.yardarm(i, tip.p).project(camera);
         tip.at.x = ((tip.p.x + 1) / 2) * size.width;
         tip.at.y = ((1 - tip.p.y) / 2) * size.height;
       }

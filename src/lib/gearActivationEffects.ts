@@ -245,12 +245,12 @@ function drawGear2SteamPlume(
 
   const auraGrad = ctx.createLinearGradient(0, yBottom, 0, yTop);
   if (p.layer === "back") {
-    auraGrad.addColorStop(0, `rgba(244, 168, 196, ${(env * 0.46).toFixed(3)})`);
-    auraGrad.addColorStop(0.45, `rgba(205, 224, 252, ${(env * 0.38).toFixed(3)})`);
-    auraGrad.addColorStop(1, `rgba(240, 247, 255, ${(env * 0.16).toFixed(3)})`);
+    auraGrad.addColorStop(0, `rgba(255, 178, 142, ${(env * 0.46).toFixed(3)})`);
+    auraGrad.addColorStop(0.45, `rgba(255, 226, 206, ${(env * 0.38).toFixed(3)})`);
+    auraGrad.addColorStop(1, `rgba(255, 246, 238, ${(env * 0.16).toFixed(3)})`);
   } else {
-    auraGrad.addColorStop(0, `rgba(251, 164, 194, ${(env * 0.44).toFixed(3)})`);
-    auraGrad.addColorStop(0.55, `rgba(224, 236, 255, ${(env * 0.36).toFixed(3)})`);
+    auraGrad.addColorStop(0, `rgba(255, 170, 130, ${(env * 0.44).toFixed(3)})`);
+    auraGrad.addColorStop(0.55, `rgba(255, 234, 218, ${(env * 0.36).toFixed(3)})`);
     auraGrad.addColorStop(1, `rgba(255, 255, 255, ${(env * 0.18).toFixed(3)})`);
   }
   ctx.fillStyle = auraGrad;
@@ -259,7 +259,7 @@ function drawGear2SteamPlume(
   // Pass 2: Dense glowing white anime steam ribbon core
   traceSmoothRibbon(ctx, steamLeftX, steamLeftY, steamRightX, steamRightY, STEAM_STEPS + 1);
   const coreGrad = ctx.createLinearGradient(0, yBottom, 0, yTop);
-  coreGrad.addColorStop(0, `rgba(255, 242, 247, ${(env * 0.88).toFixed(3)})`);
+  coreGrad.addColorStop(0, `rgba(255, 244, 234, ${(env * 0.88).toFixed(3)})`);
   coreGrad.addColorStop(0.35, `rgba(255, 255, 255, ${(env * 0.95).toFixed(3)})`);
   coreGrad.addColorStop(0.78, `rgba(248, 252, 255, ${(env * 0.78).toFixed(3)})`);
   coreGrad.addColorStop(1, `rgba(255, 255, 255, ${(env * 0.24).toFixed(3)})`);
@@ -270,7 +270,7 @@ function drawGear2SteamPlume(
 
   if (p.layer !== "back") {
     ctx.shadowBlur = 0;
-    drawSteamFilament(ctx, 0.015, 0.94, 0.14, 0.166, "#ff607b", env * 0.42);
+    drawSteamFilament(ctx, 0.015, 0.94, 0.14, 0.166, "#f0693f", env * 0.42);
     drawSteamFilament(ctx, 0.065, 0.995, 0.89, 0.12, "#fff6df", env * 0.89);
 
     // Condensation rises along the two edges at slightly different speeds.
@@ -316,16 +316,16 @@ export function renderGear2SteamFrame(
       h * 0.5,
       Math.hypot(w, h) * 0.62
     );
-    vig.addColorStop(0, `rgba(255, 118, 152, ${(0.06 * heatEnv * pumpPulse).toFixed(3)})`);
-    vig.addColorStop(0.58, `rgba(244, 63, 94, ${(0.18 * heatEnv * pumpPulse).toFixed(3)})`);
-    vig.addColorStop(1, `rgba(225, 29, 72, ${(0.34 * heatEnv * pumpPulse).toFixed(3)})`);
+    vig.addColorStop(0, `rgba(255, 150, 104, ${(0.06 * heatEnv * pumpPulse).toFixed(3)})`);
+    vig.addColorStop(0.58, `rgba(236, 92, 52, ${(0.18 * heatEnv * pumpPulse).toFixed(3)})`);
+    vig.addColorStop(1, `rgba(205, 58, 28, ${(0.34 * heatEnv * pumpPulse).toFixed(3)})`);
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, w, h);
 
     const heat = ctx.createLinearGradient(0, 0, 0, h);
-    heat.addColorStop(0, "#ec254800");
-    heat.addColorStop(0.63, "#fa14351f");
-    heat.addColorStop(1, "#ff385ab5");
+    heat.addColorStop(0, "#e0502600");
+    heat.addColorStop(0.63, "#ee54241f");
+    heat.addColorStop(1, "#f2643ab5");
     ctx.save();
     ctx.globalAlpha = heatIn * heatOut;
     ctx.fillStyle = heat;
@@ -347,7 +347,7 @@ export function renderGear2SteamFrame(
   if (bankEnv > 0.008) {
     const bankLift = smoothstep(0.45, 0.92, progress) * h * 0.34;
     const bankGrad = ctx.createLinearGradient(0, h + 10 - bankLift, 0, h * 0.52 - bankLift);
-    bankGrad.addColorStop(0, `rgba(255, 245, 248, ${(0.76 * bankEnv).toFixed(3)})`);
+    bankGrad.addColorStop(0, `rgba(255, 246, 238, ${(0.76 * bankEnv).toFixed(3)})`);
     bankGrad.addColorStop(0.42, `rgba(255, 255, 255, ${(0.44 * bankEnv).toFixed(3)})`);
     bankGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
     ctx.fillStyle = bankGrad;
@@ -367,7 +367,7 @@ export function renderGear2SteamFrame(
 
       const rg = ctx.createRadialGradient(dx, dy, rad * 0.1, dx, dy, rad);
       rg.addColorStop(0, `rgba(255, 255, 255, ${(0.68 * domeFade).toFixed(3)})`);
-      rg.addColorStop(0.62, `rgba(255, 232, 240, ${(0.32 * domeFade).toFixed(3)})`);
+      rg.addColorStop(0.62, `rgba(255, 236, 222, ${(0.32 * domeFade).toFixed(3)})`);
       rg.addColorStop(1, "rgba(255, 255, 255, 0)");
       ctx.fillStyle = rg;
       ctx.beginPath();
@@ -406,7 +406,7 @@ export function renderGear2SteamFrame(
       ctx.quadraticCurveTo(x + sway, yHead + len * 0.5, x - sway * 0.4, yHead);
       ctx.strokeStyle =
         k % 3 === 0
-          ? `rgba(255, 180, 204, ${(0.52 * wispEnv).toFixed(3)})`
+          ? `rgba(255, 190, 156, ${(0.52 * wispEnv).toFixed(3)})`
           : `rgba(255, 255, 255, ${(0.64 * wispEnv).toFixed(3)})`;
       ctx.lineWidth = k % 2 === 0 ? 3.2 : 1.8;
       ctx.stroke();
@@ -1145,9 +1145,9 @@ function drawG4BurstSteamPuff(
     if (!c) return;
     const g = c.createRadialGradient(64, 64, 3.2, 64, 64, 64);
     g.addColorStop(0, "rgba(255, 255, 255, 0.78)");
-    g.addColorStop(0.48, "rgba(232, 234, 252, 0.44)");
-    g.addColorStop(0.8, "rgba(196, 198, 236, 0.14)");
-    g.addColorStop(1, "rgba(196, 198, 236, 0)");
+    g.addColorStop(0.48, "rgba(250, 238, 228, 0.44)");
+    g.addColorStop(0.8, "rgba(226, 200, 184, 0.14)");
+    g.addColorStop(1, "rgba(226, 200, 184, 0)");
     c.fillStyle = g;
     c.fillRect(0, 0, 128, 128);
     g4Puff = puff;
@@ -1193,8 +1193,8 @@ function drawG4RisingSteamWisp(
   const grad = ctx.createLinearGradient(0, y0, 0, y0 - height);
   grad.addColorStop(0, `rgba(255, 255, 255, ${(0.04 * alpha).toFixed(3)})`);
   grad.addColorStop(0.28, `rgba(255, 255, 255, ${(0.58 * alpha).toFixed(3)})`);
-  grad.addColorStop(0.72, `rgba(230, 234, 248, ${(0.34 * alpha).toFixed(3)})`);
-  grad.addColorStop(1, "rgba(230, 234, 248, 0)");
+  grad.addColorStop(0.72, `rgba(246, 234, 224, ${(0.34 * alpha).toFixed(3)})`);
+  grad.addColorStop(1, "rgba(246, 234, 224, 0)");
   ctx.fillStyle = grad;
   ctx.fill();
 }
@@ -1290,9 +1290,9 @@ export function renderGear4TransformationFrame(
       Math.hypot(w, h) * 0.68
     );
     // Rich translucent royal-violet center -> deeper Haki indigo edges
-    vig.addColorStop(0, `rgba(94, 68, 196, ${(0.52 * backdropEnv).toFixed(3)})`);
-    vig.addColorStop(0.55, `rgba(72, 50, 166, ${(0.64 * backdropEnv).toFixed(3)})`);
-    vig.addColorStop(1, `rgba(42, 26, 112, ${(0.76 * backdropEnv).toFixed(3)})`);
+    vig.addColorStop(0, `rgba(132, 40, 22, ${(0.52 * backdropEnv).toFixed(3)})`);
+    vig.addColorStop(0.55, `rgba(74, 20, 13, ${(0.64 * backdropEnv).toFixed(3)})`);
+    vig.addColorStop(1, `rgba(24, 8, 7, ${(0.76 * backdropEnv).toFixed(3)})`);
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, w, h);
   }
@@ -1301,7 +1301,7 @@ export function renderGear4TransformationFrame(
   // Darken the violet underlay to separate it from the light smoke.
   ctx.save();
   ctx.globalAlpha = backdropEnv * (0.67 + portrait * 0.19);
-  ctx.fillStyle = "#1b1232";
+  ctx.fillStyle = "#1a0d0c";
   ctx.fillRect(0, 0, w, h);
   ctx.restore();
 
@@ -1456,7 +1456,7 @@ export function renderGear4TransformationFrame(
     if (lockPulse > 0.06) {
       glowCtx.save();
       glowCtx.globalAlpha = lockPulse * 0.55;
-      glowCtx.shadowColor = "rgba(239, 68, 68, 0.95)";
+      glowCtx.shadowColor = "rgba(226, 74, 40, 0.95)";
       glowCtx.shadowBlur = Math.max(14, minDim * 0.04) * maskScale;
       glowCtx.drawImage(bloomCanvas, 0, 0);
       glowCtx.restore();
@@ -1484,7 +1484,7 @@ export function renderGear4TransformationFrame(
     // compositing underneath the smoke before applying the shared fade.
     bctx.save();
     bctx.globalCompositeOperation = "source-in";
-    bctx.fillStyle = "#130d27";
+    bctx.fillStyle = "#140807";
     bctx.fillRect(0, 0, lowW, lowH);
     bctx.restore();
     sctx.save();
@@ -1578,7 +1578,7 @@ export function renderGear4TransformationFrame(
         ctx.fillStyle =
           i % 2 === 0
             ? `rgba(255, 255, 255, ${(0.52 * beamEnv).toFixed(3)})`
-            : `rgba(232, 234, 255, ${(0.34 * beamEnv).toFixed(3)})`;
+            : `rgba(255, 236, 222, ${(0.34 * beamEnv).toFixed(3)})`;
         ctx.fill();
       }
       ctx.restore();

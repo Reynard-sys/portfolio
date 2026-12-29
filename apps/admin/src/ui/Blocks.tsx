@@ -7,7 +7,7 @@ import type { Attributes } from "~/lib/shapes";
 import { Button, Sheet } from "./bits";
 import { FieldInput } from "./Fields";
 
-type Part = Pick<Field, "key" | "label" | "kind" | "note">;
+type Part = Pick<Field, "key" | "label" | "kind" | "note" | "max">;
 interface BlockForm {
   name: string;
   blank: Attributes;
@@ -22,9 +22,9 @@ const BLOCKS: Record<string, BlockForm> = {
   text: { name: "Heading and text", blank: { heading: "", body: "" }, fields: [t("heading", "Heading"), long("body", "Text")] },
   timeline: { name: "Timeline", blank: { entries: [] }, rows: { key: "entries", one: "entry", blank: { label: "", title: "", body: "" }, fields: [t("label", "When"), t("title", "Title"), long("body", "What happened")] } },
   tags: { name: "Tag groups", blank: { groups: [] }, rows: { key: "groups", one: "group", blank: { name: "", tags: [] }, fields: [t("name", "Group name"), { key: "tags", label: "Tags", kind: "tags" }] } },
-  roles: { name: "Role cards", blank: { roles: [] }, rows: { key: "roles", one: "role", blank: { title: "", character: "", body: "", accent: "#0284c7" }, fields: [t("title", "Role"), t("character", "Character", "Like Zoro · Swordsman"), long("body", "What you do"), { key: "accent", label: "Color", kind: "color" }] } },
+  roles: { name: "Role cards", blank: { roles: [] }, rows: { key: "roles", one: "role", blank: { title: "", character: "", body: "", accent: "#0284c7" }, fields: [t("title", "Role"), t("character", "Focus", "Like Backend & Data"), long("body", "What you do"), { key: "accent", label: "Color", kind: "color" }] } },
   photos: { name: "Photos", blank: { pictures: [] }, fields: [{ key: "pictures", label: "Photos", kind: "pictures" }] },
-  progress: { name: "Progress list", blank: { entries: [] }, rows: { key: "entries", one: "entry", blank: { title: "", percent: 0, target: "" }, fields: [t("title", "Title"), { key: "percent", label: "Percent done", kind: "number" }, t("target", "Target date")] } },
+  progress: { name: "Progress list", blank: { entries: [] }, rows: { key: "entries", one: "entry", blank: { title: "", percent: 0, target: "" }, fields: [t("title", "Title"), { key: "percent", label: "Percent done", kind: "number", max: 100 }, t("target", "Target date")] } },
   facts: { name: "Facts", blank: { facts: [] }, rows: { key: "facts", one: "fact", blank: { label: "", value: "" }, fields: [t("label", "Label"), t("value", "Value")] } },
   now: {
     name: "Now",

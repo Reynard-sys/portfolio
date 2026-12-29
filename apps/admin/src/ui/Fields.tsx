@@ -6,7 +6,7 @@ import { CrewFlag } from "@/components/portfolio/CrewFlag";
 import { SEA_ISLANDS } from "@/components/portfolio/seaChartIslands";
 import { PIRATE_FLAGS } from "@content/types";
 import { pickIsland } from "~/lib/events";
-import { list, text, titleOf, type Field, type Place } from "~/lib/forms";
+import { ended, list, text, titleOf, type Field, type Place } from "~/lib/forms";
 import type { Attributes, ItemKind, Picture } from "~/lib/shapes";
 import { entries, useStore } from "~/lib/store";
 import { fromInput, toInput } from "~/lib/when";
@@ -72,16 +72,22 @@ export function FieldInput({ field, place, item, set, folder, title }: Props) {
         </div>
       );
     }
-    case "choice":
+    case "choice": {
+      const cur = text(value);
+      const opts = field.options ?? [];
+      const known = !field.labels || opts.includes(cur);
+      const items = field.labels ? opts : [...new Set([...opts, cur])].filter(Boolean);
       return (
         <div>
           {label}
-          <select {...input} value={text(value)} onChange={(e) => change(e.target.value)}>
-            {[...new Set([...(field.options ?? []), text(value)])].filter(Boolean).map((o) => <option key={o}>{o}</option>)}
+          <select {...input} value={known ? cur : ""} onChange={(e) => e.target.value && change(e.target.value)}>
+            {!known && <option value="" disabled>Choose…</option>}
+            {items.map((o) => <option key={o} value={o}>{field.labels?.[o] ?? o}</option>)}
           </select>
           {hint}
         </div>
       );
+    }
     case "suggest":
       return (
         <div>
@@ -97,6 +103,14 @@ export function FieldInput({ field, place, item, set, folder, title }: Props) {
         <div>
           {label}
           <Pick kind={field.kind} value={text(value)} skip={field.kind === "goal" ? (goal) => goal.claimed === true : undefined} input={input} onChange={change} />
+          {hint}
+        </div>
+      );
+    case "event":
+      return (
+        <div>
+          {label}
+          <Pick kind="event" value={list(value)[0] ?? ""} skip={(e) => !ended(e)} input={input} onChange={(picked) => change(picked ? [picked] : [])} />
           {hint}
         </div>
       );
@@ -183,23 +197,36 @@ export function FieldInput({ field, place, item, set, folder, title }: Props) {
           </div>
         </div>
       );
-    case "color":
+    case "color": {
+      const palette = field.options ?? COLORS;
       return (
         <fieldset>
           <legend className="font-bold">{field.label}</legend>
           <div className="mt-1.5 flex flex-wrap gap-2.5">
-            {[...new Set([...COLORS, text(value).toLowerCase()])].filter(Boolean).map((c) => (
+            {[...new Set([...palette, text(value).toLowerCase()])].filter(Boolean).map((c) => (
               <button key={c} type="button" aria-label={c} aria-pressed={text(value).toLowerCase() === c} onClick={() => change(c)} className={`press size-12 rounded-xl border-2 ${text(value).toLowerCase() === c ? "border-ink ring-2 ring-accent" : "border-line"}`} style={{ backgroundColor: c }} />
             ))}
-            <input type="color" aria-label="Another color" value={/^#[0-9a-f]{6}$/i.test(text(value)) ? text(value) : "#6d28d9"} onChange={(e) => change(e.target.value)} className="size-12 rounded-xl border-2 border-line bg-surface p-1.5" />
+            <input type="color" aria-label="Another color" value={/^#[0-9a-f]{6}$/i.test(text(value)) ? text(value) : palette[0]} onChange={(e) => change(e.target.value)} className="size-12 rounded-xl border-2 border-line bg-surface p-1.5" />
           </div>
         </fieldset>
       );
+    }
     default:
       return (
         <div>
           {label}
-          <input {...input} type={field.kind} min={field.kind === "number" ? 0 : undefined} value={text(value)} onChange={(e) => change(field.kind === "number" ? Number(e.target.value) : e.target.value)} />
+          <input
+            {...input}
+            type={field.kind}
+            min={field.kind === "number" ? 0 : undefined}
+            max={field.kind === "number" ? field.max : undefined}
+            value={text(value)}
+            onChange={(e) => {
+              if (field.kind !== "number") return change(e.target.value);
+              const n = Number(e.target.value);
+              change(field.max !== undefined ? Math.min(field.max, Math.max(0, n)) : n);
+            }}
+          />
           {hint}
         </div>
       );

@@ -4,16 +4,16 @@
 .deep,
 .reader {
   --plank: #fff8e7;
-  --plank-ink: #1b1136;
+  --plank-ink: #2a1a0a;
   --plank-line: #3b1f0e;
-  --plank-on: #6d28d9;
-  --plank-on-ink: #ffffff;
+  --plank-on: #8a2413;
+  --plank-on-ink: #fff4dd;
 }
 :global([data-theme="blackbeard"]) :is(.stage, .deep, .reader) {
   --plank: #1e150e;
   --plank-ink: #faf2e1;
   --plank-line: #8c6239;
-  --plank-on: #f59e0b;
+  --plank-on: #e0a03a;
   --plank-on-ink: #1a0e06;
 }
 
@@ -187,7 +187,7 @@
   border: 2.5px solid var(--plank-line);
   border-radius: 12px;
   background: var(--plank);
-  box-shadow: 3px 4px 0 rgba(20, 8, 2, 0.5);
+  box-shadow: inset 0 1.5px 0 rgba(255, 236, 205, 0.35), 0 10px 14px -7px rgba(20, 8, 2, 0.8);
   color: var(--plank-ink);
   font-family: var(--font-display);
   font-size: 15px;
@@ -766,14 +766,14 @@
   justify-content: center;
   gap: 8px;
   margin-top: 14px;
-  border: 2.5px solid #1b1136;
-  border-radius: 12px;
-  background: #6d28d9;
-  color: #fff;
+  border: 2.5px solid #3b1f0e;
+  border-radius: 8px;
+  background: #8a2413;
+  color: #fff4dd;
   font-family: var(--font-display);
   font-size: 16px;
   font-weight: 800;
-  box-shadow: 3px 3px 0 #1b1136;
+  box-shadow: 0 10px 14px -7px rgba(42, 26, 10, 0.7);
 }
 .view svg {
   width: 18px;

@@ -4,8 +4,6 @@ import { useContent } from "./ContentProvider";
 /** The built-in wording of the parts that are always on the site. The admin app edits these by key and field. */
 export const WORDING = {
   hero: {
-    headline: "Full-stack & AI systems engineer.",
-    highlight: "Full-stack, AI",
     name: "Reynard John Rabanal",
     intro: "a software engineer based in Manila. I build web and mobile apps, AI agents, and data tools that solve everyday business problems.",
     // Addresses of Rey's own portraits. Blank keeps the built-in one.

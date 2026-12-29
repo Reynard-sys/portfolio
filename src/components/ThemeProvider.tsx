@@ -263,3 +263,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 export function useTheme(): ThemeContextValue {
   return useContext(ThemeContext);
 }
+
+const noop = () => {};
+
+/** Fixed theme with no storage or document writes, for admin previews. */
+export function StillTheme({ theme, children }: { theme: ThemeMode; children: React.ReactNode }) {
+  const value = useMemo<ThemeContextValue>(() => ({ theme, setTheme: noop, toggleTheme: noop }), [theme]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}

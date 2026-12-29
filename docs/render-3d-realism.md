@@ -31,6 +31,10 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 | `src/lib/render3d/atmosphere.ts` | Sky dome, ocean and their colour moods |
 | `src/lib/render3d/shapes.ts` | Cliffs and clouds |
 | `src/lib/render3d/goingMerry.ts` | The Going Merry |
+| `src/lib/render3d/reynardShip.ts` | Reynard's fox ship, for the hero, the footer and the page crossing (`deckView`): puts the parts below together. `king/view/ship-reynard.ts` builds the boss ship of King of the Seas from the same parts |
+| `src/lib/render3d/foxLines.ts` | The fox ship's paint, hull lines and deck heights, which every part measures from |
+| `src/lib/render3d/foxHull.ts`, `foxCabin.ts`, `foxRig.ts`, `foxFigure.ts` | Her hull and decks, cabin, mast and sail, and the fox with its tails |
+| `src/lib/render3d/sculpt.ts` | Carves the fox: blends soft shapes into one skin and cuts the markings into it |
 | `src/lib/render3d/wano.ts` | Wano scenery: torii, pagodas, cherry trees, Fuji, Onigashima, lanterns, petals |
 | `src/components/portfolio/WanoArcadeStage.tsx`, `wanoArcadeScene.ts` | Loads the arcade scene, and the scene itself: poster ring, camera, touch |
 | `src/components/portfolio/HeroSeaStage.tsx` | Loads and unloads the hero scene |
@@ -39,7 +43,7 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 | `src/components/portfolio/TreasureVault.tsx`, `treasureChestScene.ts` | Certificates in the chest: opening, closing, spinning and the full-screen dive |
 | `src/lib/render3d/knockUpStream.ts` | The Knock-Up Stream: column, spray and mist, all animated on the GPU |
 | `src/components/portfolio/CommentsSection.tsx`, `CommentStream.tsx`, `commentHelix.ts`, `commentsSeaScene.ts` | Comments for Me: the section, its motion and touch, the maths that places each note, and the sea behind them |
-| `src/lib/render3d/merryDeck.ts` | The Merry's foredeck: planks, rails, rope and lanterns, for scenes that stand on board |
+| `src/lib/render3d/foxDeck.ts` | Reynard's ship at walking scale, looking aft: planks, rails, rig and tails, for scenes that stand on board |
 | `src/components/portfolio/GoingMerryNakamaSection.tsx`, `nakamaRing.ts`, `nakamaSeaScene.ts` | Sail With My Nakama: the section, its motion and touch, the maths that hangs each sail around the mast, and the deck and sea behind them |
 | `src/components/portfolio/PoneglyphHall.tsx`, `poneglyphHallLayout.ts`, `poneglyphHallScene.ts`, `poneglyphAudio.ts` | The buried hall behind "See all events": the view, its motion and touch, the maths that seats every stone, the temple itself, and its sounds |
 | `src/components/portfolio/CrewFlag.tsx` | Each friend's own Jolly Roger, dressed for their craft |
@@ -85,7 +89,7 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 3. The layout's empty `.frame` element decides the size and place of the front note.
 
 ### Nakama sails
-1. Friends' sails are page elements. `nakamaRing.ts` places them; the scene only fits the Merry's mainsail into `view.sail`.
+1. Friends' sails are page elements. `nakamaRing.ts` places them; the scene only fits the ship's mainsail into `view.sail`.
 2. The ropes are SVG paths drawn each frame from `yardarms()`, which gives the ends of the 3D yard in page pixels. Without WebGL there is no yard, so no ropes.
 3. A new `previewStyle` needs an entry in `MARKS` in `CrewFlag.tsx`, or the friend gets the default goggles.
 
@@ -95,6 +99,16 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 3. On the way down, each stone on the page is swapped for a 3D one with the same rectangle. The page shows the first `IN_THE_GLADE` events, and the hall shows all of them.
 4. The scene draws only while something moves. Never add an idle loop.
 5. Without WebGL the hall is a plain list of every event. With reduced motion it opens without the descent.
+
+## Coup de Burst (Voyage)
+
+The ship has no turbo, so the fox breaks wind. `coupDeBurstScene.ts` is the 3D shot, `CoupDeBurst.tsx` runs the clock and the painted version for phones, `foxGas.ts` makes the haunches and the gas, and `tootAudio.ts` the sound (only with the site's sound on).
+
+1. Every beat lives in `coupDeBurstTiming.ts`. The scene and the sound read the same numbers, so change them there.
+2. The landing ends on the ship already on the page. The element marked `data-landfall` gives the place, size and heading, and `CHART_VIEW` in `seaChartShip.ts` is the framing both cameras share. Change one framing and the two ships no longer line up.
+3. The splash is what reveals the page: the canvas is cut open inside the foam ring, with no fade. The renderer therefore needs `alpha: true`, and the overlay loses its background from `data-open` on.
+4. At the hit, `touchdown` is sent to the `data-landfall` element, and the chart answers with its own splash.
+5. The gas is worked out from the time alone, with no state between frames, so any moment can be drawn on its own.
 
 ## Performance
 

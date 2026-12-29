@@ -20,13 +20,13 @@ import {
   Github,
   MapPin,
   Maximize2,
-  Sparkles,
   Terminal,
   Trophy,
 } from "lucide-react";
 import { saveData, whenIdle } from "@/lib/calm";
 import { useContent } from "@/lib/content/ContentProvider";
 import { bold, useWording } from "@/lib/content/wording";
+import { DenDenLetter, EMPTY_DRAFT } from "./DenDenLetter";
 import { logbookSpreads } from "./logbookPages";
 import { ProjectMark } from "./ProjectMark";
 import {
@@ -51,7 +51,7 @@ import {
   type PortfolioEvent,
   type PortfolioProject,
 } from "./portfolioData";
-import { fireArmamentClang, fireGear5Pop } from "./sakugaHelpers";
+import { fireGear5Pop } from "./sakugaHelpers";
 
 const BountyWall = dynamic(
   () => import("./BountyWall").then((m) => m.BountyWall),
@@ -94,7 +94,6 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
   obsBurstKey,
   onSelectProject,
   onHoverReadout,
-  onActionBurst,
   titleAs: Title = "h2",
 }: {
   sectionId: string;
@@ -104,12 +103,8 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
   observationOn: boolean;
   armamentOn: boolean;
   obsBurstKey: number;
-  onSelectProject: (p: PortfolioProject) => void;
+  onSelectProject: (p: PortfolioProject, from?: Element | null) => void;
   onHoverReadout?: (text: string) => void;
-  onActionBurst?: (
-    el: Element | null,
-    variant?: "armament" | "dawn" | "eclipse" | "observation"
-  ) => void;
 }) {
   const [filter, setFilter] = useState<BoardFilter>("All");
   const [wallOpen, setWallOpen] = useState(false);
@@ -156,7 +151,6 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
         obsBurstKey={obsBurstKey}
         onSelectProject={onSelectProject}
         onHoverReadout={onHoverReadout}
-        onActionBurst={onActionBurst}
       />
     ),
     [
@@ -166,7 +160,6 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
       obsBurstKey,
       onSelectProject,
       onHoverReadout,
-      onActionBurst,
     ]
   );
 
@@ -215,11 +208,11 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
                 className={`rubber-pill cursor-pointer rounded-lg border-2 px-3 py-1.5 font-mono text-xs font-extrabold transition ${
                   active
                     ? isDark
-                      ? "border-[#1E1006] bg-[#F59E0B] text-[#1A0E06] shadow-[3px_3px_0_rgba(0,0,0,0.65)]"
-                      : "border-[#1B1136] bg-[#6D28D9] text-white shadow-[3px_3px_0_#1B1136]"
+                      ? "border-[#1E1006] bg-[#E0A03A] text-[#1A0E06]"
+                      : "border-[#3B1F0E] bg-[#8a2413] text-[#FFF4DD]"
                     : isDark
-                      ? "border-[#8C6239] bg-[#1E150E] text-[#FAF2E1] hover:border-[#F59E0B]"
-                      : "border-[#3B1F0E]/60 bg-[#FFF8E7] text-[#1B1136] hover:bg-white"
+                      ? "border-[#8C6239] bg-[#1E150E] text-[#FAF2E1] hover:border-[#E0A03A]"
+                      : "border-[#3B1F0E]/60 bg-[#FFF8E7] text-[#2A1A0A] hover:bg-white"
                 }`}
               >
                 {opt}
@@ -286,10 +279,10 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
                 type="button"
                 aria-haspopup="dialog"
                 onClick={() => setWallOpen(true)}
-                className={`rubber-pill inline-flex cursor-pointer items-center gap-2 rounded-xl border-[3px] px-6 py-2.5 font-display text-sm font-extrabold uppercase tracking-wide shadow-[4px_4px_0_rgba(27,17,54,0.35)] transition ${
+                className={`rubber-pill inline-flex cursor-pointer items-center gap-2 rounded-xl border-[3px] px-6 py-2.5 font-display text-sm font-extrabold uppercase tracking-wide shadow-[0_10px_14px_-7px_rgba(34,18,6,0.7)] transition ${
                   isDark
-                    ? "border-[#D49B38] bg-[#221912] text-[#FAF2E1] shadow-[4px_4px_0_rgba(0,0,0,0.65)] hover:bg-[#F59E0B] hover:text-[#1A0E06]"
-                    : "border-[#3B1F0E] bg-[#FFF8E7] text-[#1B1136] hover:bg-[#6D28D9] hover:text-white"
+                    ? "border-[#D49B38] bg-[#221912] text-[#FAF2E1] hover:bg-[#E0A03A] hover:text-[#1A0E06]"
+                    : "border-[#3B1F0E] bg-[#FFF8E7] text-[#2A1A0A] hover:bg-[#8a2413] hover:text-[#FFF4DD]"
                 }`}
               >
                 <span className="md:hidden">See all {sortedProjects.length} posters</span>
@@ -325,7 +318,6 @@ export const ProjectPosterItem = memo(function ProjectPosterItem({
   obsBurstKey,
   onSelectProject,
   onHoverReadout,
-  onActionBurst,
 }: {
   project: PortfolioProject;
   index: number;
@@ -334,12 +326,8 @@ export const ProjectPosterItem = memo(function ProjectPosterItem({
   observationOn: boolean;
   armamentOn: boolean;
   obsBurstKey: number;
-  onSelectProject: (p: PortfolioProject) => void;
+  onSelectProject: (p: PortfolioProject, from?: Element | null) => void;
   onHoverReadout?: (text: string) => void;
-  onActionBurst?: (
-    el: Element | null,
-    variant?: "armament" | "dawn" | "eclipse" | "observation"
-  ) => void;
 }) {
   const tilt = POSTER_TILTS[index % POSTER_TILTS.length];
   const pinStyle = featured ? "wax" : PIN_STYLES[index % PIN_STYLES.length];
@@ -481,21 +469,7 @@ export const ProjectPosterItem = memo(function ProjectPosterItem({
           }
           onMouseLeave={() => onHoverReadout?.("OBSERVATION · X-RAY INVERT")}
           onClick={(e) => {
-            const cardEl = e.currentTarget.closest("[data-dominion]") ?? e.currentTarget;
-            if (armamentOn) {
-              fireArmamentClang(cardEl, "BUSOSHOKU KOKA!");
-            }
-            onActionBurst?.(
-              cardEl,
-              armamentOn
-                ? "armament"
-                : observationOn
-                  ? "observation"
-                  : isDark
-                    ? "eclipse"
-                    : "dawn"
-            );
-            onSelectProject(project);
+            onSelectProject(project, e.currentTarget.closest("[data-dominion]"));
           }}
           className={`tap inline-flex cursor-pointer items-center gap-1.5 font-mono text-xs font-extrabold hover:underline ${
             armamentOn
@@ -652,12 +626,8 @@ interface InscriptionProps {
   armamentOn: boolean;
   observationOn: boolean;
   onSelectEvent: (ev: PortfolioEvent) => void;
-  onSelectProject: (project: PortfolioProject) => void;
+  onSelectProject: (project: PortfolioProject, from?: Element | null) => void;
   onHoverReadout?: (text: string) => void;
-  onActionBurst?: (
-    el: Element | null,
-    variant?: "armament" | "dawn" | "eclipse" | "observation"
-  ) => void;
 }
 
 /** What a stone says about its event, on the page and in the hall below it. */
@@ -670,7 +640,6 @@ const EventInscription = memo(function EventInscription({
   onSelectEvent,
   onSelectProject,
   onHoverReadout,
-  onActionBurst,
 }: InscriptionProps) {
   return (
     <>
@@ -723,24 +692,7 @@ const EventInscription = memo(function EventInscription({
             onHoverReadout?.(`${ev.title} · ${ev.placement}`)
           }
           onMouseLeave={() => onHoverReadout?.("OBSERVATION · X-RAY INVERT")}
-          onClick={(e) => {
-            const cardEl =
-              e.currentTarget.closest("[data-dominion], [data-plate]") ?? e.currentTarget;
-            if (armamentOn) {
-              fireArmamentClang(cardEl, "BUSOSHOKU KOKA!");
-            }
-            onActionBurst?.(
-              cardEl,
-              armamentOn
-                ? "armament"
-                : observationOn
-                  ? "observation"
-                  : isDark
-                    ? "eclipse"
-                    : "dawn"
-            );
-            onSelectEvent(ev);
-          }}
+          onClick={() => onSelectEvent(ev)}
           className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 font-mono text-[13px] font-extrabold text-[#F59E0B] hover:underline"
         >
           View Details <ArrowUpRight className="h-3.5 w-3.5" />
@@ -799,7 +751,6 @@ export const PoneglyphEventsSection = memo(
     onSelectEvent,
     onSelectProject,
     onHoverReadout,
-    onActionBurst,
     onAhead,
   }: {
     sectionId: string;
@@ -810,12 +761,8 @@ export const PoneglyphEventsSection = memo(
     obsBurstKey?: number;
     soundOn?: boolean;
     onSelectEvent: (ev: PortfolioEvent) => void;
-    onSelectProject: (project: PortfolioProject) => void;
+    onSelectProject: (project: PortfolioProject, from?: Element | null) => void;
     onHoverReadout?: (text: string) => void;
-    onActionBurst?: (
-      el: Element | null,
-      variant?: "armament" | "dawn" | "eclipse" | "observation"
-    ) => void;
     /** Leaves for the events still to come. */
     onAhead?: () => void;
   }) {
@@ -875,7 +822,7 @@ export const PoneglyphEventsSection = memo(
       <div className="voyage-content mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <RubberScrollReveal direction="left">
           <div data-dominion="" className="op-desk-note rubber-card gear-reactive-frame power-frame mb-10 flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7">
-            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 lg:text-4xl">
+            <h2 className="font-wanted text-2xl leading-tight font-extrabold tracking-[0.02em] text-ink sm:shrink-0 sm:text-3xl lg:text-[34px]">
               {words.heading}
             </h2>
             <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
@@ -906,7 +853,6 @@ export const PoneglyphEventsSection = memo(
                 onSelectEvent={onSelectEvent}
                 onSelectProject={onSelectProject}
                 onHoverReadout={onHoverReadout}
-                onActionBurst={onActionBurst}
               />
               </div>
             </RubberScrollReveal>
@@ -953,8 +899,7 @@ export const PoneglyphEventsSection = memo(
     prev.onAhead === next.onAhead &&
     prev.onSelectEvent === next.onSelectEvent &&
     prev.onSelectProject === next.onSelectProject &&
-    prev.onHoverReadout === next.onHoverReadout &&
-    prev.onActionBurst === next.onActionBurst
+    prev.onHoverReadout === next.onHoverReadout
 );
 
 /* ============================================================================
@@ -968,31 +913,15 @@ export const MarineWarrantsCertsSection = memo(function MarineWarrantsCertsSecti
   armamentOn = false,
   observationOn = false,
   onHoverReadout,
-  onActionBurst,
 }: {
   sectionId: string;
   isDark: boolean;
   armamentOn?: boolean;
   observationOn?: boolean;
   onHoverReadout?: (text: string) => void;
-  onActionBurst?: (
-    el: Element | null,
-    variant?: "armament" | "dawn" | "eclipse" | "observation"
-  ) => void;
 }) {
   const { certificates } = useContent();
   const words = useWording("certificates");
-  const handlePicked = useCallback(
-    (el: HTMLElement) => {
-      const sheet = el.querySelector("[data-dominion]") ?? el;
-      if (armamentOn) fireArmamentClang(sheet, "VERIFIED · KOKA!");
-      onActionBurst?.(
-        sheet,
-        armamentOn ? "armament" : observationOn ? "observation" : isDark ? "eclipse" : "dawn"
-      );
-    },
-    [armamentOn, observationOn, isDark, onActionBurst]
-  );
 
   return (
     <section id={sectionId} className="op-scene-section op-vault-section relative isolate">
@@ -1000,7 +929,7 @@ export const MarineWarrantsCertsSection = memo(function MarineWarrantsCertsSecti
       <div className="voyage-content mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <RubberScrollReveal direction="up">
           <div data-dominion="" className="op-desk-note rubber-card gear-reactive-frame power-frame flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7">
-            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 lg:text-4xl">
+            <h2 className="font-wanted text-2xl leading-tight font-extrabold tracking-[0.02em] text-ink sm:shrink-0 sm:text-3xl lg:text-[34px]">
               {words.heading}
             </h2>
             <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
@@ -1015,7 +944,6 @@ export const MarineWarrantsCertsSection = memo(function MarineWarrantsCertsSecti
         armamentOn={armamentOn}
         observationOn={observationOn}
         onHoverReadout={onHoverReadout}
-        onPicked={handlePicked}
       />
     </section>
   );
@@ -1033,7 +961,6 @@ export const DispatchDeskContactSection = memo(
     armamentOn = false,
     observationOn = false,
     obsBurstKey = 0,
-    onImpact,
   }: {
     sectionId: string;
     isDark: boolean;
@@ -1041,15 +968,11 @@ export const DispatchDeskContactSection = memo(
     armamentOn?: boolean;
     observationOn?: boolean;
     obsBurstKey?: number;
-    onImpact?: (el: Element | null, label: string) => void;
   }) {
     const details = useWording("details");
     const words = useWording("contact");
-    const [name, setName] = useState("");
-    const [message, setMessage] = useState("");
-    const [sent, setSent] = useState(false);
+    const [draft, setDraft] = useState(EMPTY_DRAFT);
     const [copiedEmail, setCopiedEmail] = useState(false);
-    const [copiedMessage, setCopiedMessage] = useState(false);
     const [inputFocused, setInputFocused] = useState(false);
     const [manualRinging, setManualRinging] = useState(false);
     const snailRinging = inputFocused || manualRinging;
@@ -1088,18 +1011,6 @@ export const DispatchDeskContactSection = memo(
       };
     }, []);
 
-    const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-      e.preventDefault();
-      if (!name.trim() || !message.trim()) return;
-      // There is no mail server behind this site, so the visitor's own email app sends it
-      window.location.href = `mailto:${details.email}?subject=${encodeURIComponent(
-        `Portfolio message from ${name.trim()}`
-      )}&body=${encodeURIComponent(`${message.trim()}\n\n${name.trim()}`)}`;
-      setSent(true);
-      triggerManualRing(1800);
-      onImpact?.(e.currentTarget, "PURU PURU PURU!");
-    };
-
     const handleCopyEmail = (e: React.MouseEvent<HTMLButtonElement>) => {
       try {
         navigator.clipboard?.writeText(details.email);
@@ -1111,10 +1022,6 @@ export const DispatchDeskContactSection = memo(
       if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => setCopiedEmail(false), 1600);
     };
-
-  const inputClass = armamentOn
-    ? "w-full rounded-xl border-[2.5px] border-[#FBBF24]/55 bg-black/65 px-3.5 py-2.5 text-base font-medium text-white placeholder:text-white/55 focus:border-[#FDE047] focus:outline-none"
-    : "w-full rounded-lg border-2 border-[#5a3e1e]/55 bg-[#fffdf6]/82 px-3.5 py-2.5 text-base font-medium text-[#1a1006] placeholder:text-[#6b5336]/75 focus:border-[#5b21b6] focus:bg-[#fffdf8] focus:outline-none";
 
   return (
     <section
@@ -1141,7 +1048,7 @@ export const DispatchDeskContactSection = memo(
           </div>
         </RubberScrollReveal>
 
-        <div className="grid grid-cols-1 items-end gap-8 lg:grid-cols-12 lg:items-center lg:gap-10">
+        <div data-clear-corner="" className="grid grid-cols-1 items-end gap-8 lg:grid-cols-12 lg:items-center lg:gap-10">
           {/* Left: Full-Size Custom Stylized Den Den Mushi resting directly on the ship deck */}
           <RubberScrollReveal direction="left" delayMs={40} className="lg:col-span-6">
             <div className="relative mx-auto flex w-full max-w-[440px] flex-col items-center justify-end lg:max-w-none">
@@ -1208,158 +1115,42 @@ export const DispatchDeskContactSection = memo(
               obsBurstKey={obsBurstKey}
             >
               <div>
-                {sent ? (
-                  <div
-                    className={`rounded-xl border-2 border-emerald-700/60 p-6 text-center ${
-                      armamentOn ? "bg-black/65" : "bg-[#fffdf6]/80"
+                <DenDenLetter
+                  to={details.email}
+                  draft={draft}
+                  onDraft={setDraft}
+                  hardened={armamentOn}
+                  onTyping={setInputFocused}
+                  onRing={triggerManualRing}
+                />
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 mt-4 border-t border-dashed pt-3 font-mono text-xs font-bold ${
+                    armamentOn
+                      ? "border-[#FBBF24]/35 text-[#C4B5FD]"
+                      : "border-[#5a3e1e]/35 text-[#463119]"
+                  }`}
+                >
+                  <span className={armamentOn ? "text-white" : "text-[#1a1006]"}>
+                    {details.fullName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyEmail}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 underline-offset-4 hover:underline ${
+                      armamentOn ? "text-[#FDE047]" : "text-[#8a2413]"
                     }`}
                   >
-                    <Sparkles className="mx-auto h-8 w-8 text-emerald-700" />
-                    <h3
-                      className={`mt-3 font-wanted text-2xl font-normal tracking-[0.02em] ${
-                        armamentOn ? "text-white" : "text-[#1a1006]"
-                      }`}
-                    >
-                      Your email is ready to send
-                    </h3>
-                    <p
-                      className={`mt-2 text-sm ${
-                        armamentOn ? "text-white/80" : "text-[#463119]"
-                      }`}
-                    >
-                      Press send in your email app and it reaches me directly. If
-                      nothing opened, copy your message and email{" "}
-                      <a
-                        href={`mailto:${details.email}`}
-                        className="font-bold text-[#5b21b6] underline"
-                      >
-                        {details.email}
-                      </a>
-                      .
-                    </p>
-                    <div className="mt-5 flex flex-wrap justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(message);
-                            setCopiedMessage(true);
-                            window.setTimeout(() => setCopiedMessage(false), 1600);
-                          } catch {
-                            setSent(false); // Back to the form, where the text can be selected
-                          }
-                        }}
-                        className="rubber-pill min-h-11 cursor-pointer rounded-lg border-2 border-[#2a1a0a] bg-[#5b21b6] px-4 font-display text-sm font-extrabold text-white"
-                      >
-                        {copiedMessage ? "Message copied" : "Copy message"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSent(false)}
-                        className="rubber-pill min-h-11 cursor-pointer rounded-lg border-2 border-[#3d2b15] bg-[#fff8e7] px-4 font-display text-sm font-extrabold text-[#1a1006]"
-                      >
-                        Edit message
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <form onSubmit={handleSubmit} className="space-y-4">
-                    <div>
-                      <label
-                        htmlFor="contact-name"
-                        className={`mb-1.5 block font-mono text-xs font-extrabold uppercase tracking-wider ${
-                          armamentOn ? "text-[#FDE047]" : "text-[#2a1a0a]"
-                        }`}
-                      >
-                        Name
-                      </label>
-                      <input
-                        id="contact-name"
-                        autoComplete="name"
-                        type="text"
-                        required
-                        value={name}
-                        onFocus={() => setInputFocused(true)}
-                        onClick={() => {
-                          setInputFocused(true);
-                          triggerManualRing(1200);
-                        }}
-                        onBlur={() => setInputFocused(false)}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="Your name or company"
-                        className={inputClass}
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="contact-message"
-                        className={`mb-1.5 block font-mono text-xs font-extrabold uppercase tracking-wider ${
-                          armamentOn ? "text-[#FDE047]" : "text-[#2a1a0a]"
-                        }`}
-                      >
-                        Message
-                      </label>
-                      <textarea
-                        id="contact-message"
-                        required
-                        rows={4}
-                        value={message}
-                        onFocus={() => setInputFocused(true)}
-                        onClick={() => {
-                          setInputFocused(true);
-                          triggerManualRing(1200);
-                        }}
-                        onBlur={() => setInputFocused(false)}
-                        onChange={(e) => setMessage(e.target.value)}
-                        placeholder="Tell me about the role, project, or collaboration..."
-                        className={inputClass}
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                      <button
-                        type="submit"
-                        className="rubber-pill cursor-pointer rounded-xl border-[2.5px] border-[#2a1a0a] bg-[#5b21b6] px-6 py-2.5 font-display text-base font-extrabold text-white shadow-[3px_4px_0_rgba(42,26,10,0.45)] hover:bg-[#4c1d95]"
-                      >
-                        Write the email
-                      </button>
-
-                      <p className={`text-sm ${armamentOn ? "text-white/80" : "text-[#463119]"}`}>
-                        Opens in your email app, ready to send.
-                      </p>
-                    </div>
-
-                    <div
-                      className={`flex flex-wrap items-center justify-between gap-2 border-t border-dashed pt-3 font-mono text-xs font-bold ${
-                        armamentOn
-                          ? "border-[#FBBF24]/35 text-[#C4B5FD]"
-                          : "border-[#5a3e1e]/35 text-[#463119]"
-                      }`}
-                    >
-                      <span className={armamentOn ? "text-white" : "text-[#1a1006]"}>
-                        {details.fullName}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleCopyEmail}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 underline-offset-4 hover:underline ${
-                          armamentOn ? "text-[#FDE047]" : "text-[#5b21b6]"
-                        }`}
-                      >
-                        {copiedEmail ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-emerald-700" /> Email copied
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" /> {details.email}
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </form>
-                )}
+                    {copiedEmail ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-700" /> Email copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" /> {details.email}
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </DispatchDeskContainer>
           </RubberScrollReveal>

@@ -38,20 +38,20 @@ export const SiteHeader = React.memo(function SiteHeader({
           className="tap flex min-h-11 shrink-0 items-center gap-2 min-[380px]:gap-2.5"
         >
           <SiteLogo className="h-11 w-auto shrink-0" />
-          <span className="hidden font-display text-[15px] leading-[1.05] font-extrabold tracking-tight text-ink min-[350px]:inline sm:hidden lg:inline xl:text-lg">
+          <span className="hidden font-wanted text-[17px] leading-[1.08] font-normal tracking-[0.02em] text-ink min-[372px]:inline sm:hidden lg:inline xl:text-[21px]">
             Reynard <br className="xl:hidden" />
             Rabanal
           </span>
         </PageLink>
 
-        <nav aria-label="Main" className="hidden items-center sm:flex lg:gap-1.5">
+        <nav aria-label="Main" className="hidden items-center sm:flex xl:gap-1.5">
           {SITE_PAGES.map(({ href, label, inside }) => (
             <PageLink
               key={href}
               href={href}
               title={inside}
               aria-current={pathname === href ? "page" : undefined}
-              className="site-nav-link relative flex min-h-11 items-center px-2 font-display text-[15px] font-bold text-ink hover:text-accent aria-[current]:text-accent md:px-3 lg:text-base"
+              className="site-nav-link relative flex min-h-11 items-center px-2 font-wanted text-[17px] font-normal tracking-[0.02em] text-ink hover:text-accent aria-[current]:text-accent md:px-3 lg:text-[19px]"
             >
               {label}
             </PageLink>
@@ -74,8 +74,8 @@ export const SiteHeader = React.memo(function SiteHeader({
             )}
           </button>
           {powers}
-          <DevilFruitThemeSwitch className="h-11 shrink-0" />
-          <ContactLink className="rubber-pill hidden min-h-11 items-center rounded-xl border-[2.5px] border-border-ink bg-accent px-4 font-display text-[15px] font-extrabold text-on-accent shadow-[3px_3px_0_var(--color-shadow-cel)] lg:inline-flex">
+          <DevilFruitThemeSwitch />
+          <ContactLink className="rubber-pill hidden min-h-11 items-center rounded-xl border-[2.5px] border-border-ink bg-accent px-4 font-wanted text-[17px] font-normal tracking-[0.02em] text-on-accent shadow-[var(--shadow-control)] lg:inline-flex">
             Contact
           </ContactLink>
         </div>

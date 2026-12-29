@@ -46,11 +46,11 @@ export function whenStagesReady(maxMs: number, quietMs = 180): Promise<void> {
 /**
  * When to build a section's 3D stage. Capable devices build every stage on the page as
  * soon as it opens and keep it, so nobody scrolls into a half-made one. Weak devices
- * build only what is close and let it go again.
+ * build only what is close, `ahead` of the reader, and let it go again.
  */
 export function useStage(
   ref: RefObject<HTMLElement | null>,
-  enabled = true
+  ahead = stageMargin(true)
 ): { near: boolean; settled: () => void } {
   const [near, setNear] = useState(false);
   const token = useRef({});
@@ -59,7 +59,6 @@ export function useStage(
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
     const el = ref.current;
     if (!el) return;
     const key = token.current;
@@ -80,14 +79,14 @@ export function useStage(
         else if (!close) settled();
         setNear(close);
       },
-      { rootMargin: stageMargin(true) }
+      { rootMargin: ahead }
     );
     io.observe(el);
     return () => {
       io.disconnect();
       settled();
     };
-  }, [enabled, ref, settled]);
+  }, [ahead, ref, settled]);
 
   return { near, settled };
 }

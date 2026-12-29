@@ -1,3 +1,10 @@
 /* The portfolio's own stylesheet, so a preview cannot drift from the real page. */
 @import "../../../../../src/app/globals.css";
 @source "../../../../../src/components";
+
+/* Keep hidden desktop logbook sizer pages at their own height so the map page beside one cannot stretch it. */
+@media (min-width: 1024px) {
+  .op-logbook-spread-stack > [inert] {
+    align-items: start;
+  }
+}

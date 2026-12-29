@@ -171,10 +171,10 @@ function drawWavySmokeRibbon(
   const haloGrad = ctx.createLinearGradient(0, yStart, 0, yEnd);
   haloGrad.addColorStop(
     0,
-    `rgba(244, 114, 182, ${(alpha * (0.44 + pinkBias * 0.16)).toFixed(3)})`
+    `rgba(240, 112, 70, ${(alpha * (0.44 + pinkBias * 0.16)).toFixed(3)})`
   );
-  haloGrad.addColorStop(0.48, `rgba(249, 168, 212, ${(alpha * 0.38).toFixed(3)})`);
-  haloGrad.addColorStop(1, `rgba(232, 240, 254, ${(alpha * 0.16).toFixed(3)})`);
+  haloGrad.addColorStop(0.48, `rgba(255, 178, 142, ${(alpha * 0.38).toFixed(3)})`);
+  haloGrad.addColorStop(1, `rgba(255, 246, 238, ${(alpha * 0.16).toFixed(3)})`);
   ctx.fillStyle = haloGrad;
   ctx.fill();
 
@@ -197,7 +197,7 @@ function drawWavySmokeRibbon(
   ctx.closePath();
 
   const coreGrad = ctx.createLinearGradient(0, yStart, 0, yEnd);
-  coreGrad.addColorStop(0, `rgba(255, 232, 243, ${(alpha * 0.82).toFixed(3)})`);
+  coreGrad.addColorStop(0, `rgba(255, 240, 230, ${(alpha * 0.82).toFixed(3)})`);
   coreGrad.addColorStop(0.38, `rgba(255, 255, 255, ${(alpha * 0.92).toFixed(3)})`);
   coreGrad.addColorStop(0.82, `rgba(241, 247, 255, ${(alpha * 0.64).toFixed(3)})`);
   coreGrad.addColorStop(1, `rgba(255, 255, 255, ${(alpha * 0.14).toFixed(3)})`);
@@ -261,8 +261,8 @@ function drawContainerGear2Smoke(
     const cy = rect.top + rect.height * 0.5;
     const rad = Math.hypot(rect.width, rect.height) * 0.56 + auraPad;
     const aura = ctx.createRadialGradient(cx, cy, Math.min(rect.width, rect.height) * 0.3, cx, cy, rad);
-    aura.addColorStop(0, `rgba(249, 168, 212, ${(0.22 * env).toFixed(3)})`);
-    aura.addColorStop(0.65, `rgba(251, 207, 232, ${(0.18 * env).toFixed(3)})`);
+    aura.addColorStop(0, `rgba(255, 178, 142, ${(0.22 * env).toFixed(3)})`);
+    aura.addColorStop(0.65, `rgba(255, 214, 190, ${(0.18 * env).toFixed(3)})`);
     aura.addColorStop(1, "rgba(255, 255, 255, 0)");
     ctx.fillStyle = aura;
     ctx.fillRect(
@@ -399,7 +399,7 @@ function drawContainerGear2Smoke(
     ctx.strokeStyle =
       k % 2 === 0
         ? `rgba(255, 255, 255, ${(0.72 * wispFade).toFixed(3)})`
-        : `rgba(251, 207, 232, ${(0.68 * wispFade).toFixed(3)})`;
+        : `rgba(255, 214, 190, ${(0.68 * wispFade).toFixed(3)})`;
     ctx.lineWidth = compact ? 1.8 : 2.5;
     ctx.stroke();
   }

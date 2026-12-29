@@ -61,7 +61,6 @@ export function LandingPage() {
         obsBurstKey={obsBurstKey}
         onSelectProject={site.openProject}
         onHoverReadout={site.setHoverReadout}
-        onActionBurst={site.actionBurst}
       />}
 
       {shown("gl-experience") && <LogbookExperienceSection
@@ -85,7 +84,6 @@ export function LandingPage() {
         armamentOn={armamentOn}
         observationOn={observationOn}
         obsBurstKey={obsBurstKey}
-        onImpact={(el, label) => site.triggerImpact(el, undefined, label)}
       />
     </>
   );

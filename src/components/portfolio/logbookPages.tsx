@@ -714,7 +714,7 @@ function Button({ block }: { block: Block<"button"> }) {
   const href = safeHref(block.href);
   if (!href || !block.label) return null;
   const look =
-    "rubber-pill inline-flex min-h-11 items-center gap-2 self-start rounded-xl border-2 border-border-ink bg-accent px-4 py-2 font-mono text-xs font-extrabold text-on-accent shadow-[3px_3px_0_var(--color-shadow-cel)] lg:min-h-0";
+    "rubber-pill inline-flex min-h-11 items-center gap-2 self-start rounded-xl border-2 border-[#8a5a34] bg-[#4b2b17] px-4 py-2 font-mono text-xs font-extrabold text-[#fbf0d9] shadow-[0_8px_12px_-6px_rgba(24,12,4,0.7)] hover:bg-[#5f3820] lg:min-h-0";
   if (href === CONTACT_HREF) {
     return (
       <ContactLink className={look}>
@@ -841,15 +841,50 @@ const PLAIN_NOW: LogbookPage = {
   blocks: [{ type: "now", goalId: null, showMusic: false, location: "Manila · UTC+8", availability: WORDING.details.availability }],
 };
 
+/** Always the last page: the city Rey builds from. A drawing, so nothing is looked up or tracked. */
+const HOME_WATERS: LogbookPage = { id: "home-waters", tab: "Map", eyebrow: "", title: "Home Waters", blocks: [] };
+
+function HomeWaters({ look }: { look: Look }) {
+  return (
+    <div className={`flex h-full flex-1 flex-col ${look.pocket ? "gap-2 sm:gap-3" : "gap-3"}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <h3 className={`font-wanted font-extrabold tracking-[0.02em] ${look.pocket ? "text-lg leading-snug sm:text-2xl" : "text-2xl leading-tight"} ${look.ink}`}>
+          {HOME_WATERS.title}
+        </h3>
+        <p className={`text-sm font-semibold ${look.muted}`}>Quezon City, Philippines</p>
+      </div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/images/quezon-city-chart.webp"
+        alt="Pirate chart of Quezon City drawn as an island, with its real main roads. A dashed red ring surrounds Quezon Memorial Circle and City Hall, with UP Diliman to the east, EDSA to the west and Commonwealth Avenue running northeast."
+        width={1196}
+        height={1315}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        className={`mx-auto aspect-[1196/1315] w-full rounded-lg border-2 object-cover ${look.pocket ? "sm:max-w-[560px]" : ""} ${
+          look.armament ? "border-[#FBBF24]/60 brightness-[0.62] contrast-125 grayscale" : "border-[#4a2c18]"
+        }`}
+      />
+      <p className={`text-xs ${look.muted}`}>
+        Streets from{" "}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline underline-offset-2">
+          OpenStreetMap contributors
+        </a>
+      </p>
+    </div>
+  );
+}
+
 const two = (n: number) => String(n).padStart(2, "0");
 
 /** The published pages in order: one per sheet on phones and tablets, side by side in pairs on desktop. */
 export function logbookSpreads(published: LogbookPage[], pocket: boolean, armament: boolean): LogbookSpread[] {
-  const pages = published.some((page) => page.blocks.some((block) => block.type === "now"))
-    ? published
-    : [...published, PLAIN_NOW];
+  const hasNow = published.some((page) => page.blocks.some((block) => block.type === "now"));
+  const pages = [...published, ...(hasNow ? [] : [PLAIN_NOW]), HOME_WATERS];
   const look = lookOf(pocket, armament);
-  const draw = (page: LogbookPage): ReactNode => <PageBody page={page} look={look} />;
+  const draw = (page: LogbookPage): ReactNode =>
+    page === HOME_WATERS ? <HomeWaters look={look} /> : <PageBody page={page} look={look} />;
   if (pocket) return pages.map((page) => ({ id: page.id, tabLabel: page.tab, leftPage: draw(page) }));
   const spreads: LogbookSpread[] = [];
   for (let i = 0; i < pages.length; i += 2) {

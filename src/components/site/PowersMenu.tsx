@@ -111,7 +111,7 @@ export const PowersMenu = React.memo(function PowersMenu({
         popoverTarget={PANEL_ID}
         onClick={() => { if (panelRef.current) panelRef.current.dataset.from = "header"; }}
         aria-label={active.length ? `Powers, ${active.join(" and ")} on` : "Powers"}
-        className="inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-border-ink bg-surface font-display px-2.5 text-sm font-extrabold text-ink hover:bg-surface-alt md:px-3.5 md:text-[15px]"
+        className="inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-border-ink bg-surface font-wanted px-2.5 text-[16px] font-normal tracking-[0.02em] text-ink hover:bg-surface-alt md:px-3.5 md:text-[17px]"
         style={gearMode && gear ? { backgroundColor: gear.accentHex, color: "#fff" } : undefined}
       >
         {haki ? (
@@ -128,7 +128,7 @@ export const PowersMenu = React.memo(function PowersMenu({
         popover="auto"
         role="dialog"
         aria-label="Powers"
-        className="powers-panel m-0 w-auto overflow-y-auto overscroll-contain rounded-2xl border-[3px] border-border-ink bg-surface p-4 text-ink shadow-[6px_7px_0_var(--color-shadow-cel)] backdrop:bg-transparent max-sm:backdrop:bg-[var(--color-scrim)]"
+        className="powers-panel m-0 w-auto overflow-y-auto overscroll-contain rounded-2xl border-[3px] border-border-ink bg-surface p-4 text-ink shadow-[var(--shadow-float)] backdrop:bg-transparent max-sm:backdrop:bg-[var(--color-scrim)]"
       >
         <div className="flex items-start justify-between gap-3">
           <div>

@@ -453,9 +453,9 @@ export const HeroPortraitFrame = React.memo(function HeroPortraitFrame({
     <span
       className={`inline-flex items-center gap-1.5 rounded-[3px] border-[2.5px] px-2.5 py-1 font-mono text-[10px] leading-none font-extrabold tracking-[0.12em] uppercase transition-colors sm:text-[11px] ${
         armamentOn
-          ? "border-[#FBBF24] bg-black/90 text-[#FDE047] shadow-[3px_3px_0_#A855F7]"
+          ? "border-[#FBBF24] bg-black/90 text-[#FDE047]"
           : drumsOn
-            ? "border-[#DC2626] bg-[#DC2626] text-white shadow-[3px_3px_0_var(--color-stroke-ink)]"
+            ? "border-[#DC2626] bg-[#DC2626] text-white shadow-[0_2px_6px_rgba(33,28,25,0.22)]"
             : "border-[#245133] bg-[#F6EBD5]/95 text-[#245133] outline-1 outline-offset-[-4px] outline-[#245133]/55 shadow-[0_2px_6px_rgba(33,28,25,0.22)]"
       }`}
     >
@@ -553,7 +553,7 @@ export const HeroPortraitFrame = React.memo(function HeroPortraitFrame({
           {/* Dedicated metallic shining sweep directly over the photo container */}
           <ArmamentShineOverlay active={armamentOn} variant="photo" />
 
-          {onReleaseHaki ? (
+          {onReleaseHaki && (
             <button
               type="button"
               onClick={(event) => onReleaseHaki(event.currentTarget)}
@@ -562,19 +562,6 @@ export const HeroPortraitFrame = React.memo(function HeroPortraitFrame({
               <Zap className="size-3.5 fill-[#ffda44] text-[#ffda44]" />
               Unleash Haki
             </button>
-          ) : (
-            <span
-              aria-hidden="true"
-              className={`op-sfx-stamp pointer-events-none absolute right-2 bottom-2 z-20 rounded-md border-2 px-2 py-0.5 text-xs sm:text-sm -rotate-6 ${armamentOn
-                ? "border-[#FBBF24] bg-black/85"
-                : conqSurgeActive
-                  ? "border-[#DC2626] bg-[#090512]"
-                  : "border-[#2a1a0a] bg-[#fcf4df]/92"
-                }`}
-            >
-              {conqSurgeActive ? "HAOSHOKU!!" : drumsOn
-                ? "GEAR 5!!" : isDark ? "ZEHAHAHA!" : "SHI SHI SHI!"}
-            </span>
           )}
         </div>
 

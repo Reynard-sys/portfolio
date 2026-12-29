@@ -84,6 +84,14 @@ export class Kit {
     return this;
   }
 
+  /** A part that brings its own paint in vertex colours. */
+  painted(g: THREE.BufferGeometry, look?: Look) {
+    const paint = g.attributes.color;
+    this.add(g, 0xffffff, look);
+    g.setAttribute("color", paint);
+    return this;
+  }
+
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: number, look?: Look, turn = 0) {
     return this.add(new THREE.BoxGeometry(w, h, d).rotateY(turn).translate(x, y, z), color, look);
   }

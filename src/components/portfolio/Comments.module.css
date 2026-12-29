@@ -11,6 +11,9 @@
   --paper-ink: #1b1136;
   --paper-soft: #5a4d78;
   --paper-line: rgba(27, 17, 54, 0.16);
+  --color-accent-primary: #0d5570;
+  --color-accent-hover: #0a4259;
+  --color-on-accent-primary: #f1fcff;
 }
 :global([data-theme="blackbeard"]) :is(.section, .all, .composer) {
   --paper: #e9dfcc;
@@ -102,7 +105,7 @@
   border-radius: 16px;
   background: var(--color-bg-surface);
   color: var(--color-text-primary);
-  box-shadow: 4px 4px 0 var(--color-shadow-cel);
+  box-shadow: 0 2px 3px rgba(4, 24, 44, 0.35), 0 12px 16px -8px rgba(4, 24, 44, 0.75);
   pointer-events: auto;
   text-align: center;
 }
@@ -136,9 +139,9 @@
   align-items: center;
   border: 2.5px solid var(--color-stroke-ink);
   border-radius: 14px;
-  background: var(--color-bg-surface);
-  box-shadow: 3px 3px 0 var(--color-shadow-cel);
-  color: var(--color-text-primary);
+  background: var(--paper);
+  box-shadow: 0 2px 3px rgba(4, 24, 44, 0.35), 0 12px 16px -8px rgba(4, 24, 44, 0.75);
+  color: var(--paper-ink);
 }
 .stepper button {
   display: grid;
@@ -189,7 +192,7 @@
   font-size: 16px;
   font-weight: 800;
   white-space: nowrap;
-  box-shadow: 4px 4px 0 var(--color-shadow-cel);
+  box-shadow: 0 2px 3px rgba(4, 24, 44, 0.35), 0 12px 16px -8px rgba(4, 24, 44, 0.75);
 }
 .write {
   flex: 1;
@@ -197,8 +200,16 @@
   color: var(--color-on-accent-primary);
 }
 .seeAll {
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
+  background: var(--paper);
+  color: var(--paper-ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .write:hover {
+    background: var(--color-accent-hover);
+  }
+  .seeAll:hover {
+    background: #fff;
+  }
 }
 .write svg,
 .seeAll svg {
@@ -510,7 +521,7 @@
   flex-direction: column;
   background: linear-gradient(180deg, #d9edf6, #9fd0da);
   color: var(--color-text-primary);
-  animation: surface 300ms var(--ease-drawer);
+  animation: tide 460ms cubic-bezier(0.3, 0.75, 0.25, 1);
 }
 .all[open] {
   display: flex;
@@ -519,7 +530,7 @@
   background: linear-gradient(180deg, #110b2b, #0a1034);
 }
 .all[data-closing] {
-  animation: sink 200ms var(--ease-out) forwards;
+  animation: ebb 280ms cubic-bezier(0.5, 0, 0.8, 0.5) forwards;
 }
 .allHead {
   display: grid;
@@ -648,7 +659,7 @@
   background: linear-gradient(168deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 40%), var(--paper);
   color: var(--paper-ink);
   box-shadow: 0 30px 70px -14px rgba(4, 10, 30, 0.65);
-  animation: surface 320ms var(--ease-drawer);
+  animation: washUp 620ms cubic-bezier(0.22, 0.8, 0.3, 1);
 }
 .composer[data-closing] {
   animation: sink 200ms var(--ease-out) forwards;
@@ -995,10 +1006,37 @@
     transform: translateY(10px);
   }
 }
-@keyframes surface {
+/* Every comment at once: the sea comes up over the page, and goes out again */
+@keyframes tide {
+  from {
+    clip-path: ellipse(120% 0% at 50% 100%);
+  }
+  to {
+    clip-path: ellipse(120% 150% at 50% 100%);
+  }
+}
+@keyframes ebb {
+  from {
+    clip-path: ellipse(120% 150% at 50% 100%);
+  }
+  to {
+    clip-path: ellipse(120% 0% at 50% 100%);
+  }
+}
+/* A blank note carried in on a wave, rocking until it settles */
+@keyframes washUp {
   from {
     opacity: 0;
-    transform: translateY(28px);
+    transform: translateY(46vh) rotate(-7deg);
+  }
+  30% {
+    opacity: 1;
+  }
+  62% {
+    transform: translateY(-10px) rotate(1.8deg);
+  }
+  84% {
+    transform: translateY(3px) rotate(-0.6deg);
   }
 }
 @keyframes sink {

@@ -1,22 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { StillTheme } from "@/components/ThemeProvider";
+import festival from "@/components/portfolio/GoalFestival.module.css";
+import { GoalLantern } from "@/components/portfolio/GoalLantern";
+import { RaiseBountyModal } from "@/components/portfolio/GoalTipDialog";
 import { GoingMerryNakamaSection } from "@/components/portfolio/GoingMerryNakamaSection";
+import { HeroNewsEdition } from "@/components/portfolio/HeroNewsEdition";
 import { DispatchDeskContactSection, EventSlab, LogbookExperienceSection, ProjectPosterItem } from "@/components/portfolio/RedesignedSections";
-import { ElasticHeroWords } from "@/components/portfolio/RubberScroll";
 import styles from "@/components/portfolio/SeaChart.module.css";
 import { SeaChartDialog } from "@/components/portfolio/SeaChartDialog";
 import { SeaChartPort } from "@/components/portfolio/SeaChartPort";
 import { V4DetailModals } from "@/components/portfolio/V4DetailModals";
-import { BountyScrollCard, RaiseBountyModal } from "@/components/portfolio/V6UnifiedHorizonSection";
 import { voyagePorts } from "@/components/portfolio/voyagePorts";
 import { Warrant } from "@/components/portfolio/Warrant";
 import { WarrantReader } from "@/components/portfolio/WarrantReader";
+import { SiteFooter } from "@/components/site/SiteFooter";
 import { StillSite } from "@/components/site/SiteShell";
 import { toSiteContent } from "@/lib/content/adapt";
 import { ContentProvider, useContent } from "@/lib/content/ContentProvider";
 import type { SiteContent } from "@/lib/content/types";
-import { bold, useWording, type WordingKey } from "@/lib/content/wording";
+import { bold, useShown, useWording, type WordingKey } from "@/lib/content/wording";
 import { PARTS, text, type Place } from "~/lib/forms";
 import { PREVIEW_READY, isPreviewState, type PreviewFit, type PreviewMove, type PreviewState } from "~/lib/preview";
 
@@ -45,17 +49,23 @@ function contentOf({ kind, rows, held }: PreviewState): SiteContent {
   return JSON.parse(json) as SiteContent;
 }
 
-function Hero() {
+function Hero({ isDark }: { isDark: boolean }) {
   const hero = useWording("hero");
-  const words = useMemo(() => hero.headline.toUpperCase().split(/\s+/).filter(Boolean), [hero.headline]);
-  const highlight = useMemo(() => hero.highlight.toUpperCase().split(/[\s,]+/).filter(Boolean), [hero.highlight]);
+  const details = useWording("details");
+  const shown = useShown();
   return (
-    <main className="mx-auto grid min-h-dvh max-w-3xl content-center bg-canvas p-6">
-      <ElasticHeroWords key={hero.headline} words={words} highlightWords={highlight} onHighlightPop={nothing}
-        highlightClassName="-rotate-1 rounded-xl border-[3px] border-border-ink bg-surface-alt px-3 text-accent shadow-[6px_6px_0_var(--color-shadow-cel)]"
-        className="flex flex-wrap gap-x-3.5 gap-y-2 font-display text-[clamp(32px,10.2vw,40px)] leading-[0.98] font-extrabold tracking-[-0.04em] text-ink uppercase sm:text-[54px]" />
-      <p className="mt-5 max-w-[50ch] text-base leading-relaxed font-medium text-muted sm:text-lg">I&apos;m <strong className="text-ink">{hero.name}</strong>, {hero.intro}</p>
-    </main>
+    <HeroNewsEdition
+      name={hero.name}
+      intro={hero.intro}
+      place={details.place}
+      githubUrl={details.github}
+      linkedinUrl={details.linkedin}
+      showProjects={shown("gl-projects")}
+      isDark={isDark}
+      gearMode={0}
+      armamentOn={false}
+      observationOn={false}
+    />
   );
 }
 
@@ -64,9 +74,20 @@ function Title({ part }: { part: Exclude<WordingKey, "hero" | "contact" | "detai
   const { certificates } = useContent();
   return (
     <main className="grid min-h-dvh items-center bg-canvas p-5">
-      <div className={`mx-auto w-full max-w-3xl rounded-2xl border-[3px] border-border-ink bg-surface p-5 shadow-[6px_6px_0_var(--color-shadow-cel)] sm:px-7 ${words.hidden ? "opacity-45" : ""}`}>
-        <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink lg:text-4xl">{words.heading}</h2>
-        {words.intro && <p className="mt-3 text-sm text-muted sm:text-base">{bold(words.intro.replaceAll("{count}", String(certificates.length)))}</p>}
+      <div className={`mx-auto w-full max-w-[1360px] ${words.hidden ? "opacity-45" : ""}`}>
+        <div
+          data-dominion=""
+          className="op-desk-note rubber-card gear-reactive-frame power-frame flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7"
+        >
+          <h2 className="font-wanted text-2xl leading-tight font-extrabold tracking-[0.02em] text-ink sm:shrink-0 sm:text-3xl lg:text-[34px]">
+            {words.heading}
+          </h2>
+          {words.intro && (
+            <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
+              {bold(words.intro.replaceAll("{count}", String(certificates.length)))}
+            </p>
+          )}
+        </div>
         {words.hidden && <p className="mt-4 font-bold text-ink">Hidden from visitors</p>}
       </div>
     </main>
@@ -85,10 +106,19 @@ function Drawn({ state }: { state: PreviewState }) {
 
   if (kind === "section") {
     const key = PARTS[id]?.key ?? "hero";
-    if (key !== "hero" && key !== "contact" && key !== "details") return <Title part={key} />;
-    return PARTS[id]?.key === "hero" ? <Hero /> : <DispatchDeskContactSection sectionId="gl-contact" isDark={isDark} drumsOn={false} />;
+    if (key === "hero") return <Hero isDark={isDark} />;
+    if (key === "contact") return <DispatchDeskContactSection sectionId="gl-contact" isDark={isDark} drumsOn={false} />;
+    if (key === "details") {
+      return (
+        <>
+          <DispatchDeskContactSection sectionId="gl-contact" isDark={isDark} drumsOn={false} />
+          <SiteFooter />
+        </>
+      );
+    }
+    return <Title part={key} />;
   }
-  if (kind === "logbook_page") return <LogbookExperienceSection sectionId="gl-experience" isDark={isDark} gearMode={2} soundOn={false} />;
+  if (kind === "logbook_page") return <LogbookExperienceSection sectionId="gl-experience" isDark={isDark} gearMode={0} soundOn={false} />;
   if (kind === "nakama") return <GoingMerryNakamaSection isDark={isDark} />;
   if (kind === "event") {
     const [port] = voyagePorts(content.events, now, true).ports;
@@ -104,10 +134,41 @@ function Drawn({ state }: { state: PreviewState }) {
       </>
     );
   }
+  if (kind === "goal") {
+    const goal = content.goals[0];
+    if (!goal) return null;
+    return (
+      <>
+        <section className={`${festival.festival} relative isolate flex min-h-dvh flex-col justify-between overflow-clip`}>
+          <div aria-hidden="true" className={festival.scene}>
+            <div className={festival.view} />
+          </div>
+          <div className="relative z-10 flex flex-1 items-center justify-center overflow-x-visible overflow-y-clip px-4 pt-4 pb-20">
+            <div className="w-full max-w-[372px]">
+              <GoalLantern
+                armamentOn={false}
+                observationOn={false}
+                plan={goal}
+                totalBountyM={goal.bountyM}
+                tipsCount={0}
+                latestTip={undefined}
+                isPinned={false}
+                isJustRaised={false}
+                moored
+                onOpenRaiseModal={open}
+                onPinTarget={nothing}
+              />
+            </div>
+          </div>
+          <div aria-hidden="true" className={festival.pier} />
+        </section>
+        {modal && <RaiseBountyModal plan={goal} currentBountyM={goal.bountyM} tips={[]} onClose={shut} onSubmitTip={async () => {}} />}
+      </>
+    );
+  }
   const project = kind === "project" ? content.projects[0] : undefined;
   const hackathon = kind === "hackathon" ? content.hackathons[0] : undefined;
   const cert = content.certificates[0];
-  const goal = content.goals[0];
   return (
     <>
       <main className="grid min-h-dvh items-center px-4 py-10">
@@ -115,12 +176,10 @@ function Drawn({ state }: { state: PreviewState }) {
           {project && <ProjectPosterItem {...CALM} project={project} index={0} featured={project.isEmperorTier} isDark={isDark} onSelectProject={open} />}
           {hackathon && <EventSlab {...CALM} ev={hackathon} build={content.projects.find((p) => p.id === hackathon.projectId)} idx={0} isDark={isDark} onSelectEvent={open} onSelectProject={nothing} />}
           {kind === "certificate" && cert && <div className="mx-auto h-60 w-full max-w-[300px]"><Warrant cert={cert} armamentOn={false} observationOn={false} onPick={open} /></div>}
-          {kind === "goal" && goal && <BountyScrollCard {...CALM} plan={goal} idx={0} totalBountyM={goal.bountyM} tipsCount={0} latestTip={undefined} isPinned={false} isJustRaised={false} isDark={isDark} onOpenRaiseModal={open} onPinTarget={nothing} />}
         </div>
       </main>
       {modal && (project || hackathon) && <V4DetailModals selectedProject={project ?? null} selectedEvent={hackathon ?? null} onCloseProject={shut} onCloseEvent={shut} />}
       {modal && kind === "certificate" && cert && <WarrantReader certs={[cert]} index={0} sheetAt={nowhere} onIndex={nothing} onClosed={shut} />}
-      {modal && kind === "goal" && goal && <RaiseBountyModal plan={goal} currentBountyM={goal.bountyM} tips={[]} onClose={shut} onSubmitTip={async () => {}} />}
     </>
   );
 }
@@ -142,15 +201,28 @@ export default function Preview() {
   const content = useMemo(() => (state ? contentOf(state) : null), [state]);
   useEffect(() => {
     if (state?.kind !== "logbook_page") return;
+    const title = content?.logbook[0]?.title;
     const measure = () => {
-      // The book grows with its longest page, so a long one no longer fits on a screen
-      const over = [...document.querySelectorAll<HTMLElement>(".op-logbook-page")].some((page) => page.clientHeight > 640);
+      // Measure only the edited page's sizer, never the always-added map page
+      const sizers = [...document.querySelectorAll<HTMLElement>("[inert] .op-logbook-page")];
+      const pages = (sizers.length ? sizers : [...document.querySelectorAll<HTMLElement>(".op-logbook-page")])
+        .filter((page) => !page.querySelector('img[src*="quezon-city-chart"]'));
+      const edited = (title ? pages.find((page) => page.querySelector("h3")?.textContent?.trim() === title) : undefined) ?? pages[0];
+      const over = edited ? edited.clientHeight > 640 : false;
       window.parent.postMessage({ type: "portfolio-preview-fit", over } satisfies PreviewFit, location.origin);
     };
     const wait = setTimeout(measure, 700);
     window.addEventListener("resize", measure);
     return () => { clearTimeout(wait); window.removeEventListener("resize", measure); };
-  }, [state]);
+  }, [state, content]);
   if (!state || !content) return null;
-  return <ContentProvider content={content}><StillSite><Drawn state={state} /></StillSite></ContentProvider>;
+  return (
+    <ContentProvider content={content}>
+      <StillTheme theme={state.theme}>
+        <StillSite isDark={state.theme === "blackbeard"}>
+          <Drawn state={state} />
+        </StillSite>
+      </StillTheme>
+    </ContentProvider>
+  );
 }

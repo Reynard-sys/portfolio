@@ -946,7 +946,7 @@ export interface SeaChartDatedEvent {
   agenda: string[];
 }
 
-export const SEA_CHART_DEFAULT_TODAY_DAY = 2; // Day 2 -> Thousand Sunny sits on open sea between Day 1 & Day 3!
+export const SEA_CHART_DEFAULT_TODAY_DAY = 2; // Day 2 -> the ship sits on open sea between Day 1 & Day 3!
 
 export const SEA_CHART_DATED_EVENTS: SeaChartDatedEvent[] = [
   {

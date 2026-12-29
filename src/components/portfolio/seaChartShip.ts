@@ -1,11 +1,14 @@
 import * as THREE from "three";
 import { getDetailTier } from "@/lib/perfProfile";
-import { createThousandSunny } from "@/lib/render3d/thousandSunny";
+import { createReynardFoxShip } from "@/lib/render3d/reynardShip";
 import { ResourceTracker, supportsWebGL } from "./nakama-mockups/goingMerry3DKit";
+
+/** How the miniature is framed, in ship units. Coup de Burst lands on the same view. */
+export const CHART_VIEW = { width: 13.2, height: 16, middle: 5.1, eye: 12.5, back: 33 } as const;
 
 /** The chart already moves the ship and its wake. Only redraw the miniature
  * when the heading or light changes, never for a simple scroll translation. */
-export function mountChartSunny(host: HTMLElement) {
+export function mountChartShip(host: HTMLElement) {
   if (!supportsWebGL()) return null;
   let renderer: THREE.WebGLRenderer;
   try {
@@ -18,23 +21,32 @@ export function mountChartSunny(host: HTMLElement) {
   renderer.toneMapping = THREE.NeutralToneMapping;
   const canvas = renderer.domElement;
   const tracker = new ResourceTracker();
-  const ship = createThousandSunny(tracker);
   const scene = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera(-6.52, 6.52, 7.9, -7.9, 0.1, 80);
-  camera.position.set(0, 12.5, 33);
-  camera.lookAt(0, 6.04, 0);
+  const camera = new THREE.OrthographicCamera(
+    -CHART_VIEW.width / 2, CHART_VIEW.width / 2, CHART_VIEW.height / 2, -CHART_VIEW.height / 2, 0.1, 80
+  );
+  camera.position.set(0, CHART_VIEW.eye, CHART_VIEW.back);
+  camera.lookAt(0, CHART_VIEW.middle, 0);
   const key = new THREE.DirectionalLight(0xffefdb, 2.6);
   const rim = new THREE.DirectionalLight(0xffdfad, 2.2);
   const sky = new THREE.HemisphereLight(0xf1f9ff, 0xc1d9ff, 1.9);
   key.position.set(-6, 11, 10);
   rim.position.set(7, 9, -5);
+  let angle = -1, night: boolean | undefined;
+  // The Jolly Roger arrives after the hull, so draw again once it is on the sail
+  const ship = createReynardFoxShip(tracker, {
+    onTextureReady: () => {
+      if (night !== undefined && host.contains(canvas)) renderer.render(scene, camera);
+    },
+  });
+  ship.update(0.6);
   scene.add(ship.group, key, rim, sky);
 
-  let angle = -1, night: boolean | undefined;
   const draw = (heading: number, dark: boolean) => {
     if (night === dark && Math.abs(heading - angle) < (small ? 0.055 : 0.024)) return;
     angle = heading;
     ship.group.rotation.y = -angle;
+    host.dataset.heading = angle.toFixed(3);
     if (night !== dark) {
       night = dark;
       ship.setNight(dark ? 1 : 0);

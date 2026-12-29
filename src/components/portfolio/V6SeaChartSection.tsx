@@ -5,12 +5,14 @@ import { flushSync } from "react-dom";
 import { getCanvasDpr, subscribePerfTier } from "@/lib/perfProfile";
 import { useContent } from "@/lib/content/ContentProvider";
 import { CoupDeBurst, prepareCoupDeBurst } from "./CoupDeBurst";
+import type { Landfall } from "./coupDeBurstTiming";
 import { voyagePorts } from "./voyagePorts";
 import { voyageSample } from "./voyageSample";
-import { fireArmamentClang, fireGear5Pop } from "./sakugaHelpers";
+import { playToot } from "@/lib/tootAudio";
+import { fireGear5Pop } from "./sakugaHelpers";
 import { OceanWaterEngine, type OceanIslandAnchor } from "./oceanWaterEngine";
-import { AbyssalShadowsController } from "./oceanAbyssalShadows";
-import { burstAt, drawSurface, splashAt, trailTo, type WaterDroplet, type WaterRipple } from "./seaChartRipples";
+import { SeaBeastPatrols } from "./seaBeastPatrols";
+import { burstAt, drawGas, drawSurface, tootAt, type GasPuff, splashAt, trailTo, type WaterDroplet, type WaterRipple } from "./seaChartRipples";
 import {
   buildLane,
   isPast,
@@ -58,6 +60,7 @@ function offsetIn(el: HTMLElement, world: HTMLElement) {
 interface SeaChartProps {
   sectionId: string;
   isDark: boolean;
+  soundOn?: boolean;
   armamentOn?: boolean;
   observationOn?: boolean;
   onHoverReadout?: (text: string) => void;
@@ -145,6 +148,23 @@ export const V6SeaChartSection = memo(function V6SeaChartSection(props: SeaChart
     }
     await Promise.allSettled([...images].map(image => image.decode()));
   };
+  const landfall = (): Landfall | null => {
+    const section = document.getElementById(props.sectionId);
+    const spot = section?.querySelector<HTMLElement>("[data-landfall]");
+    if (!spot) return null;
+    const box = spot.getBoundingClientRect();
+    const heading = Number(spot.dataset.heading ?? 2.24);
+    const seen = box.bottom > 0 && box.top < innerHeight;
+    return {
+      x: box.left + box.width / 2,
+      y: seen ? box.top + box.height / 2 : innerHeight / 2,
+      height: Math.min(box.height, 170),
+      heading,
+    };
+  };
+  const tell = (event: Event) => document.getElementById(props.sectionId)?.querySelector("[data-landfall]")?.dispatchEvent(event);
+  const touchdown = () => tell(new CustomEvent("touchdown"));
+  const fall = (ms: number) => tell(new CustomEvent("fall", { detail: ms }));
   return (
     <>
       {voyage.ports.length ? (
@@ -152,7 +172,9 @@ export const V6SeaChartSection = memo(function V6SeaChartSection(props: SeaChart
       ) : (
         <SeaChartAdrift sectionId={props.sectionId} isDark={props.isDark} onFull={onSwitch} />
       )}
-      <CoupDeBurst trip={trip} isDark={props.isDark} onCovered={switchCovered} onDone={() => {
+      <CoupDeBurst trip={trip} isDark={props.isDark} onCovered={switchCovered}
+        landfall={landfall} onTouchdown={touchdown}
+        soundOn={props.soundOn} onFall={fall} onDone={() => {
         setTrip(null);
         if (document.activeElement === document.body) {
           document.getElementById(props.sectionId)?.querySelector<HTMLElement>("[data-voyage-switch]")?.focus({ preventScroll: true });
@@ -180,6 +202,7 @@ interface VoyageProps extends SeaChartProps {
 const SeaChartVoyage = memo(function SeaChartVoyage({
   sectionId,
   isDark,
+  soundOn = false,
   armamentOn = false,
   observationOn = false,
   onHoverReadout,
@@ -193,8 +216,10 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
   const chartRef = useRef<Chart>(EMPTY);
   const portsRef = useRef(ports);
   const [openId, setOpen] = useState<string | null>(null);
+  /** The open port's island, as it stands on the chart. */
+  const [island, setIsland] = useState<Element | null>(null);
   const open = ports.find(port => port.id === openId) ?? null;
-  const sunnyRef = useRef<HTMLSpanElement>(null);
+  const boatRef = useRef<HTMLSpanElement>(null);
   const [position, setHud] = useState(() => voyageHud(ship.progress, ports, full));
   const hudRef = useRef(position);
   const lastFull = useRef<boolean | null>(null);
@@ -212,7 +237,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const waterCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const oceanEngineRef = useRef<OceanWaterEngine | null>(null);
-  const abyssalShadowsRef = useRef<AbyssalShadowsController | null>(null);
+  const seaBeastsRef = useRef<SeaBeastPatrols | null>(null);
   const isDarkRef = useRef<boolean>(isDark);
   isDarkRef.current = isDark;
 
@@ -266,6 +291,8 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
   const dropletsRef = useRef<WaterDroplet[]>([]);
   const lastEmitRef = useRef({ glWake: 0, glBob: 0 });
   const splashBurstQueueRef = useRef<number>(0);
+  const tootQueueRef = useRef(0);
+  const gasRef = useRef<GasPuff[]>([]);
   const isInViewportRef = useRef<boolean>(false);
 
   const readScroll = useCallback(() => {
@@ -420,18 +447,18 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
       window.matchMedia("(pointer: coarse)").matches;
 
     // Keep the same model and canvas through every Coup de Burst.
-    let sunny: ReturnType<typeof import("./seaChartSunny").mountChartSunny> = null;
+    let miniature: ReturnType<typeof import("./seaChartShip").mountChartShip> = null;
     let disposed = false;
     let heading = 2.24, targetHeading = heading;
-    void import("./seaChartSunny").then(({ mountChartSunny }) => {
-      if (disposed || !sunnyRef.current) return;
-      sunny = mountChartSunny(sunnyRef.current);
-      sunny?.draw(heading, isDarkRef.current);
+    void import("./seaChartShip").then(({ mountChartShip }) => {
+      if (disposed || !boatRef.current) return;
+      miniature = mountChartShip(boatRef.current);
+      miniature?.draw(heading, isDarkRef.current);
     }).catch(() => { /* The rendered ship remains visible without WebGL. */ });
 
-    // Boot WebGL2 Ocean Water Engine & Restrained Underwater Abyssal Shadows
-    if (!abyssalShadowsRef.current) {
-      abyssalShadowsRef.current = new AbyssalShadowsController();
+    // Keep one set of sea beast patrols across water engine restarts.
+    if (!seaBeastsRef.current) {
+      seaBeastsRef.current = new SeaBeastPatrols();
     }
     const glCanvas = glCanvasRef.current;
     let engine: OceanWaterEngine | null = null;
@@ -532,7 +559,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
         targetHeading = Math.PI / 2 - Math.sign(dx) * 0.67;
       }
       heading += (targetHeading - heading) * (1 - Math.exp(-dt * 7));
-      sunny?.draw(heading, darkNow);
+      miniature?.draw(heading, darkNow);
       lastShip.x = shipWorldX;
       lastShip.y = shipWorldY;
       speedRef.current += (moved - speedRef.current) * (1 - Math.exp(-12 * dt));
@@ -550,9 +577,9 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
         shipRockRef.current.style.transform = `translate3d(0, ${bob.toFixed(2)}px, 0) rotate(${rock.toFixed(2)}deg)`;
       }
 
-      // 3. Real-Time WebGL2 Ocean Water Simulation + Refracted Abyssal Sea King & Marine Shadows!
+      // 3. Update sea beasts in chart coordinates before rendering the water.
       const glEngine = oceanEngineRef.current;
-      const shadows = abyssalShadowsRef.current?.update({
+      const shadows = seaBeastsRef.current?.update({
         dt,
         time: tSec,
         camY,
@@ -567,7 +594,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
 
       if (glEngine && stageW > 0 && stageH > 0) {
         if (!reduced) {
-          // Physical Kelvin wake & bow-cut impulses injected by Thousand Sunny into WebGL2 wave solver
+          // Physical Kelvin wake & bow-cut impulses injected by the ship into WebGL2 wave solver
           if (speedNorm > 0.04 && now - lastEmitRef.current.glWake > 48) {
             lastEmitRef.current.glWake = now;
             const bowStrength = 0.52 + speedNorm * 0.68;
@@ -576,7 +603,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
             glEngine.addDrop(shipCanvasX, shipCanvasY + 12, 12.5, -bowStrength * 0.52);
           }
 
-          // Rhythmic hull-bobbing concentric wave rings around Sunny (like Catherine's floating ducks!)
+          // Rhythmic hull-bobbing concentric wave rings around the hull (like Catherine's floating ducks!)
           if (now - lastEmitRef.current.glBob > (speedNorm > 0.08 ? 380 : 720)) {
             lastEmitRef.current.glBob = now;
             // The same swell fills far more of a phone's screen, so it is gentler there
@@ -630,6 +657,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
       const hasOverlayWork =
         ripplesRef.current.length > 0 ||
         dropletsRef.current.length > 0 ||
+        gasRef.current.length > 0 ||
         splashBurstQueueRef.current > 0;
 
       if (ctx2d && stageW > 0 && stageH > 0 && (hasOverlayWork || overlayDirty)) {
@@ -645,7 +673,14 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
           }
         } else {
           splashBurstQueueRef.current = 0;
+          tootQueueRef.current = 0;
         }
+        // From under her tails, on whichever side they are
+        for (; tootQueueRef.current > 0; tootQueueRef.current--) {
+          const aft = -Math.sign(Math.cos(heading)) || 1;
+          tootAt(gasRef.current, shipWorldX + aft * hull * 0.72, shipWorldY + hull * 0.5, aft, hull / 46);
+        }
+        drawGas(ctx2d, gasRef.current, { dt, x: worldOffsetLeft, y: -camY, isDark: darkNow });
 
         // (B) Rings and spray
         drawSurface(ctx2d, ripplesRef.current, dropletsRef.current, {
@@ -656,7 +691,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
           isDark: darkNow,
         });
 
-        overlayDirty = ripplesRef.current.length > 0 || dropletsRef.current.length > 0;
+        overlayDirty = ripplesRef.current.length > 0 || dropletsRef.current.length > 0 || gasRef.current.length > 0;
       }
 
       rafId = requestAnimationFrame(loop);
@@ -714,7 +749,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
 
     return () => {
       disposed = true;
-      sunny?.dispose();
+      miniature?.dispose();
       running = false;
       if (rafId) cancelAnimationFrame(rafId);
       io?.disconnect();
@@ -767,7 +802,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
     // Spawn a crisp concentric broken surface ripple ring + tiny water droplets at click spot!
     const wx = x - worldOffsetLeft;
     const wy = y + camY;
-    abyssalShadowsRef.current?.onSurfaceSplash(wx, wy);
+    seaBeastsRef.current?.onSurfaceSplash(wx, wy);
 
     splashAt(ripplesRef.current, dropletsRef.current, wx, wy);
   }, []);
@@ -787,23 +822,58 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
 
   const handleOpen = useCallback(
     (port: Port, card: Element) => {
-      const past = isPast(port, now);
-      if (armamentOn) fireArmamentClang(card, past ? "LOGBOOK!!" : "NEXT PORT!!");
-      else fireGear5Pop(card, { sfxText: past ? "LOGBOOK!!" : "NEXT PORT!!", withBurst: true });
+      setIsland([...(card.closest("[data-island]")?.querySelectorAll("img") ?? [])].at(-1) ?? null);
       setOpen(port.id);
     },
-    [armamentOn, now]
+    []
   );
 
+  // Coup de Burst sets her down here: she sinks into the splash and bobs back up
+  useEffect(() => {
+    const boat = boatRef.current;
+    if (!boat) return;
+    const land = () => {
+      splashBurstQueueRef.current += 1;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      boat.animate(
+        [
+          { transform: "translateY(16px) scale(1.1, .84)" },
+          { transform: "translateY(-13px) scale(.96, 1.06)", offset: 0.36 },
+          { transform: "translateY(6px) scale(1.03, .96)", offset: 0.66 },
+          { transform: "none" },
+        ],
+        { duration: 1150, easing: "ease-in-out" }
+      );
+    };
+    // On phones she drops in from above as the painted clouds part
+    const fall = (e: Event) => {
+      boat.animate(
+        [
+          { transform: "translateY(-78vh) scale(1.9) rotate(9deg)", easing: "cubic-bezier(.5, 0, .85, .7)" },
+          { transform: "translateY(16px) scale(1.1, .84)" },
+        ],
+        { duration: (e as CustomEvent<number>).detail }
+      );
+    };
+    boat.addEventListener("touchdown", land);
+    boat.addEventListener("fall", fall);
+    return () => {
+      boat.removeEventListener("touchdown", land);
+      boat.removeEventListener("fall", fall);
+    };
+  }, []);
+
   const handleBurst = useCallback((el: Element) => {
-    const ship = sunnyRef.current;
+    const ship = boatRef.current;
     if (ship) {
       ship.classList.add("animate-g5-boing");
       for (const animation of ship.getAnimations()) animation.currentTime = 0;
     }
     splashBurstQueueRef.current += 1;
-    fireGear5Pop(el, { sfxText: "COUP DE BURST!", withBurst: true, withDonut: true });
-  }, []);
+    tootQueueRef.current += 1;
+    if (soundOn) playToot({ kind: "poke" });
+    fireGear5Pop(el, { sfxText: "COUP DE TOOT!", withBurst: false, withDonut: false });
+  }, [soundOn]);
 
   const handleCloseDialog = useCallback(() => setOpen(null), []);
 
@@ -903,12 +973,12 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
           <ol>{islands}</ol>
 
           <div ref={shipPosRef} className={styles.ship}>
-            <sakuga-tooltip wrap="true" placement="top" text="Coup de Burst!" className="inline-flex">
-              <button type="button" onClick={(e) => handleBurst(e.currentTarget)} aria-label="Fire the Thousand Sunny's Coup de Burst">
+            <sakuga-tooltip wrap="true" placement="top" text="Coup de Toot!" className="inline-flex">
+              <button type="button" onClick={(e) => handleBurst(e.currentTarget)} aria-label="Let the fox fire a Coup de Toot">
                 <span ref={shipRockRef} className="block will-change-transform" style={{ transformOrigin: "50% 82%" }}>
-                  <span ref={sunnyRef} className={styles.sunny} aria-hidden="true">
+                  <span ref={boatRef} data-landfall="" className={styles.boat} aria-hidden="true">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/images/sunny-chart.webp" alt="" width={132} height={160} decoding="async" draggable={false} />
+                    <img src="/images/fox-ship-chart.webp" alt="" width={132} height={160} decoding="async" draggable={false} />
                   </span>
                 </span>
               </button>
@@ -917,14 +987,16 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
         </div>
       </div>
 
-      <SeaChartDialog
+      {open && <SeaChartDialog
+        key={open.id}
         port={open}
+        from={island}
         today={now}
         isDark={isDark}
         onClose={handleCloseDialog}
-        docked={open !== null && open.index === hud.docked}
+        docked={open.index === hud.docked}
         onSail={handleSail}
-      />
+      />}
     </section>
   );
 });

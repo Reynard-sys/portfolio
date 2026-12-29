@@ -32,6 +32,7 @@ import {
   type WallLayout,
 } from "./bountyWallCamera";
 import type { PortfolioProject } from "./portfolioData";
+import { lockScroll } from "./useModal";
 import s from "./BountyWall.module.css";
 
 export { boardFilters, SmallPoster, type BoardFilter };
@@ -198,6 +199,7 @@ export function BountyWall({
   const focusIndex = shown.findIndex((p) => p.id === focusId);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const letGo = useRef(() => {});
   const clipRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
@@ -366,13 +368,11 @@ export function BountyWall({
     const board = boardRef.current;
     if (!dialog || !clip || !world || !board) return;
     const L = live.current;
-    const root = document.documentElement;
 
     const from = pageWindow(board);
     const { slots: sources, face } = pageSlots(board);
 
-    const overflow = root.style.overflow;
-    root.style.overflow = "hidden";
+    const unlock = (letGo.current = lockScroll());
     dialog.showModal();
     dialog.focus({ preventScroll: true });
     measure();
@@ -466,7 +466,7 @@ export function BountyWall({
       window.clearTimeout(L.rest);
       cancelAnimationFrame(L.raf);
       running.forEach((a) => a.cancel());
-      root.style.overflow = overflow;
+      unlock();
       dialog.close();
     };
     // The wall mounts once per visit.
@@ -484,7 +484,7 @@ export function BountyWall({
     if (!dialog || !clip || !world || !board) return onClosed();
     L.phase = "closing";
     cancelAnimationFrame(L.raf);
-    document.documentElement.style.overflow = "";
+    letGo.current();
 
     // A rotated phone can leave the page somewhere else entirely.
     const r = board.getBoundingClientRect();
@@ -926,7 +926,7 @@ export function BountyWall({
         else close();
       }}
       onClose={(e) => {
-        if (e.target === e.currentTarget && live.current.phase === "open") onClosed();
+        if (e.target === e.currentTarget && !e.currentTarget.open && live.current.phase === "open") onClosed();
       }}
     >
       <div ref={clipRef} className={s.clip}>

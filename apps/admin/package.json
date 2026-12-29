@@ -7,7 +7,7 @@
     "build": "node art.mjs && next build",
     "typecheck": "tsc --noEmit",
     "android": "npm run phone && cap sync android && cd android && ./gradlew :app:assembleDebug",
-    "phone": "npm run build && rm -rf out/images/intro-luffy out/images/gear5-companion out/images/chest out/images/arcade-posters out/images/ashore",
+    "phone": "npm run build && rm -rf out/images/intro-luffy out/images/gear5-companion out/images/chest out/images/arcade-posters out/images/ashore out/images/crew out/images/footer-merry-*.webp out/images/fruit-*.webp out/images/gear4-ink.webp out/images/log-pose-adrift*.webp out/images/player-one/flag.webp out/images/player-one/hat.webp out/images/player-one/skull.webp out/images/player-one/stamp.webp out/images/projects-deck-bg*.webp out/images/thousand-sunny.png out/images/wanted-poster-base.webp out/textures/burst-*.webp out/textures/cloud-*.webp out/textures/cork.webp out/textures/glade.webp out/textures/glade-fronds.webp out/textures/lantern-sky*.webp out/textures/moss.webp out/textures/scene-deck*.webp out/textures/scene-sea-*.webp out/textures/scene-town*.webp out/textures/sky-lantern-unlit.webp out/textures/strata.webp",
     "iphone": "npm run phone && cap sync ios && cap open ios"
   },
   "dependencies": {

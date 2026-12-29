@@ -53,14 +53,14 @@ export const SmallPoster = memo(function SmallPoster({
   isDark: boolean;
   armamentOn: boolean;
   observationOn: boolean;
-  onPick: (project: PortfolioProject) => void;
+  onPick: (project: PortfolioProject, from?: Element | null) => void;
 }) {
   return (
     <button
       type="button"
       aria-haspopup="dialog"
       aria-label={`${project.title}, view case study`}
-      onClick={() => onPick(project)}
+      onClick={(e) => onPick(project, e.currentTarget.querySelector("[data-dominion]"))}
       className={`op-poster-tilt-wrap ${wallStyles.small}`}
       style={
         { "--poster-tilt": `${SMALL_POSTER_LEANS[index % SMALL_POSTER_LEANS.length]}deg` } as CSSProperties
@@ -176,8 +176,8 @@ export const BountyBoardContainer = memo(function BountyBoardContainer({
           <div
             className={`inline-flex w-fit items-center gap-3 rounded-sm border-2 px-4 py-2 ${
               isDark
-                ? "border-[#D49B38] bg-[#1D140D] text-[#FAF2E1] shadow-[3px_4px_0_rgba(0,0,0,0.62)]"
-                : "border-[#3B1F0E] bg-[#FFF8E7] text-[#1B1136] shadow-[3px_4px_0_rgba(27,17,54,0.28)]"
+                ? "border-[#D49B38] bg-[#1D140D] text-[#FAF2E1] shadow-[0_8px_12px_-6px_rgba(0,0,0,0.8)]"
+                : "border-[#3B1F0E] bg-[#FFF8E7] text-[#1B1136] shadow-[0_8px_12px_-6px_rgba(34,18,6,0.6)]"
             }`}
           >
             <div>
@@ -510,7 +510,7 @@ function generatePoneglyphGrassSet(seed: number): {
   return { leftFront, rightFront, leftBack, rightBack };
 }
 
-const PoneglyphGrassLayer = memo(function PoneglyphGrassLayer({
+export const PoneglyphGrassLayer = memo(function PoneglyphGrassLayer({
   seed,
   sideFace,
   layer,

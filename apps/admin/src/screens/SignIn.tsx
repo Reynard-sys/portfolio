@@ -16,7 +16,7 @@ export function SignIn({ stranger }: { stranger: string }) {
   return (
     <main className="mx-auto grid min-h-dvh max-w-sm content-center justify-items-center px-6 text-center">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/images/sunny-chart.webp" alt="" width={132} height={160} className="mb-4" />
+      <img src="/images/fox-ship-chart.webp" alt="" width={132} height={160} className="mb-4" />
       <h1 className="font-display text-3xl font-extrabold tracking-tight">Portfolio</h1>
       <p className="mt-1 mb-6 text-muted">
         {stranger ? `${stranger} can't manage this portfolio. Use the owner's Google account.` : "Sign in to manage your site."}

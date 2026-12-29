@@ -8,7 +8,7 @@ import {
 } from "@/lib/render3d/atmosphere";
 import { curtained } from "@/lib/stages";
 import { createCinematicPipeline } from "@/lib/render3d/pipeline";
-import { createGoingMerry } from "@/lib/render3d/goingMerry";
+import { createReynardFoxShip } from "@/lib/render3d/reynardShip";
 import { ResourceTracker, supportsWebGL } from "./nakama-mockups/goingMerry3DKit";
 
 const SHIP_DISTANCE = 30;
@@ -52,7 +52,9 @@ export function mountHeroSea(
   ocean.uniforms.uFogDensity.value = 0.009;
   scene.add(ocean.mesh);
 
-  const ship = createGoingMerry(tracker);
+  const isFooter = opts.framing === "footer";
+  let wakeRef: () => void = () => {};
+  const ship = createReynardFoxShip(tracker, { onTextureReady: () => wakeRef() });
   ship.group.rotation.y = HEADING;
   const float = new THREE.Group();
   float.add(ship.group);
@@ -71,7 +73,8 @@ export function mountHeroSea(
     camera,
     sky: sky.mesh,
     keyLight: key,
-    shadowRadius: 8.5,
+    // The ship rolls through her own shadow, which would come and go
+    shadowRadius: 0,
     bloom: 0.16,
     vignette: 0.16,
   });
@@ -99,12 +102,18 @@ export function mountHeroSea(
   // Fit the ship to the space under the introduction, including when its text
   // reflows. In footer framing, fit the full masthead-to-waterline ship inside
   // the lower scenic stage beneath the top sky dissolve.
-  const isFooter = opts.framing === "footer";
   const panel = isFooter
     ? null
     : host.parentElement?.querySelector<HTMLElement>(
         "[data-hero-intro-card], .manga-panel-skew"
       );
+  // Where the card comes to rest: its entrance is a transform, which a client rect
+  // would catch halfway and a ResizeObserver never reports
+  const restingBottom = (el: HTMLElement) => {
+    let y = el.offsetHeight;
+    for (let at: HTMLElement | null = el; at; at = at.offsetParent as HTMLElement | null) y += at.offsetTop;
+    return y;
+  };
   const layout = () => {
     winW = window.innerWidth || 1;
     const w = Math.max(1, host.clientWidth);
@@ -113,7 +122,7 @@ export function mountHeroSea(
     const rawClearance = isFooter
       ? h * (desktop ? 0.88 : 0.92)
       : desktop && panel
-        ? host.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom
+        ? restingBottom(host) - restingBottom(panel)
         : 310;
     const clearance = Math.max(200, rawClearance);
     if (w === lastW && h === lastH && Math.abs(clearance - lastClearance) < 0.5) {
@@ -129,7 +138,7 @@ export function mountHeroSea(
         : 60;
     const ppu = Math.max(
       16,
-      Math.min(isFooter ? 52 : 52, (clearance - waterline) / (isFooter ? 8.8 : 8.5), w / 11.5)
+      Math.min(isFooter ? 52 : 52, (clearance - waterline) / (isFooter ? 11.2 : 8), w / 13)
     );
     const shipX = isFooter
       ? w >= 1024
@@ -178,6 +187,7 @@ export function mountHeroSea(
     float.rotation.z = wave.roll * 0.55;
     float.rotation.x = wave.pitch * 0.55 + 0.02;
     ship.setNight(dark);
+    ship.update(elapsed);
 
     sway += (pointer - sway) * (1 - Math.exp(-2.5 * dt));
     camera.position.x = sway * 1.3;
@@ -220,6 +230,7 @@ export function mountHeroSea(
     last = performance.now();
     raf = requestAnimationFrame(tick);
   };
+  wakeRef = wake;
 
   const resize = new ResizeObserver(() => {
     layout();

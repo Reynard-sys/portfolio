@@ -100,3 +100,16 @@ export function playRead() {
     note.stop(t + i * 0.09 + 0.95);
   });
 }
+
+/** Warm air lifting a sky full of lanterns. Returns a way to cut it short. */
+export function playRise(seconds: number): () => void {
+  const c = ready();
+  if (!c) return () => {};
+  return earth(c, seconds, [240, 1500, 500], 0.16);
+}
+
+/** A taut rope letting go. */
+export function playSnap() {
+  const c = ready();
+  if (c) earth(c, 0.12, [2600, 1200, 300], 0.3);
+}
