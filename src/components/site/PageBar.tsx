@@ -89,7 +89,7 @@ export const PageBar = React.memo(function PageBar({
       className={`z-30 border-b-[3px] border-border-ink bg-surface ${sticky ? "sticky top-[75px]" : "relative"}`}
     >
       <div className="mx-auto flex h-[53px] max-w-[1360px] items-center gap-2 px-4 sm:gap-6 sm:px-6 lg:px-8">
-        <h1 className="shrink-0 font-display text-xl font-extrabold tracking-tight text-ink sm:text-2xl">{title}</h1>
+        <h1 className="shrink-0 font-wanted text-2xl font-normal tracking-[0.02em] text-ink sm:text-[28px]">{title}</h1>
         <nav aria-label="On this page" className="-mr-4 min-w-0 flex-1 overflow-x-auto pr-4 [scrollbar-width:none]">
           <ul className="ml-auto flex w-max gap-1">
             {sections.map(({ id, label }) => (

@@ -875,7 +875,7 @@ export const PoneglyphEventsSection = memo(
       <div className="voyage-content mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <RubberScrollReveal direction="left">
           <div data-dominion="" className="op-desk-note rubber-card gear-reactive-frame power-frame mb-10 flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7">
-            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 lg:text-4xl">
+            <h2 className="font-wanted text-2xl leading-tight font-extrabold tracking-[0.02em] text-ink sm:shrink-0 sm:text-3xl lg:text-[34px]">
               {words.heading}
             </h2>
             <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
@@ -1000,7 +1000,7 @@ export const MarineWarrantsCertsSection = memo(function MarineWarrantsCertsSecti
       <div className="voyage-content mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-8">
         <RubberScrollReveal direction="up">
           <div data-dominion="" className="op-desk-note rubber-card gear-reactive-frame power-frame flex flex-col gap-3 p-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:px-7">
-            <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:shrink-0 lg:text-4xl">
+            <h2 className="font-wanted text-2xl leading-tight font-extrabold tracking-[0.02em] text-ink sm:shrink-0 sm:text-3xl lg:text-[34px]">
               {words.heading}
             </h2>
             <p className="gear-scalable-copy max-w-xl text-sm text-muted sm:text-base">
