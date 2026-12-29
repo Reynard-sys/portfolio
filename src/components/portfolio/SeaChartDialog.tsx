@@ -64,113 +64,136 @@ export const SeaChartDialog = memo(function SeaChartDialog({
       className={styles.dialog}
     >
       {port && (
-        <div key={port.id} className={styles.sheet}>
-          <button type="button" onClick={onClose} aria-label="Close" className={styles.close}>
-            <X aria-hidden="true" className="h-5 w-5" />
-          </button>
-          <div className={styles.scroll}>
-            <div className={styles.banner}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={islandImage(port, isDark)} alt="" width={1120} height={1040} loading="lazy" decoding="async" draggable={false} />
-              <span className={styles.name}>{port.islandName}</span>
-            </div>
+        <div key={port.id} className={styles.modalScrollSheet}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/voyage-scroll-top.png"
+            alt=""
+            aria-hidden="true"
+            width={960}
+            height={48}
+            decoding="async"
+            draggable={false}
+            className={styles.scrollRod}
+          />
+          <div className={styles.modalScrollBody}>
+            <button type="button" onClick={onClose} aria-label="Close" className={styles.close}>
+              <X aria-hidden="true" className="h-5 w-5" />
+            </button>
+            <div className={styles.scroll}>
+              <div className={styles.banner}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={islandImage(port, isDark)} alt="" width={1120} height={1040} loading="lazy" decoding="async" draggable={false} />
+              </div>
 
-            <div className={styles.copy}>
-              <h3
-                id="sea-chart-dialog-title"
-                className="font-display text-2xl leading-[1.15] font-bold tracking-[-0.02em] text-balance text-ink sm:text-[32px]"
-              >
-                {port.title}
-              </h3>
-              <dl className={styles.facts}>
-                <div>
-                  <dt>When</dt>
-                  <dd>
-                    {port.year ? port.dateLabel : [port.month, port.day].filter(Boolean).join(" ")}
-                    {port.year && !port.dateLabel.includes(port.year) && `, ${port.year}`}
-                    {port.timeLabel && `, ${port.timeLabel}`}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Where</dt>
-                  <dd>{port.location.replace(" · ", ", ")}</dd>
-                </div>
-                <div>
-                  <dt>Status</dt>
-                  <dd>{statusLabel(port, today)}</dd>
-                </div>
-                {port.organizer?.trim() && (
+              <div className={styles.copy}>
+                <h3
+                  id="sea-chart-dialog-title"
+                  className={styles.dialogTitle}
+                >
+                  {port.title}
+                </h3>
+                <dl className={styles.facts}>
                   <div>
-                    <dt>Organizer</dt>
-                    <dd>{port.organizer.replace(" · ", ", ")}</dd>
+                    <dt>When</dt>
+                    <dd>
+                      {port.year ? port.dateLabel : [port.month, port.day].filter(Boolean).join(" ")}
+                      {port.year && !port.dateLabel.includes(port.year) && `, ${port.year}`}
+                      {port.timeLabel && `, ${port.timeLabel}`}
+                    </dd>
                   </div>
+                  <div>
+                    <dt>Where</dt>
+                    <dd>{port.location.replace(" · ", ", ")}</dd>
+                  </div>
+                  <div>
+                    <dt>Status</dt>
+                    <dd>{statusLabel(port, today)}</dd>
+                  </div>
+                  {port.organizer?.trim() && (
+                    <div>
+                      <dt>Organizer</dt>
+                      <dd>{port.organizer.replace(" · ", ", ")}</dd>
+                    </div>
+                  )}
+                </dl>
+                {port.lumaUrl?.trim() && (
+                  <a href={port.lumaUrl} target="_blank" rel="noopener noreferrer" className={styles.modalLink}>
+                    View on Luma
+                  </a>
                 )}
-              </dl>
-              {port.lumaUrl?.trim() && (
-                <a href={port.lumaUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-block font-semibold text-accent underline">
-                  View on Luma
-                </a>
-              )}
 
-              {past ? (
-                <>
-                  {(port.personalInsight?.trim() || port.highlightStat?.trim()) && (
-                    <blockquote className={styles.insight}>
-                      {port.personalInsight?.trim() && <p>{port.personalInsight}</p>}
-                      {port.highlightStat?.trim() && <footer>{port.highlightStat.replace(" · ", ", ")}</footer>}
-                    </blockquote>
-                  )}
-                  {takeaways.length > 0 && (
-                    <>
-                      <h4>Key takeaways</h4>
-                      <ul className={styles.takeaways}>
-                        {takeaways.map((takeaway, index) => <li key={index}>{takeaway}</li>)}
-                      </ul>
-                    </>
-                  )}
-                  {pictures.map(({ path, width, height, caption }) => (
-                    <figure key={path} className="mt-6">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={mediaUrl(path)} width={width} height={height} alt={caption || port.title}
-                        loading="lazy" decoding="async" className="h-auto w-full rounded-xl" />
-                      {caption?.trim() && <figcaption className="mt-2 text-sm text-muted">{caption}</figcaption>}
-                    </figure>
-                  ))}
-                </>
-              ) : (
-                <>
-                  {port.eventOverview?.trim() && (
-                    <p className="mt-6 max-w-[65ch] text-[15px] leading-relaxed whitespace-pre-line text-ink sm:text-base">
-                      {port.eventOverview}
-                    </p>
-                  )}
-                  {agenda.length > 0 && (
-                    <>
-                      <h4>Schedule</h4>
-                      <ol className={styles.schedule}>
-                        {agenda.map((item, index) => {
-                          const [time, what] = slot(item);
-                          return (
-                            <li key={index}>
-                              {time && <span>{time}</span>}
-                              <span>{what}</span>
-                            </li>
-                          );
-                        })}
-                      </ol>
-                    </>
-                  )}
-                </>
-              )}
+                {past ? (
+                  <>
+                    {(port.personalInsight?.trim() || port.highlightStat?.trim()) && (
+                      <blockquote className={styles.insight}>
+                        {port.personalInsight?.trim() && <p>{port.personalInsight}</p>}
+                        {port.highlightStat?.trim() && <footer>{port.highlightStat.replace(" · ", ", ")}</footer>}
+                      </blockquote>
+                    )}
+                    {takeaways.length > 0 && (
+                      <>
+                        <h4>Key takeaways</h4>
+                        <ul className={styles.takeaways}>
+                          {takeaways.map((takeaway, index) => <li key={index}>{takeaway}</li>)}
+                        </ul>
+                      </>
+                    )}
+                    {pictures.map(({ path, width, height, caption }) => (
+                      <figure key={path} className="mt-6">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={mediaUrl(path)} width={width} height={height} alt={caption || port.title}
+                          loading="lazy" decoding="async" className="h-auto w-full rounded-xl border border-[#5a3a1e]/35" />
+                        {caption?.trim() && <figcaption className={styles.modalCaption}>{caption}</figcaption>}
+                      </figure>
+                    ))}
+                  </>
+                ) : (
+                  <>
+                    {port.eventOverview?.trim() && (
+                      <p className={styles.modalOverview}>
+                        {port.eventOverview}
+                      </p>
+                    )}
+                    {agenda.length > 0 && (
+                      <>
+                        <h4>Schedule</h4>
+                        <ol className={styles.schedule}>
+                          {agenda.map((item, index) => {
+                            const [time, what] = slot(item);
+                            return (
+                              <li key={index}>
+                                {time && <span>{time}</span>}
+                                <span>{what}</span>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
+            {!docked && (
+              <div className={styles.actions}>
+                <button type="button" onClick={(e) => onSail(port, e.currentTarget)} className={`rubber-pill ${styles.sail}`}>
+                  Sail to this event
+                </button>
+              </div>
+            )}
           </div>
-          {!docked && (
-            <div className={styles.actions}>
-              <button type="button" onClick={(e) => onSail(port, e.currentTarget)} className={`rubber-pill ${styles.sail}`}>
-                Sail to {port.islandName}
-              </button>
-            </div>
-          )}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/voyage-scroll-bottom.png"
+            alt=""
+            aria-hidden="true"
+            width={960}
+            height={48}
+            decoding="async"
+            draggable={false}
+            className={styles.scrollRod}
+          />
         </div>
       )}
     </dialog>

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { createAtmosphereState, createOcean, createSkyDome } from "@/lib/render3d/atmosphere";
 import { createCinematicPipeline } from "@/lib/render3d/pipeline";
 import { createCloudPuffGeometry } from "@/lib/render3d/shapes";
-import { createThousandSunny } from "@/lib/render3d/thousandSunny";
+import { createReynardFoxShip } from "@/lib/render3d/reynardShip";
 import { ResourceTracker, supportsWebGL } from "./nakama-mockups/goingMerry3DKit";
 
 const { smoothstep, lerp, clamp } = THREE.MathUtils;
@@ -54,9 +54,9 @@ function glowMap(tracker: ResourceTracker) {
 }
 
 function makeBurst(tracker: ResourceTracker, hull: THREE.Group, world: THREE.Group) {
-  // sunnyDeck.stern, after rotating the bow onto -Z.
+  // Stern burst nozzle positioned at the back of Captain Reynard's Fox Ship, after rotating the bow onto -Z.
   const nozzle = new THREE.Group();
-  nozzle.position.set(0, 1.509, 6.39);
+  nozzle.position.set(0, 1.55, 5.25);
   hull.add(nozzle);
   const map = glowMap(tracker);
   const flare = new THREE.Sprite(tracker.trackMat(new THREE.SpriteMaterial({
@@ -192,7 +192,7 @@ export function mountBurst(host: HTMLElement, isDark: () => boolean, onLost: () 
     water.uDawn.value = 1;
     water.uAmp.value = .26;
     const hull = new THREE.Group();
-    const sunny = createThousandSunny(tracker);
+    const sunny = createReynardFoxShip(tracker);
     sunny.group.rotation.y = PI / 2;
     hull.add(sunny.group);
     const world = new THREE.Group();

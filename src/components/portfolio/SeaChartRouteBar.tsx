@@ -92,7 +92,7 @@ export const SeaChartRouteBar = memo(forwardRef<HTMLDivElement, Props>(function 
         </div>
       )}
       <div className={styles.heading}>
-        <h2 id={headingId} className="font-display text-[17px] leading-tight font-extrabold tracking-[-0.015em] text-ink lg:text-[21px]">
+        <h2 id={headingId} className={styles.chartHeading}>
           {words.heading}
         </h2>
         <p className="h-[18px] min-w-0 truncate text-[13px] leading-[18px] font-medium text-muted lg:h-[20px] lg:text-sm lg:leading-[20px]">

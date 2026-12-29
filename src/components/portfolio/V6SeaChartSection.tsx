@@ -904,7 +904,7 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
 
           <div ref={shipPosRef} className={styles.ship}>
             <sakuga-tooltip wrap="true" placement="top" text="Coup de Burst!" className="inline-flex">
-              <button type="button" onClick={(e) => handleBurst(e.currentTarget)} aria-label="Fire the Thousand Sunny's Coup de Burst">
+              <button type="button" onClick={(e) => handleBurst(e.currentTarget)} aria-label="Fire Captain Reynard's Coup de Burst">
                 <span ref={shipRockRef} className="block will-change-transform" style={{ transformOrigin: "50% 82%" }}>
                   <span ref={sunnyRef} className={styles.sunny} aria-hidden="true">
                     {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -83,39 +83,104 @@ export const SeaChartPort = memo(function SeaChartPort({
         <article
           data-dominion=""
           onClick={(e) => onOpen(port, e.currentTarget)}
-          className={`manga-panel rubber-card gear-reactive-frame ${DRUMS[port.index % 3]} ${styles.card} ${haki}`}
+          className={`${armamentOn ? `manga-panel ${styles.card}` : styles.scrollCard} rubber-card gear-reactive-frame ${DRUMS[port.index % 3]} ${haki}`}
         >
           <ArmamentShineOverlay active={armamentOn} />
-          <div className={styles.cardBody}>
-            <p className={styles.date}>
-              <span>{port.month}</span>
-              <strong>{port.day}</strong>
-            </p>
-            <div className="min-w-0">
-              <h3 className="font-display text-[19px] leading-[1.22] font-bold tracking-[-0.015em] text-balance text-ink lg:text-[22px]">
-                {port.title}
-              </h3>
-              <p className="mt-1.5 text-[13px] leading-normal font-medium text-muted lg:text-sm">
-                {port.multiDay && <>{port.dateLabel}<br /></>}
-                {port.timeLabel}
-                {port.location && <><br />{port.location.replace(" · ", ", ")}</>}
-              </p>
+          {armamentOn ? (
+            <>
+              <div className={styles.cardBody}>
+                <p className={styles.date}>
+                  <span>{port.month}</span>
+                  <strong>{port.day}</strong>
+                </p>
+                <div className="min-w-0">
+                  <h3 className={`${styles.eventTitle} text-ink`}>
+                    {port.title}
+                  </h3>
+                  <p className="mt-1.5 text-[13px] leading-normal font-medium text-muted lg:text-sm">
+                    {port.multiDay && <>{port.dateLabel}<br /></>}
+                    {port.timeLabel}
+                    {port.location && <><br />{port.location.replace(" · ", ", ")}</>}
+                  </p>
+                </div>
+              </div>
+              {port.summary?.trim() && <p className={`gear-scalable-copy ${styles.summary}`}>{port.summary}</p>}
+              <div className={styles.cardFoot}>
+                <button
+                  type="button"
+                  aria-label={`${action}: ${port.title}`}
+                  className={styles.open}
+                >
+                  {action}
+                </button>
+                <span className={past ? styles.attended : styles.status}>
+                  {past && <Check aria-hidden="true" className="h-4 w-4" strokeWidth={3} />}
+                  {status}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className={styles.scrollShell}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/voyage-scroll-top.png"
+                alt=""
+                aria-hidden="true"
+                width={960}
+                height={48}
+                decoding="async"
+                draggable={false}
+                className={styles.scrollRod}
+              />
+              <div className={styles.scrollBody}>
+                <div className={styles.cardBody}>
+                  <p className={`${styles.date} ${styles.scrollDate}`}>
+                    <span>{port.month}</span>
+                    <strong>{port.day}</strong>
+                  </p>
+                  <div className="min-w-0">
+                    <h3 className={`${styles.eventTitle} ${styles.scrollTitle}`}>
+                      {port.title}
+                    </h3>
+                    <p className={styles.scrollMeta}>
+                      {port.multiDay && <>{port.dateLabel}<br /></>}
+                      {port.timeLabel}
+                      {port.location && <><br />{port.location.replace(" · ", ", ")}</>}
+                    </p>
+                  </div>
+                </div>
+                {port.summary?.trim() && (
+                  <p className={`gear-scalable-copy ${styles.summary} ${styles.scrollSummary}`}>
+                    {port.summary}
+                  </p>
+                )}
+                <div className={styles.cardFoot}>
+                  <button
+                    type="button"
+                    aria-label={`${action}: ${port.title}`}
+                    className={`${styles.open} ${styles.scrollOpen}`}
+                  >
+                    {action}
+                  </button>
+                  <span className={past ? `${styles.attended} ${styles.scrollAttended}` : `${styles.status} ${styles.scrollStatus}`}>
+                    {past && <Check aria-hidden="true" className="h-4 w-4" strokeWidth={3} />}
+                    {status}
+                  </span>
+                </div>
+              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/voyage-scroll-bottom.png"
+                alt=""
+                aria-hidden="true"
+                width={960}
+                height={48}
+                decoding="async"
+                draggable={false}
+                className={styles.scrollRod}
+              />
             </div>
-          </div>
-          {port.summary?.trim() && <p className={`gear-scalable-copy ${styles.summary}`}>{port.summary}</p>}
-          <div className={styles.cardFoot}>
-            <button
-              type="button"
-              aria-label={`${action}: ${port.title}`}
-              className={styles.open}
-            >
-              {action}
-            </button>
-            <span className={past ? styles.attended : styles.status}>
-              {past && <Check aria-hidden="true" className="h-4 w-4" strokeWidth={3} />}
-              {status}
-            </span>
-          </div>
+          )}
         </article>
       </div>
     </li>

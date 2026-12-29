@@ -7,14 +7,15 @@
 .section,
 .all,
 .composer {
-  --paper: #fffaf0;
-  --paper-ink: #1b1136;
-  --paper-soft: #5a4d78;
-  --paper-line: rgba(27, 17, 54, 0.16);
+  --paper: #f6ead0;
+  --paper-ink: #1a1006;
+  --paper-soft: #4e371e;
+  --paper-line: rgba(75, 51, 23, 0.34);
 }
 :global([data-theme="blackbeard"]) :is(.section, .all, .composer) {
-  --paper: #e9dfcc;
-  --paper-soft: #4d4168;
+  --paper: #e6d8b9;
+  --paper-ink: #1a1006;
+  --paper-soft: #46311a;
 }
 
 /* ---- Section ---- */
@@ -65,11 +66,11 @@
   grid-area: title;
 }
 .title h2 {
-  font-family: var(--font-display);
-  font-size: 36px;
-  font-weight: 800;
-  line-height: 1.02;
-  letter-spacing: -0.03em;
+  font-family: var(--font-wanted);
+  font-size: 38px;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
   color: var(--color-text-primary);
 }
 .title p {
@@ -303,7 +304,7 @@
 .shade {
   position: absolute;
   inset: 0;
-  border-radius: 11px;
+  border-radius: 3px;
   background: #2b3a78;
   opacity: 0;
   pointer-events: none;
@@ -312,46 +313,27 @@
   height: 100%;
 }
 
-/* ---- Note ---- */
+/* ---- Wanted Poster Paper Note ---- */
 .note {
+  --wanted-slice: 18px;
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 22px 24px 14px;
-  border-radius: 11px;
-  background:
-    linear-gradient(168deg, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0) 42%),
-    url("/textures/parchment.webp") 0 0 / 460px,
-    var(--paper);
-  background-blend-mode: normal, soft-light, normal;
+  padding: 14px;
+  border-radius: 3px;
   color: var(--paper-ink);
-  box-shadow: 0 1px 2px rgba(6, 20, 44, 0.3), 0 14px 30px -8px rgba(6, 20, 44, 0.42);
   contain: layout style;
 }
-:global([data-perf-tier="low"]) .note {
-  background: linear-gradient(168deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 45%), var(--paper);
-  background-blend-mode: normal;
-  box-shadow: 0 6px 14px -4px rgba(6, 20, 44, 0.32);
-}
-:global([data-theme="blackbeard"]) .note {
-  background:
-    linear-gradient(168deg, rgba(255, 246, 226, 0.3), rgba(60, 40, 90, 0.14)),
-    url("/textures/parchment.webp") 0 0 / 460px,
-    var(--paper);
-  background-blend-mode: normal, soft-light, normal;
-}
-:global([data-theme="blackbeard"][data-perf-tier="low"]) .note {
-  background: linear-gradient(168deg, rgba(255, 246, 226, 0.25), rgba(60, 40, 90, 0.12)), var(--paper);
-  background-blend-mode: normal;
-}
-/* Keyline in the writer's colour, the same colour as the back of the note */
-.note::before {
-  content: "";
-  position: absolute;
-  inset: 7px;
-  border: 1.5px solid color-mix(in srgb, var(--accent) 62%, transparent);
-  border-radius: 6px;
-  pointer-events: none;
+.noteInner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  padding: 14px 16px 10px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 52%, rgba(75, 51, 23, 0.45));
+  background: rgba(253, 245, 226, 0.24);
 }
 .noteHead {
   display: flex;
@@ -399,11 +381,11 @@
 }
 .who h3 {
   overflow: hidden;
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 800;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
+  font-family: var(--font-wanted);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.18;
+  letter-spacing: 0.02em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -532,11 +514,11 @@
   padding: max(16px, env(safe-area-inset-top)) 16px 14px;
 }
 .allHead h2 {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 800;
-  line-height: 1.1;
-  letter-spacing: -0.025em;
+  font-family: var(--font-wanted);
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: 0.02em;
 }
 .allHead .square {
   grid-area: 1 / 2;
@@ -638,17 +620,35 @@
 }
 
 .composer {
+  position: relative;
+  isolation: isolate;
   width: min(100vw - 32px, 560px);
   max-width: none;
   max-height: calc(100dvh - 32px);
   margin: auto;
-  padding: 0;
+  padding: 16px;
   overflow: hidden;
-  border-radius: 16px;
-  background: linear-gradient(168deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 40%), var(--paper);
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   color: var(--paper-ink);
-  box-shadow: 0 30px 70px -14px rgba(4, 10, 30, 0.65);
+  box-shadow: 0 30px 70px -14px rgba(4, 10, 30, 0.68);
   animation: surface 320ms var(--ease-drawer);
+}
+.composer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border: 24px solid transparent;
+  border-image-source: url("/images/wanted-parchment-9slice.webp");
+  border-image-slice: 72 fill;
+  border-image-repeat: stretch;
+  border-radius: inherit;
+}
+:global([data-theme="blackbeard"]) .composer::before {
+  filter: brightness(0.86) contrast(1.06);
 }
 .composer[data-closing] {
   animation: sink 200ms var(--ease-out) forwards;
@@ -666,9 +666,13 @@
   transition: opacity 200ms;
 }
 .form {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh - 64px);
+  border: 1.5px solid rgba(75, 51, 23, 0.42);
+  background: rgba(253, 245, 226, 0.28);
 }
 .formHead {
   display: flex;
@@ -681,10 +685,10 @@
 }
 .formHead h2 {
   flex: 1;
-  font-family: var(--font-display);
-  font-size: 23px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-family: var(--font-wanted);
+  font-size: 25px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
 }
 .formClose {
   display: grid;

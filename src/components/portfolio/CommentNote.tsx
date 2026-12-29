@@ -33,7 +33,7 @@ export const CommentNote = memo(function CommentNote({
   return (
     <article
       data-dominion=""
-      className={`rubber-card gear-reactive-frame power-frame ${s.note}`}
+      className={`op-pinned-poster rubber-card gear-reactive-frame ${s.note}`}
       style={
         {
           "--accent": comment.accentHex,
@@ -41,41 +41,43 @@ export const CommentNote = memo(function CommentNote({
         } as CSSProperties
       }
     >
-      <header className={s.noteHead}>
-        <span aria-hidden="true" className={s.seal}>
-          {initials(comment.author)}
-        </span>
-        <div className={s.who}>
-          <h3>{comment.author}</h3>
-          {comment.role && <p>{comment.role}</p>}
-        </div>
-        {showUnfeaturedBadge && !comment.featured && (
-          <span className={s.unfeaturedTag}>Not featured</span>
+      <div className={s.noteInner}>
+        <header className={s.noteHead}>
+          <span aria-hidden="true" className={s.seal}>
+            {initials(comment.author)}
+          </span>
+          <div className={s.who}>
+            <h3>{comment.author}</h3>
+            {comment.role && <p>{comment.role}</p>}
+          </div>
+          {showUnfeaturedBadge && !comment.featured && (
+            <span className={s.unfeaturedTag}>Not featured</span>
+          )}
+        </header>
+        <p className={s.message}>{comment.message}</p>
+        {localStreamNote && !comment.featured && (
+          <p className={s.localNotice}>
+            Saved under See all. It joins the stream once Reynard features it.
+          </p>
         )}
-      </header>
-      <p className={s.message}>{comment.message}</p>
-      {localStreamNote && !comment.featured && (
-        <p className={s.localNotice}>
-          Saved under See all. It joins the stream once Reynard features it.
-        </p>
-      )}
-      <footer className={s.noteFoot}>
-        <p className={s.about}>
-          {comment.projectMention && <strong>{comment.projectMention}</strong>}
-          <span>{comment.dateLabel}</span>
-        </p>
-        <button
-          type="button"
-          tabIndex={tabIndex}
-          aria-pressed={cheered}
-          aria-label={`Like ${comment.author}'s comment, ${cheers} ${cheers === 1 ? "like" : "likes"}`}
-          onClick={() => onCheer(comment.id)}
-          className={s.noteButton}
-        >
-          <Heart aria-hidden="true" />
-          <span>{cheers}</span>
-        </button>
-      </footer>
+        <footer className={s.noteFoot}>
+          <p className={s.about}>
+            {comment.projectMention && <strong>{comment.projectMention}</strong>}
+            <span>{comment.dateLabel}</span>
+          </p>
+          <button
+            type="button"
+            tabIndex={tabIndex}
+            aria-pressed={cheered}
+            aria-label={`Like ${comment.author}'s comment, ${cheers} ${cheers === 1 ? "like" : "likes"}`}
+            onClick={() => onCheer(comment.id)}
+            className={s.noteButton}
+          >
+            <Heart aria-hidden="true" />
+            <span>{cheers}</span>
+          </button>
+        </footer>
+      </div>
     </article>
   );
 });
