@@ -35,7 +35,7 @@ Every section with a modal is edited in two parts, **On the site** (the card) an
 - **Projects:** the poster looks as it does now, and only its logo can change (uploaded logo or a current icon). No pictures on the poster. The modal gains a gallery of up to 10 captioned pictures. Problem, action and result are separate fields. Optional social links (Instagram, Facebook or any other page) show as buttons in the modal beside the code and live links. Categories are editable.
 - **Logbook:** add, edit, hide, delete and reorder pages, built by mixing blocks: heading and text, timeline, tag groups, role cards, photos, progress list, facts, quote, button. Desktop and phone share the same pages. The editor warns when a page is longer than a screen.
 - **Logbook "Now" page:** stays. "Currently building" is a goal Rey picks from the unclaimed ones. Location and availability are typed by Rey. Music comes from Spotify, using Rey's existing Premium plan.
-- **Hackathons and events:** several pictures and several takeaways. A project is added under Projects first, then linked from a list.
+- **Hackathons and events:** every attended voyage event appears by itself, after the entries Rey wrote, newest first. Several pictures and several takeaways. A project is added under Projects first, then linked from a list.
 - **Certificates:** PDF or picture upload. "View certificate" still opens a new tab.
 - **Nakama:** optional **Fill from link** suggests name, title, description, skills, logo, color and a site screenshot. Everything is editable, and it can all be typed by hand. 15 pirate logos: the 9 current flags plus captain's hat, compass, sniper scope, spyglass, megaphone and crown, in the same style.
 - **Goals:** finished goals get a CLAIMED stamp and move under a **Claimed** filter. Rey chooses Project, Certificate, both or neither, which creates drafts. With no goals, an empty bounty board shows.
@@ -52,7 +52,7 @@ Every section with a modal is edited in two parts, **On the site** (the card) an
 ## When an event ends
 1. The phone asks "Did you attend?" at the end time: **Yes**, **No** or **Later**.
 2. **Yes** opens a form for the summary, key takeaways and photos.
-3. Rey picks where it goes: Hackathons and events, Certificates, both, or only the voyage. Other sections receive a pre-filled draft.
+3. It always joins the voyage and Hackathons and events (Rey's decision, 29 Dec 2026). Rey can also ask for a pre-filled draft: a fuller Hackathons entry, which replaces the automatic one once published, or a certificate.
 4. Preview, then publish. It replaces the previous finished event on the current voyage. The older one stays on the full voyage.
 - **No** takes it off the public chart but keeps it in the app. **Later** asks again at 9 AM, then waits in Today.
 
