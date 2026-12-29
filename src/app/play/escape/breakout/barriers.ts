@@ -1,7 +1,8 @@
 import type { Pen } from "../cel";
-import { pool } from "../prisonArt";
 import { BIOME_THEME, drawIronChain } from "./architecture";
 import { hash } from "./rock";
+import { gear, gearRun } from "./scenery";
+import { paint, path, poly, tone } from "./shotArt";
 import type { Solid } from "./world";
 
 // Every barrier is built into the passage it closes: a housing in the lintel, a sill in
@@ -60,12 +61,12 @@ function emblem(c: Pen, need: string | undefined, x: number, y: number, r: numbe
   c.restore();
 }
 
-function lamp(c: Pen, x: number, y: number, lit: number, t: number) {
+function lamp(c: Pen, x: number, y: number, lit: number, _t: number) {
   const color = lit > 0.5 ? LIT : "#ff7a56";
-  pool(c, x, y, 26, 26, color + (lit > 0.5 ? "70" : "50"));
-  slab(c, x - 5, y - 6, 10, 12, INK);
-  slab(c, x - 3, y - 4, 6, 8, color);
-  if (lit <= 0.5) slab(c, x - 3, y - 4, 6, 8 * (0.3 + 0.2 * Math.sin(t * 2.4)), "#ffd2b0");
+  if (!gear(c, lit > 0.5 ? "lampTeal" : "lampRed", x, y + 13, 16)) {
+    slab(c, x - 5, y - 6, 10, 12, INK);
+    slab(c, x - 3, y - 4, 6, 8, color);
+  }
 }
 
 /** Doors that stand in a passage. `open` runs from 0 to 1. */
@@ -83,20 +84,22 @@ function upright(c: Pen, s: Solid, open: number, t: number) {
   c.clip();
   // The moving part lifts into the lintel and leaves its foot showing
   c.translate(0, -(h - 20) * ease);
-  if (s.look === "seal") {
+  if (gear(c, s.look === "seal" ? "vault" : s.look === "door" ? "door" : "portcullis", cx, y + h, w + 8, s.look === "seal" || s.look === "door" ? h : h + 26)) {
+    // The sign of what opens it sits in the lock
+    if (s.look === "seal") {
+      const lock = y + h * 0.467;
+      emblem(c, need, cx, lock, 10, INK);
+    }
+  } else if (s.look === "seal") {
     slab(c, x + 2, y - 4, w - 4, h + 2, INK);
-    const face = c.createLinearGradient(x, 0, x + w, 0);
-    face.addColorStop(0, th.mid);
-    face.addColorStop(0.35, th.stone);
-    face.addColorStop(1, th.deep);
-    c.fillStyle = face;
-    c.fillRect(x + 5, y, w - 10, h - 6);
+    slab(c, x + 5, y, w - 10, h - 6, th.stone);
+    slab(c, x + 5, y, Math.max(6, (w - 10) * 0.34), h - 6, th.mid);
+    slab(c, x + w - 5 - Math.max(5, (w - 10) * 0.24), y, Math.max(5, (w - 10) * 0.24), h - 6, th.deep);
     for (const dy of [26, h - 34]) {
       slab(c, x + 5, y + dy, w - 10, 3, INK);
       slab(c, x + 5, y + dy + 3, w - 10, 1.4, th.rim + "66");
     }
     const color = ready ? LIT : th.glow;
-    pool(c, cx, y + h / 2, 46, 52, color + (ready ? "80" : "3c"));
     c.beginPath();
     c.arc(cx, y + h / 2, 19, 0, 7);
     c.fillStyle = INK;
@@ -104,7 +107,7 @@ function upright(c: Pen, s: Solid, open: number, t: number) {
     c.strokeStyle = th.mid;
     c.lineWidth = 2;
     c.stroke();
-    c.globalAlpha = ready ? 1 : 0.62 + 0.2 * Math.sin(t * 1.8);
+    c.globalAlpha = ready ? 1 : 0.72;
     emblem(c, need, cx, y + h / 2, 12, color);
     c.globalAlpha = 1;
   } else if (s.look === "door") {
@@ -156,24 +159,26 @@ function upright(c: Pen, s: Solid, open: number, t: number) {
   c.restore();
 
   // Housing in the lintel, worn sill underfoot
-  c.beginPath();
-  c.moveTo(cx - 56, y + 4);
-  c.lineTo(cx - 50, y - 24);
-  c.quadraticCurveTo(cx, y - 44, cx + 50, y - 24);
-  c.lineTo(cx + 56, y + 4);
-  c.closePath();
-  c.fillStyle = INK;
-  c.fill();
-  c.beginPath();
-  c.moveTo(cx - 51, y);
-  c.lineTo(cx - 46, y - 21);
-  c.quadraticCurveTo(cx, y - 39, cx + 46, y - 21);
-  c.lineTo(cx + 51, y);
-  c.closePath();
-  c.fillStyle = th.stone;
-  c.fill();
-  for (let i = -2; i <= 2; i++) stroke(c, [cx + i * 17, y - 1, cx + i * 14, y - 29 + Math.abs(i) * 3], INK, 1.8);
-  stroke(c, [cx - 45, y - 21, cx - 24, y - 28, cx, y - 30, cx + 24, y - 28, cx + 45, y - 21], th.rim + "88", 1.6);
+  if (!gear(c, "lintel", cx, y + 6, 122, 32)) {
+    c.beginPath();
+    c.moveTo(cx - 56, y + 4);
+    c.lineTo(cx - 50, y - 24);
+    c.quadraticCurveTo(cx, y - 44, cx + 50, y - 24);
+    c.lineTo(cx + 56, y + 4);
+    c.closePath();
+    c.fillStyle = INK;
+    c.fill();
+    c.beginPath();
+    c.moveTo(cx - 51, y);
+    c.lineTo(cx - 46, y - 21);
+    c.quadraticCurveTo(cx, y - 39, cx + 46, y - 21);
+    c.lineTo(cx + 51, y);
+    c.closePath();
+    c.fillStyle = th.stone;
+    c.fill();
+    for (let i = -2; i <= 2; i++) stroke(c, [cx + i * 17, y - 1, cx + i * 14, y - 29 + Math.abs(i) * 3], INK, 1.8);
+    stroke(c, [cx - 45, y - 21, cx - 24, y - 28, cx, y - 30, cx + 24, y - 28, cx + 45, y - 21], th.rim + "88", 1.6);
+  }
   for (const dir of [-1, 1]) {
     lamp(c, cx + dir * 40, y + 20, open, t);
     slab(c, cx + dir * 40 - 1.5, y, 3, 14, INK);
@@ -195,6 +200,10 @@ function trapdoor(c: Pen, s: Solid, open: number, t: number) {
     c.translate(dir < 0 ? x : x + w, y + 6);
     c.scale(-dir, 1);
     c.rotate(ease * 1.5);
+    if (gearRun(c, s.look === "seal" ? "sealLeaf" : "leaf", 0, -5, half, h - 4)) {
+      c.restore();
+      continue;
+    }
     slab(c, 0, -4, half, h - 4, INK);
     if (s.look === "seal") {
       slab(c, 3, 0, half - 4, h - 12, th.stone);
@@ -219,37 +228,47 @@ function trapdoor(c: Pen, s: Solid, open: number, t: number) {
     c.stroke();
     c.restore();
   }
-  // A collar of cut stone carries the hinges on either side
+  // Hand-cut inked stone-and-iron collar piers carry the hinges on either side.
+  const rimCol = s.biome === "mirror" ? "#6c849e" : tone(th.mid, 0.2);
   for (const dir of [-1, 1]) {
     const ex = dir < 0 ? x : x + w;
-    c.beginPath();
-    c.moveTo(ex + dir * 30, y);
-    c.lineTo(ex - dir * 9, y);
-    c.lineTo(ex - dir * 5, y + 26);
-    c.lineTo(ex + dir * 8, y + h + 12);
-    c.lineTo(ex + dir * 30, y + h + 12);
-    c.closePath();
-    c.fillStyle = INK;
-    c.fill();
-    c.fillStyle = th.stone;
-    c.fillRect(Math.min(ex + dir * 28, ex), y + 4, 28, h + 4);
-    slab(c, Math.min(ex + dir * 30, ex - dir * 9), y, 39, 3, th.rim);
+    const x0 = dir < 0 ? ex - 30 : ex - 5;
+    const x1 = dir < 0 ? ex + 5 : ex + 30;
+    const pier = path((p) => poly(p, [
+      [x0, y + 1], [x1, y], [x1 - (dir < 0 ? 2 : 0), y + 26],
+      [x1 - (dir < 0 ? 7 : 1), y + h + 10], [x0 + (dir > 0 ? 7 : 1), y + h + 11],
+      [x0 + (dir > 0 ? 2 : 0), y + 26],
+    ]));
+    paint(c, pier, th.stone, 2.4, "", INK);
+    c.save();
+    c.clip(pier);
+    c.fillStyle = th.mid;
+    c.fill(path((p) => poly(p, [[x0, y], [x1, y], [x1 - 6, y + 11], [x0 + 9, y + 11], [x0 + 8, y + h + 12], [x0, y + h + 12]])));
+    c.fillStyle = th.deep;
+    c.fill(path((p) => poly(p, [[x1 - 8, y + 8], [x1 + 2, y + 8], [x1 + 2, y + h + 12], [x0, y + h + 12], [x0, y + h + 3], [x1 - 8, y + h + 2]])));
+    stroke(c, [x0 + 2, y + 12, x1 - 2, y + 11.5], INK, 1.5);
+    c.restore();
+    c.strokeStyle = INK;
+    c.lineWidth = 2.4;
+    c.lineJoin = "round";
+    c.stroke(pier);
+    stroke(c, [x0 + 2, y + 1.5, x1 - 2, y + 1.5], rimCol, 2.2);
     lamp(c, ex + dir * 15, y + 26, open, t);
   }
   if (open < 0.5) {
     const cx = x + half;
     const color = s.look === "seal" ? th.glow : "#ffcf7a";
-    pool(c, cx, y + h / 2, 60, 34, color + "38");
     c.beginPath();
-    c.arc(cx, y + h / 2 - 1, 21, 0, 7);
+    const ring = gear(c, "hub", cx, y + h / 2 + 23, 48);
+    c.arc(cx, y + h / 2 - 1, ring ? 15 : 21, 0, 7);
     c.fillStyle = INK;
     c.fill();
-    c.strokeStyle = s.look === "seal" ? th.mid : "#8a6a42";
-    c.lineWidth = 3;
-    c.stroke();
-    c.globalAlpha = 0.75 + 0.2 * Math.sin(t * 1.8);
-    emblem(c, need, cx, y + h / 2 - 1, 13, color);
-    c.globalAlpha = 1;
+    if (!ring) {
+      c.strokeStyle = s.look === "seal" ? th.mid : "#8a6a42";
+      c.lineWidth = 3;
+      c.stroke();
+    }
+    emblem(c, need, cx, y + h / 2 - 1, 11, color);
   }
 }
 
@@ -274,7 +293,6 @@ function flaw(c: Pen, s: Solid, chips: number, t: number, told: boolean) {
       stroke(c, pts, "#030206", smash ? 3.4 : 2.2 + chips * 1.3);
       if (smash) stroke(c, pts, "#ff9a4a" + (Math.sin(t * 2 + i) > 0 ? "66" : "4c"), 1.1);
     }
-    if (smash) pool(c, s.x + s.w / 2, s.y + 46, s.w * 0.46, 30, "#ff8a3a2c");
     // Grit slips out every couple of seconds, and the draft carries a little dust
     const mouth = smash ? s.x + s.w / 2 : face > 0 ? s.x + s.w + 3 : s.x - 3;
     for (let i = 0; i < 5; i++) {
@@ -287,7 +305,6 @@ function flaw(c: Pen, s: Solid, chips: number, t: number, told: boolean) {
       slab(c, mouth + face * drift * 58, s.y + 84 + Math.sin(t + i * 2) * 9 + i * 7, 2, 2, th.rim);
       c.globalAlpha = 1;
     }
-    if (told) pool(c, mouth, s.y + s.h * 0.55, 34, 52, "#ffd98a" + (Math.sin(t * 2.2) > 0 ? "2e" : "26"));
   }
 }
 

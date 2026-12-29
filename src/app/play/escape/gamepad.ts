@@ -427,12 +427,21 @@ export function mergeInputs(keyboard: Input, gamepad: Input): Input {
   };
 }
 
-/** A short thump in the hands. Pads without a motor simply ignore it. */
+let lastRumbleAt = -1000;
+let lastRumblePower = 0;
+
+/** A short thump in the hands (40 ms debounced so rapid multi-hits never lock motors). Pads without a motor simply ignore it. */
 export function rumble(ms: number, strong: number, weak: number) {
+  const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const power = Math.max(strong, weak);
+  if (now - lastRumbleAt < 40 && power <= lastRumblePower) return;
+  lastRumbleAt = now;
+  lastRumblePower = power;
+  const duration = Math.max(25, ms);
   for (const pad of readGamepads()) {
     const motor = (pad as unknown as Gamepad | null)?.vibrationActuator;
     void motor
-      ?.playEffect?.("dual-rumble", { duration: ms, strongMagnitude: strong, weakMagnitude: weak })
+      ?.playEffect?.("dual-rumble", { duration, strongMagnitude: strong, weakMagnitude: weak })
       .catch(() => {});
   }
 }

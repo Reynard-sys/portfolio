@@ -1,5 +1,4 @@
 import type { Pen } from "../cel";
-import { pool } from "../prisonArt";
 import { drawAlly, type Ally } from "./allyArt";
 import { reelName, reelOf, sizeOf, stampIdle } from "./frameArt";
 import type { Run } from "./run";
@@ -13,7 +12,7 @@ const friends: Partial<Record<Speaker, Ally>> = {
 
 const keepers: Partial<Record<string, Kind>> = {
   "fight:alpha": "alpha", "fight:pit": "bull", "fight:cauldron": "venom",
-  "fight:duo": "hanny", "fight:gates": "demon", teach: "teach",
+  "after:cauldron": "venom", "fight:duo": "hanny", "fight:gates": "demon", teach: "teach",
 };
 
 type Actor = { x: number; ally?: Ally; keeper?: Kind };
@@ -96,7 +95,13 @@ export function drawParticipants(c: Pen, group: Group, tale: Telling, phone: HTM
     c.save();
     c.translate(x, group.floor);
     if (keeper) {
-      pool(c, 0, -1, 76, 10, "#000013da");
+      c.save();
+      c.globalAlpha = 0.62;
+      c.fillStyle = "#090612";
+      c.beginPath();
+      c.ellipse(0, -1, 40, 5.5, 0, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
       c.scale(-group.facing, 1);
       stampIdle(c, keeper, t);
     } else if (ally) {

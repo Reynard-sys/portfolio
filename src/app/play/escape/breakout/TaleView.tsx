@@ -9,11 +9,13 @@ export function Tale({
   g,
   gamepad,
   compact,
+  confirmKey,
   onPress,
 }: {
   g: Run;
   gamepad: boolean;
   compact: boolean;
+  confirmKey?: string;
   onPress: (down: boolean) => void;
 }) {
   const tale = g.tale;
@@ -102,7 +104,7 @@ export function Tale({
       {!talk && (
         <div className={s.keys}>
           <span data-done={done}>
-            <kbd>{compact ? "Tap" : gamepad ? "A" : "Space"}</kbd>{" "}
+            <kbd>{compact ? "Tap" : confirmKey ?? (gamepad ? "A" : "Space")}</kbd>{" "}
             {!done ? "Reveal" : last ? "Close" : "Next"}
           </span>
           {scene.beats.length > 1 && (

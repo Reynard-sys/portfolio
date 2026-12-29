@@ -1,7 +1,10 @@
+import { drawCorners, loadCorners } from "./corners";
+import { gear, anchor, harbor, loadScenery, nearPier } from "./scenery";
 import { drawCardPickup, drawTreasure, drawRestSnail, loadStoryProps } from "./storyProps";
 import { drawWatchSnail } from "./snailArt";
 import { enterRoom } from "./ink";
-import { loadPrisonArt, pool, sprite } from "../prisonArt";
+import { loadPrisonArt, sprite } from "../prisonArt";
+import { loadHero } from "../gearFive";
 import { drawCaptive, drawCrewAboard, drawCamps, drawFreed, type Ally } from "./allyArt";
 import { drawShip, loadShipArt, moor, sceneTime, swell } from "./shipArt";
 import { conversation, drawParticipants } from "./conversation";
@@ -9,40 +12,86 @@ import { dot, type Pen } from "../cel";
 import {
   BIOME_THEME,
   column,
+  drawAlertRoom,
   drawBedrockSolid,
   drawCathedralBackdropArchRow,
+  drawForegroundFrame,
   drawHazard,
   drawIronChain,
   drawLandmark,
+  drawLavaCurbs,
   drawSculptedPlatform,
+  drawZoneSeamFrames,
 } from "./architecture";
-import { COLS, depthAtY, hazardPos, ROWS, SEA_Y, springs, TILE, world, WORLD_H, WORLD_W } from "./world";
-import { drawBackdrop, drawGlint, drawAir, drawHeroLight, drawVignette } from "./atmosphere";
+import { COLS, depthAtY, hazardPos, ROWS, SEA_Y, springs, TILE, world, WORLD_H, WORLD_W, type Biome } from "./world";
+import { bake, drawBackdrop, drawGlint, drawAir, drawLight, warmAhead } from "./atmosphere";
 import { drawArenaGate, drawBarrier } from "./barriers";
 import { drawInkMark } from "./taleArt";
 import { loadCast } from "./filmArt";
-import { drawPainting, preparePlate } from "./cinema";
+import { drawPainting, prepareFilm, preparePlate } from "./cinema";
 import { inkMarks } from "./tale";
-import { drawForeground, drawLife, drawLifeBehind } from "./life";
+import { drawLife, drawLifeBehind } from "./life";
 import { loadFrames } from "./frameArt";
+import { heatHaze, lavaFall, venomEdge } from "./inkFlow";
 import { flow } from "./liquid";
 import { ABYSS_FLOOR, trailAt } from "./escapes";
 import { awaitFoes, drawFoes, drawJudgment, drawSphinx, drawSurge, stageFoes } from "./foeArt";
-import { drawHero, drawListeningHero, drawHeroAboard, drawRings, drawSparks, drawBoon } from "./heroArt";
-import { drawShot } from "./shotArt";
-import { drawRock, drawSupport, syncWalls } from "./rock";
-import { Run, clamp, HIT_KEY, JOLT, SPARK, DYING } from "./run";
+import { drawHero, drawListeningHero, drawHeroAboard, drawBoon } from "./heroArt";
+import { cel, drawShot, paint as fillCel, path, poly, smooth, stamp, type V } from "./shotArt";
+import { drawRock, drawSupport, hash, syncWalls } from "./rock";
+import {
+  bracketMetas,
+  castRock,
+  ceilingPlateCel,
+  chainPlans,
+  drawBoltedChain,
+  drawFloorSlotHousing,
+  drawSignPost,
+  drawWallArm,
+  findOverhead,
+  findSideWall,
+  floorSlotSaws,
+  ironPalette,
+  pillarMetas,
+} from "./hang";
+import {
+  drawClawSparks,
+  drawFootingDust,
+  drawFreshTick,
+  drawHazardHit,
+  drawImpactsBehind,
+  drawImpactsFront,
+} from "./impacts";
+import { Run, clamp, HIT_KEY, JOLT, DYING } from "./run";
+
+/** Waymarker captions read from farther away than room props and fade in gently. */
+export const signAlpha = (px: number, py: number, sx: number, sy: number, reach = 230) =>
+  clamp((Math.min(reach, 240) - Math.hypot(sx - px, (sy - (py - 32)) * 1.15)) / 60, 0, 1);
 
 export function loadArt() {
+  loadScenery();
+  loadCorners();
   preparePlate("prison");
   loadFrames();
   const depths = new Image();
   depths.src = "/arcade/escape/depths.webp";
-  const art = { ...loadPrisonArt(true), ...loadStoryProps(), navy: loadShipArt(), depths };
-  loadCast();
-  return art;
+  const classic = { ...loadPrisonArt(true), ...loadStoryProps(), navy: loadShipArt(), depths };
+  let awakened: typeof classic | undefined;
+  loadCast(false);
+  prepareFilm();
+  function forRun(g: Run) {
+    const gearFive = g.crest === "Gear 5";
+    // Warm the second set while the unlock is on screen. Equipping is a separate choice.
+    if (!awakened && (gearFive || g.has("Gear 5"))) {
+      awakened = { ...classic, hero: loadHero("gear-five") };
+    }
+    loadCast(gearFive);
+    return gearFive && awakened ? awakened : classic;
+  }
+  return { ...classic, forRun };
 }
-type Art = ReturnType<typeof loadArt>;
+type CampaignArt = ReturnType<typeof loadArt>;
+type Art = ReturnType<CampaignArt["forRun"]>;
 
 const gold = "#ffdc87",
   mint = "#89ffdc",
@@ -60,39 +109,202 @@ function line(c: Pen, x: number, y: number, x2: number, y2: number, color: strin
   c.lineTo(x2, y2);
   c.stroke();
 }
-function caption(c: Pen, text: string, x: number, y: number, color = gold, size = 14) {
-  c.font = "800 " + size + "px system-ui";
-  c.textAlign = "center";
-  c.lineJoin = "round";
-  c.lineWidth = 4;
-  c.strokeStyle = ink;
-  c.strokeText(text, x, y);
-  c.fillStyle = color;
-  c.fillText(text, x, y);
+let cachedFont = "";
+function labelFont() {
+  if (cachedFont) return cachedFont;
+  const parts: string[] = [];
+  if (typeof document !== "undefined" && typeof getComputedStyle === "function") {
+    for (const el of [document.documentElement, document.body]) {
+      if (!el) continue;
+      const cs = getComputedStyle(el);
+      for (const v of ["--font-newsreader", "--font-bricolage"]) {
+        const val = cs.getPropertyValue(v).trim();
+        if (val && !parts.includes(val)) parts.push(val);
+      }
+    }
+  }
+  parts.push('"Iowan Old Style"', '"Palatino Linotype"', "Georgia", "serif");
+  cachedFont = parts.join(", ");
+  return cachedFont;
 }
 
-function drawSiren(c: Pen, x: number, y: number, t: number, reduce: boolean) {
-  const pulse = reduce ? 0.65 : 0.4 + 0.6 * Math.pow(0.5 + 0.5 * Math.sin(t * 4.8 + y * 0.015), 2);
-  box(c, x - 14, y - 10, 28, 22, "#130b16");
-  box(c, x - 11, y - 7, 22, 16, "#2d1422");
+function plaquePlate(w: number, h: number) {
+  const pad = 7;
+  return bake(`plaque-${w}-${h}`, (w + pad * 2) * 2, (h + pad * 2) * 2, (g) => {
+    g.scale(2, 2);
+    g.translate(pad, pad);
+    const j = (i: number) => (hash(w * 13 + h * 7, i) - 0.5) * 2.6;
+    const outer: V[] = [
+      [6 + j(1), 0.6 + j(2)],
+      [w * 0.28, -0.9 + j(3)],
+      [w * 0.66, 0.7 + j(4)],
+      [w - 5.5 + j(5), 0.4 + j(6)],
+      [w + 1.2 + j(7), 5.8 + j(8)],
+      [w - 0.8 + j(9), h - 5.4 + j(10)],
+      [w - 6 + j(11), h - 0.3 + j(12)],
+      [w * 0.62, h + 1.0 + j(13)],
+      [w * 0.3, h - 0.8 + j(14)],
+      [5.2 + j(15), h - 0.4 + j(16)],
+      [-1.0 + j(17), h - 5.8 + j(18)],
+      [0.6 + j(19), 5.2 + j(20)],
+    ];
+    const plate = path((p) => poly(p, outer));
+    fillCel(g, plate, "#171122", 2.4, "", "#0b0712");
+    g.save();
+    g.clip(plate);
+    // Upper-left cel bevel and lower-right shade plane.
+    g.fillStyle = "#2b223a";
+    g.fill(path((p) => poly(p, [[-2, -2], [w + 2, -2], [w - 5, 5], [5.5, 4.8], [4.5, h + 2], [-2, h + 2]])));
+    g.fillStyle = "#0d0916";
+    g.fill(path((p) => poly(p, [[-2, h - 4.6], [w - 4.6, h - 4.6], [w - 4.6, -2], [w + 2, -2], [w + 2, h + 2], [-2, h + 2]])));
+    g.restore();
+    g.strokeStyle = "#0b0712";
+    g.lineWidth = 2.4;
+    g.lineJoin = "round";
+    g.stroke(plate);
+    const rim = path((p) => poly(p, [
+      [7.2 + j(21) * 0.4, 3.1],
+      [w - 7.2 + j(22) * 0.4, 3.4],
+      [w - 3.1, 6.8],
+      [w - 3.4, h - 6.8],
+      [w - 7.0, h - 3.1],
+      [7.2, h - 3.4],
+      [3.1, h - 6.9],
+      [3.4, 6.9],
+    ]));
+    g.strokeStyle = "#6e583e";
+    g.lineWidth = 1.4;
+    g.stroke(rim);
+    line(g, 8, 3.2, w * 0.56, 3.2, "#b89864", 1.1);
+    for (const rx of [7.8, w - 8.0]) {
+      const ry = h * 0.5 + (rx < w / 2 ? -0.5 : 0.5);
+      dot(g, rx, ry, 2.3, "#0b0712");
+      dot(g, rx, ry, 1.4, "#8a714f");
+      dot(g, rx - 0.45, ry - 0.45, 0.6, "#dfc07a");
+    }
+  });
+}
+
+function signBoardCel() {
+  return cel("sign-board", [-28, -16, 28, 16], (g) => {
+    const board = path((p) => poly(p, [
+      [-21, -11.5], [-4, -12.4], [14, -11.2], [23, -8.5],
+      [24.5, 0.4], [22.2, 9.5], [12, 12.2], [-8, 11.4],
+      [-22.5, 11.8], [-24, 1.2],
+    ]));
+    fillCel(g, board, "#181220", 2.4, "", "#090610");
+    g.save();
+    g.clip(board);
+    g.fillStyle = "#291f35";
+    g.fill(path((p) => poly(p, [[-26, -14], [26, -14], [21, -7], [-18, -6.5], [-19, 14], [-26, 14]])));
+    g.fillStyle = "#0e0a15";
+    g.fill(path((p) => poly(p, [[-26, 7], [19, 6.5], [20, -12], [26, -12], [26, 14], [-26, 14]])));
+    g.restore();
+    g.strokeStyle = "#090610";
+    g.lineWidth = 2.4;
+    g.lineJoin = "round";
+    g.stroke(board);
+    g.strokeStyle = "#5c4a38";
+    g.lineWidth = 1.2;
+    g.stroke(path((p) => poly(p, [[-19, -9], [18, -8.6], [21.5, 0.2], [18.5, 8.8], [-19.5, 8.6], [-21, 0.8]])));
+  });
+}
+
+function signArrowCel(color: string) {
+  return cel(`sign-arrow-${color}`, [-18, -12, 18, 12], (g) => {
+    const shape = path((p) => poly(p, [
+      [-13.5, -2.3], [-1.2, -2.9], [-2.4, -7.6], [11.4, -0.2],
+      [-2.1, 7.4], [-0.9, 2.6], [-13.2, 2.2], [-11.8, -0.1],
+    ]));
+    fillCel(g, shape, color, 2.4, "", ink);
+    g.save();
+    g.clip(shape);
+    g.fillStyle = color === mint ? "#d8fff2" : "#fff6d6";
+    g.fill(path((p) => poly(p, [[-14, -8], [12, -8], [11, -0.2], [-14, -0.3]])));
+    g.restore();
+    g.strokeStyle = ink;
+    g.lineWidth = 2.2;
+    g.lineJoin = "round";
+    g.stroke(shape);
+  });
+}
+
+function caption(c: Pen, text: string, x: number, y: number, color = gold, size = 14) {
   c.save();
-  c.globalAlpha = 0.45 + 0.55 * pulse;
-  dot(c, x, y + 1, 6.5, "#ff424e");
-  pool(c, x, y + 1, 74, 74, "#ff2c3e48");
+  c.font = `700 ${size}px ${labelFont()}`;
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  const tw = c.measureText(text).width;
+  const pw = Math.max(52, Math.ceil((tw + 30) / 8) * 8);
+  const ph = Math.max(24, Math.ceil((size + 12) / 4) * 4);
+  const cy = y - size * 0.36;
+  const pad = 7;
+  const plate = plaquePlate(pw, ph);
+  c.drawImage(plate, x - pw / 2 - pad, cy - ph / 2 - pad, pw + pad * 2, ph + pad * 2);
+  c.lineJoin = "round";
+  c.lineWidth = 2.8;
+  c.strokeStyle = "#0b0712";
+  c.strokeText(text, x, cy + 0.5);
+  c.fillStyle = color;
+  c.fillText(text, x, cy + 0.5);
   c.restore();
-  if (!reduce) {
-    c.save();
-    c.translate(x, y + 1);
-    c.rotate(t * 2.1 + y * 0.01);
-    c.fillStyle = `rgba(255,70,84,${(0.1 * pulse).toFixed(2)})`;
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(148, -24);
-    c.lineTo(148, 24);
-    c.closePath();
-    c.fill();
-    c.restore();
-  }
+}
+
+function meatPickupCel(biome: Biome) {
+  const th = BIOME_THEME[biome];
+  return cel(`meat-cel-v2-${biome}`, [-32, -24, 32, 22], (g) => {
+    const inkCol = "#100a14";
+    // Hand-cut asymmetric matte bone knobs protruding left and right.
+    const boneL = path((p) => smooth(p, [
+      [-15, -3], [-22, -7.5], [-27.5, -4.5], [-25, 0], [-27.2, 4.8], [-21.5, 6.8], [-15, 2.5],
+    ]));
+    const boneR = path((p) => smooth(p, [
+      [14, -2.5], [22, -6], [27, -3], [24.8, 1], [27, 4.5], [21.5, 6], [14, 2.2],
+    ]));
+    for (const bone of [boneL, boneR]) {
+      fillCel(g, bone, "#d1c6b2", 2.4, "", inkCol);
+      g.save();
+      g.clip(bone);
+      g.fillStyle = "#918372";
+      g.fillRect(-29, 1.2, 58, 8);
+      g.restore();
+      g.strokeStyle = inkCol;
+      g.lineWidth = 2.2;
+      g.lineJoin = "round";
+      g.stroke(bone);
+    }
+    // Classic tapered roast ham-on-the-bone silhouette (fuller shoulder on left, tapered shank on right).
+    const body = path((p) => smooth(p, [
+      [-17, -1], [-14.5, -11.5], [-4.5, -16], [7.5, -13], [16.5, -6.5],
+      [18.5, 1.5], [14, 9.5], [2, 13.5], [-11.5, 11.5], [-17, 5.5],
+    ]));
+    fillCel(g, body, "#964430", 2.6, "", inkCol);
+    g.save();
+    g.clip(body);
+    // Plane 1 (shadow): deep roasted umber along lower-right underside.
+    g.fillStyle = "#4a221c";
+    g.fill(path((p) => poly(p, [
+      [-19, 6.5], [-4, 6.5], [7, 2], [14, -9], [21, -9], [21, 18], [-19, 18],
+    ])));
+    // Plane 3 (matte lit top): warm muted ochre-buff upper-left crust (zero white specular gloss!).
+    g.fillStyle = "#c97b52";
+    g.fill(path((p) => smooth(p, [
+      [-15, -4], [-11, -13], [-2, -15], [6, -11.5], [2.5, -4.5], [-7, -2.5],
+    ])));
+    // Hand-inked roast score-cuts & subtle butcher twine notches.
+    line(g, -6.5, -13.5, -1.5, 4, inkCol, 2.0);
+    line(g, 2.5, -12, 7.5, 5, inkCol, 2.0);
+    line(g, 10.5, -9, 13.5, 4, inkCol, 1.8);
+    // Quiet 10% room-haze wash so it sits naturally in the room's air without muddying the 3 matte planes.
+    g.globalAlpha = 0.1;
+    g.fillStyle = th.haze;
+    g.fillRect(-20, -18, 42, 36);
+    g.restore();
+    g.strokeStyle = inkCol;
+    g.lineWidth = 2.5;
+    g.lineJoin = "round";
+    g.stroke(body);
+  });
 }
 
 /** The ship and whoever is aboard, in world units. */
@@ -114,26 +326,45 @@ function shipAlongside(c: Pen, g: Run, a: Art, w: number, t: number, reduce: boo
   c.restore();
 }
 
+/** The handle turns on the slot in its housing, so the base never moves. */
+function drawLever(c: Pen, x: number, y: number, thrown: boolean) {
+  c.save();
+  c.translate(x, y - 18);
+  c.rotate(thrown ? -0.75 : 0.4);
+  if (!gear(c, "handle", 0, 4, 13)) line(c, 0, 0, 0, -38, "#b89668", 5);
+  c.restore();
+  if (!gear(c, "housing", x, y + 1, 46)) box(c, x - 22, y - 14, 44, 14, ink);
+}
+
 function landscape(c: Pen, g: Run, a: Art, w: number, h: number, t: number, elapsed: number, reduce: boolean) {
   const th = BIOME_THEME[g.zone.biome];
   const biome = g.zone.biome;
   const inAbyss = biome === "eternal" || g.zone.id === "threshold" || g.zone.id === "throat" || g.zone.id === "bulkhead" || g.abyssActive;
   drawBackdrop(c, g.zone, a.depths, g.camX, g.camY, w, h, elapsed, g.time < 0.1);
 
+  if (g.zone.id === "dock") harbor(c, g.camX, g.camY, w, h, t);
+
   // Act II Red Alert atmospheric pulse + Gates of Justice closing doors & ship
   if (g.zone.floor >= 8) {
     box(c, 0, 0, w, h, "rgba(153,10,30," + (0.07 + 0.05 * Math.sin(t * 3)) + ")");
     if (g.zone.id === "gates") {
       const progress =
-        g.ending ? clamp((g.ending - 2) * 0.42, 0, 0.83) : clamp(0.12 + (g.activeArena ? (g.time - g.arenaAt) / 110 : 0), 0, 0.7);
-      for (const side of [1, -1]) {
-        c.save();
-        c.translate(w / 2 + ((side * w) / 2) * (1 - progress), 0);
-        c.scale(side, 1);
-        box(c, 0, 0, w, h, "#13172ab8");
-        for (let i = 0; i < 6; i++) box(c, i * 88, 0, 13, h, "#435071");
-        line(c, 0, 0, 0, h, gold, 4);
-        c.restore();
+        g.ending
+          ? clamp((g.ending - 2) * 0.42, 0, 0.83)
+          : g.activeArena
+            ? clamp((g.time - g.arenaAt) / 110, 0, 0.7)
+            : 0;
+      if (progress > 0.005) {
+        for (const side of [1, -1]) {
+          c.save();
+          c.translate(w / 2 + ((side * w) / 2) * (1 - progress), 0);
+          c.scale(side, 1);
+          box(c, 0, 0, w, h, "#141826cc");
+          for (let i = 0; i < 6; i++) box(c, i * 88 + 10, 0, 12, h, "#252e42");
+          box(c, 0, 0, 6, h, "#2e3950");
+          line(c, 0, 0, 0, h, "#0a0d16", 3);
+          c.restore();
+        }
       }
       // The captured warship lies just past the pier, and takes everyone away at the end
       c.save();
@@ -143,8 +374,32 @@ function landscape(c: Pen, g: Run, a: Art, w: number, h: number, t: number, elap
     }
   }
 
+  // Foliage peels off the red canopy in two currents, behind the
+  // gameplay plane. Keep the high-contrast sparks for interactions.
+  if (biome === "crimson" && !reduce) {
+    c.save();
+    for (let i = 0; i < 20; i++) {
+      const d = i % 2 ? 0.64 : 0.32;
+      const phase = t * (0.88 + d) + i * 73;
+      const px = i * 257 - g.camX * d + 18 * Math.sin(phase) + t * 22;
+      const py = i * 499 - g.camY * d + t * (17 + d * 21);
+      c.save();
+      c.translate(((px % (w + 24)) + w + 24) % (w + 24) - 12, ((py % (h + 24)) + h + 24) % (h + 24) - 12);
+      c.rotate(phase * 0.7);
+      c.scale(d, d * (0.3 + Math.abs(Math.cos(phase))));
+      c.fillStyle = i % 3 ? "#d54b48bd" : "#ff986cbb";
+      c.beginPath();
+      c.moveTo(-8, 0);
+      c.quadraticCurveTo(-1, -7, 8, 0);
+      c.quadraticCurveTo(-1, 4, -8, 0);
+      c.fill();
+      c.restore();
+    }
+    c.restore();
+  }
+
   // Drifting atmospheric motes / embers / ash / snow / rain
-  const rain = g.zone.id === "gates";
+  const rain = g.zone.id === "gates" || g.zone.id === "last";
   const snow = biome === "freezing";
   const moteCount = rain ? 140 : snow ? 105 : inAbyss ? 68 : 42;
   for (let i = 0; i < moteCount; i++) {
@@ -166,13 +421,27 @@ function landscape(c: Pen, g: Run, a: Art, w: number, h: number, t: number, elap
   }
 }
 
-/** Ivankov's theater: folded curtains, a gilded pelmet and one warm spotlight. */
+/** Ivankov's theater: folded curtains hung from the ceiling on chains, framed by dark stage pilasters. */
 function drawStage(c: Pen, x: number, y: number, w: number, h: number) {
+  // Hang the stage valance from the real cavern ceiling above via two dark forged-iron chains.
+  for (const cx of [x + 28, x + w - 28]) {
+    const col = Math.floor(cx / TILE);
+    let r = Math.floor((y - 14) / TILE);
+    while (r > 0 && !rockAt(col, r)) r--;
+    const ceilY = (r + 1) * TILE;
+    drawIronChain(c, cx, ceilY, Math.max(24, y - 10 - ceilY), 0.72);
+    box(c, cx - 8, ceilY - 2, 16, 7, "#0d0610");
+  }
   const back = c.createLinearGradient(0, y, 0, y + h);
   back.addColorStop(0, "#1a0a1c");
   back.addColorStop(1, "#4a1a3c");
   c.fillStyle = back;
   c.fillRect(x, y, w, h);
+  // Recessed dark timber stage pilasters anchoring the curtain frame down to the floor.
+  for (const sx of [x - 12, x + w - 4]) {
+    box(c, sx, y - 6, 16, h + 10, "#170918");
+    line(c, sx + 2, y - 4, sx + 2, y + h + 4, "#3b1b3a", 2);
+  }
   c.fillStyle = "#ffd6a01c";
   c.beginPath();
   c.moveTo(x + w / 2 - 22, y);
@@ -192,24 +461,26 @@ function drawStage(c: Pen, x: number, y: number, w: number, h: number) {
       c.quadraticCurveTo(edge - side * (16 + i * 11), y + h * 0.8, edge - side * (20 + i * 13), y + h);
       c.lineTo(edge, y + h);
       c.closePath();
-      c.fillStyle = i % 2 ? "#7c1f4c" : "#5a1539";
+      c.fillStyle = i % 2 ? "#6b1b43" : "#4c1231";
       c.fill();
     }
-    box(c, edge - (side < 0 ? 0 : 47), y + h * 0.61, 47, 5, gold);
+    box(c, edge - (side < 0 ? 0 : 47), y + h * 0.61, 47, 5, "#8f683a");
   }
   for (let i = 0; i < 8; i++) {
     const sx = x + (i * w) / 8;
     c.beginPath();
     c.moveTo(sx, y);
     c.quadraticCurveTo(sx + w / 16, y + 74, sx + w / 8, y);
-    c.fillStyle = i % 2 ? "#8f2657" : "#73193f";
+    c.fillStyle = i % 2 ? "#731e47" : "#591433";
     c.fill();
-    c.strokeStyle = "#e8b45c";
-    c.lineWidth = 2.5;
+    c.strokeStyle = "#8a623c";
+    c.lineWidth = 2;
     c.stroke();
   }
-  box(c, x - 14, y - 12, w + 28, 16, "#1b0b18");
-  box(c, x - 14, y - 12, w + 28, 3, gold);
+  // Darkened muted valance pelmet (no bright walkable-looking cream/gold top edge).
+  box(c, x - 14, y - 14, w + 28, 18, "#160817");
+  line(c, x - 12, y - 12, x + w + 12, y - 12, "#4a2442", 2);
+  line(c, x - 14, y + 4, x + w + 14, y + 4, "#0a040c", 2.2);
 }
 
 /** Draw world-space interior vaulted chambers, recessed cell arches, molten cascade & Act II shafts. */
@@ -224,19 +495,8 @@ function drawWorldScenery(c: Pen, g: Run, w: number, h: number, t: number, reduc
     const th = BIOME_THEME[z.biome];
 
     if (z.id === "dock") {
-      // Calm Belt harbor waters below pier + Sealed Act II Exit grate overhead!
-      const waves = c.createLinearGradient(0, SEA_Y + 40, 0, SEA_Y + 200);
-      waves.addColorStop(0, "#1f4a61");
-      waves.addColorStop(1, "#061528");
-      c.fillStyle = waves;
-      c.fillRect(40, SEA_Y + 40, 1480, 160);
-      drawIronChain(c, 520, 0, 145, 0.85);
-      drawIronChain(c, 680, 0, 145, 0.85);
-      box(c, 495, 140, 210, 46, "#101420");
-      box(c, 500, 144, 200, 38, "#202738");
-      for (let gx = 514; gx < 692; gx += 18) line(c, gx, 146, gx, 180, "#0b0e18", 3);
-      box(c, 495, 140, 210, 3, "#ff9b7a");
-    } else if (z.id === "hub" || z.id === "block" || z.id === "pens" || z.id === "baked" || z.id === "lock" || z.id === "vault") {
+      continue;
+    } else if (z.id === "block" || z.id === "pens" || z.id === "baked" || z.id === "lock" || z.id === "vault") {
       // In the Deepest Cells the arcade stands on the ledges, never across the drop
       const spans = z.id === "vault" ? [[z.x + 40, 3940], [5020, z.x + z.w - 40]] : [[z.x + 40, z.x + z.w - 40]];
       for (const [from, to] of spans) {
@@ -245,6 +505,7 @@ function drawWorldScenery(c: Pen, g: Run, w: number, h: number, t: number, reduc
         c.beginPath();
         c.rect(from, z.y, to - from, z.h);
         c.clip();
+        c.globalAlpha = 0.48;
         drawCathedralBackdropArchRow(
           c, Math.max(from, vx1), Math.min(to, vx2),
           z.id === "vault" ? 17000 : z.y + z.h, Math.min(z.h, 460), th,
@@ -253,35 +514,29 @@ function drawWorldScenery(c: Pen, g: Run, w: number, h: number, t: number, reduc
       }
     } else if (z.id === "magma") {
       // Glowing molten lava waterfall pouring straight down from Minotaurus Pit breach!
-      const fx = 2980;
-      column(c, fx, 124, 9200, 9840, ["#ff4a14", "#ff8a2a"]);
-      for (let i = 0; i < 5; i++) {
-        const drift = Math.sin(i * 2.4) * 18;
-        const fall = ((reduce ? 0 : t * 150) + i * 137) % 600;
-        c.globalAlpha = 0.55 * Math.sin((fall / 600) * Math.PI);
-        line(c, fx + drift, 9240 + fall, fx + drift + 3, 9240 + Math.min(600, fall + 90), "#ffe08a", 5);
-        c.globalAlpha = 1;
-      }
-      pool(c, fx, 9760, 220, 110, "#ff7e2955");
+      lavaFall(c, 2980, 62, 8420, 9866, reduce ? 0 : t);
     } else if (z.id === "cauldron") {
-      pool(c, 2980, 11380, 240, 140, "#c85eff38");
+      // Lit by the unified scene light map.
     } else if (z.id === "sanctuary") {
-      // Warm Newkama Land festival cavern with glowing string lights & stage!
-      pool(c, 1360, 14960, 440, 260, "#ff8bc428");
+      // Warm Newkama Land festival cavern with string lights & stage.
       drawStage(c, 1160, 14800, 400, 360);
       const bulbs = ["#ffe27a", "#ff82b8", "#7ef7e6", "#ffb05c"];
       for (let bx = 620; bx < 2280; bx += 64) {
         const by = 14680 + Math.sin((bx / 240) * Math.PI) * 30;
         dot(c, bx, by, 4, bulbs[Math.floor(bx / 64) % bulbs.length]);
-        pool(c, bx, by, 28, 28, bulbs[Math.floor(bx / 64) % bulbs.length] + "3c");
       }
     } else if (z.id === "ace") {
-      // Ace's stone cot, broken seastone chains & crimson chimney glow above!
+      // Ace's stone cot & broken seastone chains bolted cleanly to the ceiling.
       box(c, 5560, 17172, 136, 28, "#221a30");
       box(c, 5564, 17162, 128, 10, "#8c7d9e");
-      drawIronChain(c, 6070, 16440, 640, 0.6);
-      drawIronChain(c, 6170, 16440, 615, 0.6);
-      pool(c, 7560, 16440, 520, 620, "#ff425c4c");
+      const apal = ironPalette(th.deep, th.stone, th.mid);
+      for (const [cx, len] of [[6070, 640], [6170, 615]] as const) {
+        drawIronChain(c, cx, 16450, len - 10, 0.6);
+        c.save();
+        c.translate(cx, 16442);
+        stamp(c, ceilingPlateCel(apal));
+        c.restore();
+      }
     } else if (z.id === "threshold") {
       // Abyssal Threshold · Brooding obsidian-violet cavern bathed in eruption glow from below!
       const voidWash = c.createLinearGradient(0, z.y, 0, z.y + z.h);
@@ -309,7 +564,10 @@ function drawWorldScenery(c: Pen, g: Run, w: number, h: number, t: number, reduc
       c.globalAlpha = 0.5;
       c.fillRect(9800, z.y, 360, z.h);
       c.globalAlpha = 1;
-    } else if (z.id === "shaft" || z.id === "lift" || z.id === "riot" || z.id === "bulkhead") {
+    } else if (
+      z.id === "shaft" || z.id === "lift" || z.id === "riot" || z.id === "bulkhead" ||
+      z.id === "duo" || z.id === "station" || z.id === "overlook" || z.id === "landing"
+    ) {
       if (z.id === "bulkhead") {
         // Dramatic Abyssal depth lighting: deep violet Void Lake below, crimson-amber Spire above!
         const lakeGlow = c.createLinearGradient(0, 1280, 0, 1680);
@@ -326,19 +584,8 @@ function drawWorldScenery(c: Pen, g: Run, w: number, h: number, t: number, reduc
         c.fillStyle = spireGlow;
         c.fillRect(z.x, z.y, z.w, 1280 - z.y);
 
-        // Industrial vertical ribs behind the ascent gauntlet
-        const ribStart = Math.max(z.x, Math.floor(vx1 / 280) * 280);
-        const ribEnd = Math.min(z.x + z.w, vx2);
-        for (let rx = ribStart; rx <= ribEnd; rx += 280) {
-          box(c, rx - 8, z.y, 16, z.h, "#120918aa");
-          line(c, rx - 8, z.y, rx - 8, z.y + z.h, "#eb6f7a24", 1.5);
-          if (rx > 7880 && rx < 9700) {
-            line(c, rx + 7, z.y + 8, rx + 7, 1272, "#ffcf7618", 1.2);
-          }
-        }
-        // Subtle riveted catwalk fascia & magma bounce light under the Ch.2 / Ch.3 divider shelf (y = 1280)
-        box(c, 7840, 1320, 1880, 14, "#160718cc");
-        line(c, 7840, 1324, 9720, 1324, "#ff683238", 2);
+        drawAlertRoom(c, z, vx1, vx2, vy1, vy2, t, reduce);
+
         // Blinding 0m golden surface light pouring straight down Stage 4 Silk-Soar aperture (7560..7800, 560..960)!
         const sealed = g.has("escaped:abyss");
         const sunPower = sealed ? 0.22 : reduce ? 0.92 : 0.88 + 0.12 * Math.sin(t * 2.4);
@@ -346,42 +593,14 @@ function drawWorldScenery(c: Pen, g: Run, w: number, h: number, t: number, reduc
         column(c, 7680, 200, SEA_Y - 120, 985, ["#ffe89430", "#fff2ba80", "#fffff0d8"], sunPower);
 
         if (!sealed) {
-          pool(c, 7680, 960, 240, 86, "#ffe89668");
           for (let i = 0; i < 16; i++) {
             const mx = 7555 + ((i * 39) % 250) + Math.sin(t * 1.4 + i) * 10;
             const my = SEA_Y + ((i * 53 + (reduce ? 0 : t * 28)) % 400);
             dot(c, mx, my, 1.8 + (i % 2) * 0.8, "#fffbe0cc");
           }
         }
-      } else if (z.id === "shaft") {
-        // 1,600px-wide Lockdown Switchback hall with vertical ribs, sirens & diagonal sector direction stencils
-        const ribStart = Math.max(z.x, Math.floor(vx1 / 400) * 400);
-        const ribEnd = Math.min(z.x + z.w, vx2);
-        for (let rx = ribStart; rx <= ribEnd; rx += 400) {
-          box(c, rx - 12, z.y, 24, z.h, "#120811aa");
-          line(c, rx - 12, z.y, rx - 12, z.y + z.h, "#eb6f7a22", 1.5);
-          line(c, rx + 12, z.y, rx + 12, z.y + z.h, "#3d1c2b44", 1.5);
-        }
-        const sy0 = Math.max(z.y, Math.floor(vy1 / 260) * 260);
-        const sy1 = Math.min(z.y + z.h, vy2);
-        for (let sy = sy0; sy <= sy1; sy += 260) {
-          box(c, z.x, sy, z.w, 12, "#150912bb");
-          line(c, z.x, sy, z.x + z.w, sy, "#eb6f7a2c", 2);
-          drawSiren(c, z.x + 38, sy + 76, t, reduce);
-          drawSiren(c, z.x + z.w - 38, sy + 76, t, reduce);
-          if (Math.round(sy / 260) % 2 === 0) {
-            drawSiren(c, z.x + z.w / 2, sy + 76, t, reduce);
-          }
-        }
       } else {
-        const sy0 = Math.max(z.y, Math.floor(vy1 / 260) * 260);
-        const sy1 = Math.min(z.y + z.h, vy2);
-        for (let sy = sy0; sy <= sy1; sy += 260) {
-          box(c, z.x, sy, z.w, 12, "#150912bb");
-          line(c, z.x, sy, z.x + z.w, sy, "#eb6f7a2c", 2);
-          drawSiren(c, z.x + 38, sy + 76, t, reduce);
-          drawSiren(c, z.x + z.w - 38, sy + 76, t, reduce);
-        }
+        drawAlertRoom(c, z, vx1, vx2, vy1, vy2, t, reduce);
       }
     } else if (g.zone.openSky && (z.id === "last" || z.id === "gates")) {
       const waves = c.createLinearGradient(0, SEA_Y + 40, 0, SEA_Y + 200);
@@ -393,100 +612,108 @@ function drawWorldScenery(c: Pen, g: Run, w: number, h: number, t: number, reduc
   }
 }
 
-function drawParticles(c: Pen, g: Run) {
-  for (const pt of g.particles) {
-    const u = clamp(pt.life / pt.maxLife, 0, 1);
-    const kind = pt.kind ?? "dust";
-    c.save();
-    c.globalAlpha = kind === "dust" ? u * 0.72 : u;
-    if (kind === "spark") {
-      const spd = Math.hypot(pt.vx, pt.vy) || 1;
-      const nx = pt.vx / spd;
-      const ny = pt.vy / spd;
-      const len = Math.max(8, Math.min(24, spd * 0.055));
-      line(c, pt.x - nx * len, pt.y - ny * len, pt.x + nx * 3, pt.y + ny * 3, pt.color, pt.size * 0.9);
-      dot(c, pt.x, pt.y, pt.size * 0.45, "#fffbe8");
-    } else if (kind === "silk") {
-      const spd = Math.hypot(pt.vx, pt.vy) || 1;
-      const nx = pt.vx / spd;
-      const ny = pt.vy / spd;
-      const len = Math.max(10, Math.min(28, spd * 0.075));
-      c.strokeStyle = pt.color;
-      c.lineWidth = Math.max(1.2, pt.size * 0.65 * u);
-      c.lineCap = "round";
-      c.beginPath();
-      c.moveTo(pt.x - nx * len, pt.y - ny * len);
-      c.quadraticCurveTo(pt.x - ny * 4, pt.y + nx * 4, pt.x + nx * 2, pt.y + ny * 2);
-      c.stroke();
-    } else if (kind === "ember") {
-      pool(c, pt.x, pt.y, pt.size * 4.5, pt.size * 4.5, pt.color + "55");
-      dot(c, pt.x, pt.y, pt.size * (0.65 + 0.35 * u), pt.color);
-      dot(c, pt.x, pt.y, pt.size * 0.35, "#fff4c8");
-    } else if (kind === "ring") {
-      c.strokeStyle = pt.color;
-      c.lineWidth = 2.4 * u;
-      c.beginPath();
-      c.arc(pt.x, pt.y, pt.size * (1.8 - u), 0, Math.PI * 2);
-      c.stroke();
-    } else {
-      dot(c, pt.x, pt.y, pt.size * (1.45 - 0.55 * u), pt.color);
+function clawMarkCel(col: string, danger = false) {
+  return cel(`claw-mark-${col}-${danger ? "d" : "s"}`, [-28, -28, 28, 28], (g) => {
+    if (danger) {
+      // Jagged notched diamond collar + crossed fangs so foe targets read differently from safe rings even in grayscale.
+      const diamond = path((p) => poly(p, [
+        [0, -17.5], [17.2, 0.4], [-0.4, 17.6], [-17.4, -0.3],
+      ]));
+      g.strokeStyle = "#0b0712";
+      g.lineWidth = 4.8;
+      g.lineJoin = "round";
+      g.stroke(diamond);
+      g.strokeStyle = col;
+      g.lineWidth = 2.0;
+      g.stroke(diamond);
+      const fang = path((p) => poly(p, [
+        [-3.4, -23.5], [3.2, -22.5], [1.9, -11.5], [0, -8.2], [-2.1, -11.8],
+      ]));
+      for (let i = 0; i < 4; i++) {
+        g.save();
+        g.rotate((i * Math.PI) / 2 + Math.PI / 4);
+        fillCel(g, fang, col, 2.2, "", "#0b0712");
+        g.restore();
+      }
+      const xCore = path((p) => {
+        poly(p, [[-5.2, -3.4], [-3.2, -5.2], [5.2, 3.4], [3.2, 5.2]]);
+        poly(p, [[3.2, -5.2], [5.2, -3.4], [-3.2, 5.2], [-5.2, 3.4]]);
+      });
+      fillCel(g, xCore, "#f7e7c4", 1.8, "", "#0b0712");
+      return;
     }
-    c.restore();
-  }
+    // Hand-forged uneven iron collar behind the 4 harpoon barbs for safe traversal anchors.
+    const ring = path((p) => poly(p, [
+      [-2, -13.5], [9.8, -9.2], [13.6, 1.6], [8.8, 10.6],
+      [-1.4, 13.8], [-10.4, 9.0], [-13.4, -1.8], [-9.2, -10.2],
+    ]));
+    g.strokeStyle = "#0b0712";
+    g.lineWidth = 4.6;
+    g.lineJoin = "round";
+    g.stroke(ring);
+    g.strokeStyle = "#2b2238";
+    g.lineWidth = 2.2;
+    g.stroke(ring);
+    const barb = path((p) => poly(p, [
+      [-3.1, -21.2], [2.7, -20.4], [1.7, -12.6], [0, -9.8], [-1.9, -12.8],
+    ]));
+    const lit = path((p) => poly(p, [[-2.6, -20.6], [0.2, -20.2], [0, -10.6], [-1.7, -12.8]]));
+    for (let i = 0; i < 4; i++) {
+      g.save();
+      g.rotate((i * Math.PI) / 2 + (i % 2 ? 0.04 : -0.03));
+      fillCel(g, barb, col, 2.3, "", "#0b0712");
+      g.fillStyle = "#fff5d8";
+      g.globalAlpha = 0.55;
+      g.fill(lit);
+      g.globalAlpha = 1;
+      g.strokeStyle = "#0b0712";
+      g.lineWidth = 2.2;
+      g.lineJoin = "round";
+      g.stroke(barb);
+      g.restore();
+    }
+    const core = path((p) => poly(p, [[0, -5.2], [5.1, 0.2], [-0.2, 5.4], [-5.2, -0.3]]));
+    fillCel(g, core, "#f3e5c2", 2.1, "", "#0b0712");
+  });
 }
 
-/** The star where a blow lands: a long ray along it, a short one across, a white heart. */
-function drawClawline(c: Pen, g: Run, t: number, reduce: boolean) {
-  // 1. Rotating diamond Clawline Target Reticle + faint horizontal sightline thread
+/** Horizontal Clawline reticle and harpoon thread. */
+function drawClawline(c: Pen, g: Run, t: number, reduce: boolean, dangerCues = true) {
+  // 1. Hand-forged stepped Clawline lock-on mark + inked silk sight ticks
   const tg = g.airClaw && g.clawCD <= 0 ? g.clawTarget : null;
   // Up close the claw needs no pointing out, and the mark would sit on the face you are reading
-  if (tg && Math.hypot(tg.x - g.x, tg.y - g.y) > 230) {
+  if (tg && (tg.kind !== "enemy" || Math.hypot(tg.x - g.x, tg.y - g.y) > 230)) {
     const col =
       tg.kind === "ring"
-        ? "#ffe28a"
+        ? "#e8c468"
         : tg.kind === "orb"
-          ? "#e2a8ff"
+          ? "#c98ee8"
           : tg.kind === "watchSnail"
-            ? "#fff2c6"
-            : "#ff8070";
+            ? "#efe1be"
+            : "#e4655c";
     const originY = g.y - 34;
-
-    c.save();
-    // Faint horizontal silk sightline thread aligned to the target
-    c.strokeStyle = col + "38";
-    c.lineWidth = 1.5;
-    c.setLineDash([7, 9]);
-    c.beginPath();
-    c.moveTo(g.x, originY);
-    c.lineTo(tg.x, tg.y);
-    c.stroke();
-    c.setLineDash([]);
-
-    // Rotating gleaming diamond target reticle
-    // On a foe it rides above the head, clear of the pose that gives a blow away
     const onFoe = tg.kind === "enemy";
-    c.translate(tg.x, tg.y - (onFoe ? 74 : 0));
-    if (onFoe) c.scale(0.7, 0.7);
-    const breath = reduce ? 1 : 0.94 + 0.1 * Math.sin(t * 6.5);
+    const ty = tg.y - (onFoe ? 74 : 0);
+
+    c.save();
+    // Three short hand-inked silk sight ticks leading into the target, leaving the room clear.
+    const dx = tg.x - g.x, dy = ty - originY, dist = Math.hypot(dx, dy) || 1;
+    const ux = dx / dist, uy = dy / dist;
+    for (const [d0, d1] of [[28, 42], [54, 65], [78, 86]]) {
+      if (dist <= d1 + 24) continue;
+      const x1 = tg.x - ux * d0, y1 = ty - uy * d0;
+      const x2 = tg.x - ux * d1, y2 = ty - uy * d1;
+      line(c, x1, y1, x2, y2, "#0b0712", 3.4);
+      line(c, x1, y1, x2, y2, col, 1.5);
+    }
+
+    c.translate(tg.x, ty);
+    if (onFoe) c.scale(0.74, 0.74);
+    const ft = reduce ? 0 : Math.floor(t * 12) / 12;
+    const breath = reduce ? 1 : 0.94 + 0.08 * Math.sin(ft * 6.5);
     c.scale(breath, breath);
-    c.save();
-    c.rotate(Math.PI / 4 + (reduce ? 0 : t * 1.4));
-    c.strokeStyle = ink;
-    c.lineWidth = 5;
-    c.strokeRect(-14, -14, 28, 28);
-    c.strokeStyle = col;
-    c.lineWidth = 2;
-    c.strokeRect(-14, -14, 28, 28);
-    c.restore();
-
-    c.save();
-    c.rotate(-Math.PI / 4 - (reduce ? 0 : t * 1.9));
-    c.strokeStyle = "#fff8dcbb";
-    c.lineWidth = 1.5;
-    c.strokeRect(-8, -8, 16, 16);
-    c.restore();
-
-    dot(c, 0, 0, 3, "#fff9e0");
+    c.rotate(reduce ? (onFoe ? 0 : 0.785) : (onFoe ? 0 : 0.785) + ft * (onFoe ? -0.9 : 1.1));
+    stamp(c, clawMarkCel(col, dangerCues && onFoe));
     c.restore();
   }
 
@@ -542,7 +769,6 @@ function drawClawline(c: Pen, g: Run, t: number, reduce: boolean) {
   // Gleaming crimson-gold (or ivory-gold for Watch snail!) harpoon needle head oriented strictly along `cl.dir`
   c.translate(cl.tipX, tipY);
   c.scale(cl.dir, 1);
-  pool(c, 0, 0, cl.kind === "watchSnail" ? 48 : 38, cl.kind === "watchSnail" ? 36 : 28, cl.kind === "watchSnail" ? "#fff2c688" : "#ff904458");
   c.fillStyle = ink;
   c.beginPath();
   c.moveTo(18, 0);
@@ -577,14 +803,7 @@ function drawClawline(c: Pen, g: Run, t: number, reduce: boolean) {
   c.fill();
   line(c, 15, 0, -2, -1.5, "#fffef0", 1.5);
 
-  // Tip sparks
-  if (!reduce) {
-    for (let i = 0; i < 4; i++) {
-      const ang = (i - 1.5) * 0.72 + Math.sin(t * 24 + i) * 0.2;
-      const dist = 10 + ((t * 95 + i * 7) % 14);
-      line(c, 6, 0, 6 - Math.cos(ang) * dist, Math.sin(ang) * dist, i % 2 === 0 ? "#fff4be" : "#ff6b4a", 1.8);
-    }
-  }
+  drawClawSparks(c, t, reduce);
   c.restore();
 }
 
@@ -606,11 +825,7 @@ function drawAbyssRise(c: Pen, g: Run, w: number, t: number, reduce: boolean) {
     c.rect(9880, y - 400, 440, depth + 400);
     c.clip();
   }
-  const mist = c.createLinearGradient(0, y - 120, 0, y + 12);
-  mist.addColorStop(0, "rgba(196, 36, 56, 0)");
-  mist.addColorStop(1, "rgba(255, 98, 38, 0.34)");
-  c.fillStyle = mist;
-  c.fillRect(leftX, y - 120, spanW, 132);
+  heatHaze(c, leftX, y, spanW, reduce ? 0 : t);
 
   // 14+ animated sinuous black Void Tendrils reaching hungrily upward from the magma line!
   const visLeft = Math.max(leftX + 30, g.camX - 80);
@@ -643,13 +858,12 @@ function drawAbyssRise(c: Pen, g: Run, w: number, t: number, reduce: boolean) {
     c.fill();
 
     // Rim highlight in violet-crimson matching the incandescent crest
-    c.strokeStyle = idx % 2 === 0 ? "#e04c7ecc" : "#b868ffcc";
+    c.strokeStyle = idx % 2 === 0 ? "#7a2440" : "#4d2468";
     c.lineWidth = 1.9;
     c.beginPath();
     c.moveTo(rootX - bw * 0.75, baseY + 4);
     c.bezierCurveTo(cp1x - bw * 0.5, cp1y, cp2x - bw * 0.18, cp2y, tipX, tipY);
     c.stroke();
-    dot(c, tipX, tipY, 2.2, "#ffd08a");
   }
   // The lava rolls over their roots, so they grow out of it
   flow(c, "fire", {
@@ -710,6 +924,13 @@ export function followCamera(
   const launch = g.soar > 0 || g.vy < -1030 || g.inUpdraft;
   const side = Math.min(30, w * 0.045);
   g.camFocusX = clamp(g.camFocusX, x - side, x + side);
+  // On the lift the eye rides the deck, so a jump is a jump and not a stop and a lurch
+  if (g.lifting && !g.cameraCut && !Number.isNaN(g.camLiftY)) {
+    const carry = g.liftY - g.camLiftY;
+    g.camY += carry;
+    g.camFocusY += carry;
+  }
+  g.camLiftY = g.lifting ? g.liftY : NaN;
   const look = Math.min(w, 960) * (g.claw ? 0.19 : 0.15);
   // Let quick corrections happen inside the frame before changing the lead.
   // A keeper is always worth seeing: lean its way in a fight, and share the frame while it makes its entrance
@@ -774,9 +995,17 @@ export function followCamera(
   g.camY = clamp(clamp(nextY, y - h * 0.79, y - h * 0.31), -100, Math.max(0, WORLD_H - h));
 }
 
+export type DrawPrefs = {
+  shake?: number;
+  flash?: number;
+  dangerCues?: boolean;
+  useKey?: string;
+};
+
 export function draw(
-  c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number, alpha = 1,
+  c: Pen, g: Run, art: CampaignArt, w: number, h: number, reduce: boolean, elapsed: number, alpha = 1, prefs?: DrawPrefs,
 ) {
+  const a = art.forRun(g);
   if (g.tale?.scene.kind === "talk") {
     const group = conversation(g, g.tale);
     // Keep feet above the text. A narrow viewport must still fit the whole group.
@@ -787,7 +1016,7 @@ export function draw(
     c.save();
     try {
       c.scale(zoom, zoom);
-      paint(c, g, a, w / zoom, h / zoom, reduce, elapsed, 1);
+      paint(c, g, a, w / zoom, h / zoom, reduce, elapsed, 1, prefs);
     } finally {
       c.restore();
       g.camX = camX;
@@ -806,11 +1035,70 @@ export function draw(
     c.save();
     c.scale(scale, scale);
   }
-  g.between(alpha, () => paint(c, g, a, w / scale, h / scale, reduce, elapsed, alpha));
+  g.between(alpha, () => paint(c, g, a, w / scale, h / scale, reduce, elapsed, alpha, prefs));
   if (scale < 1) c.restore();
 }
 
-function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number, alpha: number) {
+type CamFeel = { trauma: number; kickX: number; kickY: number; kickAge: number; prevKickX: number; prevKickY: number };
+const camFeels = new WeakMap<Run, CamFeel>();
+const KICK_RETURN = 0.13;
+
+function smoothNoise(t: number, seed: number) {
+  const i = Math.floor(t), u = t - i;
+  const s = u * u * u * (u * (u * 6 - 15) + 10);
+  return (hash(i, seed) * (1 - s) + hash(i + 1, seed) * s) * 2 - 1;
+}
+
+/** Capped trauma shake on smooth noise, subtle rotation on heavy impacts, and a 7 px directional kick. */
+function cameraOffset(g: Run, elapsed: number, reduce: boolean, talk: boolean, cut: boolean, shakeScale = 1) {
+  let f = camFeels.get(g);
+  if (!f) camFeels.set(g, (f = { trauma: 0, kickX: 0, kickY: 0, kickAge: KICK_RETURN, prevKickX: 0, prevKickY: 0 }));
+  const scale = clamp(shakeScale, 0, 1);
+  if (reduce || talk || cut || scale <= 0) {
+    f.trauma = 0;
+    f.kickAge = KICK_RETURN;
+    f.prevKickX = g.kickX;
+    f.prevKickY = g.kickY;
+    return [0, 0, 0] as const;
+  }
+  const dt = clamp(elapsed, 0, 0.05);
+  f.trauma = g.trauma > f.trauma
+    ? Math.min(1, g.trauma)
+    : f.trauma + (g.trauma - f.trauma) * (1 - Math.exp(-6.5 * dt));
+  if (f.trauma < 0.004 && g.trauma <= 0) f.trauma = 0;
+
+  const mag = Math.hypot(g.kickX, g.kickY);
+  const prevMag = Math.hypot(f.prevKickX, f.prevKickY);
+  const flipped = mag > 0.2 && prevMag > 0.2 && g.kickX * f.prevKickX + g.kickY * f.prevKickY < 0;
+  if (mag > 0.2 && (mag > prevMag + 0.15 || flipped)) {
+    const push = Math.min(7, mag);
+    f.kickX = (g.kickX / mag) * push;
+    f.kickY = (g.kickY / mag) * push;
+    f.kickAge = 0;
+  } else {
+    f.kickAge = Math.min(KICK_RETURN, f.kickAge + dt);
+  }
+  f.prevKickX = g.kickX;
+  f.prevKickY = g.kickY;
+
+  const amp = Math.min(7.5, Math.pow(f.trauma, 1.38) * 8.2);
+  let sx = (smoothNoise(g.clock * 22, 17) * 0.72 + smoothNoise(g.clock * 46, 53) * 0.28) * amp;
+  let sy = (smoothNoise(g.clock * 22, 89) * 0.72 + smoothNoise(g.clock * 46, 131) * 0.28) * amp;
+  const sm = Math.hypot(sx, sy);
+  if (sm > 7.5) {
+    sx = (sx / sm) * 7.5;
+    sy = (sy / sm) * 7.5;
+  }
+  const rot = f.trauma > 0.55 ? smoothNoise(g.clock * 19, 211) * ((f.trauma - 0.55) / 0.45) * 0.006 : 0;
+  const k = f.kickAge < KICK_RETURN ? (1 - f.kickAge / KICK_RETURN) ** 2 : 0;
+  return [(-f.kickX * k + sx) * scale, (-f.kickY * k + sy) * scale, rot * scale] as const;
+}
+
+function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, elapsed: number, alpha: number, prefs?: DrawPrefs) {
+  const shakeScale = prefs?.shake ?? 1;
+  const flashScale = prefs?.flash ?? 1;
+  const dangerCues = prefs?.dangerCues ?? true;
+  const useKey = prefs?.useKey ?? "R";
   enterRoom(g.tale?.scene.kind === "paint" ? undefined : g.zone.biome);
   if (g.tale?.scene.kind === "paint") {
     awaitFoes(c, g);
@@ -821,26 +1109,30 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
   const t = reduce ? 0 : g.time + g.taleTime;
   const x = g.previousX + (g.x - g.previousX) * alpha;
   const y = g.previousY + (g.y - g.previousY) * alpha;
+  const cut = g.cameraCut;
   if (!talk) followCamera(g, w, h, reduce, elapsed, x, y);
   landscape(c, g, a, w, h, t, elapsed, reduce);
 
   c.save();
-  const shake = reduce || talk ? 0 : g.trauma * g.trauma * 12;
-  const lean = reduce || talk ? 0 : 1;
-  c.translate(
-    -g.camX - g.kickX * lean + Math.sin(g.clock * 51) * shake,
-    -g.camY - g.kickY * lean + Math.sin(g.clock * 69 + 1) * shake,
-  );
+  const [ox, oy, rot] = cameraOffset(g, elapsed, reduce, Boolean(talk), cut, shakeScale);
+  const viewX = g.camX - ox, viewY = g.camY - oy;
+  if (rot !== 0) {
+    c.translate(w / 2, h / 2);
+    c.rotate(rot);
+    c.translate(-w / 2, -h / 2);
+  }
+  c.translate(-viewX, -viewY);
 
   const vx1 = g.camX - 240;
   const vx2 = g.camX + w + 240;
   const vy1 = g.camY - 240;
   const vy2 = g.camY + h + 240;
   // Bodies keep breathing under reduced motion. Only flashes, shakes and drifts stop.
-  stageFoes(c, g, a.keepers, [vx1, vy1, vx2, vy2], g.time, reduce);
+  stageFoes(c, g, a.keepers, [vx1, vy1, vx2, vy2], g.time, reduce, flashScale);
 
   // 1. Interior atmospheric vaulted chambers & recessed background landmarks (light shafts, pillars, gears, gibbets)
   drawWorldScenery(c, g, w, h, t, reduce);
+  drawZoneSeamFrames(c, vx1, vx2, vy1, vy2);
   for (const lm of world.landmarks) {
     if (lm.layer !== "back") continue;
     if (lm.x + lm.w + 140 < vx1 || lm.x - 140 > vx2 || lm.y + lm.h + 140 < vy1 || lm.y - (lm.chainH ?? 0) - 140 > vy2)
@@ -854,12 +1146,26 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
   }
 
   for (const s of world.supports) {
-    if (Math.abs(s.x - g.camX - w / 2) > w / 2 + 190 || s.y2 + 80 < vy1 || s.y1 > vy2) continue;
+    let sy1 = s.y1, sy2 = s.y2, sx0 = s.x, sx1 = s.x;
+    if (s.kind === "chain") {
+      const plan = chainPlans.get(s);
+      if (!plan || plan.kind === "skip") continue;
+      if (plan.kind === "chain") { sx0 = sx1 = plan.x; sy1 = plan.y1; sy2 = plan.y2; }
+      else if (plan.kind === "stanchion") { sx0 = sx1 = plan.x; sy1 = plan.y1; sy2 = plan.y2; }
+      else if (plan.kind === "ringPost") { sx0 = sx1 = plan.x; sy1 = plan.topY; sy2 = plan.floorY; }
+      else if (plan.kind === "wallArm") { sx0 = Math.min(plan.x, plan.wallX); sx1 = Math.max(plan.x, plan.wallX); sy1 = plan.armY - 24; sy2 = Math.max(plan.y2, plan.armY + 80); }
+    } else if (s.kind === "pillar") {
+      const pm = pillarMetas.get(s);
+      if (pm) sy2 = pm.botY;
+    } else if (s.kind === "bracket") {
+      const bm = bracketMetas.get(s);
+      if (bm) { sx0 = Math.min(s.x, bm.wallX); sx1 = Math.max(s.x, bm.wallX); sy2 = s.y1 + 140; }
+    }
+    if (sx1 + 120 < vx1 || sx0 - 120 > vx2 || sy2 + 80 < vy1 || sy1 - 40 > vy2) continue;
     drawSupport(c, s);
   }
   drawLifeBehind(c, g, w, h, t, elapsed, reduce);
   if (!g.zone.openSky) drawAir(c, g.camX, g.camY, w, h, g.zone.biome);
-  drawHeroLight(c, x, y, g.zone.biome);
 
   // 2. Hand-Inked Hazards (Thorny Brambles, Molten Magma, Glacial Spears, Clawline Rings, Void Orbs, Updrafts, Silk-Soar, Boulders, Sawblades, Retracting Spikes, Watch snails & Springs)
   for (const hz of world.hazards) {
@@ -895,7 +1201,23 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
         : hz.type === "watchSnail"
           ? (g.snailPulses.get(`wm:${hz.x}:${hz.y}`) ?? 0)
           : 0;
-    const paintHazard = () => (hz.type === "watchSnail" ? drawWatchSnail(c, hz, g.time, reduce, pulse) : drawHazard(c, hz, g.time, reduce, phase, pulse));
+    let topClip: number | undefined;
+    if (hz.type === "updraft" || hz.type === "soar") {
+      const halfW = (hz.w ?? 140) * 0.45;
+      const rawTop = hz.y - hz.h;
+      let cap = rawTop;
+      for (const s of world.solids) {
+        if (s.bedrock || !g.solidActive(s)) continue;
+        if (s.x < hz.x + halfW && s.x + s.w > hz.x - halfW && s.y + s.h < hz.y && s.y + s.h > cap) {
+          cap = s.y + s.h;
+        }
+      }
+      if (cap > rawTop) topClip = cap;
+    }
+    const paintHazard = () =>
+      hz.type === "watchSnail"
+        ? drawWatchSnail(c, hz, g.time, reduce, pulse)
+        : drawHazard(c, hz, g.time, reduce, phase, pulse, topClip);
     const jolt = g.jolts.get(`${HIT_KEY[hz.type] ?? ""}:${hz.x}:${hz.y}`);
     if (jolt) {
       // Struck things are knocked the way they were hit, then swing to rest
@@ -906,15 +1228,7 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
       if (hz.type !== "spikes" && hz.type !== "ice-pit") c.translate(jolt.dx * swing, jolt.dy * swing);
       paintHazard();
       if (hz.type === "ring" || hz.type === "watchSnail" || hz.type === "saw" || hz.type === "orb") {
-        c.globalCompositeOperation = "lighter";
-        c.globalAlpha = u * u;
-        pool(c, at.x, at.y, 58, 58, "#fff2c8");
-        c.globalAlpha = u;
-        c.strokeStyle = "#fff4d0";
-        c.lineWidth = 1 + u * 4;
-        c.beginPath();
-        c.arc(at.x, at.y, 24 + (1 - u) * 46, 0, Math.PI * 2);
-        c.stroke();
+        drawHazardHit(c, at.x, at.y, u, reduce);
       }
       c.restore();
     } else paintHazard();
@@ -928,30 +1242,34 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
 
   // 3. Solid Carved Bedrock & Gated Bulkheads (Deepest Foreground Silhouette!)
   syncWalls(g.solidActive);
-  drawRock(c, g.camX, g.camY, w, h, c.getTransform().a);
-  drawLife(c, g, w, h, t, elapsed, reduce);
-  if (g.zone.openSky) {
-    // The tide laps in front of the pier and hides the prison under it
-    const sea = c.createLinearGradient(0, SEA_Y + 62, 0, SEA_Y + 122);
-    sea.addColorStop(0, "#16394f00");
-    sea.addColorStop(0.18, "#16394fd8");
-    sea.addColorStop(1, "#07182b");
-    c.fillStyle = sea;
-    c.beginPath();
-    c.moveTo(vx1, SEA_Y + 400);
-    for (let sx = Math.floor(vx1 / 24) * 24; sx <= vx2 + 24; sx += 24)
-      c.lineTo(sx, SEA_Y + 74 + Math.sin(sx * 0.021 + t * 1.3) * 3.5 + Math.sin(sx * 0.053 - t * 0.9) * 2);
-    c.lineTo(vx2 + 24, SEA_Y + 400);
-    c.fill();
-    c.strokeStyle = "#9fd4dd66";
-    c.lineWidth = 1.6;
-    c.stroke();
+  const rockScale = c.getTransform().a;
+  drawRock(c, g.camX, g.camY, w, h, rockScale);
+  // Foreground lava basin curbs drawn after rock so flanking solid walls never overwrite containment rims.
+  for (const hz of world.hazards) {
+    if (hz.type !== "lava") continue;
+    if (hz.x + (hz.w ?? 100) + 40 < vx1 || hz.x - 40 > vx2 || hz.y + hz.h + 40 < vy1 || hz.y - 60 > vy2) continue;
+    drawLavaCurbs(c, hz);
   }
-  // Labels wait until the player is close enough to care
-  const close = (px: number, py: number, reach = 250) => clamp((reach - Math.hypot(px - x, (py - y) * 1.3)) / 70, 0, 1);
-  const label = (text: string, px: number, py: number, color = gold, size = 14, reach = 250) => {
+  drawLife(c, g, w, h, t, elapsed, reduce);
+  // 3b. Recessed iron floor-slot housings drawn flush on top of floor rock for floor-level sawblades.
+  {
+    const thSlot = BIOME_THEME[g.zone.biome];
+    const slotPal = ironPalette(thSlot.deep, thSlot.stone, thSlot.mid);
+    for (const fs of floorSlotSaws) {
+      if (fs.rx + 40 < vx1 || fs.lx - 40 > vx2 || fs.floorY + 30 < vy1 || fs.floorY - 30 > vy2) continue;
+      drawFloorSlotHousing(c, fs.lx, fs.rx, fs.floorY, slotPal);
+    }
+  }
+  if (g.zone.openSky) {
+    // Let the shallow loading slip stay visible all the way to its floor.
+    const tide = SEA_Y + (g.zone.id === "dock" ? 108 : 82);
+    flow(c, "sea", { left: g.camX - 16, right: g.camX + w + 16, y: tide, bottom: tide + 400, t, scale: 0.52, strip: 14 });
+  }
+  // Labels wait until the player is within 95 px of the prop so rooms stay clean in traversal.
+  const close = (ax: number, ay: number, reach = 95) => clamp((reach - Math.hypot(ax - x, (ay - (y - 32)) * 1.15)) / 30, 0, 1);
+  const label = (text: string, px: number, py: number, color = gold, size = 14, reach = 95, ax = px, ay = py) => {
     if (talk) return;
-    const alpha = close(px, py, reach);
+    const alpha = close(ax, ay, Math.min(reach, 95));
     if (!alpha) return;
     c.globalAlpha = alpha;
     caption(c, text, px, py, color, size);
@@ -966,7 +1284,8 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
       continue;
     }
     drawBarrier(c, s, shut, g.chips.get(s.id ?? "") ?? 0, t, elapsed, g.has("Buggy"));
-    if (shut && s.openWhen && s.label && !g.activeArena) label(s.label, s.x + s.w / 2, s.w > s.h ? s.y - 16 : s.y - 48, "#ffcf9c", 13, 210);
+    if (shut && (s.openWhen || s.breakBy === "smash") && s.label && !g.activeArena)
+      label(s.label, s.x + s.w / 2, s.w > s.h ? s.y - 16 : s.y - 48, "#ffcf9c", 13, 95, clamp(x, s.x, s.x + s.w), clamp(y - 32, s.y, s.y + s.h));
   }
   if (g.activeArena)
     for (const d of g.activeArena.doors)
@@ -979,6 +1298,12 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     const pRight = p.motionX ? Math.max(p.x + p.w, p.motionX.base + p.motionX.range + p.w + 24) : p.x + p.w;
     if (pRight < vx1 || pLeft > vx2 || p.y + 80 < vy1 || p.y - 280 > vy2) continue;
     drawSculptedPlatform(c, p, g.zone.biome, g.time, g.phase3, reduce);
+  }
+
+  for (const k of world.checks) {
+    if (k.w > 420 || k.x + k.w < vx1 || k.x > vx2 || k.y < vy1 || k.y > vy2) continue;
+    const active = g.ledge.y === k.y && g.ledge.x >= k.x && g.ledge.x <= k.x + k.w;
+    anchor(c, k.x + k.w / 2, k.y, active, t);
   }
 
   // 4b. Grounded Foreground Accents (Hanging Wrought-Iron Lanterns, Braziers, Ice Spires, Harbor Lamps)
@@ -996,111 +1321,134 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
   }
 
   // 5. Iron waymarkers. The arrow reads from afar, the words only up close.
+  const signTh = BIOME_THEME[g.zone.biome];
+  const signPal = ironPalette(signTh.deep, signTh.stone, signTh.mid);
   for (const sg of world.signs) {
-    if (sg.x + 160 < vx1 || sg.x - 160 > vx2 || sg.y + 90 < vy1 || sg.y - 150 > vy2) continue;
+    if (sg.x + 160 < vx1 || sg.x - 160 > vx2 || sg.y + 180 < vy1 || sg.y - 720 > vy2) continue;
     const color = sg.optional ? mint : gold;
     const arrow = sg.text.match(/[←→↑↓↗↖]/)?.[0] ?? "→";
     const words = sg.text.replace(/\s*[←→↑↓↗↖⚡]\s*/g, " ").trim();
-    const col = Math.floor(sg.x / TILE);
-    const row = Math.floor(sg.y / TILE);
-    if (rockAt(col, Math.floor((sg.y + 72) / TILE))) box(c, sg.x - 3, sg.y + 8, 6, 60, "#0b0812");
-    else {
-      let top = row;
-      while (top > row - 14 && !rockAt(col, top)) top--;
-      if (rockAt(col, top)) drawIronChain(c, sg.x, (top + 1) * TILE, sg.y - 14 - (top + 1) * TILE, 0.7);
+    const dnRock = castRock(sg.x, sg.y + 8, 0, 1, 145);
+    const platBelow = world.platforms.find(
+      (p) => !p.motion && !p.motionX && sg.x >= p.x + 4 && sg.x <= p.x + p.w - 4 && p.y >= sg.y + 12 && p.y <= sg.y + 145,
+    );
+    const floorY = Math.min(dnRock < Infinity ? sg.y + 8 + dnRock : Infinity, platBelow ? platBelow.y : Infinity);
+    if (floorY < Infinity) {
+      const postH = floorY - sg.y;
+      if (postH <= 88) {
+        if (!gear(c, "post", sg.x, floorY + 2, 17, postH + 4)) drawSignPost(c, sg.x, sg.y + 2, floorY, signPal);
+      } else {
+        drawSignPost(c, sg.x, sg.y + 2, floorY, signPal);
+      }
+    } else {
+      const diag = arrow === "↗" || arrow === "↖";
+      const lx = sg.x - 16, rx = sg.x + 16;
+      const barY = sg.y - (diag ? 20 : 16);
+      const ovL = findOverhead(lx, barY, 700);
+      const ovR = findOverhead(rx, barY, 700);
+      const ovM = ovL ?? ovR ?? findOverhead(sg.x, barY, 700);
+      if (ovM) {
+        // Twin parallel bolted chains holding a forged iron hanger crossbar behind the sign.
+        drawBoltedChain(c, lx, (ovL ?? ovM).y, barY, { pal: signPal, plate: true, shackle: true, alpha: 0.85 });
+        drawBoltedChain(c, rx, (ovR ?? ovM).y, barY, { pal: signPal, plate: true, shackle: true, alpha: 0.85 });
+        const bar = path((p) => poly(p, [[lx - 5, barY - 3], [rx + 5, barY - 3], [rx + 4, barY + 4], [lx - 4, barY + 4]]));
+        fillCel(c, bar, signPal.body, 2, "", signPal.ink);
+        const drop = path((p) => poly(p, [[sg.x - 4, barY + 2], [sg.x + 4, barY + 2], [sg.x + 3.5, sg.y + 2], [sg.x - 3.5, sg.y + 2]]));
+        fillCel(c, drop, signPal.shade, 1.8, "", signPal.ink);
+      } else {
+        const side = findSideWall(sg.x, barY - 8, 300);
+        if (side) {
+          drawWallArm(c, side.wallX, sg.x, barY - 8, side.dir, signPal, false);
+          drawBoltedChain(c, sg.x, barY - 4, sg.y - 10, { pal: signPal, plate: false, shackle: true, alpha: 0.88 });
+        }
+      }
     }
     c.save();
     c.translate(sg.x, sg.y);
-    c.rotate({ "→": 0, "←": Math.PI, "↑": -Math.PI / 2, "↓": Math.PI / 2, "↗": -Math.PI / 4, "↖": (-3 * Math.PI) / 4 }[arrow] ?? 0);
-    for (const [grow, fill] of [[3, ink], [0, "#2a1f26"]] as const) {
-      c.beginPath();
-      c.moveTo(-20 - grow, -10 - grow);
-      c.lineTo(10 + grow * 0.4, -10 - grow);
-      c.lineTo(23 + grow * 1.5, 0);
-      c.lineTo(10 + grow * 0.4, 10 + grow);
-      c.lineTo(-20 - grow, 10 + grow);
-      c.closePath();
-      c.fillStyle = fill;
-      c.fill();
-    }
-    c.beginPath();
-    c.moveTo(1, -4.5);
-    c.lineTo(8, 0);
-    c.lineTo(1, 4.5);
-    c.moveTo(-12, 0);
-    c.lineTo(7, 0);
-    c.strokeStyle = color;
-    c.lineWidth = 2.4;
-    c.stroke();
+    // Mirrored for the left, so the board is never upside down and stays lit from above
+    if (arrow === "←" || arrow === "↖") c.scale(-1, 1);
+    c.rotate({ "↑": -Math.PI / 2, "↓": Math.PI / 2, "↗": -Math.PI / 4, "↖": -Math.PI / 4 }[arrow] ?? 0);
+    if (!gear(c, "board", 0, 13, 56, 26)) stamp(c, signBoardCel());
+    stamp(c, signArrowCel(color));
     c.restore();
-    label(words, sg.x, sg.y - 46, color, 13, sg.reach);
+    if (!talk) {
+      const alpha = signAlpha(x, y, sg.x, sg.y, sg.reach);
+      if (alpha) {
+        c.globalAlpha = alpha;
+        caption(c, words, sg.x, sg.y - 46, color, 13);
+        c.globalAlpha = 1;
+      }
+    }
   }
 
   // 6. Items (Den Den Mushi, Allies, Chests, Levers, Story, Hidden Meat/Haki)
   for (const it of world.items) {
-    if (!g.activeItem(it)) continue;
     if (it.x + 100 < vx1 || it.x - 100 > vx2 || it.y + 60 < vy1 || it.y - 160 > vy2) continue;
+    if (!g.activeItem(it)) {
+      // A lever stays where it was thrown
+      if (it.type === "switch" && g.has(it.id)) drawLever(c, it.x, it.y, true);
+      continue;
+    }
     const { x: ix, y: iy, type } = it;
     // Keep a checkpoint or a second copy of a guest out of the conversation.
     if (group && Math.abs(iy - group.floor) < 100 && (
       (type === "cell" && Math.abs(ix - group.center) < group.width / 2 + 55) ||
       group.actors.some(actor => actor.ally === it.id)
     )) continue;
-    if (type !== "crate" && type !== "cell" && type !== "chest" && it.id !== "Flame") pool(c, ix, iy - 34, 80, 78, "#ffb53755");
     if (type === "cell") {
       drawRestSnail(c, a.restSnail, ix, iy, t, Math.hypot(x - ix, y - iy), g.cell === it.id, reduce);
     } else if (it.id === "Flame") {
       drawCardPickup(c, a.vivre, t, ix, iy);
-      label(it.label, ix, iy - 102);
+      label(it.label, ix, iy - 102, gold, 14, 95, ix, iy - 28);
     } else if (type === "ally" || it.id === "Ivankov") {
       drawCaptive(c, g, it.id as Ally, ix, iy, reduce, type === "ally" ? () => sprite(c, a, "cage", ix - 46, iy - 130, 92, 132) : undefined);
-      label(it.label, ix, iy - 140);
+      label(it.label, ix, iy - 140, gold, 14, 95, ix, iy - 36);
     } else if (type === "boon") {
       // It drops out of the air where the keeper fell, bounces once and waits to be picked up
       const u = clamp((g.time - g.boonAt) / 0.7, 0, 1);
       const drop = g.boonAt > 0 && u < 1 ? (u < 0.6 ? 190 * (1 - (u / 0.6) ** 2) : 34 * Math.sin(((u - 0.6) / 0.4) * Math.PI)) : 0;
       const hy = iy - 40 - drop + Math.sin(t * 2.4) * 5 * u;
       c.save();
-      c.globalAlpha = 0.5 + 0.16 * Math.sin(t * 3);
-      const beam = c.createLinearGradient(0, iy - 230, 0, iy);
-      beam.addColorStop(0, "#ffe39c00");
-      beam.addColorStop(1, "#ffe39c66");
-      c.fillStyle = beam;
+      c.globalAlpha = 0.34;
+      c.fillStyle = "#ffe39c";
       c.beginPath();
-      c.moveTo(ix - 13, iy - 230);
-      c.lineTo(ix + 13, iy - 230);
-      c.lineTo(ix + 32, iy);
-      c.lineTo(ix - 32, iy);
+      c.moveTo(ix - 12, iy - 210);
+      c.lineTo(ix + 12, iy - 210);
+      c.lineTo(ix + 28, iy);
+      c.lineTo(ix - 28, iy);
+      c.closePath();
       c.fill();
       c.restore();
-      pool(c, ix, hy, 64, 64, "#ffe39c90");
       drawBoon(c, ix, hy, 18, t, reduce);
-      label(it.label, ix, iy - 92, gold, 15);
+      label(it.label, ix, iy - 92, gold, 15, 95, ix, iy - 32);
     } else if (type === "chest") {
       drawTreasure(c, a.treasure, ix, iy, 0, t);
-      label(it.label, ix, iy - 58, gold, 13);
+      label(it.label, ix, iy - 58, gold, 13, 95, ix, iy - 20);
     } else if (type === "crate") {
       sprite(c, a, "dockCrates", ix - 44, iy - 68, 88, 69);
     } else if (type === "switch") {
-      // Cohesive wrought-iron floor override lever (Hollow Knight gate switch!)
-      box(c, ix - 22, iy - 14, 44, 14, ink);
-      box(c, ix - 18, iy - 11, 36, 9, "#362b3d");
-      line(c, ix, iy - 12, ix + 16, iy - 48, ink, 9);
-      line(c, ix, iy - 12, ix + 16, iy - 48, "#b89668", 4);
-      dot(c, ix + 16, iy - 50, 9, gold);
-      dot(c, ix + 16, iy - 50, 4.5, "#fff8d6");
-      label(it.label, ix, iy - 70, gold, 13.5);
+      drawLever(c, ix, iy, false);
+      label(it.label, ix, iy - 80, gold, 13.5, 95, ix, iy - 20);
     } else {
-      sprite(
-        c,
-        a,
-        it.id.startsWith("meat") ? "meat" : "gem",
-        ix - 24,
-        iy - 50 + Math.sin(t * 3) * 5,
-        48,
-        46,
-      );
-      label(it.label, ix, iy - 58, gold, 13);
+      const ft12 = reduce ? 0 : Math.floor(t * 12) / 12;
+      const bob = Math.sin(ft12 * 3) * 4;
+      // Grounded flat cel contact shadow beneath pickup
+      c.save();
+      c.globalAlpha = 0.56;
+      c.fillStyle = "#090612";
+      c.beginPath();
+      c.ellipse(ix, iy - 1, 18 - bob * 0.4, 3.6, 0, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+      if (it.id.startsWith("meat")) {
+        c.save();
+        c.translate(ix, iy - 27 + bob);
+        stamp(c, meatPickupCel(g.zone.biome));
+        c.restore();
+      } else {
+        sprite(c, a, "gem", ix - 24, iy - 50 + bob, 48, 46);
+      }
+      label(it.label, ix, iy - 58, gold, 13, 95, ix, iy - 24);
     }
   }
   if (g.tales) for (const m of inkMarks) if (m.x > vx1 && m.x < vx2 && m.y > vy1 && m.y - 90 < vy2) drawInkMark(c, m.x, m.y, t, g.has("ink:" + m.id));
@@ -1108,10 +1456,11 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     drawCamps(c, g, world.cells.map((k) => k.item), reduce);
     drawFreed(c, g, reduce, (x, y) => sprite(c, a, "cage", x - 46, y - 130, 92, 132));
   }
-  if (!talk && g.bypass) caption(c, "← Bon Clay Hatch (Press R)", world.metrics.bypassX - 40, g.liftY - 82, mint, 15);
+  if (!talk && g.bypass) caption(c, `← Bon Clay Hatch (Press ${useKey})`, world.metrics.bypassX - 40, g.liftY - 82, mint, 15);
 
   // 7. Enemies, Bosses, Sleeping/Chasing Sphinx, Bolts, Grapple & Hero
-  drawFoes(c, g, a.keepers, t, reduce, alpha);
+  drawImpactsBehind(c, g, x, y, reduce);
+  drawFoes(c, g, a.keepers, t, reduce, alpha, dangerCues, flashScale);
   if (g.zone.id === "roost") {
     const rs = world.metrics.roostSphinx;
     drawSphinx(c, rs.x, rs.y);
@@ -1130,24 +1479,21 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
   }
   for (const b of g.bolts) drawShot(c, g, b, t, reduce);
   drawJudgment(c, g, t, reduce);
-  drawClawline(c, g, t, reduce);
+  drawClawline(c, g, t, reduce, dangerCues);
   // The rising magma stays behind the hero, so the next ledge is never hidden
   if (g.abyssActive) for (const q of g.surges) drawSurge(c, q, g.abyssY, g.time, true);
   drawAbyssRise(c, g, w, t, reduce);
+  if (!talk && !g.ending) drawFootingDust(c, g, x, y, reduce);
   c.save();
   c.translate(x - g.x, y - g.y);
-  if (!talk && g.fresh > 0) {
-    // Air moves are back: a brief halo says so without a glance at the HUD
-    const u = g.fresh / 0.3;
-    pool(c, g.x, g.y - 34, 62, 66, "#fff0c0" + Math.round(u * 120).toString(16).padStart(2, "0"));
-  }
+  if (!talk && g.fresh > 0) drawFreshTick(c, g.x, g.y, g.fresh, reduce);
   shipAlongside(c, g, a, w, t, reduce);
   if (group && talk) {
     box(c, g.camX, g.camY, w, h, "#03071538");
     drawParticipants(c, group, talk, a.phone, reduce);
     c.translate(group.heroX - g.x, group.floor - g.y);
     drawListeningHero(c, g, a, reduce ? 0 : talk.total, group.facing);
-  } else drawHero(c, g, a, t, reduce);
+  } else drawHero(c, g, a, t, reduce, flashScale);
   c.restore();
 
 
@@ -1161,11 +1507,8 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     });
   }
 
-  // Gameplay particles (dust, spark, silk, ember, ring)
-  drawParticles(c, g);
-
-  drawSparks(c, g);
-  drawRings(c, g);
+  drawImpactsFront(c, g, x, y, reduce);
+  if (!talk && !g.activeArena) drawCorners(c, g.camX, g.camY, w, h, x, y);
   c.restore();
 
   if (g.veil > 0) {
@@ -1175,8 +1518,25 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     c.fillRect(0, 0, w, h);
     c.restore();
   }
-  drawForeground(c, g, w, h, t, reduce);
-  drawVignette(c, g.zone, w, h);
+  if (g.zone.id === "dock") {
+    drawLight(
+      c, g,
+      group && talk ? group.heroX : x,
+      group && talk ? group.floor : y,
+      viewX, viewY, w, h, t, reduce, true,
+    );
+    nearPier(c, g.camX, g.camY, w, h, t);
+    drawForegroundFrame(c, g.zone, g.camX, g.camY, w, h);
+  } else {
+    drawForegroundFrame(c, g.zone, g.camX, g.camY, w, h);
+    drawLight(
+      c, g,
+      group && talk ? group.heroX : x,
+      group && talk ? group.floor : y,
+      viewX, viewY, w, h, t, reduce, true,
+    );
+  }
+  warmAhead(g.zone, g.camX, g.camY, w, h, rockScale, g.veil);
 
   if (g.dying) {
     // The dark closes in on him, and whoever did it is still there to be seen
@@ -1189,11 +1549,23 @@ function paint(c: Pen, g: Run, a: Art, w: number, h: number, reduce: boolean, el
     c.fillRect(0, 0, w, h);
   }
 
-  if (g.poisoned) {
-    const shade = c.createRadialGradient(w / 2, h / 2, h * 0.62, w / 2, h / 2, Math.hypot(w, h) * 0.56);
-    shade.addColorStop(0, "#7e28a600");
-    shade.addColorStop(1, `rgba(134,32,173,${(0.42 + 0.08 * Math.sin(t * 1.8)).toFixed(3)})`);
-    c.fillStyle = shade;
-    c.fillRect(0, 0, w, h);
+  if (g.poisoned) venomEdge(c, w, h, reduce ? 0 : t);
+  // Palette-consistent dark-crimson edge flash on damage and soft low-HP pulse (disabled under reduced motion)
+  if (!reduce && !g.dying) {
+    if (g.hurt > 0.08) {
+      const a = Math.min(0.24, ((g.hurt - 0.08) / 0.14) * 0.24);
+      const edge = c.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.34, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.55);
+      edge.addColorStop(0, "rgba(42,8,18,0)");
+      edge.addColorStop(1, `rgba(124,22,36,${a.toFixed(3)})`);
+      c.fillStyle = edge;
+      c.fillRect(0, 0, w, h);
+    } else if (g.hp > 0 && g.hp <= 1 && !talk) {
+      const pulse = 0.05 + 0.09 * Math.max(0, Math.sin(t * Math.PI * 2)) ** 2;
+      const edge = c.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.38, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.56);
+      edge.addColorStop(0, "rgba(38,8,16,0)");
+      edge.addColorStop(1, `rgba(116,20,34,${pulse.toFixed(3)})`);
+      c.fillStyle = edge;
+      c.fillRect(0, 0, w, h);
+    }
   }
 }

@@ -11,7 +11,7 @@ Open `/play/escape` and choose **Begin descent**. The first goal is to reach Ace
 | Walk across a spring without launching | Hold S or ↓ | Hold ↓ |
 | Interact with a switch, prisoner, chest or Den Den Mushi | R or Enter | Up |
 | Strike · hold to charge Rubber | J or X | X |
-| Pogo (Foes / Saws / Watch snails) | Down + J | Down + X |
+| Pogo on foes, saws, spikes, orbs or Watch snails | Down + J | Down + X |
 | Parry | E | LB |
 | Heal, on foot or in the air | Hold F | Hold B |
 | Use crest skill | K or C | RB |
@@ -20,7 +20,7 @@ Open `/play/escape` and choose **Begin descent**. The first goal is to reach Ace
 | Silk Soar · hold until it launches | Hold W + Q (at a beacon: W + Space, keep holding W) | Hold ↑ + LT (at a beacon: ↑ + A, keep holding ↑) |
 | Dive in the air | Down + K | Down + RB |
 | Conqueror’s Haki Burst | Up + K | Up + RB |
-| Toggle Corner Mini-Map Radar | Tab | — |
+| Toggle the mini-map (starts hidden) | Tab | — |
 | Pause and open Cartographer’s Map | M or Esc | Start |
 
 Hold Jump for height. After finding **Wall Climb**, press toward a wall to cling and jump away. Unlock the **Horizontal Clawline** in **Level 3 · East Cogwork Gauntlet**, then press **Q** / **V** / **LT** to fire a fast horizontal harpoon that zips into golden rings, Watch snails, Void Pogo Orbs, enemies (executing an aerial vault), and walls. Unlock **Silk Soar** in **Level 6 · The Deepest Cells**, then **hold W + Q** (**↑ + LT**) anywhere on solid ground. It winds up for 0.7 seconds and then launches. Letting go early or taking a hit drops the charge, and Jump, Dash, Clawline or Down cancels the climb. In a Golden Soar Beacon, press **Up + Space** and keep holding Up. Pogo (**Down + J**) resets your air dash, double jump, and Clawline when rebounding off enemies, Void Orbs, patrolling sawblades, or Watch snails. On touchscreens the hand button interacts with nearby objects and the dedicated **Claw** button supports both Clawline taps and holding **↑ + Claw** for Silk Soar, lighting up gold when locked onto a horizontal target or charging.
@@ -37,7 +37,9 @@ A beaten keeper drops what it was guarding. Walk up and press **R** (**↑** on 
 
 Strike enemies to build Haki. A cast costs three Haki. A heal costs five and returns two hearts, and you can start one in the air, where everything stops and you hang still until it is done. Let go early and you must touch something before you can hang again. Walk past a Den Den Mushi on its platform to set your return point. Rest there to refill health and Haki or change crests. Your active Den Den Mushi pulses in mint on both the mini-map and full chart. Before the first one, a defeat sends you back to the dock.
 
-The three escapes keep hidden checkpoints. A fall costs a heart and puts you back at the last one you reached or leapt over, with the danger pushed back a little. Nothing on screen marks them, and nothing holds the danger off while you stand there. Lose the last heart and you wake at your last Den Den Mushi. Watch the lit rim on a crumbling or flipping platform. It shrinks toward the center as the floor gives way.
+Small brass anchors mark recovery ledges. The active one lights up. During a chase, jumping just over an anchor also sets it. A fall costs a heart and pushes the danger back a little. Standing still on an anchor won’t stop a chase. Lose the last heart and you wake at your last Den Den Mushi.
+
+On the dock, try a running jump to the raised planks. The lower route lets you climb out on either side. In Crimson Watch, strike down on the violet orb to cross the thorns. If you miss, the broken stone shelf below gives you a second chance. The lit rim shrinks as a crumbling or flipping platform gives way. Gold flecks gather just before a broken shelf returns. It takes 2.4 seconds to rebuild and waits for you to move clear. All crests have the same reach and rebound on traversal targets. Each keeps its own attack behavior against enemies.
 
 ## Movement and routes
 
@@ -58,7 +60,7 @@ The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/fe
 - Striking a keeper fills its posture. When that breaks, the keeper staggers and is open. Each stagger makes the next one cost 35% more, and a keeper you keep striking answers sooner.
 - At most two common foes attack at once. Two keepers share one turn.
 - A parry turns aside any blow you can meet with a fist and opens the attacker up. A missed parry locks your strikes for 0.4 seconds.
-- Only the first part of a dash passes through a blow. As light, all of it does.
+- Only the first part of a dash passes through a blow (7 ticks), and less of it through spikes, saws and lava (5 ticks). As light, all of it does.
 - A blow out of a dash or sprint drives forward and hits harder.
 - A keeper on its guard shrugs off a quarter of each blow and gives back little Haki. Strike while it recovers.
 - For 2.4 seconds after he is hit, blows on a keeper give very little Haki, and he cannot heal for the first second. Every blow a keeper lands also steadies it, so trading hits does not pay.
@@ -83,7 +85,7 @@ The [Edge interview with Team Cherry](https://pocketmags.com/au/edge-magazine/fe
 
 Everyone in the prison comes from One Piece: jailers, shield jailers, Blugori, wolves, the Jailer Beasts, Hannyabal, Magellan and the Sphinx. `tests/escape-foes.test.ts` holds the list, so nobody else can be added by accident.
 
-No wind-up is shorter than 0.3 real seconds, however fast a foe has become. From their second phase, keepers sometimes choose a blow first and then walk into range for it.
+No boss wind-up is shorter than 0.38 real seconds, however fast it has become. A gold glint means the blow can be parried, and a red cross means it cannot. From their second phase, keepers sometimes choose a blow first and then walk into range for it.
 
 ## Handcrafted Biome Contraptions
 
@@ -142,22 +144,36 @@ The escapes are laid out in [escapes.ts](../src/app/play/escape/breakout/escapes
 The active campaign lives in [breakout](../src/app/play/escape/breakout/).
 - [world.ts](../src/app/play/escape/breakout/world.ts) builds the continuous 10,400×18,400 Impel Down geometry, greedy-meshed bedrock, platforms (`flip`, `motion`, `motionX`, `lift`, `rest`, `crumble`), traversal hazards (`saw`, `retract`, `watchSnail`, `spring`, `ring`, `orb`, `updraft`, `soar`, `boulder`), landmarks, arenas, and items.
 - [run.ts](../src/app/play/escape/breakout/run.ts) advances at 60 fixed steps per second with horizontal-only Clawline physics, grounded **Silk Soar** charging (`soarCharge`, `clawHeld`), whole-tick coyote/buffer timers, moving ferry jump momentum, and rising Venom/Abyss chases.
-- [tale.ts](../src/app/play/escape/breakout/tale.ts) defines dialogue, scene timing and notebook entries. [cinema.ts](../src/app/play/escape/breakout/cinema.ts) animates the cutscenes and [conversation.ts](../src/app/play/escape/breakout/conversation.ts) positions the in-game sprites for dialogue.
+- [tale.ts](../src/app/play/escape/breakout/tale.ts) defines dialogue, scene timing and notebook entries. [cinema.ts](../src/app/play/escape/breakout/cinema.ts) stages each cutscene as a few camera cuts, with the camera in [lens.ts](../src/app/play/escape/breakout/lens.ts) and the drawings from `public/arcade/escape/film` in [reelArt.ts](../src/app/play/escape/breakout/reelArt.ts), and [conversation.ts](../src/app/play/escape/breakout/conversation.ts) positions the in-game sprites for dialogue.
 - [draw.ts](../src/app/play/escape/breakout/draw.ts) renders the sculpted cavern scenery, dynamic lighting, particles, contraptions, Clawline harpoon, Silk Soar charge effects, and character animations.
+- [scenery.ts](../src/app/play/escape/breakout/scenery.ts) places the eight original AI-generated WebP sheets in [terrain](../public/arcade/escape/terrain/). Align shelf rims with the collision surface and spike tips with the damage bounds when changing crops. The canvas renderer can draw the world while the images load.
+- [footing.ts](../src/app/play/escape/breakout/footing.ts) tracks the last surface touched, clips the landing shadow to the usable ledge and draws contact effects. The same material selects wood, iron, stone or ice sounds in the score.
 - [foes.ts](../src/app/play/escape/breakout/foes.ts) runs every foe’s attacks, posture, turns and movement. [keepers.ts](../src/app/play/escape/breakout/keepers.ts) holds the bosses’ attacks and rules, and [shots.ts](../src/app/play/escape/breakout/shots.ts) moves projectiles and pools.
 - [crest.ts](../src/app/play/escape/breakout/crest.ts) holds what each Devil Fruit crest changes about strikes and casts.
 - [foeArt.ts](../src/app/play/escape/breakout/foeArt.ts) draws foes and the marks their attacks leave. Nothing bends: [frameArt.ts](../src/app/play/escape/breakout/frameArt.ts) picks the drawing for the moment, the way Luffy has always moved, and [puppet.ts](../src/app/play/escape/breakout/puppet.ts) puts it on screen with the hit flash, frost and rim light. Each character has one atlas in `public/arcade/escape/frames`, and [frames.ts](../src/app/play/escape/breakout/frames.ts) lists its drawings, which ones play for each beat of each move, and where the feet, hands and mouth are. A character without an atlas falls back to the older bent or jointed art. [sheets.ts](../src/app/play/escape/breakout/sheets.ts) unpacks an atlas off the main thread and hands it to the graphics card a band per frame, starting while its owner is still well off screen. Decoding one on first sight froze the game for up to 150 ms, so ask for a sheet with `bringSheet` or `keepSheet` before you draw anyone new.
 - [heroArt.ts](../src/app/play/escape/breakout/heroArt.ts) and [shotArt.ts](../src/app/play/escape/breakout/shotArt.ts) draw the hero’s techniques and every projectile. [allyArt.ts](../src/app/play/escape/breakout/allyArt.ts) draws the six prisoners you free, and [sphinxArt.ts](../src/app/play/escape/breakout/sphinxArt.ts) decides the Sphinx’s mood and what it shouts. [snailArt.ts](../src/app/play/escape/breakout/snailArt.ts) hangs the watch snails. The atlases in `frames` and the current Luffy sheets in `gear-five` were made with an AI image generator from the game’s earlier drawings. [shipArt.ts](../src/app/play/escape/breakout/shipArt.ts) draws the ship and times the whole ending. [voices.ts](../src/app/play/escape/breakout/voices.ts) makes the combat sounds.
 - [rock.ts](../src/app/play/escape/breakout/rock.ts) paints the carved walls, floors and ceilings in 480 px chunks and reuses them, plus the pillars, brackets and chains that hold every ledge up. Collision stays on the 40 px grid.
 - [barriers.ts](../src/app/play/escape/breakout/barriers.ts) draws doors, portcullises, ability seals, trapdoors, cracked walls and their rubble.
+- [inkFlow.ts](../src/app/play/escape/breakout/inkFlow.ts) draws lava, venom, the lava fall, the heat above lava and the creeping edge of the poisoned floors: flat colours, an uneven ink line and an eight-drawing loop held for a tenth of a second each. [liquid.ts](../src/app/play/escape/breakout/liquid.ts) still draws the painted sea.
+- [light.ts](../src/app/play/escape/breakout/light.ts) lays one gentle tint per hell over the finished world, with no halos around lamps.
+- [impacts.ts](../src/app/play/escape/breakout/impacts.ts) draws hit sparks, dust and the camera's shake and kick. [sway.ts](../src/app/play/escape/breakout/sway.ts) swings chains, lanterns and cages.
+- [limbs.ts](../src/app/play/escape/breakout/limbs.ts) draws stretched arms, clouds and fire that grow out of his sleeve. `asOne` in ink.ts puts one line round the whole figure, and its `box` must cover everything the blow reaches, behind him too.
 - [life.ts](../src/app/play/escape/breakout/life.ts) adds what lives there: growth that bends and can be cut, beetles, moths, drips, prisoners in their cells and dark shapes in the foreground. It only reads the run and respects reduced motion.
 - [atmosphere.ts](../src/app/play/escape/breakout/atmosphere.ts) draws the painting behind each hell, two parallax layers, fog, the hero’s light and the vignette.
-- [score.ts](../src/app/play/escape/breakout/score.ts) composes the music as it plays. Each hell has its own root, scale and room tone. Arenas add a pulse, and chases and bosses quicken it. It follows the mute button and stops with the menus.
+- [score.ts](../src/app/play/escape/breakout/score.ts) composes the music as it plays. Each hell has its own root, scale and room tone. Arenas add a pulse, and chases and bosses quicken it. Music and effects have separate buses and volumes, and it stops with the menus.
 - [PrisonMap.tsx](../src/app/play/escape/breakout/PrisonMap.tsx) implements both the Cartographer’s Atlas and the in-game corner `MiniMap` radar, rendering sawblade tracks, Watch snails, springs, flip-platforms, and live chase waves.
 - [Campaign.tsx](../src/app/play/escape/breakout/Campaign.tsx) handles keyboard/gamepad/touch wiring (including `Q`/`V`/`LT` Clawline, `clawHeld` for grounded Silk Soar, and `Tab` mini-map toggle), HUD readouts, Clawline lock-on & Silk Soar charge badges, molten escape bar, and dialog overlays.
 
-The browser stores campaign milestones under `arcade:escape:breakout:3` and custom map pins under `arcade:escape:pins:3`. Continue restores progress at the last Den Den Mushi; enemies and partial waves reset. Completing a run clears the campaign save and records the best time under `arcade:escape:campaign-best`.
+- [options.ts](../src/app/play/escape/breakout/options.ts) reads and saves the player’s settings: remapped keys and gamepad buttons, volumes, shake, flash, reduced motion, danger shapes and the assists (game speed, extra hearts, longer grace, slower chases). Every assist starts off. They are stored under `arcade:escape:options:1`.
 
-Run `npx tsx --test tests/escape-*.test.ts` for campaign and movement checks. The route tests start at the entrance to each section and advance through player inputs. They cover the dock, moving ferry, Sphinx chase, East Override, every Switchback sector, the whole Throat in one climb with the lava live, final launch to Safe Cell #7 and timed Riot crossing. They also cover the sprint, the ledge pull-up, knockback and the camera’s room framing. `tests/escape-runs.test.ts` holds every route. Use `npm run build` to verify the production bundle.
+`readSave` in run.ts keeps only flags it knows. **A new kind of flag must be added to `KNOWN_FLAGS`, or progress is lost on Continue.** `tests/escape-shell.test.ts` checks every flag the world can set.
+
+Character drawings load for the current floor and its neighbours, and leave memory further away (`FLOOR_REELS` in frameArt.ts). Add a foe there when you place it on a new floor, or it will appear a moment late. Rock, backdrops and tints are prepared ahead of the camera by `warmAhead` in atmosphere.ts. On a sharp screen the game drops its resolution a step when frames stay slow for two seconds, and raises it again after a calm stretch.
+
+`tests/escape-clearance.test.ts` measures the room above, below and beside every ledge, ring, spring and climb. `tests/escape-fights.test.ts` holds the boss timing and parry rules.
+
+The browser stores campaign milestones under `arcade:escape:breakout:3` and custom map pins under `arcade:escape:pins:3`. Continue restores progress at the last Den Den Mushi; enemies and partial waves reset, except the packs already beaten before Blackbeard (`clash:N`). Completing a run clears the campaign save and records the best time under `arcade:escape:campaign-best`.
+
+Run `npx tsx --test tests/escape-*.test.ts` for campaign and movement checks. The route tests start at the entrance to each section and advance through player inputs. They cover the dock, moving ferry, Sphinx chase, East Override, every Switchback sector, the whole Throat in one climb with the lava live, final launch to Safe Cell #7 and timed Riot crossing. They also cover the sprint, the ledge pull-up, knockback and the camera’s room framing. `tests/escape-runs.test.ts` covers the longer runs. `tests/escape-routes.test.ts` checks individual jumps, recovery routes and clearance. `tests/escape-footing.test.ts` checks surface contact and traversal behavior. Use `npm run build` to verify the production bundle.
 - [joints.ts](../src/app/play/escape/breakout/joints.ts) records where a boss's mouth, hands and shoulders are each frame. Shots with a `part` are drawn leaving that spot. Where they can hurt is unchanged.
 - [giantArt.ts](../src/app/play/escape/breakout/giantArt.ts) draws the masked giant behind Magellan in his last phase. It is built from joints every frame: planted hands that step, springs for weight, and simulated chains. It only draws. The blow itself is `judgment` in keepers.ts.

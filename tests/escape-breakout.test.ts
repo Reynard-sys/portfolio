@@ -552,7 +552,7 @@ test("Escape the Abyss climax: eruption trigger, Thermal Updraft, Stage 4 Silk S
   assert.ok(g.y < 1260, `Thermal Updraft failed to lift player to Stage 3: y=${g.y}`);
 
   // 3. Stage 4 Golden Silk-Soar Beacon rockets straight through 0m Aperture & SLAMS Bulkhead shut!
-  g.teleport(7680, 960);
+  g.teleport(7680, 920);
   tick(g, 3);
   assert.equal(g.onSoarBeacon, true);
   assert.equal(g.has("escaped:abyss"), false);

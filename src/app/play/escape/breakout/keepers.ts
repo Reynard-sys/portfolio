@@ -36,6 +36,7 @@ const middle = (e: Foe) => {
 function phase(e: Foe, g: Run, to: number, at: number, line: string) {
   if (e.phase !== to - 1 || e.hp > e.max * at || e.hp <= 0) return;
   if (e.act === "stagger" || e.act === "stun" || e.act === "down" || e.act === "rise" || e.y < e.base.y - 2) return;
+  if (keeperMoves[e.kind]?.[e.act] && e.beat === "rest" && e.clock < e.span * 0.65) return;
   e.phase = to;
   e.heads = [];
   e.vx = 0;
@@ -63,10 +64,10 @@ const roar: Move = {
  * starts so jumping or dashing past the attacker always beats it. */
 const pullSlam: Move = {
   call: "Black Vortex!", weight: 3,
-  clip: "overhead", wind: 0.96, live: 0.14, rest: 0.88, near: [120, 390], track: 0.32,
+  clip: "overhead", wind: 0.81, live: 0.14, rest: 0.88, near: [120, 390], track: 0.35,
   boxes: () => [[28, -58, 162, 0]],
   during: (e, g, u) => {
-    if (e.beat !== "wind" || u < 0.32) return;
+    if (e.beat !== "wind" || u < 0.35) return;
     const gap = (g.x - e.x) * e.face;
     // Use normal player movement and wall collision. Ease off before body contact.
     if (gap <= 94 || gap > 410 || !g.onGround || g.dash || g.claw || g.soar > 0 || g.invuln > 0) return;
@@ -90,17 +91,19 @@ function rearHeads(e: Foe, g: Run, lanes: Head["lane"][], opts: { rear?: number;
   // Low and mid are jumped, high is let pass. There is always time to land before the other answer is due.
   let due = 0;
   lanes.forEach((lane, i) => {
-    if (i) due += lane === "high" && lanes[i - 1] !== "high" ? 0.72 : lanes[i - 1] === "high" ? step + 0.08 : step - 0.08;
+    if (i) due += lanes[i - 1] === "high" ? step + 0.26 : lane === "high" ? 0.74 : step + 0.48;
     const fromX = e.x - e.face * (16 - i * 14);
     const fromY = e.y - 128 - (i === 1 ? 34 : i === 2 ? 8 : 0);
     const reach = clamp(Math.abs(g.x + g.vx * (opts.lead ?? 0.12) - e.x), 150, 470);
     e.heads.push({
       i, lane, age: -due, rear, lunge: 0.2, hold: 0.16, x: fromX, y: fromY, fromX, fromY,
-      toX: e.x + e.face * (lane === "low" ? reach : reach + 70),
-      toY: floorAt(e) - (lane === "low" ? 24 : lane === "mid" ? 74 : 168),
+      toX: e.x + e.face * (reach + (lane === "low" ? 0 : lane === "mid" ? 24 : 70)),
+      toY: floorAt(e) - (lane === "low" ? 24 : lane === "mid" ? 62 : 168),
       bitten: false, red: opts.red ?? false,
     });
   });
+  // Heads use real time. Recovery starts when the last jaw closes.
+  e.span = due + rear + 0.36;
 }
 
 /** The answer to anyone living on a keeper's head: it comes up to meet them. Steer or dash off to the side. */
@@ -165,11 +168,11 @@ const alpha: Record<string, Move> = {
       g.thud(e.x + e.face * 40, floorAt(e), 26);
       wave(e, g, 1, 430, 1.2);
       wave(e, g, -1, 430, 1.2);
-      for (let i = 0; i < 3; i++) rockfall(g, g.x + (i - 1) * 150 + (roll() - 0.5) * 40, floorAt(e), 0.8 + i * 0.16);
+      for (const side of [-1, 1]) rockfall(g, g.x + side * 155, floorAt(e), 0.85);
     },
   },
   hurl: {
-    clip: "sweep", wind: 0.62, live: 0.16, rest: 1.05, near: [260, 900], weight: 2, from: 2, track: 0.85,
+    parryShot: true, clip: "sweep", wind: 0.62, live: 0.16, rest: 1.05, near: [260, 900], weight: 2, from: 2, track: 0.85,
     onLive: (e, g) =>
       g.shoot({ kind: "axe", part: "hand", x: e.x + e.face * 50, y: e.y - 40, dx: e.face * 640, dy: 0, r: 30, color: "#e5e9f2", life: 1.9, parry: true, owner: e }),
   },
@@ -180,9 +183,9 @@ const alpha: Record<string, Move> = {
 // ---------------------------------------------------------------------------
 const bull: Record<string, Move> = {
   roar,
-  swat: swat("rise", 760, [-64, -232, 104, -60], 0.7, 0.36),
+  swat: swat("rise", 760, [-64, -232, 104, -60], 0.7, 0.38),
   blink: {
-    clip: "charge", wind: 0.34, live: 0.3, rest: 0.1, near: [130, 1200], weight: 3, track: 0.9,
+    clip: "charge", wind: 0.38, live: 0.3, rest: 0.1, near: [130, 1200], weight: 3, track: 0.9,
     onLive: (e, g) => {
       // He pulls up right in front of you, club already back
       const stop = clamp(Math.abs(g.x - e.x) - 92, 60, 620);
@@ -199,14 +202,14 @@ const bull: Record<string, Move> = {
     then: (e) => (e.phase > 1 && e.recent.at(-2) !== "homer" ? "back" : undefined),
   },
   back: {
-    clip: "sweep", wind: 0.32, live: 0.16, rest: 1, weight: 0, parry: true, track: 1,
+    clip: "sweep", wind: 0.44, live: 0.16, rest: 1, weight: 0, parry: true, track: 0.55,
     boxes: () => [[-40, -88, 150, -12]],
     onLive: (e) => void (e.vx = e.face * 300),
     during: (e) => void (e.beat === "live" && (e.vx *= 0.9)),
     then: () => (roll() < 0.6 ? "pound" : undefined),
   },
   pound: {
-    clip: "overhead", wind: 0.62, live: 0.14, rest: 1.2, near: [0, 230], weight: 2.4, parry: true, track: 0.6,
+    clip: "overhead", wind: 0.62, live: 0.14, damage: 2, rest: 1.2, near: [0, 230], weight: 2.4, parry: true, track: 0.6,
     boxes: () => [[-10, -176, 138, 0]],
     onLive: (e, g) => {
       e.vx = 0;
@@ -218,9 +221,11 @@ const bull: Record<string, Move> = {
     },
   },
   uppercut: {
-    clip: "rise", wind: 0.36, live: 0.2, rest: 0.95, near: [0, 150], parry: true, track: 0.7,
-    weight: (e, g) => (g.y < e.y - 90 ? 3.4 : 0.15),
-    boxes: () => [[-50, -232, 104, -60]],
+    clip: "rise", wind: 0.48, live: 0.2, rest: 0.95, near: [0, 185], parry: true, track: 0.7,
+    weight: (e, g) => (g.y < e.y - 90 ? 3.4 : 1.6),
+    onLive: (e) => void (e.vx = e.face * 360),
+    onRest: (e) => void (e.vx = 0),
+    boxes: (_e, u) => [[-18, -110 - 122 * u, 104, -24 - 64 * u]],
   },
   stampede: {
     clip: "charge", wind: 0.66, live: 1.4, rest: 0.35, near: [150, 1200], weight: 2.2, from: 2, track: 0.75,
@@ -263,7 +268,8 @@ const rhino: Record<string, Move> = {
     },
   },
   horn: {
-    clip: "charge", wind: 0.78, live: 1.5, rest: 0.4, near: [230, 1200], weight: 2.6, track: 0.7,
+    clip: "charge", wind: 0.78, live: 1.5, rest: 0.4, near: [190, 1200], track: 0.7,
+    weight: (e, g) => g.enemies.some((o) => o.kind === "hanny" && o.hp > 0 && (o.x - e.x) * (g.x - o.x) > 0) ? 9 : 2.6,
     boxes: () => [[-10, -96, 78, 0]],
     onLive: (e) => void (e.vx = e.face * 590),
     during: (e, g) => {
@@ -273,11 +279,13 @@ const rhino: Record<string, Move> = {
       // Step aside at the right moment and the beast runs down its own warden
       const boss = g.enemies.find((o) => o.kind === "hanny" && o.hp > 0 && o.act !== "stagger" && o.act !== "down" && o.act !== "rise" && Math.abs(o.x - e.x) < 60 && o.y >= o.base.y - 2);
       // Once in a while, and only for a player who was in its way a moment ago
-      if (boss && g.time - e.rose > 14 && Math.abs(g.x - e.x) < 260) {
+      if (boss && g.time - e.rose > 7 && Math.abs(g.x - e.x) < 260) {
         e.rose = g.time;
         g.shout(boss, "Not ME, you oaf!");
-        stagger(boss, g, 1.6);
-        stagger(e, g, 1.4);
+        boss.hp -= 12;
+        boss.flash = 0.13;
+        if (boss.hp > 0) stagger(boss, g, 1.6, true);
+        stagger(e, g, 1.4, true);
       }
     },
   },
@@ -288,7 +296,7 @@ const rhino: Record<string, Move> = {
 // ---------------------------------------------------------------------------
 const hanny: Record<string, Move> = {
   roar,
-  swat: swat("rise", 820, [-50, -226, 84, -60], 0.7, 0.36),
+  swat: swat("rise", 820, [-50, -226, 84, -60], 0.7, 0.38),
   // Both blades at once, for anyone who will not give him room
   whirl: {
     clip: "spin", wind: 0.5, live: 0.45, rest: 0.8, weight: 0, track: 0.3, parry: true, guard: true, call: "Back! Get back!",
@@ -297,7 +305,7 @@ const hanny: Record<string, Move> = {
     onLive: (e, g) => void ((e.crowded = 0), g.thud(e.x, floorAt(e), 12)),
   },
   thrust: {
-    clip: "thrust", wind: 0.42, live: 0.16, rest: 0.4, near: [60, 330], weight: 3, parry: true, track: 0.7,
+    clip: "thrust", wind: 0.48, live: 0.16, rest: 0.4, near: [60, 330], weight: 3, parry: true, track: 0.7,
     boxes: () => [[10, -74, 146, -30]],
     onLive: (e) => void (e.vx = e.face * 760),
     during: (e) => void (e.beat === "live" && (e.vx *= 0.86)),
@@ -305,7 +313,7 @@ const hanny: Record<string, Move> = {
   },
   // The shaft turns over: the rear blade catches anyone who dashed behind him
   flip: {
-    clip: "sweep", wind: 0.32, live: 0.16, rest: 0.5, weight: 0, parry: true, track: 0,
+    clip: "sweep", wind: 0.46, live: 0.16, rest: 0.5, weight: 0, parry: true, track: 0,
     boxes: () => [[-132, -86, 124, -18]],
     then: (e) => (e.phase > 1 || roll() < 0.55 ? "cleave" : undefined),
   },
@@ -317,11 +325,11 @@ const hanny: Record<string, Move> = {
       if (e.phase > 1) wave(e, g, e.face, 520, 1, 46, "#ff9a45");
     },
   },
-  // Nobody gets to live on top of him
+  // A quick jab from the hip that ends above him
   jab: {
     clip: "rise", wind: 0.38, live: 0.18, rest: 0.8, near: [0, 90], parry: true, track: 0.8,
-    weight: (e, g) => (g.y < e.y - 90 ? 3.4 : 0),
-    boxes: () => [[-40, -220, 44, -88]],
+    weight: (e, g) => (g.y < e.y - 90 ? 3.4 : 1.2),
+    boxes: (_e, u) => [[-40, -220, 58, u < 0.5 ? -36 : -88]],
   },
   plunge: {
     clip: "plunge", wind: 0.4, live: 0.86, rest: 0.95, near: [120, 700], weight: 2.4, track: 1,
@@ -343,12 +351,12 @@ const hanny: Record<string, Move> = {
   },
   // Friction lights the blades. Nothing gets through from the front, so come from above.
   wheel: {
-    clip: "spin", wind: 0.7, live: 1.5, rest: 1.1, near: [80, 620], weight: 2, track: 0.95, guard: true, element: true,
+    clip: "spin", wind: 0.7, live: 1.15, rest: 1.1, near: [80, 620], weight: 2, track: 0.95, guard: true, element: true,
     call: "Inferno Hell Wheel!",
-    boxes: () => [[16, -102, 116, -4], [-102, -102, -16, -4]],
+    boxes: () => [[14, -82, 82, -6], [-82, -82, -14, -6]],
     during: (e, g, u) => {
       if (e.beat !== "live") return;
-      e.vx = e.face * (210 + 90 * u);
+      e.vx = e.face * (170 + 60 * u);
       if (g.tickCount % 3 === 0)
         g.spawnBurst(e.x + e.face * 56, e.y - 58, 2, "#ff8b32", { speed: 210, up: 50, size: 5, life: 0.4, kind: "ember", gravity: -50 });
     },
@@ -367,7 +375,7 @@ const magellan: Record<string, Move> = {
   roar,
   // He does not look up. The dragons do: one where you are, one where you will run to.
   swat: {
-    clip: "cast", wind: 0.24, live: 0.95, rest: 0.6, weight: 0, track: 1,
+    clip: "cast", wind: 0.38, live: 0.95, rest: 0.6, weight: 0, track: 1,
     onLive: (e, g) => {
       const aim = clamp(g.x + g.vx * 0.12, e.x - 120, e.x + 120);
       const side = Math.sign(g.vx) || -e.face;
@@ -397,14 +405,14 @@ const magellan: Record<string, Move> = {
     },
   },
   hydra: {
-    clip: "cast", wind: 0.36, live: 2.1, rest: 1.2, near: [120, 1200], weight: 3.2, track: 1, call: "Hydra!",
+    clip: "cast", wind: 0.42, live: 2.6, rest: 1.2, near: [120, 1200], weight: 3.2, track: 1, call: "Hydra!",
     onLive: (e, g) => {
       const sets: Head["lane"][][] = [["high", "mid", "low"], ["low", "high", "low"], ["mid", "low", "high"]];
       rearHeads(e, g, sets[Math.floor(roll() * sets.length)], { step: e.phase > 1 ? 0.32 : 0.42, rear: 0.68 });
     },
   },
   chloro: {
-    clip: "exhale", wind: 0.56, live: 0.12, rest: 0.9, near: [160, 1200], weight: 2.2, track: 0.9, call: "Chloro Ball!",
+    parryShot: true, clip: "exhale", wind: 0.56, live: 0.12, rest: 0.9, near: [160, 1200], weight: 2.2, track: 0.9, call: "Chloro Ball!",
     onLive: (e, g) => {
       const n = e.phase > 1 ? 2 : 1;
       for (let i = 0; i < n; i++) {
@@ -415,7 +423,7 @@ const magellan: Record<string, Move> = {
   },
   // Swollen like a pufferfish: blows bounce off, then the spit comes in a fan with gaps
   fugu: {
-    clip: "swell", wind: 0.74, live: 0.7, rest: 1.3, near: [0, 620], weight: 2, track: 1, guard: true, call: "Venom Fugu!",
+    parryShot: true, clip: "swell", wind: 0.74, live: 0.7, rest: 1.3, near: [0, 620], weight: 2, track: 1, guard: true, call: "Venom Fugu!",
     onWind: (e) => void (e.count = -1),
     during: (e, g, u) => {
       if (e.beat !== "live") return;
@@ -444,14 +452,14 @@ const magellan: Record<string, Move> = {
   },
   // Horns off his head and over his fists. Stone melts where they land.
   horns: {
-    clip: "thrust", wind: 0.4, live: 0.16, rest: 0.34, near: [0, 160], weight: 2.8, element: true, track: 0.6,
+    parry: true, clip: "thrust", wind: 0.4, live: 0.16, rest: 0.34, near: [0, 160], weight: 2.8, track: 0.6,
     boxes: () => [[4, -112, 116, -30]],
     onLive: (e) => void (e.vx = e.face * 300),
     during: (e) => void (e.beat === "live" && (e.vx *= 0.88)),
     then: (e) => (e.recent.at(-2) === "horns" || roll() < 0.4 ? "stab" : "horns"),
   },
   stab: {
-    clip: "overhead", wind: 0.5, live: 0.14, rest: 1.1, weight: 0, element: true, track: 0.6,
+    parry: true, clip: "overhead", wind: 0.5, live: 0.14, rest: 1.1, weight: 0, track: 0.6,
     boxes: () => [[-6, -150, 104, 0]],
     onLive: (e, g) => {
       g.thud(e.x + e.face * 78, floorAt(e), 20);
@@ -460,8 +468,8 @@ const magellan: Record<string, Move> = {
   },
   // A sigh. Mashing at his knees is a bad idea.
   sigh: {
-    clip: "exhale", wind: 0.34, live: 0.22, rest: 0.6, near: [0, 104], element: true, track: 0.6,
-    weight: (e) => (e.poise > 8 ? 40 : 0.5),
+    clip: "exhale", wind: 0.46, live: 0.22, rest: 0.6, near: [0, 104], element: true, track: 0.6,
+    weight: (e) => (e.poise > 14 ? 40 : 0.5),
     onLive: (e, g) => {
       g.shoot({ kind: "gas", owner: e, part: "jaw", x: e.x + e.face * 62, y: e.y - 62, dx: e.face * 60, dy: -8, r: 60, color: "#9b77c9", life: 1.1, parry: false, element: true });
       // The breath itself shoves you off his knees
@@ -472,8 +480,15 @@ const magellan: Record<string, Move> = {
 
 const judge: Record<string, Move> = {
   ...magellan,
+  shed: {
+    ...magellan.shed, wind: 0.6, damage: 2,
+    then: (e, g) => Math.abs(g.x - e.x) < 160 ? "horns" : undefined,
+  },
+  stab: { ...magellan.stab, rest: 1.65 },
+  horns: { ...magellan.horns, then: () => "stab" },
+  chloro: { ...magellan.chloro, rest: 1.25 },
   hydra: {
-    ...magellan.hydra, live: 2.7,
+    ...magellan.hydra, rest: 1.65,
     onLive: (e, g) => {
       const sets: Head["lane"][][] = [["high", "low", "mid", "high"], ["low", "mid", "high", "low"], ["mid", "high", "low", "mid"]];
       // The fourth head only joins once he is angry
@@ -484,19 +499,19 @@ const judge: Record<string, Move> = {
   },
   // The fog hangs where you want to stand
   gumo: {
-    clip: "exhale", wind: 0.7, live: 0.5, rest: 0.6, near: [120, 1300], weight: 2, from: 2, track: 0.9, call: "Venom Spider!",
+    clip: "exhale", wind: 0.7, live: 0.5, rest: 1.6, near: [120, 1300], weight: 2.8, track: 0.9, call: "Venom Spider!",
     onLive: (e) => void (e.count = -1),
     during: (e, g, u) => {
       // One breath: a wisp that stays close, the spider that walks out to him, and a wisp thrown past
       const i = Math.min(2, Math.floor((u * e.span) / 0.13));
       if (e.beat !== "live" || i <= e.count) return;
       e.count = i;
-      g.shoot({ kind: "gas", owner: e, part: "jaw", x: e.x + e.face * (56 + i * 40), y: e.y - 74 - (i === 1 ? 16 : 0), dx: (g.x - e.x) * [0.1, 0.85, 1.75][i], dy: [22, -6, 14][i], r: [52, 88, 58][i], color: i === 1 ? "#8d6ab9" : "#7c5aa8", life: 2.4, parry: false, element: true });
+      g.shoot({ kind: "gas", owner: e, part: "jaw", x: e.x + e.face * (56 + i * 40), y: e.y - 74 - (i === 1 ? 16 : 0), dx: (g.x - e.x) * [0.1, 0.85, 1.75][i], dy: [22, -6, 14][i], r: [52, 88, 58][i], color: i === 1 ? "#8d6ab9" : "#7c5aa8", life: 1.6, parry: false, element: true });
     },
   },
   // Hell's Judgment: the devil behind him copies the man, a heartbeat late
   judgment: {
-    clip: "command", wind: 0.94, live: 0.24, rest: 0.42, near: [0, 1400], weight: 5, from: 3, track: 1, element: true,
+    clip: "command", wind: 0.94, live: 0.24, rest: 1.8, near: [0, 1400], weight: 5, from: 3, track: 1, element: true,
     call: "Hell’s Judgment!",
     onWind: (e, g) => {
       if (!e.giant) g.cue("roar");
@@ -512,10 +527,10 @@ const judge: Record<string, Move> = {
     onLive: (e, g) => {
       const floor = floorAt(e);
       g.thud(e.mark, floor, 34, 0.7);
-      if (Math.abs(g.x - e.mark) < 82 && g.y > floor - 150) g.damage(1, true, false, e.mark);
+      if (Math.abs(g.x - e.mark) < 82 && g.y > floor - 150) g.damage(2, true, false, e.mark, "strike");
       // Whatever it touches turns red, and the red spreads
-      for (let i = -2; i <= 2; i++)
-        g.shoot({ kind: "pool", x: e.mark + i * 62, y: floor - 6, dx: 0, dy: 0, r: 36, color: red, life: 2.3 - Math.abs(i) * 0.16, delay: Math.abs(i) * 0.24, parry: false, element: true });
+      for (let i = -1; i <= 1; i++)
+        g.shoot({ kind: "pool", x: e.mark + i * 66, y: floor - 6, dx: 0, dy: 0, r: 36, color: red, life: 1.9 - Math.abs(i) * 0.12, delay: Math.abs(i) * 0.24, parry: false, element: true });
     },
     then: (e) => (e.count < 1 ? "judgment" : undefined),
   },
@@ -532,7 +547,7 @@ function castDarkness(e: Foe, g: Run, shard?: number) {
   const range = Math.max(85, (e.mark - x) * e.face);
   const source = { x, y, owner: e, part: "hand", color: "#b59ee9", floor } as const;
   if (shard === undefined) {
-    const flight = clamp(range / 535, 0.34, 1.4);
+    const flight = clamp(range / 680, 0.23, 1.4);
     g.shoot({ ...source, kind: "shade", dx: e.face * range / flight, dy: (floor - 30 - y) / flight, r: 22, life: flight + 0.45 });
     return;
   }
@@ -550,36 +565,40 @@ const teach: Record<string, Move> = {
   pullSlam,
   swat: swat("rise", 740, [-56, -219, 84, -68], 0.78),
   hook: {
-    clip: "thrust", wind: 0.46, live: 0.17, rest: 0.64, near: [0, 142], weight: 3, track: 0.58, parry: true,
+    clip: "thrust", wind: 0.46, live: 0.17, rest: 0.64, near: [0, 165], weight: 3, track: 0.58, parry: true,
     boxes: () => [[12, -112, 106, -35]],
-    onLive: (e) => { e.vx = e.face * 205; },
+    onLive: (e) => { e.vx = e.face * 345; },
     onRest: (e) => { e.vx = 0; },
   },
   smash: {
-    clip: "overhead", wind: 0.69, live: 0.18, rest: 0.88, near: [0, 124], weight: 2, track: 0.51,
+    clip: "overhead", wind: 0.69, live: 0.18, damage: 2, rest: 0.88, near: [0, 164], weight: 2, track: 0.51,
     boxes: () => [[-18, -80, 102, 0]],
     onLive: (e, g) => {
       e.crowded = 0;
+      e.vx = e.face * 250;
       g.thud(e.x + 56 * e.face, floorAt(e), 24, 0.48);
+      if (e.phase > 1) wave(e, g, e.face, 520, 0.5, 44, "#b59ee9");
     },
   },
   rush: {
-    clip: "charge", wind: 0.68, live: 0.59, rest: 0.8, near: [170, 1000], weight: 2, track: 0.44,
+    clip: "charge", wind: 0.68, damage: 2, live: 0.59, rest: 0.8, near: [145, 1000], weight: 2, track: 0.44,
     boxes: () => [[-28, -105, 65, -4]],
     onLive: (e) => { e.vx = e.face * 690; },
     during: (e, g) => {
       if (e.beat === "live" && g.tickCount % 6 === 0) g.thud(e.x - e.face * 36, floorAt(e), 4, 0.05);
     },
     onRest: (e) => { e.vx *= 0.2; },
+    then: (e, g) => e.phase > 1 && Math.abs(g.x - e.x) < 175 ? "hook" : undefined,
   },
   darkShot: {
-    clip: "cast", wind: 0.61, live: 0.29, rest: 0.56, near: [180, 850], weight: 3, track: 0.58,
+    parryShot: true, clip: "cast", wind: 0.61, live: 0.29, rest: 0.56, near: [135, 850], weight: 3, track: 0.58,
     onWind: (e, g) => { e.mark = g.x; },
     during: (e, g, u) => { if (e.beat === "wind" && u < 0.58) e.mark = g.x; },
     onLive: (e, g) => castDarkness(e, g),
+    then: (e, g) => e.phase > 1 && Math.abs(g.x - e.x) < 200 ? "smash" : undefined,
   },
   liberation: {
-    clip: "cast", wind: 0.72, live: 0.42, rest: 0.8, near: [185, 850], weight: 4, from: 2, track: 0.48,
+    parryShot: true, clip: "cast", wind: 0.72, live: 0.42, rest: 0.8, near: [145, 850], weight: 4, from: 2, track: 0.48,
     call: "Liberation!",
     onWind: (e, g) => { e.mark = g.x; },
     onLive: (e, g) => { e.count = 1; castDarkness(e, g, 0); },
@@ -608,7 +627,7 @@ const crashed = (e: Foe, g: Run, act: string, time: number) => {
   g.thud(e.x + e.face * 40, floorAt(e), 24);
   g.cue("slam");
   for (let i = 0; i < 2; i++) rockfall(g, e.x - e.face * (40 + i * 120), floorAt(e), 0.6 + i * 0.2);
-  stagger(e, g, time);
+  stagger(e, g, time, true);
 };
 
 /** Blows a keeper takes at arm's length before it makes room, and how it does it. */
@@ -618,14 +637,14 @@ function crowding(e: Foe, g: Run, t: number, answer = "shed") {
   e.crowded = Math.max(0, e.crowded - t * (near ? 0.5 : 2.4));
   if (e.crowded < PATIENCE || helpless(e) || !near || e.act === "swat" || e.act === answer) return;
   const m = keeperMoves[e.kind]?.[e.act];
-  if (m && (e.beat === "live" || m.clip === "roar")) return;
+  if (m && (e.beat === "live" || m.clip === "roar" || (e.beat === "rest" && e.clock < e.span * 0.65))) return;
   useMove(e, g, answer);
 }
 
 export const keeperRules: Partial<Record<Kind, Rule>> = {
   teach: {
     keep: () => 128,
-    pause: (e) => e.phase === 1 ? 0.48 : 0.32,
+    pause: (e) => e.phase === 1 ? 0.36 : 0.28,
     tick: (e, g, t) => {
       phase(e, g, 2, 0.5, "Zehahahaha!");
       crowding(e, g, t, e.phase > 1 ? "blackHole" : "smash");
@@ -656,9 +675,10 @@ export const keeperRules: Partial<Record<Kind, Rule>> = {
       if (e.count < 2) {
         e.count++;
         e.face = -e.face;
-        e.clock = 0;
+        e.struckHero = false;
         g.thud(e.x - e.face * 40, floorAt(e), 14);
-        setAct(e, "stampede", 0.3);
+        setAct(e, "stampede", 0.44);
+        g.cue("telegraph");
       } else crashed(e, g, "stampede", 1.5);
     },
     refuse: (e, g) => {
@@ -682,7 +702,7 @@ export const keeperRules: Partial<Record<Kind, Rule>> = {
   },
   hanny: {
     keep: () => 150,
-    pause: (e) => (e.phase > 1 ? 0.2 : 0.3) + roll() * 0.12,
+    pause: (e) => (e.phase > 1 ? 0.34 : 0.3) + roll() * 0.12,
     tick: (e, g, t) => {
       crowding(e, g, t, "whirl");
       const before = e.phase;
@@ -690,7 +710,7 @@ export const keeperRules: Partial<Record<Kind, Rule>> = {
       if (e.phase !== before) {
         const m = world.metrics.duoRhino;
         const beast = g.enter("rhino", m.x, m.y, "duo");
-        beast.max = beast.hp = 28;
+        beast.max = beast.hp = 52;
         g.say("Minorhinoceros answers the vice warden!", 2.6);
       }
     },
@@ -711,6 +731,7 @@ export const keeperRules: Partial<Record<Kind, Rule>> = {
     pause: (e) => (e.phase > 1 ? 0.42 : 0.62) + roll() * 0.18,
     tick: (e, g, t) => {
       stepHeads(e, g);
+      if (e.act === "walk" && e.phase === 1 && !e.recent.length) useMove(e, g, "hydra");
       phase(e, g, 2, 0.5, "This is hell. Behave like it.");
       crowding(e, g, t);
     },
@@ -720,10 +741,11 @@ export const keeperRules: Partial<Record<Kind, Rule>> = {
     pause: (e) => [0.5, 0.34, 0.24][e.phase - 1] + roll() * 0.14,
     tick: (e, g, t) => {
       stepHeads(e, g);
+      if (e.act === "walk" && !e.recent.length) useMove(e, g, e.phase > 2 ? "judgment" : "gumo");
       crowding(e, g, t);
-      phase(e, g, 2, 0.68, "Nobody leaves Impel Down!");
+      phase(e, g, 2, 0.8, "Nobody leaves Impel Down!");
       const before = e.phase;
-      phase(e, g, 3, 0.34, "Forbidden… Hell’s Judgment!");
+      phase(e, g, 3, 0.45, "Forbidden… Hell’s Judgment!");
       if (e.phase !== before) {
         g.pierGoes = g.time + 2.2;
         g.say("The pier is breaking up. Stay to the middle!", 3);

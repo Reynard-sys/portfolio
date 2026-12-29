@@ -1,32 +1,39 @@
 import type { Pen } from "../cel";
-import { pool } from "../prisonArt";
 import { reelOf, looped, stamp, stepped } from "./frameArt";
 import { trailAt } from "./escapes";
+import { roomBiome, roomOf } from "./ink";
 import type { Run } from "./run";
 import { clamp } from "./run";
-import { cloud, lick, paint, path, poly, unit } from "./shotArt";
+import { cloud, lick, paint, path, poly, smooth, unit } from "./shotArt";
 
 /*
  * The Sphinx of Level 2: a lion with a huge sorrowful human face who shouts the names of noodle dishes.
  * Drawn frame by frame like everyone else. This file decides which drawing is up, and adds what it
  * kicks up and what it says. It faces right, with its soles at y = 0.
  */
-const ink = "#120a12", LINE = 2.45;
+const LINE = 2.45;
+const roomInk = () => {
+  const b = roomBiome();
+  if (!b) return "#120a12";
+  const t = roomOf(b).ink;
+  return `rgb(${Math.round(t[0] * 255)},${Math.round(t[1] * 255)},${Math.round(t[2] * 255)})`;
+};
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const soft = (k: number) => { const u = unit(k); return u * u * (3 - 2 * u); };
-const live = (c: Pen, make: (p: Path2D) => void, fill: string, line = LINE, edge = ink) => paint(c, path(make), fill, line * 0.8, "", edge);
+const live = (c: Pen, make: (p: Path2D) => void, fill: string, line = LINE, edge = roomInk()) => paint(c, path(make), fill, line * 0.8, "", edge);
 
 const MENU = ["RAMEN!", "SOBA!", "UDON!", "TANMEN!", "SOMEN!", "CHAMPON!", "TSUKEMEN!"];
 /** Lettering thrown out of the mouth: it bursts in, trembles, and tears off behind. */
 function shout(c: Pen, word: string, x: number, y: number, side: number, u: number, still: boolean) {
   if (u <= 0 || u >= 1) return;
-  const pop = u < 0.14 ? mix(0.3, 1.22, u / 0.14) : 1 + 0.22 * Math.exp(-(u - 0.14) * 22), shake = still ? 0 : (1 - u) * 1.8;
+  const su = still ? u : Math.floor(u * 18) / 18, ink = roomInk();
+  const pop = su < 0.14 ? mix(0.3, 1.22, su / 0.14) : 1 + 0.22 * Math.exp(-(su - 0.14) * 22), shake = still ? 0 : (1 - su) * 2;
   c.save();
   c.globalAlpha *= 1 - unit((u - 0.8) / 0.2);
   // Over the mane, never over the hero, and always inside the picture
   const m = c.getTransform(), half = word.length * 11 + 22, left = -m.e / m.a, top = -m.f / m.d;
-  const sx = clamp(x + side * u * 14, left + half, left + c.canvas.width / m.a - half), sy = Math.max(top + 112, y - u * 10);
-  c.translate(sx + Math.sin(u * 190) * shake, sy);
+  const sx = clamp(x + side * su * 14, left + half, left + c.canvas.width / m.a - half), sy = Math.max(top + 112, y - su * 10);
+  c.translate(sx + Math.sin(su * 190) * shake, sy);
   c.rotate(side * -0.07);
   c.scale(pop, pop);
   c.textAlign = "center";
@@ -40,8 +47,8 @@ function shout(c: Pen, word: string, x: number, y: number, side: number, u: numb
     c.strokeStyle = ink;
     c.lineWidth = 7;
     c.strokeText(ch, 0, 0);
-    c.strokeStyle = "#d8352a";
-    c.lineWidth = 2.8;
+    c.strokeStyle = "#c9382e";
+    c.lineWidth = 2.6;
     c.strokeText(ch, 0, 0);
     c.fillStyle = "#fff3cf";
     c.fillText(ch, 0, 0);
@@ -125,13 +132,22 @@ export function drawBeast(c: Pen, g: Run, x: number, y: number, reduce: boolean)
   c.save();
   // Its teeth, not its shoulders, are what catches him
   c.translate((hunting ? x - side * 40 : x) + shift, y + hop);
-  if (!airborne) pool(c, 0, 0, 130, 13, "#000008cc");
+  if (!airborne) {
+    const b = roomBiome(), t = b ? roomOf(b).ink : [0.04, 0.03, 0.07];
+    c.save();
+    c.fillStyle = `rgb(${Math.round(Math.min(18, t[0] * 140 + 4))},${Math.round(Math.min(14, t[1] * 120 + 2))},${Math.round(Math.min(26, t[2] * 165 + 8))})`;
+    c.globalAlpha = 0.62;
+    c.beginPath();
+    c.ellipse(2, -1, 118, 5.5, 0, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+  }
   c.save();
   c.scale(facing, 1);
   if (dust > 0 && dust < 1) {
-    const w = 1 - dust;
-    cloud(c, [-2, -1, 1, 2].map((k) => [104 + k * (16 + 30 * dust), -4 - (2 - Math.abs(k)) * 6 * dust, (13 - Math.abs(k) * 3) * w] as const), 2);
-    live(c, (p) => { for (let k = 0; k < 6; k++) lick(p, 104 + (k - 2.5) * 20 * (0.5 + dust), -6, -Math.PI / 2 + (k - 2.5) * 0.3, 44 * w, 4 * w, 0, 0.3); }, "#f3e5d0", 1, "#6b5546");
+    const sd = Math.floor(dust * 6) / 6, w = 1 - sd;
+    cloud(c, [-2, -1, 1, 2].map((k) => [104 + k * (16 + 30 * sd), -4 - (2 - Math.abs(k)) * 6 * sd, (13 - Math.abs(k) * 3) * w] as const), 2);
+    live(c, (p) => { for (let k = 0; k < 6; k++) lick(p, 104 + (k - 2.5) * 20 * (0.5 + sd), -6, -Math.PI / 2 + (k - 2.5) * 0.3, 44 * w, 4 * w, 0, 0.3); }, "#f3e5d0", 1.2, roomInk());
   }
   stamp(c, "sphinx", cel, 1);
   c.restore();
@@ -140,12 +156,13 @@ export function drawBeast(c: Pen, g: Run, x: number, y: number, reduce: boolean)
   c.restore();
 }
 function snore(c: Pen, side: number, t: number, still: boolean) {
+  const st = still ? 0 : Math.floor(t * 12) / 12;
   for (let k = 0; k < 3; k++) {
-    const u = still ? 0.3 + k * 0.25 : (t * 0.32 + k / 3) % 1, s = 6 + u * 10;
+    const u = still ? 0.3 + k * 0.25 : (st * 0.32 + k / 3) % 1, s = 6 + u * 10;
     c.save();
     c.globalAlpha *= Math.sin(u * Math.PI);
     c.translate(side * (152 + u * 30 + Math.sin(u * 7) * 6), -96 - u * 70);
-    live(c, (p) => poly(p, [[-s, -s], [s, -s], [s, -s * 0.55], [-s * 0.3, s * 0.55], [s, s * 0.55], [s, s], [-s, s], [-s, s * 0.55], [s * 0.3, -s * 0.55], [-s, -s * 0.55]]), "#d9f2ff", 1.6);
+    live(c, (p) => poly(p, [[-s, -s], [s * 1.04, -s * 0.94], [s * 0.96, -s * 0.52], [-s * 0.28, s * 0.54], [s * 1.02, s * 0.52], [s * 0.95, s], [-s, s * 0.96], [-s * 0.96, s * 0.54], [s * 0.28, -s * 0.54], [-s * 0.96, -s * 0.55]]), "#d9eef8", 1.8);
     c.restore();
   }
 }

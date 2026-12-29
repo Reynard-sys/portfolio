@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { BookOpen, Crosshair, Flag, Flame, Heart, Maximize2, Minus, Pin, Plus, Skull, Star } from "lucide-react";
 import { allies, depthAtY, kit, SEA_Y, world, WORLD_H, WORLD_W, type Item, type Zone } from "./world";
 import type { Run } from "./run";
-import { charted, inkRegion, noise, regionAt, regions, route, rumours, vellum, type Ink } from "./atlasInk";
+import { charted, inkRegion, noise, objectiveOf, regionAt, regions, route, rumours, vellum, type Ink } from "./atlasInk";
+export { objectiveOf };
 import { BIOME_COLOR, BOSS_NAMES, itemColor } from "./PrisonMap";
 import s from "./Atlas.module.css";
 
@@ -18,6 +19,8 @@ type CustomPin = { id: string; x: number; y: number; icon: PinIcon };
 type Layer = "rest" | "keeper" | "ally" | "gear" | "lock" | "way" | "path";
 
 const PINS_KEY = "arcade:escape:pins:3";
+export const MAX_PINS = 100;
+const IDLE_PULSE_MS = 67; // 15 Hz idle ember pulse when camera & intro have settled
 const PINS: { id: PinIcon; label: string; color: string; Icon: typeof Star }[] = [
   { id: "star", label: "Star", color: "#ffd66b", Icon: Star },
   { id: "skull", label: "Danger", color: "#ff7676", Icon: Skull },
@@ -93,43 +96,36 @@ function Mark({ glyph, color }: { glyph: Glyph; color: string }) {
   );
 }
 
-function readPins(): CustomPin[] {
+export function parsePins(raw: string | null): CustomPin[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(PINS_KEY) ?? "[]");
-    if (!Array.isArray(raw)) return [];
-    return raw.filter((p) => p && typeof p.id === "string" && Number.isFinite(p.x) && Number.isFinite(p.y) && PINS.some((c) => c.id === p.icon));
+    const parsed = JSON.parse(raw ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    const out: CustomPin[] = [];
+    for (const p of parsed) {
+      if (!p || typeof p !== "object" || Array.isArray(p)) continue;
+      if (typeof p.id !== "string" || !p.id.length || p.id.length > 48) continue;
+      if (typeof p.x !== "number" || !Number.isFinite(p.x) || typeof p.y !== "number" || !Number.isFinite(p.y)) continue;
+      if (!PINS.some((c) => c.id === p.icon)) continue;
+      out.push({
+        id: p.id,
+        x: Math.round(clamp(p.x, 0, WORLD_W)),
+        y: Math.round(clamp(p.y, 0, WORLD_H)),
+        icon: p.icon as PinIcon,
+      });
+    }
+    // The newest are last
+    return out.slice(-MAX_PINS);
   } catch {
     return [];
   }
 }
 
-/** Where the ember points next, read off the milestones. */
-function objectiveOf(g: Run): { zoneId: string; label: string; x: number; y: number } {
-  const pick = (zoneId: string, label: string, x?: number, y?: number) => {
-    const z = world.zoneById[zoneId] ?? world.zones[0];
-    return { zoneId: z.id, label, x: x ?? z.x + z.w / 2, y: y ?? z.y + z.h / 2 };
-  };
-  if (!g.has("Dash")) return pick("alpha", "Blugori Alpha · Rubber Dash");
-  if (!g.has("Climb")) return pick("aviary", "Shattered Aviary · Wall Climb", 2680, 3920);
-  if (!g.has("West")) return pick("west", "West Cogwork Gallery · Override", 840, 6160);
-  if (!g.has("clear:lock")) return pick("lock", "Lockdown Cell-Block · Clear Waves");
-  if (!g.hasClawline) return pick("east", "East Cogwork Gauntlet · Clawline", 6280, 6160);
-  if (!g.has("East")) return pick("east", "East Cogwork Gauntlet · Override", 5000, 6160);
-  if (!g.has("Dive")) return pick("pit", "Minotaurus Pit · Aerial Dive");
-  if (!g.has("smash:pit")) return pick("pit", "Minotaurus Pit · Dive Smash Floor", 2980, 8400);
-  if (!g.has("Double")) return pick("forge", "Warden’s Armory · Double Jump", 7015, 9960);
-  if (!g.has("clear:cauldron")) return pick("cauldron", "Boiling Cauldron · Magellan");
-  if (!g.has("Burst")) return pick("sanctuary", "Newkama Land · Ivankov", 1360, 15160);
-  if (!g.hasSoar) return pick("vault", "Deepest Cells · Silk Soar", 5140, 17000);
-  if (!g.has("Flame")) return pick("ace", "Ace’s Cell · Vivre Card", 6120, 17200);
-  if (!g.has("clear:lift")) {
-    if (g.has("Lift") || g.zone.id === "landing" || g.zone.id === "lift")
-      return pick("lift", "Cargo Lift · Ascend to L3", 8440, clamp(g.liftY, 6160, 9180));
-    return pick("landing", "Security Landing · Safe Cell #7", 7640, 9240);
+function readPins(): CustomPin[] {
+  try {
+    return parsePins(localStorage.getItem(PINS_KEY));
+  } catch {
+    return [];
   }
-  if (!g.has("clear:duo")) return pick("duo", "Warden’s Stand · Hannyabal");
-  if (!g.has("escaped:abyss")) return pick("bulkhead", "Abyssal Ascent · Silk Soar to 0m", world.metrics.abyssSoarX, world.metrics.abyssSoarY - 40);
-  return pick("gates", "Gates of Justice · Final Stand");
 }
 
 const hiddenItem = (g: Run, it: Item) =>
@@ -223,7 +219,7 @@ class Room {
   }
 }
 
-export function Atlas({ g, actions }: { g: Run; actions: ReactNode }) {
+export function Atlas({ g, actions, reduce }: { g: Run; actions: ReactNode; reduce?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const chart = useMemo(() => survey(g), [g]);
   const [pins, setPins] = useState<CustomPin[]>(readPins);
@@ -237,12 +233,14 @@ export function Atlas({ g, actions }: { g: Run; actions: ReactNode }) {
   const goal = useRef<Cam>({ x: g.x, y: g.y, k: 0.2 });
   const size = useRef({ w: 0, h: 0 });
   const wake = useRef<() => void>(() => {});
+  const reduceRef = useRef(reduce);
+  reduceRef.current = reduce;
   const live = useRef({ pins, off, picked });
   live.current = { pins, off, picked };
 
   /** The whole chart, clear of the title above it and the tools below. */
-  const lid = () => (size.current.w < 620 ? 128 : 84);
-  const minK = () => Math.min((size.current.w - 40) / WORLD_W, (size.current.h - lid() - 82) / WORLD_H);
+  const lid = () => (size.current.w < 620 ? 168 : size.current.h < 460 ? 68 : 84);
+  const minK = () => Math.max(0.01, Math.min((size.current.w - 40) / WORLD_W, (size.current.h - lid() - 82) / WORLD_H));
   const aim = useCallback((next: Partial<Cam>, now = false) => {
     const t = goal.current;
     Object.assign(t, next);
@@ -281,29 +279,56 @@ export function Atlas({ g, actions }: { g: Run; actions: ReactNode }) {
     const el = canvas.current!;
     const c = el.getContext("2d")!;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const isCalm = () => reduceRef.current ?? still.matches;
     const skin = c.createPattern(vellum(), "repeat")!;
-    let raf = 0, last = 0, born = -1, ratio = 1;
+    let raf = 0, idleTimer = 0, last = 0, born = -1, ratio = 1;
+    const stop = () => {
+      if (raf) (cancelAnimationFrame(raf), (raf = 0));
+      if (idleTimer) (clearTimeout(idleTimer), (idleTimer = 0));
+    };
     const frame = (ms: number) => {
       raf = 0;
+      if (document.hidden) return;
       if (born < 0) born = ms;
-      const dt = Math.min(0.05, (ms - last) / 1000 || 0.016);
+      const dt = last ? Math.min(0.05, (ms - last) / 1000) : 0.016;
       last = ms;
+      const calm = isCalm();
       const now = cam.current, t = goal.current;
-      const pull = still.matches ? 1 : 1 - Math.exp(-11 * dt);
+      const pull = calm ? 1 : 1 - Math.exp(-11 * dt);
       now.k *= (t.k / now.k) ** pull;
       now.x += (t.x - now.x) * pull;
       now.y += (t.y - now.y) * pull;
-      const age = still.matches ? 9 : (ms - born) / 1000;
+      const age = calm ? 9 : (ms - born) / 1000;
       const { w, h } = size.current;
       if (w) {
         c.setTransform(ratio, 0, 0, ratio, 0, 0);
-        paintChart(c, g, chart, now, w, h, age, still.matches ? 0.7 : ms / 1000, skin, live.current);
+        paintChart(c, g, chart, now, w, h, age, calm ? 0.7 : ms / 1000, skin, live.current);
       }
-      // The ember never stops glowing, so only a still sheet can rest
+      // Once settled, throttle the ember pulse to 15 Hz so a paused chart stays quiet.
       const settled = Math.abs(t.x - now.x) + Math.abs(t.y - now.y) < 0.5 && Math.abs(t.k / now.k - 1) < 0.001;
-      if (!still.matches || !settled) ask();
+      if (!calm || !settled) {
+        if (settled && age >= 1.5) {
+          if (!idleTimer) idleTimer = window.setTimeout(() => { idleTimer = 0; ask(); }, IDLE_PULSE_MS);
+        } else {
+          ask();
+        }
+      }
     };
-    const ask = () => { if (!raf) raf = requestAnimationFrame(frame); };
+    const ask = () => {
+      if (document.hidden) return;
+      if (idleTimer) (clearTimeout(idleTimer), (idleTimer = 0));
+      if (!raf) raf = requestAnimationFrame(frame);
+    };
+    const onVis = () => {
+      if (document.hidden) {
+        stop();
+        last = 0;
+      } else {
+        last = 0;
+        ask();
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
     wake.current = ask;
     let opened = false;
     const fit = () => {
@@ -316,7 +341,7 @@ export function Atlas({ g, actions }: { g: Run; actions: ReactNode }) {
       if (!opened) {
         opened = true;
         const k = Math.min(w / 3300, h / 2100, 0.32);
-        cam.current = { x: g.x, y: g.y - 40, k: still.matches ? k : k * 0.8 };
+        cam.current = { x: g.x, y: g.y - 40, k: isCalm() ? k : k * 0.8 };
         goal.current = { x: g.x, y: g.y - 40, k };
       }
       aim({});
@@ -334,12 +359,13 @@ export function Atlas({ g, actions }: { g: Run; actions: ReactNode }) {
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
+      document.removeEventListener("visibilitychange", onVis);
       watch.disconnect();
       el.removeEventListener("wheel", wheel);
     };
   }, [aim, chart, g]);
-  useEffect(() => wake.current(), [pins, off, picked]);
+  useEffect(() => wake.current(), [pins, off, picked, reduce]);
 
   useEffect(() => {
     const does: Record<string, () => void> = {
@@ -402,7 +428,8 @@ export function Atlas({ g, actions }: { g: Run; actions: ReactNode }) {
     setGrabbing(false);
     const d = drag.current, t = goal.current;
     if (d.moved) {
-      if (e.timeStamp - d.at < 60 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) aim({ x: t.x + (d.vx * 130) / t.k, y: t.y + (d.vy * 130) / t.k });
+      const calm = reduceRef.current ?? window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (e.timeStamp - d.at < 60 && !calm) aim({ x: t.x + (d.vx * 130) / t.k, y: t.y + (d.vy * 130) / t.k });
       return;
     }
     if (e.type !== "pointerup") return;
@@ -410,7 +437,13 @@ export function Atlas({ g, actions }: { g: Run; actions: ReactNode }) {
     const wx = x + (e.clientX - box.left - box.width / 2) / k, wy = y + (e.clientY - box.top - box.height / 2) / k;
     if (pinning) {
       const hit = pins.find((p) => Math.hypot(p.x - wx, p.y - wy) * k < 20);
-      const next = hit ? pins.filter((p) => p !== hit) : [...pins, { id: `p-${Date.now()}`, x: Math.round(wx), y: Math.round(wy), icon: pinIcon }];
+      const placed: CustomPin = {
+        id: `p-${Date.now()}`,
+        x: Math.round(clamp(wx, 0, WORLD_W)),
+        y: Math.round(clamp(wy, 0, WORLD_H)),
+        icon: pinIcon,
+      };
+      const next = hit ? pins.filter((p) => p !== hit) : [...pins.slice(-(MAX_PINS - 1)), placed];
       setPins(next);
       try { localStorage.setItem(PINS_KEY, JSON.stringify(next)); } catch {}
       return;
@@ -685,7 +718,7 @@ function paintChart(
   c.fillRect(0, 0, w, h);
 
   // Quiet paper behind the title and the tools
-  for (const [from, to, dark] of [[0, w < 620 ? 172 : 118, 0.92], [h, h - 104, 0.7]]) {
+  for (const [from, to, dark] of [[0, w < 620 ? 196 : h < 460 ? 86 : 118, 0.92], [h, h - (h < 460 ? 78 : 104), 0.7]]) {
     const band = c.createLinearGradient(0, from, 0, to);
     band.addColorStop(0, `rgba(10,16,19,${dark})`);
     band.addColorStop(0.62, `rgba(10,16,19,${w < 620 ? dark * 0.8 : dark * 0.4})`);
@@ -699,7 +732,7 @@ function paintChart(
   const room = new Room();
   const phone = w < 620;
   // The furniture owns its corners
-  room.hold(0, 0, phone ? w : 380, phone ? 126 : 104);
+  room.hold(0, 0, phone ? w : 380, phone ? 164 : h < 460 ? 76 : 104);
   room.hold(w - 470, 0, 470, 66);
   room.hold(0, h - (phone ? 104 : 72), w, 104);
   const R = clamp(6.5 + (k - 0.04) * 46, 7, 13);
