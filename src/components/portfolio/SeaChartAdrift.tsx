@@ -7,7 +7,7 @@ import { useStage } from "@/lib/stages";
 import type { AdriftPose } from "./adriftPoseScene";
 import { prepareCoupDeBurst } from "./CoupDeBurst";
 import { NeedleSearch } from "./needleSearch";
-import { AbyssalShadowsController } from "./oceanAbyssalShadows";
+import { SeaBeastPatrols } from "./seaBeastPatrols";
 import { OceanWaterEngine } from "./oceanWaterEngine";
 import { drawSurface, splashAt, trailTo, type WaterDroplet, type WaterRipple } from "./seaChartRipples";
 import s from "./SeaChartAdrift.module.css";
@@ -45,7 +45,7 @@ export const SeaChartAdrift = memo(function SeaChartAdrift({
   const sea = useRef({
     engine: null as OceanWaterEngine | null,
     pose: null as AdriftPose | null,
-    shadows: null as AbyssalShadowsController | null,
+    patrols: null as SeaBeastPatrols | null,
     needle: new NeedleSearch(),
     pointer: { x: 0, y: 0, px: 0, py: 0, active: false },
     ripples: [] as WaterRipple[],
@@ -65,7 +65,7 @@ export const SeaChartAdrift = memo(function SeaChartAdrift({
     const foam = foamRef.current;
     if (!stage || !seaCanvas || !foam) return;
     const r = sea.current;
-    r.shadows ??= new AbyssalShadowsController();
+    r.patrols ??= new SeaBeastPatrols("adrift");
     const ctx = foam.getContext("2d");
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let dpr = 1;
@@ -172,9 +172,9 @@ export const SeaChartAdrift = memo(function SeaChartAdrift({
         shipY: -9999,
         shipSpeedNorm: 0,
         islands: [],
-        shadows: r.shadows?.update({
+        shadows: r.patrols?.update({
           dt, time, camY: 0, stageW: r.w, stageH: r.h, worldOffsetLeft: 0, worldContentW: r.w,
-          worldContentH: r.h * 2.2, reducedMotion: still, engine,
+          worldContentH: r.h, reducedMotion: still, engine,
         }),
         reducedMotion: still,
       });
@@ -299,7 +299,7 @@ export const SeaChartAdrift = memo(function SeaChartAdrift({
     const r = sea.current;
     const { x, y } = at(e);
     r.engine?.addSplash(x, y, 0.95);
-    r.shadows?.onSurfaceSplash(x, y);
+    r.patrols?.onSurfaceSplash(x, y);
     splashAt(r.ripples, r.droplets, x, y);
     r.needle.find(bearing(x, y));
     r.kick = Math.max(r.kick, 0.45);
