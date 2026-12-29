@@ -84,7 +84,6 @@ export function LandingPage() {
         armamentOn={armamentOn}
         observationOn={observationOn}
         obsBurstKey={obsBurstKey}
-        onImpact={(el, label) => site.triggerImpact(el, undefined, label)}
       />
     </>
   );

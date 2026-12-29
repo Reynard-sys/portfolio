@@ -128,7 +128,7 @@ export const PowersMenu = React.memo(function PowersMenu({
         popover="auto"
         role="dialog"
         aria-label="Powers"
-        className="powers-panel m-0 w-auto overflow-y-auto overscroll-contain rounded-2xl border-[3px] border-border-ink bg-surface p-4 text-ink shadow-[6px_7px_0_var(--color-shadow-cel)] backdrop:bg-transparent max-sm:backdrop:bg-[var(--color-scrim)]"
+        className="powers-panel m-0 w-auto overflow-y-auto overscroll-contain rounded-2xl border-[3px] border-border-ink bg-surface p-4 text-ink shadow-[var(--shadow-float)] backdrop:bg-transparent max-sm:backdrop:bg-[var(--color-scrim)]"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
