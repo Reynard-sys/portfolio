@@ -13,7 +13,7 @@ import { PicturesField } from "~/ui/Media";
 import { WriteHelp } from "~/ui/Write";
 
 const PLACES = [
-  { id: "hackathon", name: "Hackathons and events" },
+  { id: "hackathon", name: "Hackathons and events, with a result, tech stack or project" },
   { id: "certificate", name: "Certificates" },
 ] as const;
 
@@ -45,7 +45,7 @@ export function Attended({ id, say }: { id: string; say: (text: string) => void 
     const when = pastDate(text(data.startsAt), text(data.timeZone) || undefined);
     edit(id, "event", { ...data, attendance: "attended", takeaways });
     if (places.includes("hackathon")) {
-      edit(newId(), "hackathon", { ...blank("hackathon", ""), title, type: text(data.type) || "Hackathon", dateLabel: when, location: text(data.city), summary, takeaways, pictures });
+      edit(newId(), "hackathon", { ...blank("hackathon", ""), title, type: text(data.type) || "Hackathon", dateLabel: when, location: text(data.city), summary, takeaways, pictures, eventIds: [id] });
     }
     if (places.includes("certificate")) {
       edit(newId(), "certificate", { ...blank("certificate", ""), title, issuer: text(data.organizer), dateLabel: when, note: summary });
@@ -54,7 +54,7 @@ export function Attended({ id, say }: { id: string; say: (text: string) => void 
     setBusy(false);
     if (result !== "live" && result !== "later") return say(result);
     const drafts = places.length ? ". Drafts are ready in Content" : "";
-    say((result === "live" ? "Published on your voyage" : "Saved. It goes live once you're online") + drafts);
+    say((result === "live" ? "Published on your voyage and in Hackathons and events" : "Saved. It goes live once you're online") + drafts);
     go("today");
   };
   const leave = async () => {
@@ -109,8 +109,8 @@ export function Attended({ id, say }: { id: string; say: (text: string) => void 
       </div>}
 
       <fieldset className="mt-7">
-        <legend className="font-bold">Add it anywhere else?</legend>
-        <p className="text-sm text-muted">It always joins your voyage. Each place you pick gets a filled-in draft.</p>
+        <legend className="font-bold">Want to add more?</legend>
+        <p className="text-sm text-muted">It always joins your voyage and Hackathons and events. Each option you pick gets a filled-in draft.</p>
         {PLACES.map((p) => (
           <label key={p.id} className="flex min-h-14 items-center gap-3 border-b-2 border-line font-semibold">
             <input type="checkbox" className="size-6 accent-accent" checked={places.includes(p.id)} onChange={(x) => setPlaces(x.target.checked ? [...places, p.id] : places.filter((q) => q !== p.id))} />
