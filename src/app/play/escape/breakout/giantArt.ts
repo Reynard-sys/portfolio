@@ -1,8 +1,8 @@
 import type { Pen } from "../cel";
-import { pool } from "../prisonArt";
 import type { Foe } from "./foes";
+import { roomBiome, roomOf } from "./ink";
 import type { Run } from "./run";
-import { cel, lick, path, poly, puff, rnd, stamp, TAU, unit, type V } from "./shotArt";
+import { cel, crescent, lick, paint as fillCel, path, poly, puff, rnd, smooth, stamp, TAU, unit, type V } from "./shotArt";
 
 /*
  * The venom rises behind Magellan. The skull follows his gaze, while the arms reach
@@ -14,8 +14,15 @@ import { cel, lick, path, poly, puff, rnd, stamp, TAU, unit, type V } from "./sh
 const S = Math.sin, C = Math.cos, PI = Math.PI;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const ease = (u: number) => u * u * (3 - 2 * u);
-const INK = "#100716", DEEP = "#310b27", BODY = "#590e37", FLESH = "#97133e";
-const LIT = "#ed3349", GLEAM = "#ff9290", HOT = "#ff8a5c";
+// Three matte flat cel values for the crimson venom wall, lit from the upper left.
+const INK = "#0d0917", DEEP = "#3e0b21", BODY = "#3e0b21", FLESH = "#7e1532";
+const LIT = "#bc2844", HOT = "#e86e4a";
+const roomInk = () => {
+  const b = roomBiome();
+  if (!b) return INK;
+  const t = roomOf(b).ink;
+  return `rgb(${Math.round(t[0] * 255)},${Math.round(t[1] * 255)},${Math.round(t[2] * 255)})`;
+};
 
 const RISE = 1.35, FALL = 1.15;
 /** The blow lands on the first tick of the live beat, so the hand starts down this far into the wind-up. */
@@ -46,25 +53,33 @@ const put = (b: Giant, key: string, v: number) => ((b.now[key] = v), (b.speed[ke
 const kick = (b: Giant, key: string, v: number) => void (b.speed[key] = (b.speed[key] ?? 0) + v);
 
 // ---------------------------------------------------------------- paint
-/** An inked shape with a shadow along its underside and light along its top. */
-function form(c: Pen, p: Path2D, fill: string, dark: string, lit: string, line = 3.4, rim = 5) {
+/** Flat matte cel shape: dark ink outline, flat fill, one hard lower-right shadow plane and crisp upper-left lit edge. */
+function form(c: Pen, p: Path2D, fill: string, dark: string, lit: string, line = 3.2, rim = 5) {
   c.lineJoin = "round";
-  c.strokeStyle = INK;
+  c.strokeStyle = roomInk();
   c.lineWidth = line * 2;
   c.stroke(p);
   c.fillStyle = fill;
   c.fill(p);
   c.save();
   c.clip(p);
-  c.translate(0, -rim * 1.6);
-  c.strokeStyle = dark;
-  c.lineWidth = rim * 4;
-  c.globalAlpha *= 0.75;
-  c.stroke(p);
-  c.translate(0, rim * 3);
-  c.strokeStyle = lit;
-  c.lineWidth = rim * 0.7;
-  c.stroke(p);
+  // Hard-edged lower-right shadow plane (light from upper left), fully opaque.
+  c.fillStyle = dark;
+  c.fill(p);
+  c.save();
+  c.translate(-rim * 1.15, -rim * 1.35);
+  c.fillStyle = fill;
+  c.fill(p);
+  c.restore();
+  if (lit && lit !== fill) {
+    // Crisp upper-left flat cel rim cut, zero alpha feathering
+    c.save();
+    c.translate(rim * 0.55, rim * 0.65);
+    c.strokeStyle = lit;
+    c.lineWidth = rim * 0.9;
+    c.stroke(p);
+    c.restore();
+  }
   c.restore();
 }
 
@@ -121,35 +136,21 @@ function wing(c: Pen) {
   paint(c, `M0 10 C46 -2 65 -42 77 -72 Q83 -85 98 -78
     C138 -62 161 -17 161 5 Q161 14 155 9 C136 -18 108 -21 115 5
     Q121 16 113 15 C108 18 116 37 108 37 C97 37 107 18 99 11
-    C86 -6 59 0 65 17 Q69 26 60 23 Q45 17 19 50Z`, LIT, 2.6);
+    C86 -6 59 0 65 17 Q69 26 60 23 Q45 17 19 50Z`, FLESH, 2.6);
   paint(c, `M5 14 Q68 -17 84 -72 C82 -49 80 -26 99 -1
     Q63 -22 57 14 L40 12 L18 36Z M93 -69 Q135 -48 153 -3
     Q121 -36 107 -1 Q91 -22 93 -69`, DEEP);
-  paint(c, "M10 11 Q66 -13 81 -73 Q72 -33 58 -23 L66 -22 L46 3 L29 3 L13 25Z M95 -66 Q111 -47 115 -27 L107 -33 L106 -16Z", BODY);
-  paint(c, "M71 -50 Q81 -89 101 -74 Q85 -79 71 -50 M110 -69 Q141 -47 149 -21 Q134 -49 110 -69", GLEAM);
-  paint(c, "M107 21 Q109 31 111 30 Q105 36 107 21", GLEAM);
+  paint(c, "M71 -50 Q81 -89 101 -74 Q85 -79 71 -50 M110 -69 Q141 -47 149 -21 Q134 -49 110 -69", LIT);
 }
 
 function mantle(c: Pen) {
   paint(c, `M-163 3 C-147 -14 -99 -7 -95 -58 C-85 -118 -143 -172 -133 -219
     C-127 -261 -61 -295 -6 -295 C56 -295 125 -268 134 -221
-    C145 -166 78 -124 91 -58 C101 -6 130 -21 165 4 Z`, BODY, 3);
-  // The folds pour into a dark centre behind the warden's coat.
+    C145 -166 78 -124 91 -58 C101 -6 130 -21 165 4 Z`, FLESH, 3);
+  // One flat hard-edged core shadow behind the warden's coat, and one upper-left lit mantle ridge.
   paint(c, `M-147 1 Q-90 -6 -93 -78 L-67 -151 Q-61 -194 -40 -161
     Q-28 -135 -23 -182 Q-11 -226 11 -168 Q21 -150 30 -184
     Q63 -218 62 -106 L102 -152 C77 -75 71 -19 137 1Z`, DEEP);
-  paint(c, `M-162 3 C-114 -15 -74 -1 -89 -97 L-107 -140
-    Q-125 -193 -100 -183 Q-91 -183 -90 -167 C-87 -135 -76 -144 -80 -181
-    C-80 -199 -65 -200 -59 -169 C-56 -152 -64 -136 -56 -105
-    C-51 -85 -64 -76 -70 -87 C-78 -98 -66 -125 -78 -137
-    C-75 -101 -87 -65 -75 -53 C-62 -41 -82 -26 -70 -21 L-60 -19 Q-73 -9 -58 0Z
-    M66 0 Q97 -21 81 -47 Q73 -57 80 -87 C89 -113 96 -166 87 -177
-    C71 -177 89 -146 68 -124 Q56 -114 60 -135 C64 -156 64 -206 96 -208
-    L121 -187 Q94 -129 89 -78 C86 -19 117 -17 158 2Z`, FLESH);
-  paint(c, `M-147 0 Q-94 -6 -93 -44 C-88 -21 -108 -14 -92 -12 L-70 -10 Q-75 0 -147 0
-    M-92 -113 Q-81 -94 -83 -67 Q-87 -99 -92 -113
-    M79 0 Q100 -4 91 -39 Q101 -12 139 -5 Q118 -8 111 -5 L118 0Z
-    M95 -141 Q84 -99 86 -68 Q80 -87 95 -141`, LIT);
   // Uneven curtains of fresh venom breaking across the shoulders.
   paint(c, `M-130 -218 Q-119 -259 -57 -280 L60 -278 Q122 -269 132 -216
     Q117 -237 111 -202 C109 -190 114 -169 103 -169 C89 -168 104 -211 90 -212
@@ -157,28 +158,24 @@ function mantle(c: Pen) {
     C44 -199 52 -178 44 -175 C28 -171 49 -216 25 -208
     L-27 -205 C-44 -202 -25 -159 -41 -159 C-54 -158 -44 -212 -62 -205
     C-80 -198 -57 -158 -75 -152 C-92 -148 -78 -209 -94 -208
-    C-108 -208 -95 -170 -111 -179 Q-119 -185 -117 -205 Q-119 -223 -130 -218Z`, FLESH, 1.6);
+    C-108 -208 -95 -170 -111 -179 Q-119 -185 -117 -205 Q-119 -223 -130 -218Z`, FLESH, 1.8);
   paint(c, `M-119 -232 Q-73 -287 -7 -285 Q80 -283 126 -231
     Q97 -256 99 -214 Q87 -248 78 -203 C77 -184 69 -158 65 -165
     Q62 -171 67 -196 Q73 -226 49 -211 L33 -220 L-15 -212 L-45 -224
     Q-60 -235 -69 -210 C-78 -200 -67 -170 -76 -164 Q-82 -161 -80 -191
-    Q-79 -230 -96 -218 Q-110 -209 -106 -193 Q-112 -225 -119 -232Z`, BODY);
-  paint(c, "M-112 -240 Q-78 -279 -29 -283 Q-79 -269 -112 -240 M48 -282 Q102 -267 116 -245 Q85 -268 48 -282", LIT);
+    Q-79 -230 -96 -218 Q-110 -209 -106 -193 Q-112 -225 -119 -232Z`, DEEP);
+  paint(c, "M-118 -236 Q-78 -282 -18 -286 Q-76 -268 -112 -236Z M-152 -2 Q-98 -10 -95 -52 Q-88 -26 -102 -10 L-76 -6 Q-84 1 -152 -2Z", LIT);
 }
 
 function torso(c: Pen, t: number, tall: number, lean: number, breath: number) {
   c.save();
   c.transform(1, 0, -lean * 0.18, tall * (1 - breath * 0.018), 0, 0);
-  stamp(c, cel("giant-mantle", [-170, -301, 170, 10], mantle));
+  stamp(c, cel("giant-mantle-v2", [-170, -301, 170, 10], mantle));
+  const st = Math.floor(t * 12) / 12;
   for (const s of [-1, 1]) {
-    const u = (t * 0.51 + s * 0.27 + 1) % 1;
-    c.save();
-    c.fillStyle = GLEAM;
-    c.globalAlpha *= S(u * PI);
-    c.beginPath();
-    c.ellipse(s * (81 + 4 * S(u * PI)), -132 + u * 98, 1.6, 6, -s * 0.12, 0, TAU);
-    c.fill();
-    c.restore();
+    const u = (st * 0.51 + s * 0.27 + 1) % 1;
+    if (u > 0.85) continue;
+    fillCel(c, path((p) => lick(p, s * 84, -130 + u * 96, -PI / 2, 11, 2.6, 0, 0.3)), LIT, 1.4, "", INK);
   }
   c.restore();
 }
@@ -188,11 +185,11 @@ function drip(c: Pen, x: number, y: number, w: number, h: number) {
   c.save();
   c.translate(x, y);
   c.scale(w, h);
-  stamp(c, cel("giant-drip", [-18, -8, 18, 44], (g) => {
+  stamp(c, cel("giant-drip-v2", [-18, -8, 18, 44], (g) => {
     paint(g, "M-16 1 Q-7 2 -8 18 C-9 29 -12 41 -1 41 C10 41 7 27 6 21 Q4 4 16 0Z", INK);
-    paint(g, "M-16 0 C-2 2 -13 39 -1 39 C12 39 -7 4 16 0Z", LIT);
-    paint(g, "M-17 -1 C-2 -1 -10 31 -2 32 C6 33 -7 6 14 -1 Q-2 -12 -17 -1Z", FLESH);
-    paint(g, "M-5 25 Q-5 36 2 35 Q-6 41 -5 25", GLEAM);
+    paint(g, "M-16 0 C-2 2 -13 39 -1 39 C12 39 -7 4 16 0Z", FLESH);
+    paint(g, "M-14 -1 C-3 0 -9 29 -2 31 C-1 20 -3 8 6 -1Z", LIT);
+    paint(g, "M2 10 C5 22 6 35 -1 38 C5 38 7 26 5 18Z", DEEP);
   }));
   c.restore();
 }
@@ -202,7 +199,11 @@ function hand(c: Pen, b: Giant, side: number, x: number, y: number, t: number, s
   c.save();
   c.translate(x, y);
   c.scale(side, 1);
-  form(c, path((p) => p.ellipse(0, -3, 46, 32 * flat, 0, 0, TAU)), BODY, DEEP, FLESH, 2.8, 3);
+  // Hand-cut wobbly palm mass in flat cel values (no geometric ellipse).
+  const palm = path((p) => smooth(p, [
+    [-46, -2], [-34, -27 * flat], [-6, -34 * flat], [26, -30 * flat], [46, -6], [36, 22 * flat], [-4, 28 * flat], [-36, 20 * flat],
+  ]));
+  form(c, palm, FLESH, DEEP, "", 2.8, 4);
   // Thumb and little finger curl around the outside. The middle knuckles overlap them.
   for (const i of [-2, 2, -1, 1, 0]) {
     const curl = t ? S(t * 3.6 - i * 0.91 + side) : 0;
@@ -223,25 +224,31 @@ function hand(c: Pen, b: Giant, side: number, x: number, y: number, t: number, s
       p.bezierCurveTo(tx + r * 0.75, ty + 13, tx - r, ty + 12, tx - r * 0.82, ty);
       p.quadraticCurveTo(tx - r, pad - 9, base - 10, 5);
     });
-    form(c, finger, FLESH, DEEP, LIT, 2.2, 3.4);
+    // Strict 3-value matte flat cel finger: ink outline, flat base, one hard lower-right shadow, one world upper-left lit plane.
+    const worldLeft = side * direction < 0 ? 1 : -1;
+    c.lineJoin = "round";
+    c.strokeStyle = roomInk();
+    c.lineWidth = 4.8;
+    c.stroke(finger);
+    c.fillStyle = FLESH;
+    c.fill(finger);
     c.save();
     c.clip(finger);
-    c.fillStyle = BODY;
-    c.fill(path((p) => {
-      p.moveTo(kx - r, ky + 10);
-      p.quadraticCurveTo(kx, ky - 5, kx + r, ky + 7);
-      p.bezierCurveTo(tx + r, ty + 12, tx - r, ty + 5, kx - r, ky + 10);
-    }));
     c.fillStyle = DEEP;
     c.fill(path((p) => {
-      p.moveTo(tx - r, pad - 5);
-      p.quadraticCurveTo(tx, ty + 3, tx + r, pad - 8);
-      p.quadraticCurveTo(tx + 1, ty + 13, tx - r, pad - 5);
+      p.moveTo(kx - r, ky + 12);
+      p.quadraticCurveTo(kx + 2, ky + 4, tx + r * 1.1, ty - 4);
+      p.lineTo(tx + r * 1.1, ty + 18);
+      p.lineTo(tx - r * 1.1, ty + 18);
+      p.closePath();
     }));
-    c.fillStyle = GLEAM;
-    c.beginPath();
-    c.ellipse(kx - 3, ky - r * 0.58, r * 0.36, 1.6, -0.4, 0, TAU);
-    c.fill();
+    c.fillStyle = LIT;
+    c.fill(path((p) => poly(p, [
+      [kx + worldLeft * r, ky - r],
+      [kx - worldLeft * r * 0.25, ky - r],
+      [kx + worldLeft * r * 0.15, ky + 2],
+      [kx + worldLeft * r, ky + 4],
+    ])));
     c.restore();
     if ((i === -1 || i === 2) && y + ty < -14) drip(c, tx, ty - 3, 0.5, Math.min(0.48 + curl * 0.13, (-y - ty) / 42));
     c.restore();
@@ -259,30 +266,28 @@ function arm(c: Pen, b: Giant, side: number, shoulder: V, x: number, y: number, 
   const one = (k: number) => (43 - 15 * k + 5 * S(k * PI)) * thick, two = (k: number) => (28 + 9 * S(k * PI) - 6 * k) * thick;
   const skin = [tube(upper, one), tube(fore, two), path((p) => puff(p, ...elbow, 29 * thick)), path((p) => puff(p, ...shoulder, 44 * thick))];
   c.lineJoin = "round";
-  c.strokeStyle = INK;
+  c.strokeStyle = roomInk();
   c.lineWidth = 5.6;
   for (const p of skin) c.stroke(p);
   c.fillStyle = FLESH;
   for (const p of skin) c.fill(p);
+  // Two hard flat cel bands (lower shadow + upper-left lit edge) — no smooth cylinder gradient stack.
   for (const [at, wide] of [[upper, one], [fore, two]] as const) {
-    c.fillStyle = BODY;
-    c.fill(ribbon(at, wide, 0, 1, -side * 0.32, 0.66));
     c.fillStyle = DEEP;
-    c.fill(ribbon(at, wide, 0.1, 0.98, -side * 0.59, 0.32));
+    c.fill(ribbon(at, wide, 0.04, 0.98, -side * 0.45, 0.52));
     c.fillStyle = LIT;
-    c.fill(ribbon(at, wide, 0.01, 0.98, side * 0.79, 0.105));
-    c.fillStyle = GLEAM;
-    c.fill(ribbon(at, wide, 0.18, 0.39, side * 0.8, 0.036));
+    c.fill(ribbon(at, wide, 0.04, 0.96, side * 0.72, 0.2));
   }
   // Gravity pulls the scalloped edge out into beads between the wrist and shoulder.
+  const st = Math.floor(t * 15) / 15;
   for (let i = 0; i < 5; i++) {
     const [px, py] = i < 3 ? upper(0.01 + i * 0.35) : fore(0.17 + (i - 3) * 0.44);
-    const f = (t * 0.72 + i * 0.33 + (side > 0 ? 0.5 : 0)) % 1;
-    const length = (i % 2 ? 0.86 : 1.25) * thick + 0.16 * S(t * 3 + i);
+    const f = (st * 0.72 + i * 0.33 + (side > 0 ? 0.5 : 0)) % 1;
+    const length = (i % 2 ? 0.86 : 1.25) * thick + 0.16 * S(st * 3 + i);
     drip(c, px, py - 8, (i % 2 ? 0.8 : 1.12) * thick, length);
     if (i === 1 || i === 4) {
       const by = py - 8 + 37 * length + 225 * f * f;
-      if (by < -4) form(c, path((p) => p.ellipse(px, by, 3.4 - f, 5, 0, 0, TAU)), LIT, BODY, GLEAM, 1.3, 1);
+      if (by < -4) fillCel(c, path((p) => lick(p, px, by, -PI / 2, 10 - f * 3, 3.2 - f, 0, 0.32)), LIT, 1.4, "", INK);
     }
   }
   hand(c, b, side, x, y, t, spread, reach, flat, claw);
@@ -307,28 +312,24 @@ function crown(c: Pen) {
     L22 -41 Q25 -57 45 -61 Q64 -69 70 -92
     M-40 -29 C-22 -13 -17 -46 -5 -30 Q1 -19 16 -30 Q26 -36 35 -28
     L35 -2 Q35 -23 27 -22 Q21 -20 19 -7 C14 -14 20 -32 7 -24
-    Q3 -23 2 -14 Q-2 -31 -11 -24 L-16 -8 Q-22 -33 -32 -17 L-35 0Z`, BODY);
+    Q3 -23 2 -14 Q-2 -31 -11 -24 L-16 -8 Q-22 -33 -32 -17 L-35 0Z`, DEEP);
   paint(c, `M-69 -95 Q-62 -71 -45 -67 Q-29 -62 -25 -44 Q-32 -58 -46 -62 Q-66 -67 -69 -95
     M-21 -96 Q-14 -108 -14 -94 Q-19 -75 -15 -61 Q-20 -75 -21 -96
-    M20 -102 Q23 -99 19 -89 Q15 -78 16 -65 Q12 -77 20 -102
-    M-8 -35 Q4 -38 9 -48 Q14 -59 31 -59 C6 -52 18 -38 -8 -35
-    M69 -95 Q61 -69 43 -62 Q58 -71 69 -95 M52 -49 Q41 -38 42 -20 Q38 -40 52 -49`, LIT);
-  paint(c, "M-58 -74 Q-46 -69 -39 -62 Q-51 -67 -58 -74 M-20 -103 Q-17 -111 -13 -105Z M13 -49 Q20 -57 26 -55Z M49 -63 Q61 -74 64 -78 Q62 -70 49 -63", GLEAM);
+    M20 -102 Q23 -99 19 -89 Q15 -78 16 -65 Q12 -77 20 -102`, LIT);
 }
 
 function skull(c: Pen) {
   paint(c, `M-39 -20 Q-35 -44 0 -42 Q40 -44 39 -16 L35 8 Q34 19 24 22
     L22 35 C22 43 15 43 15 36 L14 29 L13 39 Q10 46 6 40 L5 30 L4 41
     Q0 48 -4 41 L-5 30 L-6 40 Q-10 46 -13 39 L-14 29 L-15 36
-    C-15 43 -22 43 -22 35 L-24 22 Q-37 18 -39 -20Z`, LIT, 2);
+    C-15 43 -22 43 -22 35 L-24 22 Q-37 18 -39 -20Z`, LIT, 2.2);
   paint(c, `M-37 -18 L34 -20 Q37 14 22 18 L13 15 Q10 24 6 24 L0 22 L-8 25
-    L-14 15 Q-36 23 -37 -18Z`, BODY);
+    L-14 15 Q-36 23 -37 -18Z`, FLESH);
   for (const side of [-1, 1]) {
     c.save();
     c.scale(side, 1);
     paint(c, "M5 6 C5 -5 23 -13 29 -2 C38 16 8 26 5 6Z", "#090413", 2);
-    paint(c, "M5 0 Q11 -13 24 -9 Q12 -8 5 0 M6 9 Q15 22 29 10 Q24 18 17 18 Q9 18 6 9", LIT);
-    paint(c, "M22 22 L19 34 Q18 23 13 21Z M8 27 L9 39 Q11 34 11 26Z", GLEAM);
+    paint(c, "M5 0 Q11 -13 24 -9 Q12 -8 5 0", LIT);
     c.restore();
   }
   paint(c, "M-5 18 Q0 10 5 18 Q8 24 0 23 Q-8 24 -5 18", INK, 1);
@@ -337,9 +338,8 @@ function skull(c: Pen) {
 function chin(c: Pen) {
   paint(c, `M-24 -20 Q-20 -27 -18 -16 L-16 -10 L-14 -21 Q-10 -25 -8 -20 L-7 -10
     L-4 -19 Q0 -26 4 -19 L6 -11 L8 -20 Q12 -25 14 -19 L16 -10 L19 -20
-    Q24 -26 24 -17 Q27 3 9 6 Q4 6 6 14 C6 23 -4 22 -2 14 Q0 6 -8 6 Q-27 4 -24 -20Z`, LIT, 2);
+    Q24 -26 24 -17 Q27 3 9 6 Q4 6 6 14 C6 23 -4 22 -2 14 Q0 6 -8 6 Q-27 4 -24 -20Z`, LIT, 2.2);
   paint(c, "M-22 -16 Q-21 0 -10 -5 Q-6 -7 -3 -4 Q3 0 11 -5 Q20 -2 22 -13 Q25 0 9 3 L-8 4 Q-25 2 -22 -16", FLESH);
-  paint(c, "M-19 -5 Q-15 0 -9 0 Q-16 3 -19 -5 M0 12 Q1 18 4 15 Q1 22 0 12", GLEAM);
 }
 
 function head(c: Pen, rot: number, look: number, jaw: number, t: number) {
@@ -361,25 +361,25 @@ function head(c: Pen, rot: number, look: number, jaw: number, t: number) {
   }
   c.save();
   c.translate(0, drop);
-  stamp(c, cel("giant-chin", [-29, -29, 29, 25], chin));
+  stamp(c, cel("giant-chin-v2", [-29, -29, 29, 25], chin));
   c.restore();
-  stamp(c, cel("giant-skull", [-44, -47, 44, 50], skull));
+  stamp(c, cel("giant-skull-v2", [-44, -47, 44, 50], skull));
   c.save();
   c.translate(-look * 4, -5);
   c.scale(1, 1 + S(t * 2.3) * 0.024);
-  stamp(c, cel("giant-horns", [-80, -116, 80, 12], crown));
+  stamp(c, cel("giant-horns-v2", [-80, -116, 80, 12], crown));
   c.restore();
-  // A thin plume escapes between the teeth, drifting away from the sockets.
+  // A crisp flat cel plume escapes between the teeth, stepped at 12 fps.
+  const st = Math.floor(t * 12) / 12;
   c.scale(-look, 1);
   c.translate(10, 45 + jaw * 9);
-  c.rotate(S(t * 2) * 0.08);
-  c.globalAlpha *= 0.48 + jaw * 0.27;
-  stamp(c, cel("giant-breath", [-5, -86, 70, 9], (g) => {
+  c.rotate(S(st * 2) * 0.08);
+  stamp(c, cel("giant-breath-v3", [-8, -89, 73, 12], (g) => {
     paint(g, `M-4 0 Q2 -8 13 -6 Q26 -4 23 -16 Q21 -28 32 -29
       Q43 -27 42 -37 Q36 -53 48 -56 Q60 -58 57 -69 L68 -85
       Q62 -78 63 -68 Q65 -57 56 -51 Q50 -48 56 -39
-      Q61 -28 46 -23 Q36 -22 38 -15 Q38 -2 27 -1 Q21 7 11 3 Q4 8 -4 0Z`, "#ea81b7");
-    paint(g, "M-3 0 Q5 -6 12 -4 Q28 -3 26 -18 Q29 -28 38 -26 Q47 -29 44 -40 Q40 -52 52 -55 Q44 -49 49 -43 Q56 -29 41 -25 Q30 -24 33 -15 Q34 -4 25 -5 Q19 3 11 0 Q5 4 -3 0", "#ffd1e9");
+      Q61 -28 46 -23 Q36 -22 38 -15 Q38 -2 27 -1 Q21 7 11 3 Q4 8 -4 0Z`, "#9d4363", 1.1);
+    paint(g, "M-3 0 Q5 -6 12 -4 Q28 -3 26 -18 Q29 -28 38 -26 Q47 -29 44 -40 Q40 -52 52 -55 Q44 -49 49 -43 Q56 -29 41 -25 Q30 -24 33 -15 Q34 -4 25 -5 Q19 3 11 0 Q5 4 -3 0", "#d89bb4");
   }));
   c.restore();
 }
@@ -387,26 +387,22 @@ function head(c: Pen, rot: number, look: number, jaw: number, t: number) {
 /** Where it rises from, and where it goes back to. */
 function mire(c: Pen, t: number, wide: number, front: boolean) {
   if (wide < 4) return;
+  const st = Math.floor(t * 12) / 12, ink = roomInk();
   const lip = path((p) => {
     const pts: V[] = [];
-    for (let i = 0; i <= 18; i++) pts.push([-wide + (wide * i) / 9, -S((i / 18) * PI) * (front ? 9 : 16) * (0.72 + 0.28 * S(t * 3.4 + i * 1.9))]);
+    for (let i = 0; i <= 18; i++) pts.push([-wide + (wide * i) / 9, -S((i / 18) * PI) * (front ? 9 : 16) * (0.72 + 0.28 * S(st * 3.4 + i * 1.9))]);
     poly(p, [...pts, [wide, 7], [-wide, 7]]);
   });
-  form(c, lip, front ? BODY : DEEP, DEEP, LIT, 2.6, 3);
+  form(c, lip, front ? BODY : DEEP, DEEP, LIT, 2.4, 3);
   if (!front) return;
-  const alpha = c.globalAlpha;
-  for (let i = 0; i < 7; i++) {
-    const f = (t * 0.8 + i * 0.31) % 1, x = (rnd(i) * 2 - 1) * wide * 0.8, r = (3 + rnd(i + 4) * 5) * Math.min(1, f * 2);
-    c.globalAlpha = alpha * (f < 0.8 ? 1 : (1 - f) * 5);
-    c.strokeStyle = LIT;
-    c.fillStyle = FLESH;
-    c.lineWidth = 1.6;
-    c.beginPath();
-    c.arc(x, -6 - f * 7, r, 0, TAU);
-    c.fill();
-    c.stroke();
-  }
-  c.globalAlpha = alpha;
+  fillCel(c, path((p) => {
+    for (let i = 0; i < 6; i++) {
+      const f = (st * 0.8 + i * 0.31) % 1;
+      if (f > 0.82) continue;
+      const x = (rnd(i) * 2 - 1) * wide * 0.78, r = (3.2 + rnd(i + 4) * 4.5) * Math.min(1, f * 2) * (1 - f * 0.4);
+      smooth(p, [[x - r, -5 - f * 6], [x - r * 0.4, -5 - f * 6 - r * 1.1], [x + r * 0.5, -5 - f * 6 - r * 0.9], [x + r, -5 - f * 6], [x + r * 0.3, -5 - f * 6 + r * 0.7], [x - r * 0.4, -5 - f * 6 + r * 0.8]]);
+    }
+  }), FLESH, 1.5, "", ink);
 }
 
 // ---------------------------------------------------------------- the whole of it
@@ -539,7 +535,6 @@ export function drawGiant(c: Pen, g: Run, e: Foe, back: V, t: number, reduce: bo
   c.translate(ox, floor);
   c.globalAlpha = 1 - unit((falling - 0.8) / 0.2);
   mire(c, t, (90 + 100 * unit(rise * 3)) * (1 - 0.7 * unit((falling - 0.6) / 0.4)), false);
-  pool(c, 0, -150 * up, 270, 220, "#ff2a3828");
   c.save();
   c.beginPath();
   c.rect(-1400, -900, 2800, 902);
@@ -567,7 +562,7 @@ export function drawGiant(c: Pen, g: Run, e: Foe, back: V, t: number, reduce: bo
     c.scale(s * 1.12 * unfold, tall * 0.94);
     const flutter = reduce ? 0 : S(t * 2.6 + s * 0.7) * 0.055;
     c.rotate(spring(b, "wing" + s, -0.05 + breath * 0.07 + flutter + load * 0.12 - blow * 0.16, 90, 0.48));
-    stamp(c, cel("giant-wing", [-4, -86, 166, 55], wing));
+    stamp(c, cel("giant-wing-v2", [-4, -86, 166, 55], wing));
     c.restore();
   }
   torso(c, t, tall, lean, breath);
@@ -586,13 +581,10 @@ export function drawGiant(c: Pen, g: Run, e: Foe, back: V, t: number, reduce: bo
   const headX = spring(b, "headX", lean * 88 + look * 18 + S(t * 0.8) * 5, 95, 0.55);
   const headY = spring(b, "headY", -281 + load * -7 + blow * 32 + lunge * 16 + breath * 5 + (1 - up) * 290 + falling * 60, 110, 0.5);
   const rot = spring(b, "rot", lean * 0.24 + (slam ? side * 0.07 : 0) + S(t * 0.8 + 1) * 0.03 + falling * look * 0.7, 100, 0.5);
-  // The blow, as it falls: the air it drags down with it
+  // The blow, as it falls: stepped flat cel drag tongues
   if (b.smear.length > 1) {
     const h = spots[side > 0 ? 1 : 0], first = b.smear[0].y;
-    c.fillStyle = LIT;
-    c.globalAlpha *= 0.5;
-    c.fill(path((p) => { for (let i = -2; i <= 2; i++) lick(p, h.x + i * 26, h.y + 10, -PI / 2, Math.max(20, h.y - first + 60) * (1 - Math.abs(i) * 0.12), 13, 0, 0.1); }));
-    c.globalAlpha /= 0.5;
+    fillCel(c, path((p) => { for (let i = -2; i <= 2; i++) lick(p, h.x + i * 26, h.y + 10, -PI / 2, Math.max(20, h.y - first + 60) * (1 - Math.abs(i) * 0.12), 11, 0, 0.1); }), LIT, 1.8, "", roomInk());
   }
   limb(order[1]);
   const emerge = ease(unit((up - 0.3) / 0.5));
@@ -610,87 +602,87 @@ export function drawGiant(c: Pen, g: Run, e: Foe, back: V, t: number, reduce: bo
 
 /** Over everything: the warning on the floor, and what the hand throws up when it lands. */
 export function drawGiantFront(c: Pen, g: Run, e: Foe, t: number, reduce: boolean) {
-  const b = giants.get(e), floor = e.base.y;
+  const b = giants.get(e), floor = e.base.y, ink = roomInk();
   const now = b?.last ?? g.time;
   if (!reduce) t += now - g.time;
+  const st = reduce ? 0 : Math.floor(t * 12) / 12;
   if (e.act === "judgment" && e.beat === "wind") {
     const u = b?.progress ?? unit(e.clock / e.span), set = e.clock / e.span > 0.46, near = unit((u - 0.46) / 0.54);
+    const sNear = Math.floor(near * 8) / 8;
     c.save();
-    c.translate(e.mark, floor - 3);
-    // The shadow of the hand, darker as it settles
-    const dark = c.createRadialGradient(0, 0, 10, 0, 0, 92);
-    dark.addColorStop(0, `rgba(20,0,8,${0.35 + u * 0.45})`);
-    dark.addColorStop(0.82, `rgba(70,2,16,${0.25 + u * 0.4})`);
-    dark.addColorStop(1, "rgba(70,2,16,0)");
+    c.translate(e.mark, floor - 2);
+    // Flat hand-cut shadow slab, darkening in two discrete steps as the palm settles
+    const sw = 82 * (0.72 + 0.28 * u), sh = 10.5 * (0.72 + 0.28 * u);
     c.save();
-    c.scale(1, 0.15);
-    c.fillStyle = dark;
-    c.beginPath();
-    c.arc(0, 0, 92, 0, TAU);
-    c.fill();
+    c.fillStyle = ink;
+    c.globalAlpha = 0.34 + (set ? 0.32 : 0.14);
+    c.fill(path((p) => smooth(p, [[-sw, 0], [-sw * 0.55, -sh], [sw * 0.45, -sh * 0.94], [sw, 0], [sw * 0.5, sh * 0.92], [-sw * 0.48, sh]])));
     c.restore();
-    // Its edge: broken while it hunts, whole once it has made up its mind
-    for (const [w, color] of [[set ? 8 : 5, INK], [set ? 3.6 : 2, set ? "#fff0e0" : "#ff7a72"]] as const) {
-      c.strokeStyle = color;
-      c.lineWidth = w;
-      c.setLineDash(set ? [] : [24, 17]);
-      c.lineDashOffset = -t * 60;
-      c.beginPath();
-      c.ellipse(0, 0, 82, 11, 0, 0, TAU);
-      c.stroke();
-    }
-    c.setLineDash([]);
+    // Stepped hand-cut warning arcs with dark ink outline instead of smooth dashed ellipses
+    const ring = path((p) => {
+      if (set) {
+        crescent(p, 84, 11.5, -PI * 0.95, PI * 0.04, 4.2, 1.1);
+        crescent(p, 84, 11.5, PI * 0.06, PI * 1.03, 4.2, 1.1);
+      } else {
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * TAU - st * 1.4;
+          crescent(p, 82, 11, a, a + 0.72, 3.2, 1.2);
+        }
+      }
+    });
+    fillCel(c, ring, set ? "#fff0dc" : "#e85e58", 2.2, "", ink);
     if (set) {
-      // A second ring closes on the first. When they meet, it lands
-      const r = 82 + 96 * (1 - near);
-      c.strokeStyle = HOT;
-      c.lineWidth = 3;
-      c.globalAlpha = 0.35 + near * 0.65;
-      c.beginPath();
-      c.ellipse(0, 0, r, r * 0.135, 0, 0, TAU);
-      c.stroke();
-      c.globalAlpha = 1;
+      // Closing inner tension arcs snapping inward at 12 fps
+      const r = 84 + 88 * (1 - sNear);
+      fillCel(c, path((p) => {
+        for (let k = 0; k < 4; k++) {
+          const a = (k / 4) * TAU + 0.3;
+          crescent(p, r, r * 0.135, a, a + 0.85, 2.8, 1.3);
+        }
+      }), HOT, 1.5, "", ink);
     }
-    for (const s of [-1, 1]) {
-      const h = (set ? 44 : 30) + S(t * 9 + s) * 4;
-      c.fillStyle = set ? "#ffd9c8" : "#ff7a72";
-      c.fill(path((p) => lick(p, s * 82, 0, -PI / 2, h, 4, -s * 9, 0.1)));
-    }
+    fillCel(c, path((p) => {
+      for (const s of [-1, 1]) {
+        const h = (set ? 42 : 28) + S(st * 9 + s) * 4;
+        lick(p, s * 82, 0, -PI / 2, h, 4.2, -s * 8, 0.14);
+      }
+    }), set ? "#ffd9c4" : "#e85e58", 1.6, "", ink);
     c.restore();
   }
   for (const h of b?.hits ?? []) {
     const s = now - h.at;
+    const ss = Math.floor(s * 18) / 18;
     c.save();
     c.translate(h.x, floor);
     // Cracks, lit from under
-    const heat = 1 - unit((s - 0.25) / 0.65);
-    for (const [w, color] of [[7, INK], [3, HOT]] as const) {
+    const heat = 1 - unit((ss - 0.25) / 0.65);
+    for (const [w, color] of [[7, ink], [3, HOT]] as const) {
       c.strokeStyle = color;
       c.lineWidth = w * heat;
       c.beginPath();
       for (let i = 0; i < 6; i++) {
-        const d = i % 2 ? 1 : -1, far = (34 + i * 17) * Math.min(1, s * 14);
+        const d = i % 2 ? 1 : -1, far = (34 + i * 17) * Math.min(1, ss * 14);
         c.moveTo(d * 14, 2);
         c.lineTo(d * far * 0.5, 4 + (i % 3) * 3);
         c.lineTo(d * far, 1 + ((i + 1) % 3) * 5);
       }
       c.stroke();
     }
-    if (s < 0.5 && !reduce) {
-      // A crown of ooze, thrown up and out, that stretches, thins and falls back
-      const v = s / 0.5, high = S(Math.min(1, v * 1.25 + 0.12) * PI * 0.82), out = 1 - (1 - v) ** 2;
+    if (ss < 0.5 && !reduce) {
+      // A crown of ooze, thrown up and out, stepped at 18 fps
+      const v = ss / 0.5, high = S(Math.min(1, v * 1.25 + 0.12) * PI * 0.82), out = 1 - (1 - v) ** 2;
       const crown = path((p) => {
-        // It squeezes out from under the hand to either side, so the hand itself stays in view
         for (let i = 0; i < 10; i++) {
           const d = i % 2 ? 1 : -1, k = (i >> 1) / 4;
           lick(p, d * (62 + k * 34 + out * 44), 3, -PI / 2 + d * (0.35 + k * 0.62 + out * 0.3), (96 - k * 44 + rnd(i + 2) * 22) * high, (15 - k * 7) * (1 - v * 0.6), d * (18 + k * 16), 0.14);
         }
       });
-      form(c, crown, FLESH, BODY, LIT, 2.8, 3);
-      for (let i = 0; i < 16; i++) {
+      form(c, crown, FLESH, BODY, LIT, 2.6, 3);
+      for (let i = 0; i < 14; i++) {
         const k = rnd(i) * 2 - 1, x = k * (50 + 250 * v * (0.5 + rnd(i + 7) * 0.5)), y = -(150 + rnd(i + 3) * 250) * v + 460 * v * v;
         if (y > 0) continue;
-        form(c, path((p) => puff(p, x, y, (8 - (i % 4) * 1.5) * (1 - v * 0.55))), FLESH, BODY, LIT, 1.8, 1.2);
+        const dr = (7.5 - (i % 4) * 1.4) * (1 - v * 0.55);
+        fillCel(c, path((p) => lick(p, x, y, -PI / 2 + k * 0.6, dr * 2.2, dr * 0.78, 0, 0.3)), FLESH, 1.6, "", ink);
       }
     }
     c.restore();

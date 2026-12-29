@@ -7,7 +7,7 @@ import type { Biome } from "./world";
  * platforms wear and takes a share of the room's colour. The scenery behind has neither line nor hard edge.
  */
 type Tone = readonly [number, number, number];
-export type Room = { id: string; ink: Tone; amb: Tone; haze: Tone };
+export type Room = { id: Biome; ink: Tone; amb: Tone; haze: Tone; deep: Tone; rim: string };
 /** World units of ink outside the drawing's own line. */
 export const EDGE = 1.5;
 /** How much of the room's haze lies over someone at arm's length. */
@@ -24,17 +24,30 @@ export function roomOf(biome: Biome): Room {
       ink: deep.map((v) => v * 0.55) as unknown as Tone,
       amb: haze.map((v) => 0.78 + 0.2 * (v / top)) as unknown as Tone,
       haze,
+      deep,
+      rim: th.rim,
     }));
   }
   return r;
 }
 
 let room: Room | undefined;
+const onRoom: ((biome?: Biome) => void)[] = [];
+/** Registers a listener fired whenever the active room biome changes. */
+export const watchRoom = (fn: (biome?: Biome) => void) => void onRoom.push(fn);
 /** Set once a frame. A story painting has no room, only the ink. */
-export const enterRoom = (biome?: Biome) => void (room = biome && roomOf(biome));
+export const enterRoom = (biome?: Biome) => {
+  const next = biome && roomOf(biome);
+  if (next !== room) {
+    room = next;
+    for (const fn of onRoom) fn(biome);
+  }
+};
+export const roomBiome = (): Biome | undefined => room?.id;
 
 const css = (t: Tone, a = 1) => `rgba(${t.map((v) => Math.round(v * 255)).join()},${a})`;
-let sheet: HTMLCanvasElement | null = null, shade: HTMLCanvasElement | null = null;
+let sheet: HTMLCanvasElement | null = null, shade: HTMLCanvasElement | null = null, rimBuf: HTMLCanvasElement | null = null;
+let smallRuns = 0;
 const around = Array.from({ length: 10 }, (_, i) => [Math.cos((i * Math.PI) / 5), Math.sin((i * Math.PI) / 5)]);
 
 /**
@@ -43,14 +56,18 @@ const around = Array.from({ length: 10 }, (_, i) => [Math.cos((i * Math.PI) / 5)
  */
 /** Finished figures by drawing, room and size. A pose that comes round again costs one copy. Oldest first. */
 const done = new Map<string, HTMLCanvasElement>();
-const KEPT = 140;
+const KEPT = 180;
 
 export function asOne(c: Pen, box: readonly [number, number, number, number], share: number, paint: (g: Pen) => void, line = EDGE, key = "") {
   if (typeof document === "undefined" || !c.getTransform) return paint(c);
-  const m = c.getTransform(), d = Math.min(4, key ? Math.ceil(Math.hypot(m.a, m.b) * 4 - 0.01) / 4 : Math.hypot(m.a, m.b)), [x0, y0, x1, y1] = box;
+  const m = c.getTransform(), raw = Math.hypot(m.a, m.b);
+  // Quantize keyed poses to coarse screen densities so breathing and squash/stretch never churn the outline cache.
+  const d = key ? (raw <= 1.15 ? 1 : raw <= 2.15 ? 2 : raw <= 3.15 ? 3 : 4) : Math.min(4, raw);
+  const [x0, y0, x1, y1] = box;
   const w = Math.ceil((x1 - x0) * d), h = Math.ceil((y1 - y0) * d);
   if (!(w > 0 && h > 0) || w > 2400 || h > 2400) return paint(c);
-  const id = key && `${key}|${d}|${room ? room.id : ""}`, ready = id && done.get(id);
+  const fx = m.a < 0 ? -1 : 1;
+  const id = key && `${key}|${d}|${fx}|${room ? room.id : ""}`, ready = id && done.get(id);
   if (ready) {
     done.delete(id);
     done.set(id, ready);
@@ -58,9 +75,19 @@ export function asOne(c: Pen, box: readonly [number, number, number, number], sh
   }
   sheet ??= document.createElement("canvas");
   shade ??= document.createElement("canvas");
-  for (const s of [sheet, shade]) if (s.width < w || s.height < h) (s.width = Math.max(s.width, w)), (s.height = Math.max(s.height, h));
-  const g = sheet.getContext("2d"), q = shade.getContext("2d");
-  if (!g || !q) return paint(c);
+  rimBuf ??= document.createElement("canvas");
+  if (w <= 512 && h <= 512) {
+    if (++smallRuns > 60) {
+      for (const s of [sheet, shade, rimBuf]) {
+        if (s.width > 512) s.width = 512;
+        if (s.height > 512) s.height = 512;
+      }
+      smallRuns = 0;
+    }
+  } else smallRuns = 0;
+  for (const s of [sheet, shade, rimBuf]) if (s.width < w || s.height < h) (s.width = Math.max(s.width, w)), (s.height = Math.max(s.height, h));
+  const g = sheet.getContext("2d"), q = shade.getContext("2d"), rm = rimBuf.getContext("2d");
+  if (!g || !q || !rm) return paint(c);
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalCompositeOperation = "source-over";
   g.globalAlpha = 1;
@@ -72,13 +99,27 @@ export function asOne(c: Pen, box: readonly [number, number, number, number], sh
   paint(g);
   g.restore();
   if (room && share) {
-    // Laid over the figure and nothing else. Multiply would flood the empty pixels, so the tone goes on as a veil
+    // Vertical ambient veil grounds the feet while keeping the upper body bright and saturated
     g.globalCompositeOperation = "source-atop";
-    const [r0, g0, b0] = room.amb, dark = 1 - Math.min(r0, g0, b0);
-    g.fillStyle = css(room.amb.map((v) => (dark ? (v - 1 + dark) / dark : 0) * v * 0.5) as unknown as Tone, dark * share * 0.8);
+    const veil = g.createLinearGradient(0, 0, 0, h);
+    veil.addColorStop(0, css(room.haze, 0.06 * share));
+    veil.addColorStop(1, css(room.deep, 0.34 * share));
+    g.fillStyle = veil;
     g.fillRect(0, 0, w, h);
-    g.fillStyle = css(room.haze, MIST * share);
-    g.fillRect(0, 0, w, h);
+    // 1.5 px upper-left silhouette-offset rim separates the figure from dark rooms
+    const off = 1.5 * d;
+    rm.globalCompositeOperation = "source-over";
+    rm.globalAlpha = 1;
+    rm.clearRect(0, 0, w + 4, h + 4);
+    rm.drawImage(sheet, 0, 0, w, h, 0, 0, w, h);
+    rm.globalCompositeOperation = "destination-out";
+    rm.drawImage(sheet, 0, 0, w, h, off * fx, off, w, h);
+    rm.globalCompositeOperation = "source-in";
+    rm.fillStyle = room.rim;
+    rm.fillRect(0, 0, w, h);
+    g.globalAlpha = 0.5;
+    g.drawImage(rimBuf, 0, 0, w, h, 0, 0, w, h);
+    g.globalAlpha = 1;
   }
   q.globalCompositeOperation = "source-over";
   q.clearRect(0, 0, w + 4, h + 4);
@@ -95,7 +136,12 @@ export function asOne(c: Pen, box: readonly [number, number, number, number], sh
     own.height = h;
     own.getContext("2d")?.drawImage(shade, 0, 0, w, h, 0, 0, w, h);
     done.set(id, own);
-    if (done.size > KEPT) done.delete(done.keys().next().value!);
+    if (done.size > KEPT) {
+      const oldKey = done.keys().next().value!;
+      const old = done.get(oldKey);
+      done.delete(oldKey);
+      if (old) old.width = old.height = 0;
+    }
   }
   c.drawImage(shade, 0, 0, w, h, x0, y0, w / d, h / d);
 }

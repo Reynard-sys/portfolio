@@ -2,8 +2,8 @@ import { loaded, type Pen } from "../cel";
 import { drawGlint } from "./atmosphere";
 import { asOne } from "./ink";
 import { liquidArt } from "./liquid";
+import { gear } from "./scenery";
 import { fruitFrames } from "./world";
-import { pool } from "../prisonArt";
 import { disc, fill, seg, S, TAU } from "./taleArt";
 
 export function loadStoryProps() {
@@ -13,7 +13,7 @@ export function loadStoryProps() {
     image.src = "/arcade/escape/story/" + name + ".webp";
     return image;
   };
-  Object.assign(liquidArt, { sea: sheet("flow-sea"), venom: sheet("flow-venom"), lava: sheet("flow-lava") });
+  Object.assign(liquidArt, { sea: sheet("flow-sea") });
   return {
     restSnail: sheet("den-den-rest"), phone: sheet("den-den-call"), vivre: sheet("vivre"), treasure: sheet("treasure"), fruits: sheet("fruits"),
     ...liquidArt, lever: sheet("gate-lever"), iron: sheet("../hardware"),
@@ -41,12 +41,11 @@ export function drawTreasure(c: Pen, image: HTMLImageElement, x: number, y: numb
   // Match the flat walkable edge and take the room's ink and ambient colour.
   c.fillStyle = "#080613a8";
   c.fillRect(-32, -1.5, 64, 2.5);
-  asOne(c, [-34, -62, 34, 4], 1, (p) => {
-    frame(p, image, 3, pose, 62, 0);
-  }, 1.25, `treasure-${pose}`);
-  if (pose >= 2) {
-    pool(c, 0, -29, 38, 18, "#ffd37b70");
-  } else {
+  if (!gear(c, pose < 2 ? "chest0" : pose < 4 ? "chest1" : "chest2", 0, 1, 64))
+    asOne(c, [-34, -62, 34, 4], 1, (p) => {
+      frame(p, image, 3, pose, 62, 0);
+    }, 1.25, `treasure-${pose}`);
+  if (pose < 2) {
     const glint = Math.max(0, Math.sin(time * 2.8)) ** 12;
     if (glint > 0.01) drawGlint(c, -4, -21, 6 * glint, "#ffcd68");
   }
@@ -86,7 +85,6 @@ export function drawRestSnail(
   const pose = restPose(t, distance, saved, calm);
   c.save();
   c.translate(x, y);
-  pool(c, 0, -55, 117, 109, saved ? "#67ffd44d" : "#ffb34752");
   disc(c, 0, -2, 66, 6, "#080615a6");
   // Bevelled iron, copper shoulders and a recessed pilot light.
   fill(c, "M-58,0 V-9 L-50,-14 V-30 L-56,-33 V-41 H56 V-33 L50,-30 V-14 L58,-9 V0Z", "#0b0a18");
@@ -107,7 +105,6 @@ export function drawRestSnail(
   disc(c, 0, -21, 8, 8, "#170f20");
   disc(c, 0, -21, 5, 5, lit);
   disc(c, -1, -23, 2, 1.5, "#fff8db");
-  pool(c, 0, -21, 46, 22, saved ? "#49ffcd98" : "#ffb12b73");
   disc(c, 0, -40, 45, 4, "#100818be");
   frame(c, image, 3, pose, 104, -33);
   c.restore();
@@ -118,7 +115,6 @@ const syllables = [0, 1, 2, 3, 2, 0, 1, 3, 4, 3, 2, 1, 0, 0, 2, 3, 2, 0];
 /** A separate close-up drawing for the other end of Bon Clay's line. */
 export function drawCall(c: Pen, image: HTMLImageElement, t: number, answering: boolean, calm: boolean) {
   const i = calm ? 0 : answering ? 5 : syllables[Math.floor(t * 10) % syllables.length];
-  pool(c, 0, -43, 122, 105, "#ffc5687a");
   disc(c, 0, 0, 75, 10, "#070817bd");
   frame(c, image, 3, i, 154, 9);
   if (calm || answering) return;
@@ -149,7 +145,6 @@ export function drawVivre(
   c.save();
   c.translate(x, y);
   c.rotate(angle);
-  pool(c, width * 0.3, -width * 0.41, width * 0.78, width * 0.8, "#ff80298a");
   frame(c, image, 4, Math.floor(t * 12) % 8, side, side * 0.4);
   c.restore();
 }
@@ -159,7 +154,6 @@ export function drawCardPickup(c: Pen, image: HTMLImageElement, t: number, x: nu
   c.save();
   c.translate(x, y);
   disc(c, 0, -2, 18 + lift * 3, 3, "#100d1fac");
-  pool(c, 0, -40, 72, 79, "#ff773360");
   drawVivre(c, image, t, 0, -41 + lift * 4, 40, -0.28 + S(t * 2.2) * 0.1);
   for (let i = 0; i < 5; i++) {
     const u = (t * 0.72 + i / 5) % 1;

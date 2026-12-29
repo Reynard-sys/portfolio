@@ -1,36 +1,43 @@
 import { loaded, type Pen } from "../cel";
+import { inkFlow, type Inked } from "./inkFlow";
 import { S } from "./taleArt";
 
 /**
- * Eight drawings of each liquid, stacked in one column and tileable sideways. `surf` is where the
+ * The open sea: eight drawings, stacked in one column and tileable sideways. Lava and venom are inked in inkFlow.ts. `surf` is where the
  * surface lies in a drawing, `order` the run of drawings that follow on from each other, and `at`
  * where the big swell stands in each, so it travels at one speed while its shape changes.
  */
 const liquids = {
   sea: { sheet: "sea", surf: 112, rate: 5, order: [0, 1, 2, 1], at: [0, 24, 26, 24], deep: "#13294b", dim: "#0b1836" },
-  venom: { sheet: "venom", surf: 94, rate: 8, order: [0, 1, 2, 3, 4, 5, 6, 7], at: [0, 0, 0, 0, 0, 0, 0, 0], deep: "#5a2b7c", dim: "#260b3a" },
-  fire: { sheet: "lava", surf: 116, rate: 8, order: [1, 2, 3, 4, 5, 6], at: [0, 58, 80, 10, 8, 62], deep: "#6e1a12", dim: "#3a0b12" },
 } as const;
-export type Liquid = keyof typeof liquids;
+export type Liquid = keyof typeof liquids | Inked;
 
 /** Filled in by the story props, which fetch the sheets with everything else. */
-export const liquidArt: Partial<Record<(typeof liquids)[Liquid]["sheet"], HTMLImageElement>> = {};
+export const liquidArt: Partial<Record<(typeof liquids)["sea"]["sheet"], HTMLImageElement>> = {};
 
 const dimmed = new Map<string, HTMLCanvasElement>();
+const MAX_DIMMED = 4;
 function inShade(img: HTMLImageElement, color: string) {
   let copy = dimmed.get(img.src);
-  if (!copy) {
-    copy = document.createElement("canvas");
-    copy.width = img.naturalWidth;
-    copy.height = img.naturalHeight;
-    const g = copy.getContext("2d")!;
-    g.drawImage(img, 0, 0);
-    g.globalCompositeOperation = "source-atop";
-    g.globalAlpha = 0.5;
-    g.fillStyle = color;
-    g.fillRect(0, 0, copy.width, copy.height);
+  if (copy) {
+    dimmed.delete(img.src);
     dimmed.set(img.src, copy);
+    return copy;
   }
+  copy = document.createElement("canvas");
+  copy.width = img.naturalWidth;
+  copy.height = img.naturalHeight;
+  const g = copy.getContext("2d")!;
+  g.drawImage(img, 0, 0);
+  g.globalCompositeOperation = "source-atop";
+  g.globalAlpha = 0.5;
+  g.fillStyle = color;
+  g.fillRect(0, 0, copy.width, copy.height);
+  if (dimmed.size >= MAX_DIMMED) {
+    const oldKey = dimmed.keys().next().value!;
+    dimmed.delete(oldKey);
+  }
+  dimmed.set(img.src, copy);
   return copy;
 }
 
@@ -51,6 +58,7 @@ type Span = {
 
 /** A far row in shadow, the main swell, and a near row. The drawings change on their own beat while the surface rolls under them. */
 export function flow(c: Pen, kind: Liquid, { left, right, y: level, bottom, t, scale = 1, shallow = false, strip = 6 }: Span) {
+  if (kind !== "sea") return inkFlow(c, kind, { left, right, y: level, bottom, t, scale, shallow });
   const { sheet, surf, rate, order, at, deep, dim } = liquids[kind];
   const img = liquidArt[sheet];
   if (right <= left) return;

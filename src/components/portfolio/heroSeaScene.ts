@@ -17,7 +17,7 @@ const HEADING = -0.67;
 
 export function mountHeroSea(
   host: HTMLElement,
-  opts: { isDark: () => boolean; onReady: () => void }
+  opts: { isDark: () => boolean; onReady: () => void; framing?: "hero" | "footer" }
 ): { wake: () => void; dispose: () => void } | null {
   if (!supportsWebGL()) return null;
   const tier = getDetailTier();
@@ -97,25 +97,47 @@ export function mountHeroSea(
   let interactiveUntil = 0;
 
   // Fit the ship to the space under the introduction, including when its text
-  // reflows. The yard sits just below the card; the masthead tucks behind it.
-  const panel = host.parentElement?.querySelector<HTMLElement>(".manga-panel-skew");
+  // reflows. In footer framing, fit the full masthead-to-waterline ship inside
+  // the lower scenic stage beneath the top sky dissolve.
+  const isFooter = opts.framing === "footer";
+  const panel = isFooter
+    ? null
+    : host.parentElement?.querySelector<HTMLElement>(
+        "[data-hero-intro-card], .manga-panel-skew"
+      );
   const layout = () => {
     winW = window.innerWidth || 1;
     const w = Math.max(1, host.clientWidth);
     const h = Math.max(1, host.clientHeight);
     const desktop = w >= 1024;
-    const clearance = desktop && panel
-      ? host.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom
-      : 330;
+    const rawClearance = isFooter
+      ? h * (desktop ? 0.88 : 0.92)
+      : desktop && panel
+        ? host.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom
+        : 310;
+    const clearance = Math.max(200, rawClearance);
     if (w === lastW && h === lastH && Math.abs(clearance - lastClearance) < 0.5) {
       return;
     }
     lastW = w;
     lastH = h;
     lastClearance = clearance;
-    const waterline = desktop ? 74 : 64;
-    const ppu = Math.min(52, (clearance - waterline) / 8.7, w / 11.5);
-    const shipX = desktop ? 0.5 - (0.183 * Math.min(1360, w)) / w : 0.5;
+    const waterline = isFooter
+      ? Math.max(32, Math.min(72, Math.round(h * 0.14)))
+      : desktop
+        ? 64
+        : 60;
+    const ppu = Math.max(
+      16,
+      Math.min(isFooter ? 52 : 52, (clearance - waterline) / (isFooter ? 8.8 : 8.5), w / 11.5)
+    );
+    const shipX = isFooter
+      ? w >= 1024
+        ? 0.5 - (0.14 * Math.min(1080, w)) / w
+        : 0.5
+      : desktop
+        ? 0.5 - (0.14 * Math.min(1080, w)) / w
+        : 0.5;
     camera.aspect = w / h;
     camera.fov = THREE.MathUtils.radToDeg(
       2 * Math.atan(h / (2 * ppu) / SHIP_DISTANCE)

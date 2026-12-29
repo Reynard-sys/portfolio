@@ -68,6 +68,54 @@ function hackathon(id: string, d: Data): PortfolioEvent {
   };
 }
 
+/** Voyage events Rey had already written up by hand before stones were made from the voyage. */
+const WRITTEN_UP: Record<string, string[]> = {
+  // InnOlympics 2026 Hackathon: day 1 and day 2
+  "1d39740d-5b81-539a-849a-c1d549d0da25": ["e0e3aad0-008d-40f7-ba62-f2ed50921463", "f26e830d-6e15-4ddc-bff6-6efe67ca87f0"],
+  // Manila Hacker's League
+  "73bfe7d2-fc6a-442c-af23-e223715ec0b8": ["43cab70e-4e1a-49d8-ae7f-3027ee9cdb6f"],
+};
+
+function eventDate({ startsAt, endsAt, timeZone }: PublishedEvent) {
+  const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
+  const say = (zone: string) =>
+    new Intl.DateTimeFormat("en-US", { ...options, timeZone: zone }).formatRange(Date.parse(startsAt), Date.parse(endsAt));
+  try {
+    return say(timeZone);
+  } catch {
+    return say("Asia/Manila");
+  }
+}
+
+/** The stone an attended voyage event gets until Rey writes a fuller one. */
+function stone(e: PublishedEvent): PortfolioEvent {
+  return {
+    id: e.id,
+    title: e.title,
+    eventType: e.type || "Event",
+    date: eventDate(e),
+    location: e.city || e.venue,
+    placement: "Attendee",
+    kind: "logpose",
+    isFeaturedWin: false,
+    summary: e.summary || e.blurb || (e.organizer && `Hosted by ${e.organizer.replace(/\.$/, "")}.`),
+    takeaways: e.takeaways,
+    stack: [],
+    pictures: strip(e.pictures),
+  };
+}
+
+/** Every attended event that has ended, newest first, except those Rey already wrote up. */
+function stones(events: PublishedEvent[], rows: ContentRow[]): PortfolioEvent[] {
+  const written = new Set(
+    rows.filter((row) => row.kind === "hackathon").flatMap((row) => [...strs(row.data.eventIds), ...(WRITTEN_UP[row.id] ?? [])])
+  );
+  return events
+    .filter((e) => e.attendance === "attended" && Date.parse(e.endsAt) <= Date.now() && !written.has(e.id))
+    .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt))
+    .map(stone);
+}
+
 function certificate(id: string, d: Data): PortfolioCertificate {
   return {
     id,
@@ -186,15 +234,16 @@ function wording(rows: ContentRow[]): SiteContent["wording"] {
 export function toSiteContent(rows: ContentRow[]): SiteContent {
   const of = <T>(kind: string, build: (id: string, data: Data) => T, named = "title") =>
     rows.filter((row) => row.kind === kind && str(row.data[named])).map((row) => build(row.id, row.data));
+  const events = of("event", event)
+    .filter((e) => Number.isFinite(Date.parse(e.startsAt)) && Number.isFinite(Date.parse(e.endsAt)))
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   return {
     projects: of("project", project),
-    hackathons: of("hackathon", hackathon),
+    hackathons: [...of("hackathon", hackathon), ...stones(events, rows)],
     certificates: of("certificate", certificate),
     nakama: of("nakama", friend, "name").filter((mate) => mate.portfolioUrl),
     logbook: of("logbook_page", page),
-    events: of("event", event)
-      .filter((e) => Number.isFinite(Date.parse(e.startsAt)) && Number.isFinite(Date.parse(e.endsAt)))
-      .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
+    events,
     goals: of("goal", goal),
     wording: wording(rows),
   };

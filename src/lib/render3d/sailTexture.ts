@@ -2,9 +2,60 @@ import * as THREE from "three";
 import { getDetailTier } from "@/lib/perfProfile";
 import type { RenderTracker } from "./tracker";
 
+const CUSTOM_JOLLY_ROGER_SRC = "/images/player-one/flag-hat.webp?v=2";
 const sailCanvasCache = new Map<number, HTMLCanvasElement>();
+const pendingTextures = new Set<THREE.CanvasTexture>();
+const pendingCanvases = new Map<number, HTMLCanvasElement>();
 
-/** Stitched canvas sail painted with the Straw Hat Jolly Roger. */
+let customRogerImg: HTMLImageElement | null = null;
+let customRogerReady = false;
+
+function drawStitchedSail(ctx: CanvasRenderingContext2D, size: number, img?: HTMLImageElement) {
+  ctx.save();
+  ctx.setTransform(size / 512, 0, 0, size / 512, 0, 0);
+  ctx.fillStyle = "#EFE6D0";
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle stitched canvas sail panels
+  ctx.strokeStyle = "rgba(120, 96, 68, 0.24)";
+  ctx.lineWidth = 2;
+  for (let y = 64; y < 512; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(512, y);
+    ctx.stroke();
+  }
+
+  if (img) {
+    const aspect = (img.naturalWidth || 880) / (img.naturalHeight || 678);
+    const drawW = 340;
+    const drawH = drawW / aspect;
+    ctx.drawImage(img, 256 - drawW / 2, 260 - drawH / 2, drawW, drawH);
+  }
+  ctx.restore();
+}
+
+function ensureCustomRogerLoaded() {
+  if (typeof window === "undefined" || customRogerImg) return;
+  const img = new Image();
+  img.decoding = "async";
+  img.onload = () => {
+    customRogerReady = true;
+    for (const [size, canvas] of pendingCanvases.entries()) {
+      const ctx = canvas.getContext("2d");
+      if (ctx) drawStitchedSail(ctx, size, img);
+    }
+    pendingCanvases.clear();
+    for (const tex of pendingTextures) {
+      tex.needsUpdate = true;
+    }
+    pendingTextures.clear();
+  };
+  img.src = CUSTOM_JOLLY_ROGER_SRC;
+  customRogerImg = img;
+}
+
+/** Stitched canvas sail painted with Reynard's customized Jolly Roger. */
 export function createJollyRogerSailTexture(
   tracker: RenderTracker
 ): THREE.CanvasTexture {
@@ -16,100 +67,13 @@ export function createJollyRogerSailTexture(
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext("2d")!;
-    ctx.scale(size / 512, size / 512);
-
-    ctx.fillStyle = "#EFE6D0";
-    ctx.fillRect(0, 0, 512, 512);
-
-    // Subtle stitched canvas sail panels
-    ctx.strokeStyle = "rgba(120, 96, 68, 0.24)";
-    ctx.lineWidth = 2;
-    for (let y = 64; y < 512; y += 64) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(512, y);
-      ctx.stroke();
+    ensureCustomRogerLoaded();
+    if (customRogerReady && customRogerImg) {
+      drawStitchedSail(ctx, size, customRogerImg);
+    } else {
+      drawStitchedSail(ctx, size);
+      pendingCanvases.set(size, canvas);
     }
-
-    // Straw Hat Pirate Jolly Roger centered on the sail!
-    ctx.save();
-    ctx.translate(256, 266);
-
-    // Crossbones
-    ctx.strokeStyle = "#161124";
-    ctx.lineWidth = 22;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(-124, -84);
-    ctx.lineTo(124, 92);
-    ctx.moveTo(124, -84);
-    ctx.lineTo(-124, 92);
-    ctx.stroke();
-
-    ctx.strokeStyle = "#FFFFFF";
-    ctx.lineWidth = 11;
-    ctx.stroke();
-
-    // Skull cranium + grin jaw
-    ctx.fillStyle = "#FFFFFF";
-    ctx.strokeStyle = "#161124";
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.arc(0, 12, 66, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.roundRect(-44, 54, 88, 42, 14);
-    ctx.fill();
-    ctx.stroke();
-
-    // Teeth lines
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(-42, 74);
-    ctx.lineTo(42, 74);
-    ctx.moveTo(-18, 56);
-    ctx.lineTo(-18, 94);
-    ctx.moveTo(0, 56);
-    ctx.lineTo(0, 94);
-    ctx.moveTo(18, 56);
-    ctx.lineTo(18, 94);
-    ctx.stroke();
-
-    // Eyes & Nose
-    ctx.fillStyle = "#161124";
-    ctx.beginPath();
-    ctx.arc(-24, 14, 15, 0, Math.PI * 2);
-    ctx.arc(24, 14, 15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(0, 38, 7, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Golden Straw Hat + Crimson Band!
-    ctx.fillStyle = "#F59E0B";
-    ctx.strokeStyle = "#161124";
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.arc(0, -34, 68, Math.PI, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Red Hat Band
-    ctx.fillStyle = "#DC2626";
-    ctx.fillRect(-66, -46, 132, 18);
-    ctx.strokeRect(-66, -46, 132, 18);
-
-    // Wide Straw Hat Brim
-    ctx.fillStyle = "#FBBF24";
-    ctx.beginPath();
-    ctx.ellipse(0, -28, 108, 16, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.restore();
     sailCanvasCache.set(size, canvas);
   }
 
@@ -117,5 +81,8 @@ export function createJollyRogerSailTexture(
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = tier === "low" ? 2 : 4;
   tex.needsUpdate = true;
+  if (!customRogerReady) {
+    pendingTextures.add(tex);
+  }
   return tracker.trackTex(tex);
 }

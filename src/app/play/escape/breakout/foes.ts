@@ -32,6 +32,7 @@ export type Move = {
   damage?: number;
   /** A parry turns this blow aside. Venom and stampedes cannot be parried. */
   parry?: boolean;
+  parryShot?: boolean;
   element?: boolean;
   /** Where it hurts while live. `u` runs 0..1. */
   boxes?: (e: Foe, u: number) => Box[];
@@ -90,6 +91,7 @@ export type Foe = Point & {
   lo: number;
   hi: number;
   arenaId?: string;
+  pack?: number;
   /** Scratch space for a move: a landing spot, a count, a lane. */
   mark: number;
   count: number;
@@ -143,10 +145,10 @@ export const bodies: Record<Kind, { w: number; h: number; heft: number; sees: nu
   bull: { w: 42, h: 120, heft: 0, sees: 2000, walk: 120, poise: 26 },
   rhino: { w: 44, h: 112, heft: 0, sees: 2000, walk: 90, poise: 24 },
   sphinx: { w: 70, h: 150, heft: 0, sees: 2000, walk: 100, poise: 40 },
-  hanny: { w: 26, h: 104, heft: 0, sees: 2000, walk: 140, poise: 33 },
+  hanny: { w: 26, h: 104, heft: 0, sees: 2000, walk: 140, poise: 22 },
   teach: { w: 48, h: 141, heft: 0, sees: 2000, walk: 116, poise: 27 },
-  venom: { w: 36, h: 136, heft: 0, sees: 2000, walk: 62, poise: 26 },
-  demon: { w: 40, h: 150, heft: 0, sees: 2000, walk: 74, poise: 34 },
+  venom: { w: 36, h: 136, heft: 0, sees: 2000, walk: 62, poise: 18 },
+  demon: { w: 40, h: 150, heft: 0, sees: 2000, walk: 74, poise: 22 },
 };
 
 /** The stretch of solid floor around a spawn, so no guard ever walks on air. */
@@ -198,7 +200,7 @@ const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
   guard: {
     // Someone hiding on a ledge gets something thrown at them
     hurl: {
-      clip: "overhead", wind: 0.62, live: 0.14, rest: 0.8, weight: 0, track: 0.5,
+      parryShot: true, clip: "overhead", wind: 0.62, live: 0.14, rest: 0.8, weight: 0, track: 0.5,
       onLive: (e, g) => hurl(e, g, "rock"),
     },
     thrust: {
@@ -216,7 +218,7 @@ const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
   shield: {
     // Someone hiding on a ledge gets something thrown at them
     hurl: {
-      clip: "overhead", wind: 0.62, live: 0.14, rest: 0.8, weight: 0, track: 0.5, guard: true,
+      parryShot: true, clip: "overhead", wind: 0.76, live: 0.14, rest: 0.64, weight: 0, track: 0.35, guard: true,
       onLive: (e, g) => hurl(e, g, "rock"),
     },
     bash: {
@@ -231,6 +233,13 @@ const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
     },
   },
   wolf: {
+    feint: {
+      clip: "bite", wind: 0.46, live: 0.19, rest: 0.56, near: [0, 135], weight: 1.3, parry: true, track: 0.42,
+      during: (e) => { if (e.beat === "wind") e.vx = -e.face * 116; },
+      onLive: (e) => void (e.vx = e.face * 610),
+      onRest: (e) => void (e.vx = 0),
+      boxes: () => [[2, -38, 64, -4]],
+    },
     pounce: {
       clip: "pounce", wind: 0.4, live: 0.5, rest: 0.44, near: [90, 330], weight: 3, parry: true, track: 0.85,
       boxes: () => [[-16, -46, 48, -4]],
@@ -238,7 +247,7 @@ const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
       onRest: (e, g) => g.thud(e.x, e.base.y, 3),
     },
     bite: {
-      clip: "bite", wind: 0.34, live: 0.12, rest: 0.4, near: [0, 96], weight: 2, parry: true, track: 0.5,
+      clip: "bite", wind: 0.41, live: 0.12, rest: 0.4, near: [0, 96], weight: 2, parry: true, track: 0.5,
       boxes: () => [[6, -48, 70, -6]],
       onLive: (e) => void (e.vx = e.face * 330),
       during: (e) => void (e.vx *= 0.86),
@@ -257,7 +266,7 @@ const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
       then: (e) => (e.count++ % 2 === 0 ? "pounce" : undefined),
     },
     bite: {
-      clip: "bite", wind: 0.34, live: 0.12, rest: 0.36, near: [0, 96], weight: 2, parry: true, track: 0.5,
+      clip: "bite", wind: 0.41, live: 0.12, rest: 0.36, near: [0, 96], weight: 2, parry: true, track: 0.5,
       boxes: () => [[6, -50, 74, -6]],
       onLive: (e) => void (e.vx = e.face * 380),
       during: (e) => void (e.vx *= 0.86),
@@ -280,7 +289,7 @@ const mobMoves: Partial<Record<Kind, Record<string, Move>>> = {
   axe: {
     // Someone hiding on a ledge gets something thrown at them
     hurl: {
-      clip: "overhead", wind: 0.62, live: 0.14, rest: 0.8, weight: 0, track: 0.5,
+      parryShot: true, clip: "overhead", wind: 0.62, live: 0.14, rest: 0.8, weight: 0, track: 0.5,
       onLive: (e, g) => hurl(e, g, "axe"),
     },
     chop: {
@@ -316,7 +325,7 @@ export function leap(e: Foe, far: number, time: number) {
 }
 /** A lobbed axe or stone, on an arc that ends where the target stood. */
 function hurl(e: Foe, g: Run, kind: "rock" | "axe") {
-  const time = 0.56;
+  const time = e.kind === "shield" ? 0.44 : 0.56;
   const axe = kind === "axe";
   const x = e.x + e.face * 26;
   const y = e.y - 66;
@@ -349,7 +358,7 @@ export function setAct(e: Foe, act: string, span = 0, beat: Beat = "wind") {
 }
 
 /** Tempo rises with each phase and with a pack leader's howl. Frost drags it down. */
-const pace = (e: Foe) => (1 + (e.phase - 1) * 0.1 + (e.haste > 0 ? 0.22 : 0)) * (e.slow > 0 ? (e.boss ? 0.9 : 0.66) : 1);
+const pace = (e: Foe) => (1 + (e.phase - 1) * 0.1 + (e.haste > 0 ? 0.22 : 0)) * (e.slow > 0 ? (e.boss ? 0.82 : 0.66) : 1);
 
 export function useMove(e: Foe, g: Run, id: string) {
   const m = movesOf(e.kind)[id];
@@ -363,10 +372,13 @@ export function useMove(e: Foe, g: Run, id: string) {
   if (m.call) g.shout(e, m.call);
 }
 
+const QUICKEST = 0.38;
+export const windPace = (e: Foe) => Math.min(pace(e), e.span / (e.boss ? QUICKEST : 0.33));
+export const canParry = (e: Foe, m: Move) => !!m.parry && !(e.kind === "demon" && e.phase > 2);
+/** The giant hand and the individual heads carry their own warnings. */
+export const glintAt = (e: Foe) => e.act === "judgment" || e.act === "hydra" ? Infinity : e.span - 0.24 * windPace(e);
+
 /** Heal in a keeper's face and it cuts its rest short. Its quickest close blow comes, wound up just long enough to see. */
-const PUNISH = 0.34;
-/** Shortest wind-up in real seconds. A trained player needs about 0.25 to react and a little more to choose. */
-const QUICKEST = 0.3;
 function punish(e: Foe, g: Run) {
   const gap = Math.abs(g.x - e.x);
   if (!e.boss || g.focus < 0.1 || e.clock < 0.1 || gap > 210 || Math.abs(g.y - e.y) > 200) return false;
@@ -376,7 +388,7 @@ function punish(e: Foe, g: Run) {
   for (const id in moves) {
     const m = moves[id];
     const [a, b] = m.near ?? [0, 9999];
-    if ((m.from ?? 1) > e.phase || !m.boxes || gap < a || gap > b || b > 260 || m.wind < PUNISH) continue;
+    if ((m.from ?? 1) > e.phase || !m.boxes || gap < a || gap > b || b > 260 || m.wind < QUICKEST) continue;
     // An uppercut sails over somebody kneeling
     if (!m.boxes(e, 1).some((r) => r[3] > -40)) continue;
     if (!best || m.wind < moves[best].wind) best = id;
@@ -384,7 +396,7 @@ function punish(e: Foe, g: Run) {
   if (!best) return false;
   useMove(e, g, best);
   // In real seconds, however fast its phase has made it
-  e.clock = e.span - PUNISH * pace(e);
+  e.span = QUICKEST;
   if (!g.caught++) g.say("It saw you heal! Step back first.", 2.4);
   return true;
 }
@@ -440,17 +452,17 @@ export function wake(e: Foe, g: Run, quick = false) {
 }
 
 /** Knocks a foe off its feet. The time that follows is the player's. */
-export function stagger(e: Foe, g: Run, time: number) {
-  e.poise = 0;
+export function stagger(e: Foe, g: Run, time: number, crash = false) {
+  if (!crash) e.poise = 0;
   e.heads = [];
   e.giant = 0;
   e.vx = -e.face * (e.boss ? 150 : 90);
   setAct(e, e.boss ? "stagger" : "stun", time);
   if (e.boss) {
-    e.broken++;
+    if (!crash) e.broken++;
     g.cue("postureBreak");
     g.addTrauma(0.6);
-    g.freeze = Math.max(g.freeze, 9);
+    g.hitStop(9);
     g.ring(e.x, e.y - bodies[e.kind].h * 0.6, "#fff3cf", 230);
   }
 }
@@ -470,14 +482,14 @@ function die(e: Foe, g: Run) {
   e.heads = [];
   e.giant = 0;
   e.hp = 0;
-  setAct(e, "dying", e.boss ? 2.1 : 0.001);
+  setAct(e, "dying", e.boss ? 1.4 : 0.001);
   if (!e.boss) {
     g.corpse(e);
     return;
   }
   for (const b of g.bolts) if (!b.friendly) b.life = Math.min(b.life, 0.2);
-  g.freeze = Math.max(g.freeze, 16);
-  g.slowmo = 0.9;
+  g.freeze = Math.max(g.freeze, 10);
+  g.slowmo = 0.42;
   g.addTrauma(1);
   g.cue("postureBreak");
   g.ring(e.x, e.y - 60, "#ffffff", 320);
@@ -507,8 +519,8 @@ export function stepFoe(e: Foe, g: Run) {
   let lo = arena ? arena.x + body.w + 12 : e.lo;
   let hi = arena ? arena.x + arena.w - body.w - 12 : e.hi;
   if (arena?.id === "gates") {
-    lo = world.metrics.gatesPierX1 + 50;
-    hi = world.metrics.gatesPierX2 - 50;
+    lo = g.phase3 ? 8440 + body.w : world.metrics.gatesPierX1 + 50;
+    hi = g.phase3 ? 9520 - body.w : world.metrics.gatesPierX2 - 50;
   }
   [lo, hi] = penned(e, g, lo, hi);
   if (arena?.id === "lift") {
@@ -518,21 +530,26 @@ export function stepFoe(e: Foe, g: Run) {
 
   // However angry it gets, a wind-up is never shorter than a person can answer
   const winding = e.beat === "wind" && !!moveOf(e);
-  const t = dt * (winding ? Math.min(pace(e), Math.max(1, e.span / QUICKEST)) : pace(e));
+  const t = dt * (winding ? windPace(e) : e.act === "hydra" && e.beat === "live" ? 1 : pace(e));
   e.clock += t;
   const far = g.x - e.x;
   const gap = Math.abs(far);
   const level = Math.abs(g.y - e.y) < (e.boss ? 420 : arena && (e.kind === "wolf" || e.kind === "white") ? 220 : 130);
+  keeperRules[e.kind]?.tick?.(e, g, t);
   const u = e.span ? Math.min(1, e.clock / e.span) : 0;
 
-  keeperRules[e.kind]?.tick?.(e, g, t);
-
   if (e.act === "dying") {
+    const venom = e.kind === "venom";
     // Light leaks out of the cracks, faster and faster, and then nothing
     if (g.tickCount % Math.max(3, Math.round(11 - u * 9)) === 0) {
-      g.spawnBurst(e.x + (roll() - 0.5) * body.w * 1.7, e.y - body.h * (0.15 + roll() * 0.8), 7, roll() < 0.5 ? "#fff4d6" : "#ffb869", {
-        speed: 260, up: 30, kind: "spark", life: 0.4, gravity: 120 });
-      g.addTrauma(0.14);
+      g.spawnBurst(
+        e.x + (roll() - 0.5) * body.w * 1.7,
+        e.y - body.h * (0.15 + roll() * 0.8),
+        7,
+        venom ? (roll() < 0.5 ? "#a951e8" : "#d896ff") : roll() < 0.5 ? "#fff4d6" : "#ffb869",
+        { speed: 260, up: 30, kind: "spark", life: 0.4, gravity: 120 },
+      );
+      g.addTrauma(0.06);
       g.cue("hit");
     }
     if (e.boss && u >= 0.52 && u - t / e.span < 0.52) {
@@ -542,12 +559,12 @@ export function stepFoe(e: Foe, g: Run) {
     if (u >= 1) {
       e.beat = "rest";
       e.hp = -1e6;
-      g.slowmo = 0.5;
-      g.freeze = 8;
+      g.slowmo = 0.2;
+      g.freeze = 5;
       g.addTrauma(1);
       g.cue("slam");
-      g.ring(e.x, e.y - body.h / 2, "#ffffff", 420);
-      g.spawnBurst(e.x, e.y - body.h / 2, 40, "#ffe9bd", { speed: 520, up: 90, size: 5, life: 0.9, kind: "silk", gravity: 90 });
+      g.ring(e.x, e.y - body.h / 2, venom ? "#a951e8" : "#ffffff", 420);
+      g.spawnBurst(e.x, e.y - body.h / 2, 40, venom ? "#c678ff" : "#ffe9bd", { speed: 520, up: 90, size: 5, life: 0.9, kind: "silk", gravity: 90 });
       g.felled(e);
     }
     settle(e, lo, hi, g);
@@ -572,14 +589,16 @@ export function stepFoe(e: Foe, g: Run) {
     return;
   }
 
-  // Walking into a body hurts, as it should. Beaten foes are safe to stand beside.
-  // One that is spent leans in less, so stepping up to punish it is safe.
-  const girth = body.w * (e.beat === "rest" && moveOf(e) ? 0.58 : 0.72);
-  if (overlaps(g, e.x - girth, e.y - body.h * 0.86, e.x + girth, e.y - 4))
-    g.damage(1, e.kind === "venom" || e.kind === "demon", false, e.x);
+  const m = moveOf(e);
+  const coiling = m && e.beat === "wind" && m.clip !== "charge" && m.clip !== "slide";
+  const girth = body.w * (coiling ? 0.48 : e.beat === "rest" ? 0.58 : 0.72);
+  if (!(e.arenaId === "duo" && !m) && e.act !== "turn" && e.act !== "notice" && m?.clip !== "roar" && overlaps(g, e.x - girth, e.y - body.h * 0.86, e.x + girth, e.y - 4)) {
+    if (coiling) {
+      if (!g.dash && !g.claw && !g.soar && !g.recoil && Math.abs(g.vx) < 100) g.vx = (Math.sign(far) || e.face) * 100;
+    } else g.damage(1, e.kind === "venom" || e.kind === "demon", false, e.x, "passive");
+  }
 
   if (swat(e, g)) return settle(e, lo, hi, g);
-  const m = moveOf(e);
   if (m) {
     if (e.beat === "wind") {
       if (u < (m.track ?? 0.6)) e.face = Math.sign(far) || e.face;
@@ -594,17 +613,18 @@ export function stepFoe(e: Foe, g: Run) {
       }
     } else if (e.beat === "live") {
       m.during?.(e, g, u, t);
+      if (e.beat !== "live") return settle(e, lo, hi, g);
       for (const [x0, y0, x1, y1] of e.struckHero ? [] : (m.boxes?.(e, u) ?? [])) {
         const a = e.face > 0 ? e.x + x0 : e.x - x1;
         const b = e.face > 0 ? e.x + x1 : e.x - x0;
         if (!overlaps(g, a, e.y + y0, b, e.y + y1)) continue;
-        if (g.parry > 0 && m.parry) {
+        if (g.parry > 0 && canParry(e, m)) {
           e.struckHero = true;
           g.clash(e);
           break;
         }
         const before = g.hp;
-        g.damage(m.damage ?? 1, m.element, false, e.x);
+        g.damage(m.damage ?? 1, m.element, false, e.x, "strike");
         if (g.hp < before) e.struckHero = true;
         break;
       }
@@ -796,10 +816,7 @@ export function stepHeads(e: Foe, g: Run) {
         h.bitten = true;
         g.addTrauma(0.3);
         g.cue("slam");
-        if (h.toY > e.base.y - 56) {
-          g.thud(h.toX, e.base.y, 8);
-          g.shoot({ kind: "pool", x: h.toX, y: e.base.y - 6, dx: 0, dy: 0, r: 52, color: h.red ? "#ff3048" : "#a951e8", life: 1.7, parry: false, element: true });
-        }
+        if (h.lane === "low") g.thud(h.toX, e.base.y, 8);
       }
     } else {
       const u = Math.min(1, (strike - h.lunge - h.hold) / 0.34);
@@ -807,14 +824,14 @@ export function stepHeads(e: Foe, g: Run) {
       h.y = h.toY + (h.fromY - h.toY) * u * u;
     }
     if (strike > 0 && strike < h.lunge + h.hold) {
-      if (Math.abs(g.x - h.x) < 44 && Math.abs(g.y - 32 - h.y) < 50) g.damage(1, true, false, h.x - e.face * 30);
+      if (Math.abs(g.x - h.x) < 44 && Math.abs(g.y - 32 - h.y) < 34) g.damage(h.red ? 2 : 1, true, false, h.x - e.face * 30, "strike");
       else {
         // The neck behind the head burns too, though not where it leaves his back
         for (let k = 0.45; k < 1; k += 0.14) {
           const nx = h.fromX + (h.x - h.fromX) * k;
           const ny = h.fromY + (h.y - h.fromY) * k - Math.sin(k * Math.PI) * 22;
           if (Math.abs(g.x - nx) < 26 && Math.abs(g.y - 32 - ny) < 38) {
-            g.damage(1, true, false, nx - e.face * 30);
+            g.damage(1, true, false, nx - e.face * 30, "strike");
             break;
           }
         }

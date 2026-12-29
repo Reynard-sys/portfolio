@@ -443,40 +443,40 @@
   "kind": "logbook_page",
   "position": 3,
   "data": {
-   "tab": "Crew",
-   "title": "How I Contribute on Any Crew",
+   "tab": "Capabilities",
+   "title": "How I Contribute to Engineering Teams",
    "blocks": [
     {
      "type": "roles",
      "roles": [
       {
-       "body": "End-to-end Next.js & TypeScript web products shipped for real users and live events.",
+       "body": "End-to-end Next.js & TypeScript web products built for fast load times, clear UX, and real-world reliability.",
        "title": "Full-Stack Product & UI",
        "accent": "#DC2626",
-       "character": "Luffy · Captain"
+       "character": "Product & Frontend"
       },
       {
-       "body": "Structured Gemini PDF/evidence pipelines, OpenCV/YOLOv8 computer vision, and defensive security labs.",
+       "body": "Structured Gemini PDF/evidence pipelines, OpenCV/YOLOv8 computer vision, and defensive security engineering.",
        "title": "AI, Vision & Security",
        "accent": "#15803D",
-       "character": "Zoro · Swordsman"
+       "character": "AI & Security"
       },
       {
        "body": "Relational modeling, PostgreSQL exclusion locks, Supabase RLS, MySQL procedures, and Prisma APIs.",
        "title": "Data, Auth & Zero-Hold Backends",
        "accent": "#D97706",
-       "character": "Nami · Navigator"
+       "character": "Backend & Data"
       },
       {
-       "body": "Cross-platform Flutter civic/health MVPs and wallet-connected Polkadot EVM & Stellar dApps.",
+       "body": "Cross-platform Flutter civic/health MVPs and wallet-connected Polkadot EVM & Stellar applications.",
        "title": "Mobile & Web3 Systems",
        "accent": "#0284C7",
-       "character": "Franky · Shipwright"
+       "character": "Mobile & Web3"
       }
      ]
     }
    ],
-   "eyebrow": "Crew Roles & Engineering Focus"
+   "eyebrow": "Engineering Focus & Capabilities"
   }
  },
  {

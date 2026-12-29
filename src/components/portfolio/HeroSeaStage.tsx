@@ -4,16 +4,48 @@ import { calm } from "@/lib/calm";
 import { useEffect, useRef, useState } from "react";
 import { curtained, onCurtain, useStage } from "@/lib/stages";
 
+const NOOP = () => {};
+
 /**
- * Hero backdrop: the Going Merry under sail on a live Grand Line sea.
- * It is built behind the loading screen, so the ship is already there when that lifts.
+ * Hero / footer backdrop: the Going Merry under sail on a live Grand Line sea.
+ * In hero mode it builds behind the loading screen; in lazy footer mode it mounts
+ * smoothly over the still fallback once the visitor scrolls near the footer.
  */
-export function HeroSeaStage({ isDark }: { isDark: boolean }) {
+export function HeroSeaStage({
+  isDark,
+  framing = "hero",
+  lazy = false,
+}: {
+  isDark: boolean;
+  framing?: "hero" | "footer";
+  lazy?: boolean;
+}) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const isDarkRef = useRef(isDark);
   const wakeRef = useRef<(() => void) | null>(null);
-  const { near, settled } = useStage(hostRef);
+  const stage = useStage(hostRef, !lazy);
+  const [lazyNear, setLazyNear] = useState(false);
   const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (!lazy) return;
+    const host = hostRef.current;
+    if (!host) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setLazyNear(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "420px 0px" }
+    );
+    io.observe(host);
+    return () => io.disconnect();
+  }, [lazy]);
+
+  const near = lazy ? lazyNear : stage.near;
+  const settled = lazy ? NOOP : stage.settled;
 
   useEffect(() => {
     isDarkRef.current = isDark;
@@ -29,6 +61,7 @@ export function HeroSeaStage({ isDark }: { isDark: boolean }) {
       .then(([{ mountHeroSea }]) => {
         if (cancelled) return;
         const scene = mountHeroSea(host, {
+          framing,
           isDark: () => isDarkRef.current,
           onReady: () => {
             setReady(true);
@@ -43,7 +76,7 @@ export function HeroSeaStage({ isDark }: { isDark: boolean }) {
           scene.dispose();
         };
       })
-      // The CSS sky underneath is a complete fallback
+      // The CSS sky / still image underneath is a complete fallback
       .catch(settled);
     return () => {
       cancelled = true;
@@ -51,7 +84,7 @@ export function HeroSeaStage({ isDark }: { isDark: boolean }) {
       stop?.();
       setReady(false);
     };
-  }, [near, settled]);
+  }, [framing, lazy, near, settled]);
 
   return (
     <div

@@ -122,6 +122,8 @@ export interface HackathonData {
   featured: boolean;
   /** Id of a project item, or null. */
   projectId: string | null;
+  /** Voyage events this entry covers, so they get no automatic stone of their own. */
+  eventIds?: string[];
   pictures: Picture[];
 }
 

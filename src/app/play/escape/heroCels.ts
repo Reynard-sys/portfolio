@@ -1,4 +1,4 @@
-// Native source rectangles, ordered by row then column, in public/arcade/escape/gear-five.
+// Shared source rectangles for both straw-hat and gear-five in public/arcade/escape.
 // Keep each cel tightly bounded so hair, sandals and fists have stable registration.
 export const heroCels = {
   ready: [
@@ -52,5 +52,10 @@ export const heroCels = {
     [72, 5, 246, 325], [451, 11, 251, 319], [837, 15, 249, 315], [1196, 20, 297, 310],
     [58, 359, 260, 311], [439, 358, 266, 312], [824, 360, 292, 310], [1192, 366, 327, 304],
     [42, 703, 294, 312], [430, 700, 286, 315], [821, 695, 277, 319], [1208, 690, 276, 325],
+  ],
+  // A leg thrown from the hip: standing, in the air, standing in Armament, and low with a hand on the floor. Two of each.
+  kick: [
+    [36, 19, 696, 217], [804, 19, 696, 217], [36, 278, 696, 211], [804, 276, 696, 216],
+    [36, 531, 696, 217], [804, 531, 696, 217], [36, 787, 696, 217], [804, 787, 696, 217],
   ],
 } as const;

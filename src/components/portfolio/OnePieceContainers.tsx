@@ -206,67 +206,27 @@ export const BountyBoardContainer = memo(function BountyBoardContainer({
 });
 
 /**
- * Decorative Pin / Seal at the top of a PinnedPosterCard.
+ * Glossy red pushpin at the top center of each PinnedPosterCard & SmallPoster.
  */
 export const PosterPin = memo(function PosterPin({
-  pinStyle,
-  isDark,
+  pinStyle: _pinStyle,
+  isDark: _isDark,
 }: {
-  pinStyle: "pushpin" | "kunai" | "wax";
-  isDark: boolean;
+  pinStyle?: "pushpin" | "kunai" | "wax";
+  isDark?: boolean;
 }) {
-  if (pinStyle === "wax") {
-    return (
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute -top-3.5 left-1/2 z-20 grid h-7 w-7 -translate-x-1/2 place-items-center rounded-full border-2 font-display text-[11px] font-black shadow-[0_3px_0_rgba(0,0,0,0.3)] ${
-          isDark
-            ? "border-[#2B0E12] bg-[#A3182F] text-[#FBF4E2]"
-            : "border-[#1B1136] bg-[#D91B7A] text-white"
-        }`}
-      >
-        ★
-      </span>
-    );
-  }
-
-  if (pinStyle === "kunai") {
-    return (
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-3.5 left-1/2 z-20 -translate-x-1/2"
-      >
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-          <path
-            d="M12 2L15 11L12 14L9 11L12 2Z"
-            fill={isDark ? "#E0F2FE" : "#475569"}
-            stroke="#1B1136"
-            strokeWidth="2"
-          />
-          <circle
-            cx="12"
-            cy="17.5"
-            r="2.8"
-            fill={isDark ? "#A3182F" : "#D91B7A"}
-            stroke="#1B1136"
-            strokeWidth="2"
-          />
-        </svg>
-      </span>
-    );
-  }
-
   return (
-    <span
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/images/board-pin.webp"
+      alt=""
       aria-hidden="true"
-      className={`pointer-events-none absolute -top-2.5 left-1/2 z-20 h-5 w-5 -translate-x-1/2 rounded-full border-[2.5px] shadow-[0_4px_6px_rgba(0,0,0,0.58)] ${
-        isDark
-          ? "border-[#1A0D06] bg-[#DC2626]"
-          : "border-[#1B1136] bg-[#E11D48]"
-      }`}
-    >
-      <span className="absolute top-0.5 left-1 h-1.5 w-1.5 rounded-full bg-white/75" />
-    </span>
+      width={128}
+      height={128}
+      decoding="async"
+      draggable={false}
+      className="pointer-events-none absolute -top-3.5 left-1/2 z-20 h-9 w-9 -translate-x-1/2 select-none"
+    />
   );
 });
 
@@ -303,7 +263,7 @@ export const PinnedPosterCard = memo(function PinnedPosterCard({
       <article
         data-dominion=""
         data-featured={featured || undefined}
-        className={`op-pinned-poster rubber-card gear-reactive-frame relative flex h-full flex-col rounded-xl p-5 pt-6 ${
+        className={`op-pinned-poster rubber-card gear-reactive-frame relative flex h-full flex-col rounded-[3px] p-4 pt-5 sm:p-5 sm:pt-6 ${
           armamentOn
             ? "haki-armament-surface"
             : observationOn
@@ -311,17 +271,17 @@ export const PinnedPosterCard = memo(function PinnedPosterCard({
               : ""
         } ${
           featured && !armamentOn && !observationOn
-            ? "ring-2 ring-[#6D28D9]/45"
+            ? "ring-1 ring-[#7a5a2b]/65"
             : ""
         } ${className}`}
       >
         <PosterPin pinStyle={pinStyle} isDark={isDark} />
-        {/* Inner Wanted-Poster Double Frame */}
+        {/* Inner Wanted-Poster Weathered Frame */}
         <div
-          className={`flex h-full flex-col rounded-lg border-2 border-dashed p-3.5 sm:p-4 ${
+          className={`relative z-10 flex h-full flex-col border p-3.5 sm:p-4 ${
             armamentOn
-              ? "border-[#FBBF24]/45"
-              : "border-[#1B1136]/20"
+              ? "rounded-lg border-2 border-dashed border-[#FBBF24]/45"
+              : "border-[#4b3317]/40 bg-[#fdf5e2]/20"
           }`}
         >
           {children}
@@ -744,9 +704,8 @@ export const PoneglyphSlab = memo(function PoneglyphSlab({
 });
 
 /**
- * 6. Den Den Mushi Transponder Dispatch Desk Container.
- * Framed signal station console that elevates cleanly in Dark Mode and
- * responds to Gear 0–5, Armament, Observation, and Conqueror's Haki.
+ * 6. Den Den Mushi Parchment Scroll Container (uses the rolled parchment scroll asset).
+ * Expands cleanly to any content height while keeping crisp top/bottom wooden-paper rollers.
  */
 export const DispatchDeskContainer = memo(function DispatchDeskContainer({
   isDark,
@@ -767,9 +726,9 @@ export const DispatchDeskContainer = memo(function DispatchDeskContainer({
     <div className="op-dispatch-desk relative">
       <div
         data-dominion=""
-        className={`op-dispatch-panel gear-reactive-frame relative overflow-visible p-6 sm:p-8 lg:p-10 ${
+        className={`op-dispatch-panel gear-reactive-frame relative overflow-visible ${
           armamentOn
-            ? "haki-armament-surface"
+            ? "haki-armament-surface rounded-2xl p-6 sm:p-8"
             : observationOn
               ? "haki-observation-surface"
               : ""
@@ -781,23 +740,60 @@ export const DispatchDeskContainer = memo(function DispatchDeskContainer({
           burstKey={obsBurstKey}
         />
 
-        <div className="relative z-10">
-          {consoleHeader ? (
-            <div
-              className={`mb-7 flex flex-wrap items-center justify-between gap-4 border-b-2 border-dashed pb-4 ${
-                armamentOn
-                  ? "border-[#FBBF24]/45"
-                  : isDark
-                    ? "border-[#A855F7]/35"
-                    : "border-[#1B1136]/20"
+        {armamentOn ? (
+          <div className="relative z-10">
+            {consoleHeader ? (
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b-2 border-dashed border-[#FBBF24]/45 pb-4">
+                {consoleHeader}
+              </div>
+            ) : null}
+            {children}
+          </div>
+        ) : (
+          <div className="op-scroll-shell relative z-10 drop-shadow-[0_16px_26px_rgba(24,12,4,0.42)]">
+            {/* Top Rolled Parchment Cylinder */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/contact-scroll-top.webp"
+              alt=""
+              aria-hidden="true"
+              width={960}
+              height={52}
+              decoding="async"
+              draggable={false}
+              className={`pointer-events-none relative z-20 block w-full select-none ${
+                isDark ? "brightness-[0.84] contrast-[1.06]" : ""
               }`}
-            >
-              {consoleHeader}
-            </div>
-          ) : null}
+            />
 
-          {children}
-        </div>
+            {/* Expandable Aged Parchment Sheet Body */}
+            <div className="op-dispatch-scroll-body relative z-10 -my-[3px] mx-[4.4%] px-5 py-6 text-[#1a1006] sm:px-8 sm:py-7">
+              <div className="relative z-10">
+                {consoleHeader ? (
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-dashed border-[#5a3e1e]/35 pb-3.5">
+                    {consoleHeader}
+                  </div>
+                ) : null}
+                {children}
+              </div>
+            </div>
+
+            {/* Bottom Rolled Parchment Cylinder */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/contact-scroll-bottom.webp"
+              alt=""
+              aria-hidden="true"
+              width={960}
+              height={53}
+              decoding="async"
+              draggable={false}
+              className={`pointer-events-none relative z-20 block w-full select-none ${
+                isDark ? "brightness-[0.84] contrast-[1.06]" : ""
+              }`}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
