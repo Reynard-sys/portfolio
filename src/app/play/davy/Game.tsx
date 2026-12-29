@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Activity, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Flame, Shuffle, Skull, Swords, Trophy } from "lucide-react";
+import { onTurn, upright } from "../turn/turn";
 import { entry, trialKeys, type Trial } from "./bouts/roster";
 import type { Match } from "./Arena";
 import { sound } from "./core/sound";
@@ -53,6 +54,16 @@ function useLog() {
 
 export default function Davy() {
   const [view, go] = useState<View>({ at: "home" });
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    // The cup, the Versus card and the arena share one synth, including effect tails.
+    const turn = (up: boolean) => {
+      if (up) sound.sleep();
+      setUp(up);
+    };
+    turn(upright());
+    return onTurn(turn);
+  }, []);
   const [log, write] = useLog();
   const cup = useRef<Cup | null>(null),
     streak = useRef<Streak | null>(null);
@@ -93,7 +104,7 @@ export default function Davy() {
   };
   const act = (change: (c: Cup) => void) => {
     const c = cup.current;
-    if (!c) return;
+    if (!c || upright()) return;
     change(c);
     sound.wake();
     sound.play("pick");
@@ -168,7 +179,7 @@ export default function Davy() {
     if (inCup && !["won", "lost", "draft"].includes(cup.current!.screen)) ask(true);
     else go(view.at === "versus" && view.from === "duel" ? { at: "duels" } : view.at === "after" && view.from === "duel" ? { at: "duels" } : { at: "home" });
   };
-  return (
+  const menu = (
     <main id="main-content" className={s.root} data-at={view.at}>
       <header className={s.top}>
         {view.at === "home" ? (
@@ -194,6 +205,7 @@ export default function Davy() {
         <Duels log={log} write={write} play={duel} />
       ) : view.at === "versus" ? (
         <Versus match={view.match} known={log.taught.includes(view.match.trial)} fight={() => {
+          if (upright()) return;
           sound.wake();
           if (!log.taught.includes(view.match.trial)) write((l) => ({ ...l, taught: [...l.taught, view.match.trial] }));
           go({ at: "fight", match: view.match, from: view.from });
@@ -207,6 +219,7 @@ export default function Davy() {
       ) : null}
     </main>
   );
+  return <Activity mode={up ? "hidden" : "visible"}>{menu}</Activity>;
 }
 
 function Marks({ marks }: { marks: boolean[] }) {
@@ -296,10 +309,16 @@ function Versus({ match, known, fight }: { match: Match; known: boolean; fight: 
   // Seen it before: the card is a splash and the duel starts by itself.
   const start = useRef(fight);
   start.current = fight;
+  const left = useRef(1300);
   useEffect(() => {
     if (!known || lesson) return;
-    const timer = setTimeout(() => start.current(), 1300);
-    return () => clearTimeout(timer);
+    // Hiding the Activity stops this effect and the lesson demo, keeping the card's state.
+    const since = performance.now();
+    const timer = setTimeout(() => start.current(), left.current);
+    return () => {
+      clearTimeout(timer);
+      left.current -= performance.now() - since;
+    };
   }, [known, lesson]);
   return (
     <section className={s.versus} data-known={known}>

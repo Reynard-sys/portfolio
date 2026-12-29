@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Anchor, Map as ChartIcon, Pause } from "lucide-react";
+import { afterLandscapeTime, onTurn, upright } from "../turn/turn";
 import { Sound } from "./audio";
 import { Input, type Command, type Device } from "./input";
 import { BOSSES, FRUITS, OPENING_LETTER, REYNARD_MARKS } from "./sim/story";
@@ -63,15 +64,23 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
       live.current.stage.options.reduced = next.calm || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     }
   };
+  const resume = useCallback(() => {
+    if (upright()) return;
+    // Resume inside the button or key gesture, before React runs the menu effect.
+    if (!document.hidden && live.current.ready) live.current.sound?.pause(false);
+    setMenu(null);
+  }, []);
   const command = useCallback((c: Command) => {
+    if (upright()) return;
     const { menu: open, sound } = live.current;
     if (c === "pause") {
-      if (open) { setMenu(null); return; }
+      if (open) { resume(); return; }
       if (sea.phase === "port") { sea.leavePort(); refresh(); return; }
       if (sea.phase === "relic" || sea.phase === "sunk" || sea.phase === "won") return;
       setMenu("pause");
     } else if (c === "chart") {
-      if (sea.phase === "sail" || open === "chart") setMenu(open === "chart" ? null : "chart");
+      if (open === "chart") resume();
+      else if (sea.phase === "sail") setMenu("chart");
     } else if (c === "swap") {
       if (sea.phase !== "sail" || open) return;
       sea.nextFruit();
@@ -82,14 +91,13 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
     }
     sound?.click();
     refresh();
-  }, [sea, refresh, keep]);
+  }, [sea, refresh, keep, resume]);
 
   // Paint the loading screen before the heavy work starts
   const [begun, setBegun] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => setBegun(true), 40);
-    return () => clearTimeout(t);
-  }, []);
+    if (!begun) return afterLandscapeTime(40, () => setBegun(true));
+  }, [begun]);
 
   useEffect(() => {
     if (!begun) return;
@@ -109,19 +117,23 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
     }
     const overlay = new Overlay(marks.current!);
     const sound = new Sound(chosen.sound, chosen.music);
-    const input = new Input(field.current!, command, () => sound.wake());
+    const input = new Input(field.current!, command, () => { if (!upright()) sound.wake(); });
+    if (upright()) sound.pause(true);
     sound.wake();
     Object.assign(live.current, { stage, input, sound });
     let gone = false;
     let loaded = false;
     let gl = true;
-    stage.ready.then(() => {
-      if (gone) return;
-      loaded = true;
-      if (!gl) return;
+    const markReady = () => {
+      if (!gl || upright()) return;
       before = performance.now();
       live.current.ready = true;
       setState("ready");
+    };
+    stage.ready.then(() => {
+      if (gone) return;
+      loaded = true;
+      markReady();
     }, () => !gone && setState("failed"));
 
     const known = new Set(taught());
@@ -161,10 +173,12 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
     let hud = 0;
     let had: string = sea.phase;
     let was = false;
+    let waitForPad = false;
     const tick = (now: number) => {
+      if (upright()) return;
       frame = requestAnimationFrame(tick);
       // The first frame can carry a timestamp from before a slow mount
-      const raw = Math.max(0, (now - before) / 1000);
+      const raw = before ? Math.max(0, (now - before) / 1000) : 0;
       const real = Math.min(0.1, raw);
       before = now;
       const { menu: open, ready } = live.current;
@@ -174,7 +188,12 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
         was = paused;
         input.release();
       }
-      if (ready && !input.enabled) {
+      // A button held through the turn must not immediately close the pause menu.
+      if (waitForPad) {
+        const pad = navigator.getGamepads?.().find((g) => g?.connected);
+        waitForPad = !!pad && (pad.buttons.some((b) => b.pressed) || pad.axes.some((v, i) => i < 4 && Math.abs(v) > 0.25));
+      }
+      if (ready && !input.enabled && !waitForPad) {
         const panel = field.current?.parentElement?.querySelector("dialog[open], [role=alertdialog]");
         if (panel) input.menu(panel, () => { if (sea.phase !== "relic" && sea.phase !== "sunk") command("pause"); });
       }
@@ -186,7 +205,7 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
       if (!paused) {
         owed = Math.min(owed + real * pace, STEP * 6);
         // Read input once a frame so a press is never lost between steps
-        let controls = owed >= STEP ? input.read((px, py) => stage.aim(px, py, sea.hero)) : null;
+        let controls = owed >= STEP && !waitForPad ? input.read((px, py) => stage.aim(px, py, sea.hero)) : null;
         while (owed >= STEP) {
           owed -= STEP;
           sea.step(input.enabled && controls ? controls : IDLE);
@@ -243,15 +262,36 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
         refresh();
       }
     };
-    frame = requestAnimationFrame(tick);
+    if (!upright()) frame = requestAnimationFrame(tick);
     const resize = () => {
+      if (upright()) return;
       stage.resize();
       overlay.resize();
     };
     const watch = new ResizeObserver(resize);
     watch.observe(field.current!);
+    const quiet = () => sound.pause(upright() || document.hidden || !gl || !!live.current.menu);
+    const stop = onTurn((up) => {
+      if (up) {
+        cancelAnimationFrame(frame);
+        input.enabled = false;
+        input.release();
+        waitForPad = true;
+        if (live.current.ready && sea.phase === "sail" && !live.current.menu) {
+          live.current.menu = "pause";
+          setMenu("pause");
+        }
+      } else {
+        if (gl) resize();
+        if (loaded && !live.current.ready) markReady();
+        frame = requestAnimationFrame(tick);
+        before = 0;
+      }
+      quiet();
+    });
     const hide = () => {
-      sound.pause(document.hidden || !!live.current.menu);
+      quiet();
+      if (upright()) return;
       if (document.hidden && live.current.ready && (sea.phase === "sail" || sea.phase === "intro")) setMenu((m) => m ?? "pause");
     };
     document.addEventListener("visibilitychange", hide);
@@ -267,13 +307,11 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
       gl = true;
       if (!loaded) { setState("loading"); return; }
       // Paused before the next frame, not after it
-      live.current.menu ??= sea.phase === "sail" || sea.phase === "intro" ? "pause" : null;
+      live.current.menu ??= sea.phase === "sail" || (!upright() && sea.phase === "intro") ? "pause" : null;
       setMenu(live.current.menu);
-      sound.pause(!!live.current.menu || document.hidden);
-      before = performance.now();
-      live.current.ready = true;
-      stage.resize();
-      setState("ready");
+      quiet();
+      if (!upright()) stage.resize();
+      markReady();
     };
     canvas.addEventListener("webglcontextlost", lost);
     canvas.addEventListener("webglcontextrestored", back);
@@ -282,6 +320,7 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
       gone = true;
       live.current.ready = false;
       cancelAnimationFrame(frame);
+      stop();
       watch.disconnect();
       document.removeEventListener("visibilitychange", hide);
       canvas.removeEventListener("webglcontextlost", lost);
@@ -292,12 +331,10 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
     };
   }, [begun, sea, night, command, keep, refresh]);
   useEffect(() => {
-    live.current.sound?.pause(!!menu || document.hidden);
+    live.current.sound?.pause(upright() || !!menu || document.hidden);
   }, [menu]);
   useEffect(() => {
-    if (!banner) return;
-    const t = setTimeout(() => setBanner(null), 3000);
-    return () => clearTimeout(t);
+    if (banner) return afterLandscapeTime(3000, () => setBanner(null));
   }, [banner]);
 
   const h = sea.hero;
@@ -309,12 +346,14 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
   const ready = sea.will >= sea.castCost;
   const covered = !!intro || !!menu || ["port", "relic", "sunk", "won"].includes(sea.phase);
   const press = (p: "dash" | "guard" | "fruit" | "ration") => (e: React.PointerEvent) => {
+    if (upright()) return;
     e.preventDefault();
     e.stopPropagation();
     live.current.sound?.wake();
     live.current.input?.press(p);
   };
   const hold = (on: boolean) => (e: React.PointerEvent) => {
+    if (upright()) return;
     e.preventDefault();
     e.stopPropagation();
     live.current.sound?.wake();
@@ -423,10 +462,10 @@ export default function Game({ sea, daily, night, onQuit, onWon }: GameProps) {
           {sea.phase === "port" && <Port sea={sea} leave={() => { sea.leavePort(); keep(); refresh(); }} bought={() => { live.current.sound?.click(); keep(); refresh(); }} />}
           {sea.phase === "relic" && <Relics sea={sea} choose={(r) => { sea.chooseRelic(r); live.current.sound?.click(); keep(); refresh(); }} />}
           {sea.phase === "sunk" && <Sunk sea={sea} retry={() => { sea.retry(); live.current.sound?.click(); refresh(); }} quit={() => { keep(); onQuit(); }} bought={() => { live.current.sound?.click(); keep(); refresh(); }} />}
-          {menu === "chart" && <Chart sea={sea} close={() => setMenu(null)} />}
-          {menu === "pack" && <Pack sea={sea} close={() => setMenu(null)} changed={refresh} />}
+          {menu === "chart" && <Chart sea={sea} close={resume} />}
+          {menu === "pack" && <Pack sea={sea} close={resume} changed={refresh} />}
           {menu === "pause" && (
-            <PauseMenu settings={settings} change={change} device={device} resume={() => setMenu(null)} chart={() => setMenu("chart")} pack={() => setMenu("pack")} quit={() => { keep(); onQuit(); }} />
+            <PauseMenu settings={settings} change={change} device={device} resume={resume} chart={() => setMenu("chart")} pack={() => setMenu("pack")} quit={() => { keep(); onQuit(); }} />
           )}
         </>
       )}

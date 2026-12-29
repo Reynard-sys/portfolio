@@ -1,0 +1,912 @@
+.root {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: transparent;
+  color: #f0e4c8;
+  --ink: #0b0712;
+  --iron: #181224;
+  --iron-lit: #332948;
+  --iron-deep: #0e0a16;
+  --brass: #dfb55c;
+  --brass-dim: #7b6343;
+  --gold: #ecc264;
+  --parchment: #f0e4c8;
+  --display: var(--font-dela), Impact, sans-serif;
+  --ui: var(--font-bricolage), system-ui, sans-serif;
+  /* Master loop: 1.08s upright, 1.05s 3-notch ratchet w/ 138ms holds, 2.91s wide run, 0.96s return */
+  --cycle: 6s;
+  /* Phone long side: hero-sized (~87vw / 41dvh on phones, up to 560px on tablets), never touching edges */
+  --u: min(87vw, 41dvh, 560px);
+  --world: calc(var(--u) * 1.06);
+  /* Hand-cut Impel Down iron & brass 9-slice plates matching campaign.module.css */
+  --plate-iron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cpath d='M10 3.2 46 2 84 3.4 111 2.6 117.6 10 116.8 62 117.4 110 110.5 117.2 72 116.4 36 117.6 9.5 116.8 2.4 109.6 3.2 58 2.6 10.4Z' fill='%23161021' stroke='%230b0712' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M10.5 4.8 110.2 4.2 115.6 10.4 111 10.6 11.4 9.8 9.2 109.4 4.4 108.4 5 11Z' fill='%232d233e'/%3E%3Cpath d='M10.4 111.2 110.2 111.6 111.6 10.4 115.4 11.2 115.2 109.2 109.8 115.2 9.8 115Z' fill='%230c0814'/%3E%3Cpath d='M11.6 7.4 108.6 7.8 112.4 11.8 112.2 108.2 108.4 112.2 11.8 112 7.8 108.2 8.2 11.8Z' fill='none' stroke='%236e583d' stroke-width='1.2'/%3E%3Cpath d='M12.5 7.5 107 7.8' stroke='%23b5935c' stroke-width='0.9'/%3E%3Ccircle cx='12' cy='12' r='1.7' fill='%230b0712'/%3E%3Ccircle cx='11.8' cy='11.8' r='0.9' fill='%23c4a064'/%3E%3Ccircle cx='108' cy='12' r='1.7' fill='%230b0712'/%3E%3Ccircle cx='107.8' cy='11.8' r='0.9' fill='%239c7e4e'/%3E%3Ccircle cx='12' cy='108' r='1.7' fill='%230b0712'/%3E%3Ccircle cx='11.8' cy='107.8' r='0.9' fill='%239c7e4e'/%3E%3Ccircle cx='108' cy='108' r='1.7' fill='%230b0712'/%3E%3Ccircle cx='107.8' cy='107.8' r='0.9' fill='%237d633d'/%3E%3C/svg%3E");
+  --plate-brass: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cpath d='M10 3.2 46 2 84 3.4 111 2.6 117.6 10 116.8 62 117.4 110 110.5 117.2 72 116.4 36 117.6 9.5 116.8 2.4 109.6 3.2 58 2.6 10.4Z' fill='%23e8bd54' stroke='%230b0712' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M10.5 4.8 110.2 4.2 115.6 10.4 111 10.6 11.4 9.8 9.2 109.4 4.4 108.4 5 11Z' fill='%23f7dc92'/%3E%3Cpath d='M10.4 111.2 110.2 111.6 111.6 10.4 115.4 11.2 115.2 109.2 109.8 115.2 9.8 115Z' fill='%23b57222'/%3E%3Cpath d='M11.6 7.4 108.6 7.8 112.4 11.8 112.2 108.2 108.4 112.2 11.8 112 7.8 108.2 8.2 11.8Z' fill='none' stroke='%237d4c16' stroke-width='1.2'/%3E%3C/svg%3E");
+  /* Cel-art iron rib & brass rivet SVG tiles for the leaving cell doors */
+  --door-ribs: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='52' height='16' viewBox='0 0 52 16'%3E%3Crect width='52' height='16' fill='%23181224'/%3E%3Crect x='0' width='24' height='16' fill='%23140f20'/%3E%3Crect x='24' width='4' height='16' fill='%230b0712'/%3E%3Crect x='28' width='5' height='16' fill='%232e2445'/%3E%3C/svg%3E");
+  --door-rivets: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='24' viewBox='0 0 64 24'%3E%3Ccircle cx='32' cy='12' r='5.5' fill='%230b0712'/%3E%3Ccircle cx='32' cy='12' r='3.5' fill='%23dfb55c'/%3E%3Ccircle cx='30.8' cy='10.8' r='1.3' fill='%23fae29e'/%3E%3C/svg%3E");
+  font: 600 15px/1.3 var(--ui);
+}
+
+/* Undersea prison tower backdrop + calm flat dark veil over the tower behind the phone (no blur/glow) */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: #0b0813 url("/arcade/escape/film/tower.webp") center 16% / cover no-repeat;
+}
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(10, 7, 18, 0.34) 0%,
+    rgba(10, 7, 18, 0.34) 22%,
+    rgba(8, 6, 15, 0.68) 32%,
+    rgba(8, 6, 15, 0.68) 100%
+  );
+}
+
+/* Portrait vertical layout: identity -> hero stage -> iron copy plaque */
+.content {
+  position: relative;
+  z-index: 3;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(6px, 1.4dvh, 18px);
+  padding:
+    max(12px, 2dvh, env(safe-area-inset-top))
+    max(10px, env(safe-area-inset-right))
+    max(12px, 2dvh, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
+  box-sizing: border-box;
+}
+
+.logo {
+  flex: 0 0 auto;
+  width: min(76vw, 360px);
+  height: clamp(44px, 8.6dvh, 108px);
+  background: url("/arcade/escape/title.webp") center / contain no-repeat;
+}
+
+/* Hero stage occupies the center band with intentional breathing room */
+.stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+
+/* Scene never exceeds stage width so the right-side lever machine is always 100% on screen */
+.scene {
+  position: relative;
+  width: min(100%, calc(var(--u) * 1.34));
+  height: calc(var(--u) * 1.22);
+  --lever-w: min(22%, calc(var(--u) * 0.26));
+  --lever-right: max(2px, calc(50% - var(--u) * 0.62));
+}
+
+/* Ceiling iron bracket & ratcheting gear wheel */
+.pulleyMount {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: calc(var(--u) * 0.2);
+  height: calc(var(--u) * 0.2);
+  margin-left: calc(var(--u) * -0.1);
+  z-index: 4;
+}
+.pulleyBracket {
+  position: absolute;
+  top: -10%;
+  left: 20%;
+  width: 60%;
+  height: 56%;
+  background: var(--iron-lit);
+  border: 2.5px solid var(--ink);
+  border-radius: 4px 4px 10px 10px;
+}
+.pulleyWheel {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: block;
+  animation: pulleyTurn var(--cycle) infinite;
+}
+
+/* Vertical forged-iron suspension chain linking pulley down to phone shackle */
+.dropChain {
+  position: absolute;
+  top: calc(var(--u) * 0.1);
+  left: 50%;
+  width: calc(var(--u) * 0.088);
+  height: calc(var(--u) * 0.36);
+  margin-left: calc(var(--u) * -0.044);
+  z-index: 1;
+}
+
+/* Haul chain anchored dynamically from ceiling gear center (50%) straight into lever gear hub */
+.haulWrap {
+  position: absolute;
+  top: calc(var(--u) * 0.08);
+  left: 50%;
+  right: calc(var(--lever-right) + var(--lever-w) * 0.48);
+  height: calc(var(--u) * 0.14);
+  z-index: 2;
+}
+.haulChain {
+  width: 100%;
+  height: 100%;
+  display: block;
+  transform-origin: 50% 32%;
+  animation: chainTaut var(--cycle) infinite;
+}
+
+/* Clockwork gate lever (4x2 sprite sheet, 336x378 cells = 8:9 aspect) */
+.leverMount {
+  position: absolute;
+  top: calc(var(--u) * 0.04);
+  right: var(--lever-right);
+  width: var(--lever-w);
+  z-index: 5;
+}
+.lever {
+  width: 100%;
+  aspect-ratio: 8 / 9;
+  background-image: url("/arcade/escape/story/gate-lever.webp");
+  background-size: 400% 200%;
+  background-position: 0% 0%;
+  background-repeat: no-repeat;
+  animation: leverCrank var(--cycle) step-end infinite;
+}
+.leverShelf {
+  width: 92%;
+  height: calc(var(--u) * 0.032);
+  margin: -3% auto 0;
+  background: var(--iron-lit);
+  border: 2.5px solid var(--ink);
+  border-top-color: var(--brass);
+  border-radius: 3px;
+}
+
+/* Anime dust puffs bursting from the pulley ratchet on each of the 3 hard notches */
+.dust {
+  position: absolute;
+  top: calc(var(--u) * 0.12);
+  left: 50%;
+  width: calc(var(--u) * 0.14);
+  height: calc(var(--u) * 0.104);
+  margin-left: calc(var(--u) * -0.07);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+.dust1 { animation: dustOne var(--cycle) infinite; }
+.dust2 { animation: dustTwo var(--cycle) infinite; }
+.dust3 { animation: dustThree var(--cycle) infinite; }
+
+/* Curved counter-clockwise direction cue arrow */
+.arrow {
+  position: absolute;
+  top: calc(var(--u) * 0.16);
+  left: max(2px, calc(50% - var(--u) * 0.58));
+  width: min(23%, calc(var(--u) * 0.29));
+  aspect-ratio: 110 / 116;
+  z-index: 7;
+  animation: arrowCue var(--cycle) infinite;
+}
+.arrowSvg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Reduced-motion upright phone ghost outline (hidden in full motion) */
+.ghost {
+  display: none;
+  position: absolute;
+  top: calc(var(--u) * 0.72);
+  left: 50%;
+  width: calc(var(--u) * 0.56);
+  height: var(--u);
+  margin: calc(var(--u) * -0.5) 0 0 calc(var(--u) * -0.28);
+  border: 2.5px dashed rgba(236, 194, 100, 0.58);
+  border-radius: calc(var(--u) * 0.085);
+  box-sizing: border-box;
+  z-index: 2;
+}
+.ghost::before {
+  content: "";
+  position: absolute;
+  top: 5.5%;
+  left: 50%;
+  width: 22%;
+  height: 1.6%;
+  margin-left: -11%;
+  border-radius: 4px;
+  background: rgba(236, 194, 100, 0.5);
+}
+
+/* Heavy wrought-iron cell-door phone frame */
+.phone {
+  position: absolute;
+  top: calc(var(--u) * 0.72);
+  left: 50%;
+  width: calc(var(--u) * 0.56);
+  height: var(--u);
+  margin: calc(var(--u) * -0.5) 0 0 calc(var(--u) * -0.28);
+  z-index: 4;
+  animation: phoneTurn var(--cycle) infinite;
+}
+
+.frameSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Glass window cutout inside the forged bezel */
+.glass {
+  position: absolute;
+  top: 10.5%;
+  right: 8.8%;
+  bottom: 9.2%;
+  left: 8.8%;
+  border-radius: calc(var(--u) * 0.052);
+  overflow: hidden;
+  background: #140e1c;
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 0 0 2px var(--brass);
+  z-index: 4;
+}
+
+/* Square world larger than the glass diagonal so corners never expose at any angle */
+.world {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--world);
+  height: var(--world);
+  margin: calc(var(--world) * -0.5) 0 0 calc(var(--world) * -0.5);
+  animation: worldLevel var(--cycle) infinite;
+}
+
+/* 3 identical open-corridor tiles cropped to the torch-lit interior (23.4%..76.6%, no closed gates or mirror flip) */
+.hallTrack {
+  position: absolute;
+  top: 0;
+  /* Centers Tile 1 (width 1.06w) on .world center (0.5w) */
+  left: calc(var(--world) * -0.03);
+  height: 100%;
+  display: flex;
+  animation: hallScroll var(--cycle) infinite;
+}
+.hallTile {
+  flex: 0 0 auto;
+  height: 100%;
+  width: calc(var(--world) * 1.06);
+  background-image: url("/arcade/escape/film/hall.webp");
+  background-repeat: no-repeat;
+  /* 1.12 * 1.779337 = 1.99286 crops out foreground cell gates & outer pillars cleanly */
+  background-size: calc(var(--world) * 1.99286) calc(var(--world) * 1.12);
+  background-position: 50% 54%;
+}
+/* Seamless 6% overlap crossfade between identical open-corridor tiles (pitch = 1.00 * world) */
+.hallTile + .hallTile {
+  margin-left: calc(var(--world) * -0.06);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 6%, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 6%, #000 100%);
+}
+
+.luffyWrap {
+  position: absolute;
+  left: 50%;
+  bottom: 29.5%;
+  height: calc(var(--world) * 0.35);
+  /* 384 / 341.333 = 1.125 exact cell aspect of straw-hat/run.webp */
+  width: calc(var(--world) * 0.35 * 1.125);
+  margin-left: calc(var(--world) * 0.35 * -0.5625);
+  z-index: 3;
+  animation: luffyStride var(--cycle) infinite;
+}
+
+/* Flat cel ground shadow locked directly under Luffy's sandals on the flagstones */
+.luffyShadow {
+  position: absolute;
+  bottom: 2%;
+  left: 50%;
+  width: 62%;
+  height: 11%;
+  margin-left: -31%;
+  background: rgba(11, 7, 18, 0.54);
+  border-radius: 50%;
+}
+
+.luffy {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background-image: url("/arcade/escape/straw-hat/run.webp");
+  background-size: 400% 300%;
+  background-position: 0% 0%;
+  background-repeat: no-repeat;
+  /* 12 full 12-frame run cycles per 6.0s loop */
+  animation: luffyRun 0.5s step-end infinite;
+}
+
+/* Painted prison bars (cell 0,0 of 3x2 props.webp = 440x440 square) lifting straight up on unlock */
+.bars {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--world) * 0.88);
+  height: calc(var(--world) * 0.88);
+  margin: calc(var(--world) * -0.44) 0 0 calc(var(--world) * -0.44);
+  background: url("/arcade/escape/film/props.webp") 0% 0% / 300% 200% no-repeat;
+  z-index: 5;
+  animation: barsLift var(--cycle) infinite;
+}
+
+/* Flat hard-edged anime glass cel reflection */
+.glassSheen {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: rgba(244, 236, 214, 0.08);
+  clip-path: polygon(0 0, 42% 0, 14% 100%, 0 100%);
+}
+
+/* Bottom iron copy plaque: rebalanced top/bottom padding so empty 2-line status never feels like a dead strip */
+.panel {
+  flex: 0 0 auto;
+  width: min(100%, 460px);
+  border: 1px solid transparent;
+  border-image: var(--plate-iron) 18 18 18 18 fill / 16px 16px 16px 16px stretch;
+  padding: clamp(18px, 2.5dvh, 26px) clamp(14px, 4vw, 24px) clamp(8px, 1.1dvh, 12px);
+  box-sizing: border-box;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(5px, 0.9dvh, 9px);
+}
+
+.title {
+  margin: 0;
+  font: 400 19.5px / 1.1 var(--display);
+  letter-spacing: -0.02em;
+  color: #f4ebd4;
+  text-wrap: balance;
+  text-shadow: 0 2px 0 var(--ink), 2px 2px 0 var(--ink);
+}
+
+@media (min-width: 360px) {
+  .title {
+    font-size: clamp(24px, 6.4vw, 28px);
+  }
+}
+
+.why {
+  margin: 0;
+  max-width: 38ch;
+  font: 600 clamp(15px, 3.6vw, 16.5px) / 1.26 var(--ui);
+  color: #e9dec4;
+  text-wrap: balance;
+  text-shadow: 0 1px 0 var(--ink);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-top: clamp(2px, 0.5dvh, 6px);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  color: #f2d896;
+  font: 700 clamp(15px, 3.6vw, 16.5px) / 1.2 var(--ui);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  text-decoration-color: rgba(236, 194, 100, 0.6);
+  text-shadow: 0 1px 0 var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.1s steps(2);
+}
+.back:active {
+  transform: translateY(2px);
+}
+.back:focus-visible {
+  outline: 3px solid #9be8df;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.backIcon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+/* Always mounted; reserves 2 compact lines so nothing jumps when rotation-lock help appears */
+.help {
+  margin: 0;
+  width: 100%;
+  max-width: 40ch;
+  min-height: calc(2 * 1.18em);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 clamp(15px, 3.4vw, 15.5px) / 1.18 var(--ui);
+  color: #dfd0ae;
+  text-wrap: balance;
+}
+
+/* Tight portrait phones (e.g., 320x568, 360x640): keep phone huge with zero clipping */
+@media (max-height: 650px) {
+  .content {
+    padding-top: max(6px, env(safe-area-inset-top));
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
+    gap: 4px;
+  }
+  .logo {
+    height: clamp(36px, 6.8dvh, 46px);
+  }
+  .panel {
+    padding: 12px 12px 6px;
+    gap: 3px;
+  }
+  .why {
+    line-height: 1.2;
+  }
+  .actions {
+    margin-top: 0;
+  }
+  .help {
+    line-height: 1.16;
+    min-height: calc(2 * 1.16em);
+  }
+}
+
+/* 320x568 specific hero squeeze: maximize phone size cleanly inside 568px */
+@media (max-height: 600px) {
+  .root {
+    --u: min(86vw, 43.5dvh);
+  }
+  .logo {
+    height: 36px;
+  }
+  .panel {
+    padding: 10px 10px 6px;
+  }
+}
+
+/* Portrait tablets (e.g., 768x1024): scale logo, hero diorama & copy plaque to command the canvas */
+@media (min-width: 700px) and (min-height: 860px) {
+  .root {
+    --u: min(76vw, 41.5dvh, 500px);
+  }
+  .content {
+    padding:
+      max(24px, 2.6dvh, env(safe-area-inset-top))
+      max(24px, env(safe-area-inset-right))
+      max(24px, 2.6dvh, env(safe-area-inset-bottom))
+      max(24px, env(safe-area-inset-left));
+    gap: 14px;
+  }
+  .logo {
+    width: min(66vw, 460px);
+    height: clamp(92px, 11dvh, 134px);
+  }
+  .panel {
+    width: min(82vw, 600px);
+    border-image-width: 22px;
+    padding: 28px 34px 14px;
+    gap: 10px;
+  }
+  .title {
+    font-size: clamp(32px, 4.6vw, 40px);
+  }
+  .why {
+    max-width: 42ch;
+    font-size: 19.5px;
+    line-height: 1.3;
+  }
+  .back {
+    min-height: 48px;
+    font-size: 19.5px;
+    gap: 8px;
+  }
+  .backIcon {
+    width: 19px;
+    height: 19px;
+  }
+  .help {
+    max-width: 44ch;
+    font-size: 16.5px;
+    line-height: 1.24;
+    min-height: calc(2 * 1.24em);
+  }
+}
+
+/* Large portrait tablets (e.g., 1024x1366): full 560px hero phone + cinema-scale logo & plaque */
+@media (min-width: 960px) and (min-height: 1100px) {
+  .root {
+    --u: min(72vw, 41.5dvh, 560px);
+  }
+  .content {
+    padding:
+      max(32px, 2.8dvh, env(safe-area-inset-top))
+      max(32px, env(safe-area-inset-right))
+      max(32px, 2.8dvh, env(safe-area-inset-bottom))
+      max(32px, env(safe-area-inset-left));
+    gap: 18px;
+  }
+  .logo {
+    width: min(64vw, 580px);
+    height: clamp(128px, 11.5dvh, 165px);
+  }
+  .panel {
+    width: min(78vw, 720px);
+    border-image-width: 24px;
+    padding: 34px 44px 16px;
+    gap: 12px;
+  }
+  .title {
+    font-size: 44px;
+  }
+  .why {
+    max-width: 44ch;
+    font-size: 23px;
+    line-height: 1.32;
+  }
+  .back {
+    min-height: 54px;
+    font-size: 22.5px;
+    gap: 9px;
+  }
+  .backIcon {
+    width: 22px;
+    height: 22px;
+  }
+  .help {
+    max-width: 46ch;
+    font-size: 19px;
+    line-height: 1.24;
+    min-height: calc(2 * 1.24em);
+  }
+}
+
+/* ==========================================================================
+   Way Out: Heavy wrought-iron cell-door halves slamming open in landscape
+   ========================================================================== */
+.doors {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.door {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* 50.5% guarantees zero hairline crack at the center seam */
+  width: 50.5%;
+  background: var(--iron);
+  box-sizing: border-box;
+  border-top: 4px solid var(--ink);
+  border-bottom: 4px solid var(--ink);
+}
+.doorLeft {
+  left: 0;
+  border-right: 4px solid var(--ink);
+  box-shadow: inset -6px 0 0 var(--iron-lit);
+}
+.doorRight {
+  right: 0;
+  border-left: 4px solid var(--ink);
+  box-shadow: inset 6px 0 0 var(--iron-lit);
+}
+
+/* Vertical forged-iron prison ribs across each door leaf */
+.doorBars {
+  position: absolute;
+  inset: 0;
+  background: var(--door-ribs) repeat;
+}
+
+/* Horizontal riveted iron cross-beams */
+.doorBeam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(22px, 6.5dvh, 42px);
+  background: var(--iron-lit);
+  border-top: 3px solid var(--ink);
+  border-bottom: 3px solid var(--ink);
+  box-shadow: inset 0 3px 0 #4f416e, inset 0 -4px 0 var(--iron-deep);
+}
+.doorBeam::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--door-rivets) repeat-x center;
+}
+.beamTop { top: 10%; }
+.beamMid { top: 50%; margin-top: clamp(-21px, -3.25dvh, -11px); }
+.beamBot { bottom: 10%; }
+
+.lockLeft,
+.lockRight {
+  position: absolute;
+  top: 50%;
+  width: clamp(40px, 11dvh, 66px);
+  height: clamp(86px, 24dvh, 140px);
+  transform: translateY(-50%);
+  z-index: 3;
+}
+.lockLeft { right: -2px; }
+.lockRight { left: -2px; }
+
+/* Landscape leaving state: doors cover 100% at t=0, text fades in 115ms, doors slam open by 600ms */
+.root[data-leaving="true"] .backdrop,
+.root[data-leaving="true"] .logo,
+.root[data-leaving="true"] .stage {
+  display: none;
+}
+.root[data-leaving="true"] .content {
+  justify-content: center;
+  animation: contentFadeOut 115ms ease-out forwards;
+}
+.root[data-leaving="true"] .doors {
+  display: block;
+}
+.root[data-leaving="true"] .doorLeft {
+  animation: doorSlamLeft 600ms forwards;
+}
+.root[data-leaving="true"] .doorRight {
+  animation: doorSlamRight 600ms forwards;
+}
+
+/* ==========================================================================
+   Shared-timing keyframes: phoneTurn & worldLevel use identical stops/easings
+   so phone + world cancel to 0deg at every single frame.
+   Three distinct mechanical clunks with 138ms (2.3% of 6s) holds at -30 & -60.
+   ========================================================================== */
+@keyframes phoneTurn {
+  0%, 18%      { transform: rotate(0deg); animation-timing-function: ease-in; }
+  19.5%        { transform: rotate(2.5deg); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  22%          { transform: rotate(-31.8deg); animation-timing-function: ease-out; }
+  23.2%, 25.5% { transform: rotate(-30deg); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  28%          { transform: rotate(-61.8deg); animation-timing-function: ease-out; }
+  29.2%, 31.5% { transform: rotate(-60deg); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  34%          { transform: rotate(-92.2deg); animation-timing-function: ease-out; }
+  35.5%, 84%   { transform: rotate(-90deg); animation-timing-function: ease-in; }
+  85.5%        { transform: rotate(-91.5deg); animation-timing-function: cubic-bezier(0.45, 0.05, 0.65, 0.95); }
+  94.5%        { transform: rotate(1.5deg); animation-timing-function: ease-out; }
+  96.5%, 100%  { transform: rotate(0deg); }
+}
+
+@keyframes worldLevel {
+  0%, 18%      { transform: rotate(0deg); animation-timing-function: ease-in; }
+  19.5%        { transform: rotate(-2.5deg); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  22%          { transform: rotate(31.8deg); animation-timing-function: ease-out; }
+  23.2%, 25.5% { transform: rotate(30deg); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  28%          { transform: rotate(61.8deg); animation-timing-function: ease-out; }
+  29.2%, 31.5% { transform: rotate(60deg); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  34%          { transform: rotate(92.2deg); animation-timing-function: ease-out; }
+  35.5%, 84%   { transform: rotate(90deg); animation-timing-function: ease-in; }
+  85.5%        { transform: rotate(91.5deg); animation-timing-function: cubic-bezier(0.45, 0.05, 0.65, 0.95); }
+  94.5%        { transform: rotate(-1.5deg); animation-timing-function: ease-out; }
+  96.5%, 100%  { transform: rotate(0deg); }
+}
+
+/* Ratcheting pulley wheel turns in 3 distinct mechanical notches with matching 138ms holds */
+@keyframes pulleyTurn {
+  0%, 18%      { transform: rotate(0deg); animation-timing-function: ease-in; }
+  19.5%        { transform: rotate(-10deg); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  22%          { transform: rotate(66deg); animation-timing-function: ease-out; }
+  23.2%, 25.5% { transform: rotate(60deg); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  28%          { transform: rotate(126deg); animation-timing-function: ease-out; }
+  29.2%, 31.5% { transform: rotate(120deg); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1); }
+  34%          { transform: rotate(186deg); animation-timing-function: ease-out; }
+  35.5%, 84%   { transform: rotate(180deg); animation-timing-function: cubic-bezier(0.45, 0.05, 0.65, 0.95); }
+  95%, 100%    { transform: rotate(0deg); }
+}
+
+/* Haul chain snaps taut from slack curve (scaleY 1) and pulses tight on each clunk */
+@keyframes chainTaut {
+  0%, 15%      { transform: scaleY(1); }
+  18%          { transform: scaleY(0.26); }
+  19.5%        { transform: scaleY(0.2); }
+  22%          { transform: scaleY(0.32); }
+  23.2%, 25.5% { transform: scaleY(0.22); }
+  28%          { transform: scaleY(0.32); }
+  29.2%, 31.5% { transform: scaleY(0.22); }
+  34%, 83%     { transform: scaleY(0.22); }
+  91%, 100%    { transform: scaleY(1); }
+}
+
+/* Clockwork lever cranks left -> right across the 3 notches and flips lamp red -> green */
+@keyframes leverCrank {
+  0%         { background-position: 0% 0%; }
+  15.5%      { background-position: 33.3333% 0%; }
+  19.5%      { background-position: 66.6667% 0%; }
+  25.5%      { background-position: 100% 0%; }
+  29.5%      { background-position: 0% 100%; }
+  32.5%      { background-position: 33.3333% 100%; }
+  35%        { background-position: 100% 100%; }
+  83.5%      { background-position: 0% 100%; }
+  88%        { background-position: 66.6667% 0%; }
+  92.5%, 100% { background-position: 0% 0%; }
+}
+
+/* Crisp anime dust puffs popping off the ratchet wheel on Clunk 1 (22%), Clunk 2 (28%) & Clunk 3 (34%) */
+@keyframes dustOne {
+  0%, 21.2% { opacity: 0; transform: translate(-18%, 0%) scale(0.4); }
+  22.5%     { opacity: 0.96; transform: translate(-52%, 10%) scale(1.05); }
+  28.5%     { opacity: 0.55; transform: translate(-76%, 32%) scale(1.18); }
+  31.5%     { opacity: 0; transform: translate(-92%, 48%) scale(0.85); }
+  100%      { opacity: 0; }
+}
+@keyframes dustTwo {
+  0%, 27.2% { opacity: 0; transform: translate(18%, 0%) scale(0.4); }
+  28.5%     { opacity: 0.96; transform: translate(52%, 12%) scale(1.08); }
+  34.5%     { opacity: 0.55; transform: translate(78%, 34%) scale(1.2); }
+  37.5%     { opacity: 0; transform: translate(94%, 50%) scale(0.85); }
+  100%      { opacity: 0; }
+}
+@keyframes dustThree {
+  0%, 33.2% { opacity: 0; transform: translate(0%, 4%) scale(0.42); }
+  34.5%     { opacity: 0.98; transform: translate(-12%, 22%) scale(1.14); }
+  40.5%     { opacity: 0.55; transform: translate(-22%, 46%) scale(1.26); }
+  43.5%     { opacity: 0; transform: translate(-28%, 62%) scale(0.88); }
+  100%      { opacity: 0; }
+}
+
+/* Curved CCW direction cue: visible while upright & turning, hides while wide */
+@keyframes arrowCue {
+  0%        { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+  9%        { opacity: 1; transform: translate(-3px, 4px) rotate(-5deg); }
+  18%       { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+  31%       { opacity: 0.9; transform: translate(-4px, 5px) rotate(-6deg); }
+  36%, 91%  { opacity: 0; transform: translate(-6px, 8px) rotate(-8deg); }
+  95.5%, 100% { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+}
+
+/* Hallway stands still while cramped, scrolls 2 seamless cropped corridor bays (-2w / 3.06w) during wide run */
+@keyframes hallScroll {
+  0%, 35.5% { transform: translateX(0%); animation-timing-function: cubic-bezier(0.22, 0, 0.85, 1); }
+  84%       { transform: translateX(-65.3595%); }
+  100%      { transform: translateX(-65.3595%); }
+}
+
+/* Luffy 12-frame run cycle (4 cols x 3 rows, atomic step-end) */
+@keyframes luffyRun {
+  0%            { background-position: 0% 0%; }
+  8.333%        { background-position: 33.3333% 0%; }
+  16.667%       { background-position: 66.6667% 0%; }
+  25%           { background-position: 100% 0%; }
+  33.333%       { background-position: 0% 50%; }
+  41.667%       { background-position: 33.3333% 50%; }
+  50%           { background-position: 66.6667% 50%; }
+  58.333%       { background-position: 100% 50%; }
+  66.667%       { background-position: 0% 100%; }
+  75%           { background-position: 33.3333% 100%; }
+  83.333%       { background-position: 66.6667% 100%; }
+  91.667%, 100% { background-position: 100% 100%; }
+}
+
+/* Confident forward surge once corridor opens */
+@keyframes luffyStride {
+  0%, 34.5% { transform: translateX(0%); }
+  42%, 82%  { transform: translateX(8%); }
+  86%, 100% { transform: translateX(0%); }
+}
+
+/* Iron cell bars rattle on notches 1 & 2, haul straight up on notch 3, slam back down on reset */
+@keyframes barsLift {
+  0%, 21.5%    { transform: translateY(0%); }
+  22.5%        { transform: translateY(-2.5%); }
+  23.5%, 27.5% { transform: translateY(0%); }
+  28.5%        { transform: translateY(-3%); }
+  29.5%, 34%   { transform: translateY(0%); animation-timing-function: cubic-bezier(0.22, 0.9, 0.35, 1); }
+  40.5%, 82.5% { transform: translateY(-88%); animation-timing-function: cubic-bezier(0.7, 0, 0.9, 0.4); }
+  85.5%        { transform: translateY(1.5%); animation-timing-function: ease-out; }
+  87%, 100%    { transform: translateY(0%); }
+}
+
+/* Way-out keyframes (finish at 600ms <= 620ms) */
+@keyframes contentFadeOut {
+  0%   { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes doorSlamLeft {
+  0%, 14% { transform: translateX(0%); opacity: 1; animation-timing-function: cubic-bezier(0.45, 0, 0.18, 1); }
+  92%     { transform: translateX(-106%); opacity: 1; }
+  100%    { transform: translateX(-106%); opacity: 0; }
+}
+
+@keyframes doorSlamRight {
+  0%, 14% { transform: translateX(0%); opacity: 1; animation-timing-function: cubic-bezier(0.45, 0, 0.18, 1); }
+  92%     { transform: translateX(106%); opacity: 1; }
+  100%    { transform: translateX(106%); opacity: 0; }
+}
+
+@keyframes reducedFadeOut {
+  0%   { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ==========================================================================
+   Reduced Motion: static sideways phone + upright ghost + arrow; short fade out
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .phone,
+  .world,
+  .pulleyWheel,
+  .haulChain,
+  .lever,
+  .dust,
+  .arrow,
+  .hallTrack,
+  .luffyWrap,
+  .luffy,
+  .bars {
+    animation: none;
+  }
+  .ghost {
+    display: block;
+  }
+  .phone {
+    transform: rotate(-90deg);
+  }
+  .world {
+    transform: rotate(90deg);
+  }
+  .haulChain {
+    transform: scaleY(0.22);
+  }
+  .lever {
+    background-position: 100% 100%;
+  }
+  .bars {
+    opacity: 0;
+    transform: translateY(-88%);
+  }
+  .arrow {
+    opacity: 1;
+  }
+  .root[data-leaving="true"] {
+    animation: reducedFadeOut 260ms ease-out forwards;
+  }
+  .root[data-leaving="true"] .doorLeft,
+  .root[data-leaving="true"] .doorRight {
+    animation: none;
+  }
+}

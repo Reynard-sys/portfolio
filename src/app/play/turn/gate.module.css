@@ -1,0 +1,34 @@
+/* The media query repeats UPRIGHT in turn.ts. It is written here too so that the very first paint,
+   before any script runs, is already the rotate screen and never a flash of the game. */
+.game { display: contents; }
+:global(html):has(.gate[open]) { overflow: hidden; overscroll-behavior-y: none; }
+.gate {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: none;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+  color: inherit;
+  background: none;
+}
+.gate::backdrop { background: none; }
+.gate[data-leaving="true"] { display: block; pointer-events: none; }
+@media (orientation: portrait) and (pointer: coarse), (orientation: portrait) and (max-width: 700px) {
+  .gate { display: block; }
+  /* Hidden, not removed: the run underneath keeps its place. */
+  .game > *, .game dialog { visibility: hidden !important; }
+  .game *, .game *::before, .game *::after { animation-play-state: paused !important; }
+}

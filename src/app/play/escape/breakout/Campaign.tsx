@@ -39,6 +39,7 @@ import { captives, crests, fruitFrames, floorNumber, floors, SOAR_CHARGE, world,
 import type { BossId } from "../bosses";
 import { readGamepads, rumble } from "../gamepad";
 import { soundBank } from "../sound";
+import { afterLandscapeTime, onTurn, upright } from "../../turn/turn";
 import { ambience } from "./score";
 import { combatAudio, voices, type Play } from "./voices";
 import {
@@ -436,10 +437,7 @@ function KeyList({ options }: { options: GameOptions }) {
 function BoonCard({ id, pad, options, close }: { id: string; pad: 0 | 1 | 2; options: GameOptions; close: () => void }) {
   const [ready, setReady] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const wait = setTimeout(() => setReady(true), 650);
-    return () => clearTimeout(wait);
-  }, []);
+  useEffect(() => afterLandscapeTime(650, () => setReady(true)), []);
   useEffect(() => {
     if (ready) button.current?.focus();
   }, [ready]);
@@ -1453,7 +1451,7 @@ export default function Campaign() {
     redraw.current?.();
   }
   function uiSound(name: "ui:tick" | "ui:confirm" | "ui:equip", crest?: Crest) {
-    if (silent.current || !voicePlay.current) return;
+    if (upright() || silent.current || !voicePlay.current) return;
     voicePlay.current(name, crest ? { crest } : undefined);
   }
   function syncSteerDom() {
@@ -1467,6 +1465,11 @@ export default function Campaign() {
     touchPad.current.clear();
     taleTouch.current = false;
     syncSteerDom();
+  }
+  // A turn or tab switch can leave Safari waiting for another user gesture.
+  function resumeAudio() {
+    const ctx = audio.current;
+    if (ctx && ctx.state !== "running" && !silent.current && !document.hidden && !upright()) void ctx.resume();
   }
   function show(next: Screen) {
     const from = current.current;
@@ -1485,7 +1488,7 @@ export default function Campaign() {
     if (next === "play" && from === "boon") game.current?.closeBoon();
     if (next === "play") {
       lastHudKey.current = "";
-      if (!silent.current && audio.current?.state === "suspended") void audio.current.resume();
+      resumeAudio();
     }
     music();
   }
@@ -1524,6 +1527,7 @@ export default function Campaign() {
     });
   }
   function playSound() {
+    if (upright()) return;
     try {
       if (!audio.current) {
         const ctx = new AudioContext();
@@ -1561,6 +1565,7 @@ export default function Campaign() {
     } catch {}
   }
   function start(save?: Save | null) {
+    if (upright()) return;
     playSound();
     const g = new Run(save);
     g.setAssist(optionsRef.current.assist);
@@ -1686,7 +1691,7 @@ export default function Campaign() {
     updateReduce();
     reduce.addEventListener("change", updateReduce);
     const small = window.matchMedia("(pointer: coarse), (max-width: 760px)");
-    const updateLayout = () => setCompact(small.matches);
+    const updateLayout = () => { if (!upright()) setCompact(small.matches); };
     updateLayout();
     small.addEventListener("change", updateLayout);
     const keys = down.current,
@@ -1733,7 +1738,8 @@ export default function Campaign() {
         if (code === "Escape") keys.delete("jump");
         return;
       }
-      if (ev.metaKey || ev.altKey || ev.ctrlKey) return;
+      if (upright() || ev.metaKey || ev.altKey || ev.ctrlKey) return;
+      resumeAudio();
       // Capture key press while remapping before any menu or pause shortcut runs
       if (listeningRef.current?.kind === "key") {
         ev.preventDefault();
@@ -1803,8 +1809,12 @@ export default function Campaign() {
       frame = 0,
       stamp = 0,
       request = 0;
+    function livePlay() {
+      const g = game.current;
+      return current.current === "play" && !g?.tale && !g?.dying && !(upright() && (g?.ending || g?.claiming));
+    }
     function blur() {
-      if (current.current === "play" && !game.current?.tale && !game.current?.dying) back();
+      if (livePlay()) back();
       keys.clear();
       pressed.clear();
       clearTouch();
@@ -1814,7 +1824,7 @@ export default function Campaign() {
       scale.resetWindow();
     }
     function visibility() {
-      if (document.hidden) {
+      if (document.hidden || upright()) {
         if (request) (cancelAnimationFrame(request), (request = 0));
         last = 0;
         acc = 0;
@@ -1825,7 +1835,7 @@ export default function Campaign() {
         combat.current?.silenceLoops();
         score.current?.({ biome: game.current?.zone.biome ?? "dock", danger: 0, playing: false });
         void audio.current?.suspend();
-        if (current.current === "play" && !game.current?.tale && !game.current?.dying) show("chart");
+        if (livePlay()) show("chart");
       } else {
         last = 0;
         acc = 0;
@@ -1836,12 +1846,28 @@ export default function Campaign() {
         if (!request) request = requestAnimationFrame(loop);
       }
     }
+    let waitForPad = false;
+    function turn(up: boolean) {
+      if (up) {
+        waitForPad = true;
+        tracker.poll([], optionsRef.current.pad);
+        if (game.current) game.current.pending = {};
+        for (const pad of readGamepads()) {
+          void (pad as Gamepad | null)?.vibrationActuator?.reset?.().catch(() => {});
+        }
+      } else {
+        updateLayout();
+        redraw.current?.();
+      }
+      visibility();
+    }
+    const stop = onTurn(turn);
     window.addEventListener("keydown", key);
     window.addEventListener("keyup", key);
     window.addEventListener("blur", blur);
     document.addEventListener("visibilitychange", visibility);
     function loop(ms: number) {
-      if (document.hidden) {
+      if (document.hidden || upright()) {
         request = 0;
         last = 0;
         acc = 0;
@@ -1849,7 +1875,12 @@ export default function Campaign() {
       }
       request = requestAnimationFrame(loop);
       const opts = optionsRef.current;
-      const poll = tracker.poll(readGamepads(), opts.pad);
+      let poll = tracker.poll(readGamepads(), opts.pad);
+      // Reconnect only once the stick and buttons have been released.
+      if (waitForPad) {
+        waitForPad = poll.hasActivity;
+        if (waitForPad) poll = tracker.poll([], opts.pad);
+      }
       if (poll.hasActivity) setGamepad(true);
       // Capture gamepad button press while remapping
       if (listeningRef.current?.kind === "pad") {
@@ -1979,12 +2010,14 @@ export default function Campaign() {
     }
     // A paused room still has to fit the window it is shown in
     redraw.current = () => {
-      if (current.current !== "play" && game.current) paint(game.current, 0);
+      if (!upright() && current.current !== "play" && game.current) paint(game.current, 0);
     };
     const watcher = new ResizeObserver(() => redraw.current?.());
     watcher.observe(surface);
-    request = requestAnimationFrame(loop);
+    if (upright()) turn(true);
+    else request = requestAnimationFrame(loop);
     return () => {
+      stop();
       cancelAnimationFrame(request);
       watcher.disconnect();
       window.removeEventListener("keydown", key);
@@ -2029,6 +2062,7 @@ export default function Campaign() {
       id="main-content"
       ref={root}
       className={s.root}
+      onPointerUpCapture={resumeAudio}
       data-title={title}
       data-reduce={reduceActive || undefined}
       data-cinema={Boolean(g?.tale && g.tale.scene.kind !== "mark")}

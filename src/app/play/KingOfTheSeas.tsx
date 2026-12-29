@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { ArrowLeft, BookOpen, CalendarDays, CirclePlay, Download, Flag, Moon, ShipWheel, Sun, Trophy } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
+import { onTurn, upright } from "./turn/turn";
 import { downloadPoster } from "./poster";
 import { isleById } from "./king/sim/map";
 import { SHIPS } from "./king/sim/story";
@@ -44,10 +45,18 @@ export default function KingOfTheSeas() {
       const date = today();
       setShelf({ date, voyage: loadVoyage(""), daily: loadVoyage(date), best: best(), bestDaily: best(date) });
     };
-    look();
-    const timer = setInterval(look, 30000);
-    const idle = setTimeout(() => void load(), 900);
-    return () => { clearInterval(timer); clearTimeout(idle); };
+    let timer = 0, idle = 0;
+    const turn = (up: boolean) => {
+      clearInterval(timer);
+      clearTimeout(idle);
+      if (up) return;
+      look();
+      timer = window.setInterval(look, 30000);
+      idle = window.setTimeout(() => void load(), 900);
+    };
+    turn(upright());
+    const stop = onTurn(turn);
+    return () => { stop(); turn(true); };
   }, [run]);
 
   function begin(daily: string, save?: Save | null, difficulty = level, boat = ship) {

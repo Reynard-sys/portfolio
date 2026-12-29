@@ -1,8 +1,9 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CircleHelp, Pause, Play, RotateCcw, Volume2, VolumeX, LogOut } from "lucide-react";
+import { onTurn, upright } from "../turn/turn";
 import { entry, type Trial } from "./bouts/roster";
-import type { BoutOptions } from "./core/bout";
+import { idlePad, type BoutOptions } from "./core/bout";
 import type { Temper } from "./core/mind";
 import { cast } from "./core/cast";
 import { Hands } from "./core/input";
@@ -31,6 +32,19 @@ export type Match = {
 };
 const muteKey = "arcade:davy:muted";
 
+// Hands.clear releases local controls. A physical pad can still be held through the turn.
+class ArenaHands extends Hands {
+  private waiting = false;
+  checkPad() {
+    const pad = navigator.getGamepads?.().find((g) => g?.connected);
+    this.waiting = !!pad && (pad.buttons.some((b) => b.pressed) || Math.hypot(pad.axes[0] ?? 0, pad.axes[1] ?? 0) > 0.25);
+  }
+  read() {
+    if (this.waiting) this.checkPad();
+    return this.waiting ? idlePad() : super.read();
+  }
+}
+
 type Props = {
   match: Match;
   done: (won: boolean, reason: string) => void;
@@ -53,6 +67,10 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     hands = useRef<Hands | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [paused, setPaused] = useState(false);
+  const [up, setUp] = useState(false);
+  const refit = useRef<(() => void) | null>(null);
+  const stickId = useRef<number | null>(null);
+  const home = useRef({ x: 0, y: 0, dx: 0, dy: 0 });
   const [lesson, setLesson] = useState(false);
   const [muted, setMuted] = useState(false);
   const [touch, setTouch] = useState(false);
@@ -66,11 +84,14 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
   finish.current = done;
 
   const hold = useCallback((on: boolean) => {
+    if (!on && upright()) return;
     setPaused(on);
     if (!on) setLesson(false);
     runner.current?.pause(on);
     if (on) sound.stopBand();
     else {
+      refit.current?.();
+      refit.current = null;
       sound.wake();
       if (!entry(match.trial).quiet) sound.startBand(entry(match.trial).stat - 2);
     }
@@ -96,7 +117,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     loadSettings();
     const stage = new Stage(surface, calm || !settings.shake);
     delete surface.dataset.timing;
-    const mine = (hands.current = new Hands(window));
+    const mine = (hands.current = new ArenaHands(window));
     const label = (d: "keys" | "touch" | "pad") => (stage.names = d === "keys" ? { a: "J", b: "K" } : d === "pad" ? { a: "A", b: "B" } : { a: "Red", b: "Blue" });
     label(matchMedia("(pointer: coarse)").matches ? "touch" : "keys");
     mine.onDevice = (d) => {
@@ -104,6 +125,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
       setTouch(d === "touch");
     };
     const fit = () => {
+      if (upright()) return;
       const box = holder.getBoundingClientRect(),
         tall = box.height > box.width,
         // Sideways phones: thumbs cover the lower corners, so the action stays between them.
@@ -128,6 +150,11 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
         else margins.right = box.right - rect.left;
       }
       stage.bottomControls = margins;
+      // A paused runner won't repaint a cleared canvas. Defer a size change to resume.
+      if (runner.current?.paused) {
+        refit.current = stage.w === box.width && stage.h === box.height ? null : fit;
+        return;
+      }
       stage.resize(box.width, box.height, Math.min(devicePixelRatio || 1, 2));
     };
     const watch = new ResizeObserver(fit);
@@ -139,8 +166,39 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     const swap = new MutationObserver(fit);
     swap.observe(holder, { attributes: true, attributeFilter: ["data-swap"] });
     const hide = () => {
-      if (document.hidden && runner.current && !runner.current.paused) hold(true);
+      if (document.hidden && !upright() && runner.current && !runner.current.paused) hold(true);
     };
+    const start = (run: Runner) => {
+      if (upright()) return;
+      setState("ready");
+      if (!run.paused) {
+        sound.wake();
+        if (!info.quiet && !run.bout.verdict) sound.startBand(info.stat - 2);
+      }
+      // Loading can finish between the viewport changing and its notification.
+      run.stop();
+      run.start();
+    };
+    const stop = onTurn((up) => {
+      setUp(up);
+      const run = runner.current;
+      if (!up) {
+        mine.checkPad();
+        fit();
+        if (run) start(run);
+        return;
+      }
+      // Stop the count and the closing beat in place. Only a live duel needs the menu.
+      run?.stop();
+      if (run?.bout.live && !run.bout.verdict && !run.paused) hold(true);
+      mine.clear();
+      const zone = deck.current?.querySelector<HTMLElement>("." + s.zone);
+      if (stickId.current !== null && zone?.hasPointerCapture(stickId.current)) zone.releasePointerCapture(stickId.current);
+      stickId.current = null;
+      home.current = { x: 0, y: 0, dx: 0, dy: 0 };
+      for (const key of ["--x", "--y", "--dx", "--dy"]) zone?.style.removeProperty(key);
+      for (const button of holder.querySelectorAll<HTMLElement>("[data-down=true]")) button.dataset.down = "false";
+    });
     document.addEventListener("visibilitychange", hide);
     setState("loading");
     Promise.all([
@@ -158,13 +216,10 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
         hud: (h, score) => draw(h, score),
         done: (won, reason) => finish.current(won, reason),
       }, second, match.quick));
-      mine.onPause = () => hold(!run.paused);
-      setState("ready");
-      sound.wake();
+      mine.onPause = () => { if (!upright()) hold(!run.paused); };
       sound.heat = 0.2;
-      if (!info.quiet) sound.startBand(info.stat - 2);
       cast.warm(stage.pen, [match.player, match.rival]);
-      run.start();
+      start(run);
       if (process.env.NODE_ENV !== "production") Object.assign(window, { davy: { bout, scene, stage, run } });
     }, () => live && setState("failed"));
 
@@ -218,9 +273,11 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     }
     return () => {
       live = false;
+      stop();
       runner.current?.stop();
       runner.current = null;
       mine.dispose();
+      refit.current = null;
       watch.disconnect();
       swap.disconnect();
       document.removeEventListener("visibilitychange", hide);
@@ -230,6 +287,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
 
   const button = (which: "a" | "b") => ({
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (upright()) return;
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
       e.currentTarget.dataset.down = "true";
@@ -237,20 +295,23 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
       hands.current?.press(which, true);
     },
     onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.currentTarget.dataset.down !== "true") return;
       e.currentTarget.dataset.down = "false";
       hands.current?.press(which, false);
     },
     onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.currentTarget.dataset.down !== "true") return;
       e.currentTarget.dataset.down = "false";
       hands.current?.press(which, false);
     },
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
     tabIndex: -1,
   });
-  const home = useRef({ x: 0, y: 0, dx: 0, dy: 0 });
   const stick = {
     onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (upright()) return;
       e.preventDefault();
+      stickId.current = e.pointerId;
       e.currentTarget.setPointerCapture(e.pointerId);
       sound.wake();
       // The stick comes to the thumb, not the thumb to the stick.
@@ -268,7 +329,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
       steer(e);
     },
     onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) steer(e);
+      if (stickId.current === e.pointerId && !upright() && e.currentTarget.hasPointerCapture(e.pointerId)) steer(e);
     },
     onPointerUp: rest,
     onPointerCancel: rest,
@@ -289,6 +350,8 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     e.currentTarget.style.setProperty("--y", String(y));
   }
   function rest(e: React.PointerEvent<HTMLDivElement>) {
+    if (stickId.current !== e.pointerId) return;
+    stickId.current = null;
     if (hands.current) Object.assign(hands.current.touch, { x: 0, y: 0 });
     e.currentTarget.style.setProperty("--x", "0");
     e.currentTarget.style.setProperty("--y", "0");
@@ -306,7 +369,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
     <div className={s.arena} ref={root} data-touch={touch} data-swap={options.swap} data-state={state}>
       <canvas ref={canvas} role="img"
         onPointerDown={(e) => {
-          if (e.button !== 0 || e.currentTarget.dataset.timing !== "true" || paused) return;
+          if (upright() || e.button !== 0 || e.currentTarget.dataset.timing !== "true" || paused) return;
           e.preventDefault();
           e.currentTarget.setPointerCapture(e.pointerId);
           sound.wake();
@@ -380,7 +443,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
           </dl>
           <div className={s.options}>
             <label>Music <input type="range" min={0} max={1} step={0.1} value={options.music} onChange={(e) => change({ music: Number(e.target.value) })} /></label>
-            <label>Effects <input type="range" min={0} max={1} step={0.1} value={options.effects} onChange={(e) => change({ effects: Number(e.target.value) })} onPointerUp={() => sound.play("hit", 0.6)} /></label>
+            <label>Effects <input type="range" min={0} max={1} step={0.1} value={options.effects} onChange={(e) => change({ effects: Number(e.target.value) })} onPointerUp={() => { if (!upright()) { sound.wake(); sound.play("hit", 0.6); } }} /></label>
             <label>Speed <select value={options.speed} onChange={(e) => change({ speed: Number(e.target.value) })}>{speeds.map((v) => <option key={v} value={v}>{Math.round(v * 100)}%</option>)}</select></label>
             <label>Shake and flashes <input type="checkbox" checked={options.shake} onChange={(e) => { change({ shake: e.target.checked }); runner.current?.calm(!e.target.checked); }} /></label>
             {touch && <label>Left-handed <input type="checkbox" checked={options.swap} onChange={(e) => change({ swap: e.target.checked })} /></label>}
@@ -393,7 +456,7 @@ export default function Arena({ match, done, quit, quitLabel, pilot }: Props) {
          </div>
         </div>
       )}
-      {paused && lesson && <Lesson trial={match.trial} player={match.player} rival={match.rival} go={() => setLesson(false)} label="Back" />}
+      {paused && lesson && !up && <Lesson trial={match.trial} player={match.player} rival={match.rival} go={() => setLesson(false)} label="Back" />}
     </div>
   );
 }

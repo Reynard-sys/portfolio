@@ -21,7 +21,7 @@ export class Sound {
   wake() {
     if (this.ctx) {
       if (this.paused) return;
-      if (this.ctx.state === "suspended") void this.ctx.resume();
+      if (this.ctx.state !== "running") void this.ctx.resume();
       // Phones only let a track start from a touch, so both are opened on the first one
       if (this.music && !this.primed && navigator.userActivation?.isActive !== false) {
         this.primed = true;
