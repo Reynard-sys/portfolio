@@ -1,24 +1,39 @@
 import { loaded, type Pen } from "./cel";
 import type { Escape } from "./engine";
 import { heroCels } from "./heroCels";
+import { sharpest } from "./breakout/sheets";
 
 type Sheet = keyof typeof heroCels;
 const sheets = Object.keys(heroCels) as Sheet[];
 
-export function loadHero(form: "straw-hat" | "gear-five") {
-  return sheets.map((name, i) => {
+const halfable = new WeakSet<HTMLImageElement>();
+const formOf = new WeakMap<HTMLImageElement, Form>();
+const heroSets: Partial<Record<Form, HTMLImageElement[]>> = {};
+
+export function loadHero(f: "straw-hat" | "gear-five") {
+  // Coming back to the page wears the same drawings again
+  const had = heroSets[f];
+  if (had) return had;
+  const imgs = sheets.map((name, i) => {
     const image = new Image();
     image.decoding = "async";
-    image.src = `/arcade/escape/${form}/${name}.webp`;
+    image.src = `/arcade/escape/${f}/${name}.webp`;
+    formOf.set(image, f);
+    // kick and vertical are sampled directly at 1x by limbs.ts; all other sheets go through paintCel/paintTorso.
+    if (name !== "kick" && name !== "vertical") halfable.add(image);
     if (typeof image.decode === "function") {
       // One sheet at a time, behind the title, so no pose costs a frame the first time it is struck
-      image.decode().then(() => setTimeout(() => steady(image), 60 * i)).catch(() => {});
+      image.decode().then(() => setTimeout(() => { if (!formChosen || form === f) steady(image); }, 60 * i)).catch(() => {});
     }
     return image;
   });
+  heroSets[f] = imgs;
+  return imgs;
 }
 
-const plates = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+const plates = new Map<HTMLImageElement, HTMLCanvasElement>();
+const plateScale = new WeakMap<HTMLCanvasElement, number>();
+let warmScratch: HTMLCanvasElement | null = null;
 /**
  * A decoded copy of a sheet that the browser will not throw away. A compressed picture can be
  * decoded again on first use, which showed up as a 30 to 60 ms frame for every new move.
@@ -26,17 +41,24 @@ const plates = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 export function steady(image: HTMLImageElement): HTMLImageElement | HTMLCanvasElement {
   let plate = plates.get(image);
   if (plate || !loaded(image) || typeof document === "undefined") return plate ?? image;
+  // Half size holds two pixels to the unit. A sharper display gets the whole drawing
+  const scale = halfable.has(image) && ((typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) || sharpest() <= 2.1) ? 0.5 : 1;
   plate = document.createElement("canvas");
-  plate.width = image.naturalWidth;
-  plate.height = image.naturalHeight;
+  plate.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  plate.height = Math.max(1, Math.round(image.naturalHeight * scale));
   const g = plate.getContext("2d");
   if (!g) return image;
-  g.drawImage(image, 0, 0);
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(image, 0, 0, plate.width, plate.height);
   // One draw at playing size settles the smaller copies the graphics card keeps
-  const warm = document.createElement("canvas");
-  warm.width = warm.height = 160;
-  warm.getContext("2d")?.drawImage(plate, 0, 0, 380, 340, 0, 0, 90, 80);
+  if (!warmScratch) {
+    warmScratch = document.createElement("canvas");
+    warmScratch.width = warmScratch.height = 160;
+  }
+  warmScratch.getContext("2d")?.drawImage(plate, 0, 0, Math.min(380 * scale, plate.width), Math.min(340 * scale, plate.height), 0, 0, 90, 80);
   plates.set(image, plate);
+  if (scale < 1) plateScale.set(plate, scale);
   return plate;
 }
 
@@ -47,6 +69,10 @@ export function steady(image: HTMLImageElement): HTMLImageElement | HTMLCanvasEl
 const halfMipCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 function getHeroSource(image: HTMLImageElement, lowPower: boolean): { src: HTMLImageElement | HTMLCanvasElement; scale: number } {
   if (!lowPower || !loaded(image) || typeof document === "undefined") return { src: image, scale: 1 };
+  if (halfable.has(image)) {
+    const p = steady(image);
+    return { src: p, scale: plateScale.get(p as HTMLCanvasElement) ?? 1 };
+  }
   let mip = halfMipCache.get(image);
   if (!mip) {
     mip = document.createElement("canvas");
@@ -223,14 +249,90 @@ const armCuts = {
     [157, 354, 61], [109, 271, 61], [94, 211, 61], [93, 241, 61]],
 };
 
+/** Where a thrown arm begins in each stretch drawing, with its upper and lower edge there: at the cuff of the coat, or at the shoulder of the vest. */
+const sleeves = {
+  "gear-five": {
+    reach: [[204, 102, 119], [264, 102, 120], [181, 99, 116], [199, 82, 99], [183, 92, 110], [244, 94, 113], [175, 96, 115], [188, 85, 105]],
+    rush: [[236, 101, 114], [225, 103, 117], [205, 103, 117], [202, 103, 118], [237, 100, 113], [197, 100, 114], [201, 99, 114], [217, 98, 112]],
+  },
+  "straw-hat": {
+    reach: [[163, 98, 121], [221, 98, 117], [132, 94, 114], [142, 83, 102], [167, 95, 116], [227, 93, 111], [121, 93, 114], [130, 90, 108]],
+    rush: [[189, 99, 117], [183, 99, 116], [144, 100, 119], [166, 100, 118], [180, 98, 117], [140, 96, 114], [130, 98, 117], [173, 97, 115]],
+  },
+} as const;
+export type Form = keyof typeof sleeves;
+let form: Form = "gear-five";
+let formChosen = false;
+/** Which of the two Luffys is on screen. Everything measured off a drawing asks this. */
+export const wear = (f: Form) => {
+  const switched = !formChosen || form !== f;
+  formChosen = true;
+  form = f;
+  if (!switched) return;
+  for (const [img, plate] of plates) {
+    const owner = formOf.get(img) ?? (img.src.includes("/gear-five/") ? "gear-five" : "straw-hat");
+    if (owner !== f) {
+      plate.width = plate.height = 0;
+      plates.delete(img);
+    }
+  }
+  heroSets[f]?.forEach((img, i) => {
+    if (loaded(img) && !plates.has(img)) setTimeout(() => { if (form === f) steady(img); }, 40 * i);
+  });
+};
+export const worn = () => form;
+export type Stretch = { sheet: "reach" | "rush"; index: number; height: number; lift: number };
+/** Where his arm leaves the sleeve, in the pen of his own feet, and half as thick as it is there. */
+export function cuffOf({ sheet, index, height, lift }: Stretch) {
+  const k = height / heroCels[sheet][index][3], [hip] = armCuts[sheet][index], [cuff, a, b] = sleeves[form][sheet][index];
+  return { x: (cuff - hip) * k, y: ((a + b) / 2) * k - height - lift, half: ((b - a) / 2) * k };
+}
+/** The open end of the Gear 5 sleeve, top to bottom, just outside its ink. It is slanted, and the arm comes out from under it. */
+const mouths = {
+  reach: [[[209, 89], [215, 96], [223, 102], [219, 109], [215, 116], [214, 122], [181, 129]], [[256, 91], [261, 97], [281, 104], [278, 111], [275, 117], [272, 123]], [[161, 93], [198, 100], [196, 106], [192, 112], [188, 119]], [[217, 82], [214, 89], [210, 96], [206, 102], [233, 109]], [[193, 73], [200, 81], [205, 89], [200, 97], [194, 106], [185, 114], [176, 122]], [[247, 79], [250, 86], [264, 94], [259, 101], [255, 108], [249, 116], [224, 123]], [[154, 89], [196, 96], [191, 103], [186, 110], [185, 117], [151, 124]], [[166, 69], [210, 84], [206, 91], [202, 98], [167, 106], [231, 113]]],
+  rush: [[[254, 101], [250, 107], [245, 112], [245, 118]], [[214, 91], [244, 103], [239, 109], [234, 114], [234, 120]], [[229, 102], [221, 108], [215, 114], [216, 120]], [[224, 103], [217, 109], [210, 115], [208, 121], [190, 127]], [[256, 100], [251, 106], [244, 111], [244, 117]], [[216, 101], [212, 107], [206, 112], [206, 118]], [[227, 101], [222, 107], [215, 114]], [[193, 93], [235, 99], [231, 105], [225, 110], [222, 116]]],
+} as const;
+/** Everything of him but the arm he is throwing. What replaces the arm starts at `cuffOf`. */
+export function paintTorso(c: Pen, src: HTMLImageElement | HTMLCanvasElement, { sheet, index, height, lift }: Stretch) {
+  const [x, y, , h] = heroCels[sheet][index], [hip, front] = armCuts[sheet][index], [cuff, a, b] = sleeves[form][sheet][index], k = height / h, top = -height - lift;
+  const wide = Math.max(front, cuff + 60);
+  const edge: readonly (readonly [number, number])[] = form === "gear-five" ? mouths[sheet][index] : [[cuff, a - 7], [cuff, b + 7]];
+  // The brim of the hat and the leading leg reach further than the arm hole does, so only the arm itself is left out
+  c.save();
+  c.beginPath();
+  c.rect(-hip * k - 2, top - 2, wide * k + 4, height + 4);
+  c.moveTo((wide - hip) * k + 4, top + edge[0][1] * k);
+  for (const [ex, ey] of edge) c.lineTo((ex - hip) * k, top + ey * k);
+  c.lineTo((wide - hip) * k + 4, top + edge[edge.length - 1][1] * k);
+  c.closePath();
+  c.clip("evenodd");
+  const s = plateScale.get(src as HTMLCanvasElement) ?? 1;
+  c.drawImage(src, x * s, y * s, wide * s, h * s, -hip * k, top, wide * k, height);
+  c.restore();
+}
+
+/** Hip, end of the shorts and length of the foot in each thrown kick. */
+const legCuts = [[100, 224], [100, 249], [104, 229], [104, 254], [100, 222], [100, 246], [112, 257], [112, 254]] as const;
+const FOOT = 104;
+/** The whole man behind a leg as long as `reach`. Only the bare shin is ever stretched. */
+export function paintKick(c: Pen, src: HTMLImageElement | HTMLCanvasElement, index: number, height: number, lift: number, reach: number) {
+  const [x, y, w, h] = heroCels.kick[index], [hip, cuff] = legCuts[index], k = height / h, top = -height - lift;
+  const start = (cuff - hip) * k, end = Math.max(start + 2, reach - FOOT * k);
+  const s = plateScale.get(src as HTMLCanvasElement) ?? 1;
+  c.drawImage(src, x * s, y * s, cuff * s, h * s, -hip * k, top, cuff * k, height);
+  c.drawImage(src, (x + cuff) * s, y * s, (w - FOOT - cuff) * s, h * s, start - 0.4, top, end - start + 0.8, height);
+  c.drawImage(src, (x + w - FOOT) * s, y * s, FOOT * s, h * s, end, top, FOOT * k, height);
+}
+
 export function paintCel(c: Pen, src: HTMLImageElement | HTMLCanvasElement, mipScale: number, pose: Drawing, reach: number) {
   const { sheet, index, height, lift } = pose;
   const [rx, ry, rw, rh] = heroCels[sheet][index];
-  const x = rx * mipScale, y = ry * mipScale, w = rw * mipScale, h = rh * mipScale;
+  const ms = mipScale * (plateScale.get(src as HTMLCanvasElement) ?? 1);
+  const x = rx * ms, y = ry * ms, w = rw * ms, h = rh * ms;
   const k = height / rh;
   if (sheet === "reach" || sheet === "rush") {
     const [hip, cuff, fist] = armCuts[sheet][index];
-    const sc = cuff * mipScale, sf = fist * mipScale;
+    const sc = cuff * ms, sf = fist * ms;
     const start = (cuff - hip) * k;
     const end = reach - fist * k;
     const top = -height - lift;
@@ -248,7 +350,7 @@ export function paintCel(c: Pen, src: HTMLImageElement | HTMLCanvasElement, mipS
     const width = rw * scale;
     const a = up ? fist : body;
     const b = up ? body : fist;
-    const sa = a * mipScale, sb = b * mipScale;
+    const sa = a * ms, sb = b * ms;
     // Keep the complete fist outside the body even at the shortest recoil.
     const span = Math.max(reach + (up ? 28 : 32), scale * (a + b) + 1);
     const top = up ? -span : -60;

@@ -1,18 +1,16 @@
-import { murk, rubble, swirl, type Tongue } from "./shotArt";
-import { roomOf } from "./ink";
+import { cel, cloud, crescent, lick, murk, paint, path, poly, rnd, rubble, smooth, stamp as stampCel, star, swirl, TAU, type Tongue, type V } from "./shotArt";
+import { roomOf, type Room } from "./ink";
 import { drawBeast } from "./sphinxArt";
 import type { Pen } from "../cel";
-import { pool } from "../prisonArt";
 import { BIOME_THEME } from "./architecture";
-import { drawGlint } from "./atmosphere";
-import { bodies, moveOf, type Clip, type Foe, type Head } from "./foes";
+import { bodies, canParry, glintAt, moveOf, windPace, type Clip, type Foe, type Head } from "./foes";
 import { drawGiant, drawGiantFront } from "./giantArt";
 import { jointOf, noteJoints, type Spot } from "./joints";
-import { bendCast, bringSheet, putPuppet, REST, Springs, type Bend, type Puppet, type Wash } from "./puppet";
+import { bendCast, bringSheet, puppetVisible, putPuppet, REST, Springs, type Bend, type Puppet, type Wash } from "./puppet";
 import { rigs } from "./rigs";
 import { SURGE, surgeHeight, type Run, type Surge } from "./run";
 import { celOf, keepSheet, reelName, reelOf, selfDrawn, sheetOf, showCel, sizeOf, stamp, stepped, tumbles, wardrobe } from "./frameArt";
-import { roster, type Kind, world } from "./world";
+import { isKeeper, roster, type Kind, world } from "./world";
 
 /**
  * Brings the keepers to life. Each has four drawings; everything between them is motion:
@@ -336,7 +334,7 @@ function play(a: Actor, pose: Pose, now: number, reduce: boolean) {
   if (dt) a.springs.chase(pose.goal, dt, pose.stiff ?? 420, reduce ? 1 : (pose.loose ?? 0.52));
 }
 
-function stageFoe(e: Foe, g: Run, sheet: HTMLImageElement, t: number, reduce: boolean, burn = 0): Puppet {
+function stageFoe(e: Foe, g: Run, sheet: HTMLImageElement, t: number, reduce: boolean, burn = 0, flashScale = 1): Puppet {
   const a = actorFor(e, e.face, g.time);
   const m = moveOf(e);
   const s = a.springs;
@@ -379,13 +377,18 @@ function stageFoe(e: Foe, g: Run, sheet: HTMLImageElement, t: number, reduce: bo
   const rig = rigs[row]?.[a.cel] ?? rigs[0][0];
   const [, , size] = roster[e.kind];
   const wash: Wash = a.puppet.wash;
-  wash.flash = (reduce ? 0.35 : 0.92) * Math.min(1, e.flash / 0.13);
+  // Two ticks pale chalk, then three ticks dark ink, matching the hero's hit flash.
+  const hitAge = e.flash > 0 ? Math.max(0, 0.13 - e.flash) : 9;
+  wash.flash = (hitAge < 0.034 ? (reduce ? 0.45 : 0.96) : hitAge < 0.084 ? (reduce ? -0.4 : -0.92) : 0) * flashScale;
   wash.rim = rimOf(g);
   wash.room = roomOf(g.zone.biome);
-  // Small dark coats get lost in a dark hall, so the common keepers catch a little more light
-  wash.shade = e.kind === "teach" ? 1.06 : e.boss ? 0.96 : 1.12;
-  wash.burn = burn || (e.act === "dying" && e.kind !== "venom" && e.kind !== "demon" ? clamp01((e.clock / e.span - 0.82) / 0.18) * 0.9 : 0);
-  if (e.act === "dying") wash.flash = Math.max(wash.flash, (e.clock / e.span) * 0.5 * (reduce ? 0.5 : 0.5 + 0.5 * S(t * 40)));
+  wash.shade = e.kind === "teach" ? 1.02 : e.boss ? 0.98 : 1.04;
+  wash.burn = burn || (e.act === "dying" && e.kind !== "venom" && e.kind !== "demon" ? clamp01((e.clock / e.span - 0.78) / 0.22) * 0.9 : 0);
+  if (e.act === "dying" && !reduce) {
+    const u = e.span ? clamp01(e.clock / e.span) : 0;
+    const f = Math.floor(e.clock * 12);
+    if (u < 0.78 && (f === 1 || f === 5 || f === 8)) wash.flash = (f === 5 ? 0.85 : -0.82) * flashScale;
+  }
   if (e.slow > 0) {
     wash.tint = [0.55, 0.9, 1.15];
     wash.amount = 0.5 * Math.min(1, e.slow * 2);
@@ -397,6 +400,7 @@ function stageFoe(e: Foe, g: Run, sheet: HTMLImageElement, t: number, reduce: bo
     wash.amount = 0.26;
   } else wash.amount = 0;
   const p = a.puppet;
+  p.face = e.face;
   if (reel) {
     a.last = g.time;
     a.coiled = e.beat === "wind" ? [...p.tip] : a.coiled;
@@ -420,7 +424,7 @@ function stageFoe(e: Foe, g: Run, sheet: HTMLImageElement, t: number, reduce: bo
 let onStage: Foe[] = [];
 
 /** Bends everyone in view in one pass, before the scene is painted. */
-export function stageFoes(c: Pen, g: Run, sheet: HTMLImageElement, view: readonly [number, number, number, number], t: number, reduce: boolean) {
+export function stageFoes(c: Pen, g: Run, sheet: HTMLImageElement, view: readonly [number, number, number, number], t: number, reduce: boolean, flashScale = 1) {
   const [x1, y1, x2, y2] = view;
   const crowd: Puppet[] = [];
   onStage = [];
@@ -429,9 +433,14 @@ export function stageFoes(c: Pen, g: Run, sheet: HTMLImageElement, view: readonl
   for (const e of g.enemies) {
     if (e.x < x1 - 80 || e.x > x2 + 80 || e.y < y1 - 60 || e.y > y2 + 200 || (e.act === "dying" && e.beat === "rest")) continue;
     onStage.push(e);
-    crowd.push(stageFoe(e, g, sheet, t, reduce));
+    crowd.push(stageFoe(e, g, sheet, t, reduce, 0, flashScale));
   }
-  for (const k of g.corpses) crowd.push(stageFoe({ ...k.foe, act: "corpse", clock: tumbled(k.life), span: 1 } as Foe, g, sheet, t, reduce, clamp01((0.5 - k.life) / 0.5)));
+  for (const k of g.corpses) {
+    const copy = { ...k.foe, act: "corpse", clock: tumbled(k.life), span: 1, flash: 0 } as Foe;
+    const p = stageFoe(copy, g, sheet, t, reduce, clamp01((0.38 - k.life) / 0.38), flashScale);
+    p.face = tumbles(reelOf(k.foe.kind)) ? -Math.sign(k.vx || -k.foe.face) : k.foe.face;
+    crowd.push(p);
+  }
   // Corpses are fresh copies each frame, so remember their puppets by body
   for (let i = 0; i < g.corpses.length; i++) dead.set(g.corpses[i], crowd[crowd.length - g.corpses.length + i]);
   hunt = { g, reduce };
@@ -441,6 +450,8 @@ const dead = new WeakMap<object, Puppet>();
 
 function bringFoes(g: Run) {
   for (const kind of coming(g)) for (const name of wardrobe(kind)) if (reelOf(name)) kind === "sphinx" ? keepSheet(name) : bringSheet(sheetOf(name));
+  // A keeper speaks before he fights, and a conversation draws him straight onto the page
+  for (const kind of coming(g)) if (isKeeper(kind)) keepSheet(wardrobe(kind)[0]);
 }
 /** A scene hides the room. Use the time to finish loading whoever steps out of it. */
 export function awaitFoes(c: Pen, g: Run) {
@@ -462,19 +473,45 @@ export function drawSphinx(c: Pen, x: number, y: number) {
   if (hunt) drawBeast(c, hunt.g, x, y, hunt.reduce);
 }
 
+/** Tinted room ink as a CSS colour, never pure black. */
+const inkCss = (r: Room) => `rgb(${Math.round(r.ink[0] * 255)},${Math.round(r.ink[1] * 255)},${Math.round(r.ink[2] * 255)})`;
+
+/** Deep room-tinted ink for contact shadows, matching the hero's grounded darkness. */
+const shadowCss = (r: Room) =>
+  `rgb(${Math.round(Math.min(18, r.ink[0] * 140 + 4))},${Math.round(Math.min(14, r.ink[1] * 120 + 2))},${Math.round(Math.min(26, r.ink[2] * 165 + 8))})`;
+
+/** Single-pass crisp contact shadow matching the hero's weight, clamped to walkable floor edges. */
+function contactShadow(
+  c: Pen, x: number, y: number, rx: number, ry: number, lift: number, fill: string, alpha = 1,
+  lo = -Infinity, hi = Infinity,
+) {
+  const drop = Math.max(0.28, 1 - Math.min(0.72, lift / 260));
+  const w = rx * drop, h = ry * (0.78 + 0.22 * drop);
+  const l = Math.max(lo - x, -w), r = Math.min(hi - x, w);
+  if (r - l < 5 || alpha <= 0.02) return;
+  c.save();
+  c.fillStyle = fill;
+  c.globalAlpha = 0.62 * drop * alpha;
+  c.beginPath();
+  c.ellipse(x + (l + r) / 2, y - 1, (r - l) / 2, h, 0, 0, TAU);
+  c.fill();
+  c.restore();
+}
+
 /** A blade's path through the air: thin at the start, full at the edge, gone in a blink. */
 function trail(c: Pen, x: number, y: number, r1: number, from: number, to: number, u: number, core: string, edge: string, r0 = r1) {
+  const su = Math.floor(u * 5) / 5;
   const span = to - from || 1;
   // Weapons do not swing on a compass: the path runs from where it hung to where it is
   const far = (a: number) => r0 + (r1 - r0) * clamp01((a - from) / span);
   // The whole crescent is there at once, then its tail runs after the weapon
-  const head = from + (to - from) * ease(clamp01(0.55 + u * 3));
-  const tail = from + (to - from) * clamp01((u - 0.16) / 0.84) ** 1.5;
+  const head = from + (to - from) * ease(clamp01(0.55 + su * 3));
+  const tail = from + (to - from) * clamp01((su - 0.16) / 0.84) ** 1.5;
   if (Math.abs(head - tail) < 0.02) return;
   c.save();
   c.translate(x, y);
   // One solid blade of air with a hard leading edge, and two slivers torn off its tail
-  c.globalAlpha *= 1 - clamp01((u - 0.55) / 0.45);
+  c.globalAlpha *= 1 - clamp01((su - 0.55) / 0.45);
   const blade = (from: number, to: number, out: number, fat: number, color: string) => {
     const n = 22;
     c.beginPath();
@@ -483,7 +520,7 @@ function trail(c: Pen, x: number, y: number, r1: number, from: number, to: numbe
       c.lineTo(Math.cos(a) * far(a) * out, S(a) * far(a) * out);
     }
     for (let i = n; i >= 0; i--) {
-      const q = i / n, a = tail + (head - tail) * (from + (to - from) * q), k = far(a) * out * (1 - fat * (1 - u * 0.7) * S(q ** 1.7 * PI * 0.94));
+      const q = i / n, a = tail + (head - tail) * (from + (to - from) * q), k = far(a) * out * (1 - fat * (1 - su * 0.7) * S(q ** 1.7 * PI * 0.94));
       c.lineTo(Math.cos(a) * k, S(a) * k);
     }
     c.closePath();
@@ -507,6 +544,7 @@ const spotOf = (e: Foe, part: "jaw" | "hand" | "back" | "chest" | "crown"): Spot
  * Everything that grows out of the Warden is one of these, so it all reads as one substance leaving one body.
  */
 function rope(c: Pen, goo: Goo, at: (k: number) => Spot, w0: number, w1: number, t: number, pointed = false) {
+  const st = Math.floor(t * 15) / 15;
   const n = 20;
   const edge = (grow: number, from: number, to: number, shift = 0) => {
     const left: Spot[] = [], right: Spot[] = [];
@@ -514,7 +552,7 @@ function rope(c: Pen, goo: Goo, at: (k: number) => Spot, w0: number, w1: number,
       const k = from + ((to - from) * i) / n;
       const [px, py] = at(k), [qx, qy] = at(Math.min(1, k + 0.02)), [ox, oy] = at(Math.max(0, k - 0.02));
       const len = Math.hypot(qx - ox, qy - oy) || 1, nx = -(qy - oy) / len, ny = (qx - ox) / len;
-      const bulge = 1 + 0.1 * S(k * 17 - t * 10);
+      const bulge = 1 + 0.1 * S(k * 17 - st * 10);
       const w = Math.max(0.4, (w0 + (w1 - w0) * k) * bulge * (pointed ? Math.min(1, (1 - k) * 3.4) : Math.sqrt(Math.min(1, 0.04 + k * 5))) + grow);
       const up = ny > 0 ? -1 : 1;
       left.push([px + nx * w + nx * up * shift, py + ny * w + ny * up * shift]);
@@ -526,7 +564,7 @@ function rope(c: Pen, goo: Goo, at: (k: number) => Spot, w0: number, w1: number,
     c.closePath();
   };
   c.fillStyle = goo.dark;
-  edge(3, 0, 1);
+  edge(2.4, 0, 1);
   c.fill();
   c.fillStyle = goo.mid;
   edge(0, 0, 1);
@@ -537,52 +575,42 @@ function rope(c: Pen, goo: Goo, at: (k: number) => Spot, w0: number, w1: number,
   edge(-w0 * 0.35, 0, 1, -w0 * 0.62);
   c.fill();
   c.fillStyle = goo.lit;
-  // A thin wet line that breaks up as it runs, never one hard stripe
+  // A thin wet line that breaks up as it runs, stepped at 15 fps
   for (let i = 0; i < 4; i++) {
-    const from = ((i / 4 + t * 0.09) % 1) * 0.9 + 0.02;
+    const from = ((i / 4 + st * 0.09) % 1) * 0.9 + 0.02;
     edge(-w0 * 0.87, from, Math.min(0.97, from + 0.15), w0 * 0.56);
     c.fill();
   }
   c.restore();
-  // It never stops dripping
-  for (let i = 1; i < 5; i++) {
-    const [px, py] = at(i / 5), fall = (t * 1.2 + i * 0.37) % 1;
-    c.globalAlpha = 1 - fall * fall;
-    c.fillStyle = goo.mid;
-    c.beginPath();
-    c.ellipse(px, py + w0 * 0.7 + fall * fall * 46, 3.6 * (1 - fall * 0.4), 5 + fall * 5, 0, 0, PI * 2);
-    c.fill();
+  // Stepped cel teardrop drips hanging cleanly from horizontal undersides, never pasted onto vertical necks
+  for (let i = 1; i < 4; i++) {
+    const k = i / 4, [px, py] = at(k), [qx, qy] = at(Math.min(1, k + 0.04)), [ox, oy] = at(Math.max(0, k - 0.04));
+    const dx = Math.abs(qx - ox), dy = Math.abs(qy - oy);
+    if (dy > dx * 1.15) continue;
+    const fall = (st * 1.15 + i * 0.37) % 1;
+    const len = 7 + fall * 7, wid = Math.max(1.3, 2.7 * (1 - fall * 0.45));
+    paint(c, path((p) => lick(p, px, py + w0 * 1.05 + fall * fall * 34, -PI / 2, len, wid, 0, 0.32)), goo.mid, 1.3, "", goo.dark);
   }
-  c.globalAlpha = 1;
 }
 const curve = (a: Spot, m: Spot, b: Spot) => (k: number): Spot => [(1 - k) ** 2 * a[0] + 2 * (1 - k) * k * m[0] + k * k * b[0], (1 - k) ** 2 * a[1] + 2 * (1 - k) * k * m[1] + k * k * b[1]];
 
 /** Where a rope leaves him: a welt of venom soaking through the coat, running down it in threads. */
 function welt(c: Pen, goo: Goo, x: number, y: number, r: number, t: number, runs = true) {
   if (r < 1) return;
-  c.lineCap = "round";
-  for (const [grow, color] of [[2.2, goo.dark], [0, goo.mid]] as const) {
-    c.fillStyle = c.strokeStyle = color;
-    c.beginPath();
-    c.ellipse(x, y, r * (1 + 0.05 * S(t * 7)) + grow, r * 0.66 * (1 - 0.05 * S(t * 7)) + grow, -0.2, 0, PI * 2);
-    c.fill();
+  const st = Math.floor(t * 12) / 12, rx = r * (1 + 0.05 * S(st * 7)), ry = r * 0.66 * (1 - 0.05 * S(st * 7));
+  const body = path((p) => {
+    smooth(p, [[x - rx, y], [x - rx * 0.5, y - ry], [x + rx * 0.45, y - ry * 0.9], [x + rx, y + 0.5], [x + rx * 0.5, y + ry], [x - rx * 0.55, y + ry * 0.9]]);
     if (runs)
-      for (const [k, long, fat] of [[-0.55, 0.9, 0.2], [-0.05, 1.7, 0.26], [0.5, 1.15, 0.18]] as const) {
-        c.lineWidth = r * fat + grow * 2;
-        c.beginPath();
-        c.moveTo(x + r * k, y);
-        c.lineTo(x + r * k, y + r * long * (0.85 + 0.15 * S(t * 3 + k * 9)));
-        c.stroke();
-      }
-  }
+      for (const [k, long, fat] of [[-0.55, 0.9, 0.2], [-0.05, 1.7, 0.26], [0.5, 1.15, 0.18]] as const)
+        lick(p, x + r * k, y + ry * 0.4, PI / 2, r * long * (0.85 + 0.15 * S(st * 3 + k * 9)), r * fat * 0.7, 0, 0.35);
+  });
+  paint(c, body, goo.mid, 2, "", goo.dark);
   c.fillStyle = goo.lit;
-  c.beginPath();
-  c.ellipse(x - r * 0.24, y - r * 0.28, r * 0.42, r * 0.11, -0.25, 0, PI * 2);
-  c.fill();
+  c.fill(path((p) => lick(p, x - r * 0.52, y - r * 0.26, -0.2, r * 0.68, r * 0.14, 0, 0.3)));
 }
 
 /** A tongue of liquid thrown from the origin along +x. */
-function lash(c: Pen, long: number, fat: number, bend: number) {
+function lash(c: CanvasPath, long: number, fat: number, bend: number) {
   c.moveTo(-3, -fat);
   c.quadraticCurveTo(long * 0.5, -fat * 1.2 + bend * 0.3, long, bend);
   c.quadraticCurveTo(long * 0.5, fat * 1.2 + bend * 0.3, -3, fat);
@@ -595,47 +623,42 @@ function spitting(c: Pen, e: Foe, t: number) {
   if (!m || (m.clip !== "exhale" && m.clip !== "swell") || selfDrawn(e, m.clip)) return;
   const u = clamp01(e.clock / (e.span || 1)), [x, y] = spotOf(e, "jaw");
   const goo = e.act === "chloro" ? CHLORO : e.kind === "demon" && e.phase > 2 ? CRIMSON : VENOM;
+  const st = Math.floor(t * 15) / 15;
   if (e.beat === "wind") {
-    const r = 2 + 8 * ease(clamp01((u - 0.2) / 0.7)) * (1 + 0.08 * S(t * 34));
+    const r = 2 + 8 * ease(clamp01((u - 0.2) / 0.7)) * (1 + 0.08 * S(st * 34));
     if (u < 0.2) return;
-    // Drawn in from the air around him, so you can see him fill up
-    c.strokeStyle = goo.lit;
-    c.lineWidth = 2;
-    c.lineCap = "round";
-    for (let i = 0; i < 6; i++) {
-      const k = (t * 2.2 + i / 6) % 1, a = i * 1.05 + 0.4, d = 58 * (1 - k) + 10;
-      c.globalAlpha = k * 0.75;
-      c.beginPath();
-      c.moveTo(x + e.face * 8 + Math.cos(a) * d, y + S(a) * d * 0.7);
-      c.lineTo(x + e.face * 8 + Math.cos(a) * d * 0.72, y + S(a) * d * 0.5);
-      c.stroke();
-    }
-    c.globalAlpha = 1;
-    welt(c, goo, x + e.face * (3 + r * 0.4), y + 2, r, t, false);
+    // Drawn in from the air around him, stepped at 15 fps
+    paint(c, path((p) => {
+      for (let i = 0; i < 6; i++) {
+        const k = (st * 2.2 + i / 6) % 1, a = i * 1.05 + 0.4, d = 58 * (1 - k) + 10;
+        lick(p, x + e.face * 8 + Math.cos(a) * d, y + S(a) * d * 0.7, a + PI, 16 * k + 4, 1.8 * k + 0.6, 0, 0.25);
+      }
+    }), goo.lit, 1, "", goo.dark);
+    welt(c, goo, x + e.face * (3 + r * 0.4), y + 2, r, st, false);
     return;
   }
   const since = e.beat === "live" ? (e.act === "fugu" ? (u * 5) % 1 : u) : 1 + u;
   if (since < 1) {
-    const k = 1 - since;
+    const ss = Math.floor(since * 6) / 6, k = 1 - ss;
     const up = e.act === "fugu" ? -0.9 : 0.05;
     c.save();
     c.translate(x + e.face * 6, y);
     c.scale(e.face, 1);
     c.rotate(up);
-    const far = 14 + 52 * S(clamp01(since * 1.5 + 0.12) * PI * 0.5) * k;
-    for (const [grow, color] of [[2.2, goo.dark], [0, goo.mid]] as const) {
-      c.fillStyle = color;
-      c.beginPath();
-      lash(c, far + grow, 6 * k + grow, 0);
-      lash(c, far * 0.74 + grow, 3.6 * k + grow, -13 * (1 - k * 0.4));
-      lash(c, far * 0.68 + grow, 3.4 * k + grow, 14 * (1 - k * 0.4));
-      c.fill();
+    const far = 14 + 52 * S(clamp01(ss * 1.5 + 0.12) * PI * 0.5) * k;
+    const spray = path((p) => {
+      const a0 = new Path2D();
+      lash(a0, far, 6 * k, 0);
+      lash(a0, far * 0.74, 3.6 * k, -13 * (1 - k * 0.4));
+      lash(a0, far * 0.68, 3.4 * k, 14 * (1 - k * 0.4));
+      p.addPath(a0);
       for (let i = 0; i < 5; i++) {
-        c.beginPath();
-        c.arc(far * (0.75 + ((i * 0.37) % 0.6)) + since * (18 + i * 7), ((i * 23) % 31 - 14) * (0.35 + since) + since * since * 26, Math.max(0.1, (3.6 - (i % 3)) * k + grow * 0.7), 0, PI * 2);
-        c.fill();
+        const dx = far * (0.75 + ((i * 0.37) % 0.6)) + ss * (18 + i * 7);
+        const dy = ((i * 23) % 31 - 14) * (0.35 + ss) + ss * ss * 26;
+        lick(p, dx, dy, PI + (i - 2) * 0.14, Math.max(3, (7 - (i % 3)) * k), Math.max(1.2, (3.2 - (i % 3) * 0.8) * k), 0, 0.3);
       }
-    }
+    });
+    paint(c, spray, goo.mid, 2, "", goo.dark);
     c.fillStyle = goo.lit;
     c.beginPath();
     lash(c, far * 0.6, 1.8 * k, -2);
@@ -684,9 +707,9 @@ function lances(c: Pen, e: Foe, t: number, side: "back" | "front") {
 }
 
 // Read off the drawings, so what the code pours is the same venom he is wearing
-const VENOM = { dark: "#2b0f36", deep: "#883898", mid: "#b656cf", lit: "#d98cec", eye: "#ffd54a" };
-const CRIMSON = { dark: "#2d0a14", deep: "#7c2838", mid: "#b93849", lit: "#de6b78", eye: "#ffd54a" };
-const CHLORO = { dark: "#0c2a4d", deep: "#2a69ad", mid: "#5aa9ee", lit: "#d3eeff", eye: "#ffffff" };
+const VENOM = { dark: "#170822", deep: "#7e3190", mid: "#b656cf", lit: "#d98cec", eye: "#ffd54a" };
+const CRIMSON = { dark: "#190710", deep: "#6d1b2c", mid: "#b93849", lit: "#de6b78", eye: "#ffd54a" };
+const CHLORO = { dark: "#0a1d38", deep: "#2a69ad", mid: "#5aa9ee", lit: "#d3eeff", eye: "#ffffff" };
 type Goo = typeof VENOM;
 
 /** A dragon of liquid: thick at the shoulder, dripping, with a jaw that means it. */
@@ -715,9 +738,10 @@ function neck(c: Pen, h: Head, goo: Goo, face: number, t: number, root: Spot = [
     c.scale(face, 1);
     c.rotate(strike < 0 ? 0.12 : strike < h.lunge + h.hold ? Math.atan2(h.toY - h.fromY, Math.abs(h.toX - h.fromX)) * 0.8 : 0.05);
     c.translate(-20 * grow, 0);
-    stamp(c, name, f, 1.12 * Math.max(0.05, grow));
+    const shown = stamp(c, name, f, 1.12 * Math.max(0.05, grow));
     c.restore();
-    return;
+    // Never a neck without a head: the one below stands in until the drawing arrives
+    if (shown) return;
   }
   // Head
   const open = strike < 0 ? 0.2 + 0.55 * clamp01(h.age / h.rear) : strike < h.lunge ? 0.78 : 0.12;
@@ -730,14 +754,7 @@ function neck(c: Pen, h: Head, goo: Goo, face: number, t: number, root: Spot = [
   const k = 1.12 * grow * (1 - 0.6 * home);
   c.scale(k, k);
   c.lineJoin = c.lineCap = "round";
-  const skin = (y0: number, y1: number) => {
-    const g = c.createLinearGradient(0, y0, 0, y1);
-    g.addColorStop(0, goo.lit);
-    g.addColorStop(0.3, goo.mid);
-    g.addColorStop(1, goo.deep);
-    return g;
-  };
-  const inked = (fill: string | CanvasGradient, wide = 2.4) => {
+  const inked = (fill: string, wide = 2.4) => {
     c.strokeStyle = goo.dark;
     c.lineWidth = wide * 2;
     c.stroke();
@@ -776,7 +793,9 @@ function neck(c: Pen, h: Head, goo: Goo, face: number, t: number, root: Spot = [
   c.bezierCurveTo(30, -2, 24, 4, 14, 3);
   c.bezierCurveTo(4, 3, -4, 0, -12, -6);
   c.closePath();
-  inked(skin(-4, 17));
+  inked(goo.mid);
+  c.fillStyle = goo.deep;
+  c.fill(path((p) => smooth(p, [[-20, 6], [6, 15], [32, 8], [16, 10], [-10, 10]])));
   c.fillStyle = goo.mid;
   for (const [q, long] of [[-10, 17], [3, 27], [16, 14]]) {
     const hang = long * (0.75 + 0.3 * S(t * 4 + q + h.i));
@@ -814,7 +833,9 @@ function neck(c: Pen, h: Head, goo: Goo, face: number, t: number, root: Spot = [
   c.bezierCurveTo(27, 2, 22, -2, 12, 1);
   c.bezierCurveTo(2, 5, -8, 0, -25, 2);
   c.closePath();
-  inked(skin(-28, 3));
+  inked(goo.mid);
+  c.fillStyle = goo.lit;
+  c.fill(path((p) => smooth(p, [[-26, -15], [-10, -25], [14, -20], [34, -15], [14, -14], [-10, -18]])));
   // Heavy brow, slit eye, nostril, and the light sliding over a wet skull
   c.fillStyle = goo.deep;
   c.beginPath();
@@ -854,30 +875,23 @@ const VOID = { dark: "#050108", deep: "#12041d", mid: "#2a0b3d", lit: "#ff7a3c",
 export function drawSurge(c: Pen, q: Surge, surface: number, time: number, dark: boolean) {
   const goo = dark ? VOID : VENOM, u = time - q.at, tall = surgeHeight(q, time);
   const boil = clamp01(u / SURGE.warn) * (1 - clamp01((u - SURGE.warn) * 4));
+  const st = Math.floor(time * 15) / 15;
   if (boil > 0) {
-    // The surface swells and spits exactly where it will come up
-    c.fillStyle = goo.dark;
-    c.beginPath();
-    c.ellipse(q.x, surface + 6, 46 + boil * 14, 8 + boil * 26, 0, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = dark ? goo.deep : goo.mid;
-    c.beginPath();
-    c.ellipse(q.x, surface + 9, 40 + boil * 14, 5 + boil * 25, 0, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = goo.lit;
-    c.lineWidth = 3;
-    for (let i = 0; i < 5; i++) {
-      const k = (u * 2.3 + i * 0.21) % 1, r = 4 + (i % 3) * 3;
-      c.beginPath();
-      c.arc(q.x + (i - 2) * 17, surface - 8 - k * (26 + boil * 54), r * (1 - k * 0.5), 0, Math.PI * 2);
-      c.stroke();
-    }
+    // Stepped hand-cut swell and splatters where the surge will emerge
+    const rx = 46 + boil * 14, ry = 8 + boil * 24;
+    paint(c, path((p) => smooth(p, [[-rx + q.x, surface + 6], [q.x - rx * 0.5, surface - ry * 0.8], [q.x + rx * 0.1, surface - ry], [q.x + rx * 0.6, surface - ry * 0.7], [q.x + rx, surface + 6], [q.x, surface + 10]])), dark ? goo.deep : goo.mid, 2.4, "", goo.dark);
+    paint(c, path((p) => {
+      for (let i = 0; i < 5; i++) {
+        const k = (Math.floor(u * 12) / 12 * 2.3 + i * 0.21) % 1, s = (3.5 + (i % 3) * 2.4) * (1 - k * 0.45);
+        lick(p, q.x + (i - 2) * 17, surface - 6 - k * (24 + boil * 50), -PI / 2 + (i - 2) * 0.16, s * 2.6, s * 0.85, 0, 0.28);
+      }
+    }), goo.lit, 1.3, "", goo.dark);
   }
   if (tall < 6) return;
   const tip = surface - tall, foot = surface + 60;
   if (dark) {
-    const lash = S(time * 9 + q.x) * 26 * (tall / q.room);
-    rope(c, goo, (k) => [q.x + S(k * 5 + time * 7 + q.x) * 13 * k * (1 - k) * 4 + lash * k * k * 0.5, foot + (tip - foot) * k], 30, 9, time, true);
+    const lash = S(st * 9 + q.x) * 26 * (tall / q.room);
+    rope(c, goo, (k) => [q.x + S(k * 5 + st * 7 + q.x) * 13 * k * (1 - k) * 4 + lash * k * k * 0.5, foot + (tip - foot) * k], 30, 9, st, true);
     return;
   }
   const strike = u - SURGE.warn;
@@ -890,40 +904,37 @@ export function drawJudgment(c: Pen, g: Run, t: number, reduce: boolean) {
 }
 
 /** The ring of fire his turning blades draw round him. One half passes behind his back and one in front of his belly. */
-function fireHoop(c: Pen, e: Foe, a: Actor, front: boolean) {
-  const heat = Math.min(1, e.clock * 5) * Math.min(1, (e.span - e.clock) * 6), turn = e.clock * 17;
+function fireHoop(c: Pen, e: Foe, a: Actor, front: boolean, ink: string) {
+  const st = Math.floor(e.clock * 18) / 18;
+  const heat = Math.min(1, e.clock * 5) * Math.min(1, (e.span - e.clock) * 6), turn = st * 17;
   const y = e.y - a.puppet.height * 0.33, rx = 108 * (0.6 + 0.4 * heat), ry = 30;
   c.save();
   c.beginPath();
   c.rect(e.x - 220, front ? y : y - 220, 440, 220);
   c.clip();
-  if (!front) pool(c, e.x, y, 170, 90, "#ff6a1a66");
   c.translate(e.x, y);
   c.scale(e.face, 1);
-  c.globalAlpha = 0.95 * heat;
-  // Two blades, each dragging half a ring of flame that thins out behind it
+  c.globalAlpha = 0.96 * heat;
+  // Two blades, each dragging half a ring of flat inked cel flame
   for (const half of [0, PI])
-    for (const [long, wide, color] of [[2.9, 25, "#c92a12"], [2.4, 17, "#ff7a1f"], [1.9, 10, "#ffd25a"], [1.1, 4.5, "#fff6d8"]] as const) {
+    for (const [idx, [long, wide, color]] of ([[2.9, 25, "#c92a12"], [2.4, 17, "#ff7a1f"], [1.9, 10, "#ffd25a"], [1.1, 4.5, "#fff4d2"]] as const).entries()) {
       const out: Spot[] = [], inn: Spot[] = [], n = 22;
       for (let i = 0; i <= n; i++) {
         const k = i / n, q = turn + half - long * (1 - k), body = k ** 0.8;
-        const lick = i % 2 ? 1.5 + 0.35 * S(i * 5.1 + e.clock * 31) : 0.7;
-        const w = wide * body * lick * (0.75 + 0.35 * S(q));
+        const lickH = i % 2 ? 1.5 + 0.35 * S(i * 5.1 + st * 31) : 0.7;
+        const w = wide * body * lickH * (0.75 + 0.35 * S(q));
         out.push([Math.cos(q) * rx, S(q) * ry - w * 1.15]);
         inn.push([Math.cos(q) * rx, S(q) * ry + wide * body * 0.42]);
       }
-      c.fillStyle = color;
-      c.beginPath();
-      for (const [x, v] of out) c.lineTo(x, v);
-      for (let i = n; i >= 0; i--) c.lineTo(inn[i][0], inn[i][1]);
-      c.closePath();
-      c.fill();
+      const flame = path((p) => poly(p, [...out, ...inn.reverse()]));
+      if (idx === 0) paint(c, flame, color, 2.2, "", ink);
+      else { c.fillStyle = color; c.fill(flame); }
     }
   // The steel itself leads the flame
   for (const half of [0, PI]) {
     const q = turn + half, x = Math.cos(q) * rx, v = S(q) * ry;
     c.fillStyle = "#fff6e2";
-    c.strokeStyle = "#4a2a18";
+    c.strokeStyle = ink;
     c.lineWidth = 2;
     c.beginPath();
     c.moveTo(x * 0.74, v * 0.74 - 4);
@@ -1017,60 +1028,64 @@ function blowTrail(c: Pen, e: Foe, a: Actor) {
 }
 
 /** The venom that takes the Warden back: half of it behind him, half in front. */
-function bog(c: Pen, e: Foe, t: number, side: "back" | "front") {
+function bog(c: Pen, e: Foe, t: number, side: "back" | "front", ink: string) {
+  const st = Math.floor(t * 12) / 12;
   const u = clamp01(e.clock / e.span);
   const grow = ease(clamp01(u / 0.4)) * (1 - 0.55 * ease(clamp01((u - 0.86) / 0.14)));
   const wide = 40 + 116 * grow;
-  const { dark, mid, lit } = e.kind === "demon" && e.phase > 2 ? { dark: "#4a0612", mid: "#c01530", lit: "#ff6a78" } : { dark: "#2c0b4a", mid: "#7a2fc0", lit: "#cf8bff" };
+  const { dark, mid, lit } = e.kind === "demon" && e.phase > 2 ? { dark: "#5c0e22", mid: "#b8243c", lit: "#eb6c78" } : { dark: "#4c1a6e", mid: "#8d38bd", lit: "#d28ae8" };
   const y = e.base.y;
   c.save();
   if (side === "back") {
-    c.fillStyle = dark;
-    c.beginPath();
-    c.ellipse(e.x, y - 1, wide, 5 + 13 * grow, 0, PI, 0);
-    c.fill();
+    const rim = path((p) => smooth(p, [[e.x - wide, y], [e.x - wide * 0.55, y - 5 - 11 * grow], [e.x, y - 7 - 13 * grow], [e.x + wide * 0.55, y - 5 - 11 * grow], [e.x + wide, y], [e.x, y + 3]]));
+    paint(c, rim, dark, 2.2, "", ink);
   } else {
-    c.beginPath();
-    c.moveTo(e.x - wide, y + 5);
+    const pts: V[] = [[e.x - wide, y + 5]];
     for (let i = 0; i <= 14; i++) {
       const k = i / 14;
-      c.lineTo(e.x - wide + wide * 2 * k, y - S(k * PI) * (3 + 11 * grow) * (0.7 + 0.3 * S(t * 7 + i * 1.9)));
+      pts.push([e.x - wide + wide * 2 * k, y - S(k * PI) * (3 + 11 * grow) * (0.72 + 0.28 * S(st * 7 + i * 1.9))]);
     }
-    c.lineTo(e.x + wide, y + 5);
-    c.closePath();
-    c.fillStyle = mid;
-    c.fill();
-    c.strokeStyle = lit;
-    c.lineWidth = 2;
-    c.stroke();
-    for (let i = 0; i < 6; i++) {
-      const life = (t * 1.3 + i * 0.37) % 1;
-      c.globalAlpha = grow * (1 - life);
-      c.fillStyle = lit;
-      c.beginPath();
-      c.arc(e.x + S(i * 2.4) * wide * 0.7, y - 6 - life * 34, 3 + (i % 3) * 1.6, 0, PI * 2);
-      c.fill();
-    }
+    pts.push([e.x + wide, y + 5]);
+    const poolPath = path((p) => poly(p, pts));
+    paint(c, poolPath, mid, 2.2, "", ink);
+    c.save();
+    c.clip(poolPath);
+    c.fillStyle = dark;
+    c.fillRect(e.x - wide, y + 0.5, wide * 2, 7);
+    c.fillStyle = lit;
+    c.fill(path((p) => { lick(p, e.x - wide * 0.52, y - 3.5 * grow, 0, wide * 0.46, 1.8, 0.5); lick(p, e.x + wide * 0.12, y - 4.2 * grow, 0, wide * 0.34, 1.5, -0.4); }));
+    c.restore();
+    // Stepped hand-cut droplets instead of floating smooth circles
+    paint(c, path((p) => {
+      for (let i = 0; i < 6; i++) {
+        const life = (st * 1.3 + i * 0.37) % 1;
+        if (life > 0.85) continue;
+        const sz = (3.2 + (i % 3) * 1.5) * (1 - life * 0.6);
+        lick(p, e.x + S(i * 2.4) * wide * 0.7, y - 5 - life * 32, -PI / 2, sz * 2.4, sz * 0.8, 0, 0.32);
+      }
+    }), lit, 1.4, "", ink);
   }
   c.restore();
 }
 
-/** Held fast. The block cracks in its last moments. */
-function iceBlock(c: Pen, e: Foe, t: number) {
+/** Held fast. Flat cel ice facets with crisp dark ink outline. */
+function iceBlock(c: Pen, e: Foe, t: number, ink: string) {
   const { w: half, h } = bodies[e.kind];
   const w = half * 1.5 + 8;
-  const shake = e.frozen < 0.4 ? S(t * 80) * 2 : 0;
+  const st = Math.floor(t * 18) / 18;
+  const shake = e.frozen < 0.4 ? S(st * 80) * 2.2 : 0;
+  const pts: V[] = [[-w, 0], [-w * 1.1, -h * 0.5], [-w * 0.7, -h * 0.95], [-w * 0.1, -h * 1.16], [w * 0.55, -h * 1.02], [w * 1.06, -h * 0.62], [w * 0.98, 0]];
   c.save();
   c.translate(e.x + shake, e.y);
-  c.beginPath();
-  for (const [x, y] of [[-w, 0], [-w * 1.1, -h * 0.5], [-w * 0.7, -h * 0.95], [-w * 0.1, -h * 1.16], [w * 0.55, -h * 1.02], [w * 1.06, -h * 0.62], [w * 0.98, 0]]) c.lineTo(x, y);
-  c.closePath();
-  c.fillStyle = "#a9ecff6e";
-  c.fill();
-  c.strokeStyle = "#e6fbffd8";
-  c.lineWidth = 2.5;
-  c.lineJoin = "round";
-  c.stroke();
+  const block = path((p) => poly(p, pts));
+  paint(c, block, "#7fd4f570", 2.2, "", ink);
+  c.save();
+  c.clip(block);
+  c.fillStyle = "#e6fcff58";
+  c.fill(path((p) => poly(p, [pts[0], pts[1], pts[2], pts[3], [0, -h * 0.52], [-w * 0.35, 0]])));
+  c.fillStyle = "#2b6ca852";
+  c.fill(path((p) => poly(p, [[0, -h * 0.52], pts[4], pts[5], pts[6], [-w * 0.2, 0]])));
+  c.restore();
   c.beginPath();
   c.moveTo(-w * 0.7, -h * 0.95);
   c.lineTo(-w * 0.3, -h * 0.3);
@@ -1081,32 +1096,37 @@ function iceBlock(c: Pen, e: Foe, t: number) {
     c.lineTo(w * 0.5, -h * 0.3);
     c.lineTo(0, -h * 0.12);
   }
-  c.strokeStyle = "#ffffff96";
+  c.strokeStyle = "#e8fbffbb";
   c.lineWidth = 1.6;
   c.stroke();
   c.restore();
 }
 
-/** A star at the tip as the aim locks. Gold can be parried. Red means get out of the way. */
 /** Local to the planted feet. The near end follows the palm on each drawing. */
-function drawDarkness(c: Pen, e: Foe, [x, y]: Spot, t: number) {
+function drawDarkness(c: Pen, e: Foe, [x, y]: Spot, t: number, ink: string) {
   if (!e.span || e.beat === "rest") return;
+  const st = Math.floor(t * 15) / 15;
   const u = clamp01(e.clock / e.span), winding = e.beat === "wind";
   if (e.act === "blackHole") {
     const target = (e.mark - e.x) * e.face, floor = e.base.y - e.y;
     if (winding) {
-      // Hairline cracks mark the reach immediately, before the palm hits the floor.
-      c.strokeStyle = "#dca2ff";
-      c.lineWidth = 1.6;
-      c.beginPath();
-      for (const side of [-1, 1]) {
-        c.moveTo(target + side * 112, floor - 12);
-        c.lineTo(target + side * 105, floor - 3);
-        c.lineTo(target + side * 57, floor - 1);
-        c.lineTo(target + side * 38, floor - 5);
-        c.lineTo(target, floor - 2);
-      }
-      c.stroke();
+      // Dark-inked floor cracks with inner lilac seam mark the reach immediately.
+      const cracks = path((p) => {
+        for (const side of [-1, 1]) {
+          p.moveTo(target + side * 112, floor - 12);
+          p.lineTo(target + side * 105, floor - 3);
+          p.lineTo(target + side * 57, floor - 1);
+          p.lineTo(target + side * 38, floor - 5);
+          p.lineTo(target, floor - 2);
+        }
+      });
+      c.lineJoin = "round";
+      c.strokeStyle = ink;
+      c.lineWidth = 4;
+      c.stroke(cracks);
+      c.strokeStyle = "#b882de";
+      c.lineWidth = 1.5;
+      c.stroke(cracks);
       if (u < 6 / 13) return;
     }
     const spread = winding ? clamp01((u - 6 / 13) * 2.7) : 1;
@@ -1116,66 +1136,195 @@ function drawDarkness(c: Pen, e: Foe, [x, y]: Spot, t: number) {
     const n = Math.ceil(Math.abs(end - start) / 22);
     for (let j = 0; j <= n; j++) {
       const d = j / Math.max(1, n), at = start + d * (end - start);
-      const h = 1 + 0.35 * S(at * 0.07 - t * 16);
-      waves.push([at, floor + 2, -1.9, (13 + 19 * d) * h, 10, 3 + S(t * 7 + j)]);
+      const h = 1 + 0.35 * S(at * 0.07 - st * 16);
+      waves.push([at, floor + 2, -1.9, (13 + 19 * d) * h, 10, 3 + S(st * 7 + j)]);
     }
     c.globalAlpha *= winding ? 1 : 1 - u;
-    c.fillStyle = "#11091e";
+    c.fillStyle = ink;
     c.beginPath();
     c.moveTo(start, winding ? y : floor - 6);
     c.lineTo(end, floor - 9);
     c.lineTo(end, floor + 1);
     c.lineTo(start, floor + 1);
     c.fill();
-    murk(c, waves, 1.2);
+    murk(c, waves, 1.4);
     c.translate(end, floor - 3);
-    swirl(c, 12 + 80 * clamp01((spread - 0.57) / 0.43), 0.16, -t * 5);
+    swirl(c, 12 + 80 * clamp01((spread - 0.57) / 0.43), 0.16, -st * 5);
     return;
   }
   if (!winding) return;
-  if (e.act === "pullSlam" && u > 0.25 && u < 0.72) {
-    // Grit curves up off the floor and disappears between the closing fingers.
-    const pull = S(PI * (u - 0.25) / 0.47);
-    for (let j = 0; j < 13; j++) {
-      const d = 1 - (t * 2.55 + j * 0.618) % 1;
-      const px = x + d * (330 + 42 * S(j * 8)), py = y * (1 - d) ** 2 - 5 - S(d * PI) * (36 + 48 * S(j * 3.7));
-      const size = pull * S(d * PI);
-      c.strokeStyle = j % 3 ? "#c08ee4" : "#f7daff";
-      c.lineWidth = 2.6 * size;
-      c.beginPath();
-      c.moveTo(px, py);
-      c.quadraticCurveTo(px + 24 * size, py + 10 * size, px + 65 * size, py + 8 * size);
-      c.stroke();
-      if (j % 2) rubble(c, px, py, 6 * size, j, "#847698");
+  if (e.act === "pullSlam" && u > 0.22) {
+    // Grit pulls in off the floor, then knots into a dark fist charge before the slam.
+    if (u < 0.78) {
+      const pull = S(PI * clamp01((u - 0.22) / 0.56));
+      for (let j = 0; j < 11; j++) {
+        const d = 1 - (st * 2.55 + j * 0.618) % 1;
+        const px = x + d * (320 + 40 * S(j * 8)), py = y * (1 - d) ** 2 - 5 - S(d * PI) * (36 + 44 * S(j * 3.7));
+        const size = pull * S(d * PI);
+        if (size < 0.12) continue;
+        paint(c, path((p) => lick(p, px + 50 * size, py + 8 * size, PI - 0.14, 52 * size, 2.2 * size, -8 * size, 0.3)), j % 3 ? "#9b6bc7" : "#d8b4f2", 1, "", ink);
+        if (j % 2) rubble(c, px, py, 5.5 * size, j, "#847698");
+      }
+    }
+    if (u > 0.58) {
+      const ch = clamp01((u - 0.58) / 0.42);
+      c.save();
+      c.translate(x, y);
+      murk(c, [-1, 0, 1].map((n) => [0, n * 4, PI + n * 0.6, (20 + 26 * ch), 9 * ch + 2, n * 2.5]), 1.4);
+      c.restore();
     }
   } else if (e.act === "darkShot" && u > 0.14) {
     const grow = clamp01((u - 0.14) * 1.25);
     c.translate(x, y);
-    murk(c, [-1, 0, 1].map(n => [0, n * 5, PI + n * 0.55, grow * (52 + S(t * 15 + n) * 12), grow * 12, n * 3]), 1.3);
-    swirl(c, 22 * grow, 1, -t * 6);
+    murk(c, [-1, 0, 1].map(n => [0, n * 5, PI + n * 0.55, grow * (52 + S(st * 15 + n) * 12), grow * 12, n * 3]), 1.3);
+    swirl(c, 22 * grow, 1, -st * 6);
   } else if (e.act === "liberation" && u > 0.2) {
     for (let j = 0; j < 3; j++) {
       const d = clamp01((u - 0.2 - j * 0.09) * 1.6);
       if (!d) continue;
       const px = x + 38 * S(PI * d) - j * 7, py = y * d - 16;
-      rubble(c, px, py, d * (14 - j), j * 11, "#958097", "#bf7ee7");
+      rubble(c, px, py, d * (14 - j), j * 11, "#958097");
     }
   }
 }
 
-function tell(c: Pen, e: Foe, a: Actor) {
-  const m = moveOf(e);
-  if (!m || e.beat !== "wind" || m.clip === "roar" || m.clip === "howl") return;
-  const u = e.clock / e.span;
-  const lock = Math.min(0.72, m.track || 0.4);
-  const since = (u - lock) * e.span;
-  if (since < 0 || since > 0.2) return;
-  const tip = a.puppet.tip;
-  const size = (e.boss ? 24 : 15) * S((since / 0.2) * PI);
-  drawGlint(c, e.x + e.face * tip[0], e.y + tip[1], size, m.parry ? "#ffd977" : "#ff4d4d");
+/** Sharp inked 4-point cel glint with zero glow halo. */
+function celGlint(c: Pen, x: number, y: number, size: number, color: string, ink: string) {
+  if (size < 2) return;
+  const r = Math.round(size);
+  c.save();
+  c.translate(x, y);
+  stampCel(c, cel(`glint-${r}-${color}-${ink}`, [-r - 6, -r - 6, r + 6, r + 6], (g) => {
+    const outer = path((p) => {
+      star(p, r, r, 4, 0.22, 2);
+      lick(p, 0, 0, 0, r * 1.15, Math.max(1.6, r * 0.14), 0, 0.12);
+      lick(p, 0, 0, PI, r * 1.15, Math.max(1.6, r * 0.14), 0, 0.12);
+      lick(p, 0, 0, -PI / 2, r * 1.15, Math.max(1.6, r * 0.14), 0, 0.12);
+      lick(p, 0, 0, PI / 2, r * 1.15, Math.max(1.6, r * 0.14), 0, 0.12);
+    });
+    paint(g, outer, color, 1.8, "", ink);
+    g.fillStyle = "#fff6e2";
+    g.fill(path((p) => star(p, r * 0.58, r * 0.58, 4, 0.24, 2)));
+  }));
+  c.restore();
 }
 
-function speech(c: Pen, text: string, x: number, y: number, life: number) {
+/** Stepped hand-cut ink shards & parchment wisps for dispersing mobs and fallen bosses. */
+function deathSmoke(c: Pen, x: number, y: number, w: number, h: number, u: number, ink: string, mist: string, seed: number) {
+  const f = Math.min(5, Math.floor(clamp01(u) * 6));
+  if (f >= 6) return;
+  const s = (f + 1) / 6, fade = 1 - s * 0.82, spread = 0.25 + s * 1.05;
+  c.save();
+  c.translate(x, y - h * 0.3);
+  // Torn ink splinters and angular pieces in large/medium/small rhythm
+  paint(c, path((p) => {
+    for (let i = 0; i < 7; i++) {
+      const a = -PI * 0.94 + (i / 6) * PI * 0.88 + (rnd(seed + i * 5) - 0.5) * 0.35;
+      const d = (w * 0.24 + rnd(seed + i * 11) * w * 0.72) * spread;
+      const px = Math.cos(a) * d, py = Math.sin(a) * d * 0.65 - s * h * 0.28;
+      const sz = (i % 3 === 0 ? 11 : i % 3 === 1 ? 7 : 4.2) * (0.65 + (w / 34) * 0.35) * fade;
+      if (sz < 1.5) continue;
+      const ang = a + (rnd(seed + i) - 0.5) * 0.8;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const pts: V[] = [
+        [px + ca * sz * 1.45, py + sa * sz * 1.45],
+        [px - sa * sz * 0.52, py + ca * sz * 0.52],
+        [px - ca * sz * 1.15 - sa * sz * 0.25, py - sa * sz * 1.15 + ca * sz * 0.25],
+        [px + sa * sz * 0.45, py - ca * sz * 0.45],
+      ];
+      poly(p, pts);
+    }
+  }), ink, 1.4, "", mist);
+  // Crisp pale-chalk impact wisps tearing outward
+  paint(c, path((p) => {
+    for (let i = 0; i < 4; i++) {
+      const a = -PI * 0.86 + (i / 3) * PI * 0.72 + (rnd(seed + i * 3) - 0.5) * 0.24;
+      const d = (w * 0.3 + rnd(seed + i * 7) * w * 0.35) * spread;
+      lick(p, Math.cos(a) * d, Math.sin(a) * d * 0.55 - s * h * 0.22, a, (15 + rnd(i + seed) * 14) * fade, 2.8 * fade + 0.7, (i % 2 ? 1 : -1) * 6, 0.22);
+    }
+  }), "#efe5d2", 1.2, "", ink);
+  c.restore();
+}
+
+/** Unparryable danger cue: diagonal crossed fangs + jagged warning chevron so it reads apart from the upright + parry glint without colour. */
+function dangerGlint(c: Pen, x: number, y: number, size: number, color: string, ink: string) {
+  if (size < 2) return;
+  const r = Math.round(size);
+  c.save();
+  c.translate(x, y);
+  stampCel(c, cel(`dglint-${r}-${color}-${ink}`, [-r - 8, -r - 8, r + 8, r + 8], (g) => {
+    const cross = path((p) => {
+      const a = r * 0.92, t = Math.max(2.4, r * 0.22);
+      poly(p, [[-a, -a + t], [-a + t, -a], [a, a - t], [a - t, a]]);
+      poly(p, [[a - t, -a], [a, -a + t], [-a + t, a], [-a, a - t]]);
+    });
+    paint(g, cross, color, 2.0, "", ink);
+    const tri = path((p) => poly(p, [[0, -r * 0.98], [r * 0.56, -r * 0.32], [-r * 0.56, -r * 0.32]]));
+    paint(g, tri, "#fff3dc", 1.5, "", ink);
+  }));
+  c.restore();
+}
+
+/** A cel glint at the tip as the extreme coil locks, plus early anticipation ticks. */
+function tell(c: Pen, e: Foe, a: Actor, ink: string, reduce: boolean, dangerCues = true, flashScale = 1) {
+  const m = moveOf(e);
+  const u = e.span ? clamp01(e.clock / e.span) : 0;
+  if (!m || e.beat !== "wind" || m.clip === "roar" || m.clip === "howl") return;
+  const lock = glintAt(e);
+  if (lock === Infinity) return;
+  const rate = windPace(e);
+  const frame = Math.floor(e.clock / rate * 12);
+  if (e.act === "blackHole" && u < 0.84) {
+    const f = u < 0.15 ? 0 : reduce ? 2 : Math.min(5, frame);
+    const seam = cel(`hole-${f}`, [-118, -40, 118, 6], (g) => {
+      paint(g, path(p => {
+        for (const d of [-1, 1]) {
+          poly(p, [[0,0],[38*d,-3],[57*d,1],[106*d,-1],[113*d,-14],[103*d,-6],[58*d,-4],[38*d,-8],[0,-5]]);
+          if (f) for (const x of [38, 94]) lick(p, d*x, -5, -1.65, (x === 38 ? 5 : 3)*f, 4, d*6);
+        }
+      }), "#e5d5ff", 2, "", "#2b1b40");
+    });
+    if (seam) c.drawImage(seam.el, e.mark - 118, e.base.y - 40, 236, 46);
+  }
+  const spot = m.clip === "exhale" || m.clip === "swell" || m.clip === "command"
+    ? (a.puppet.at?.jaw ?? a.puppet.at?.crown ?? a.puppet.tip)
+    : a.puppet.tip;
+  const tx = e.x + e.face * spot[0], ty = e.y + spot[1];
+  const gold = m.parryShot || canParry(e, m);
+  const col = gold ? "#ffd466" : "#e84842";
+  const alpha = 0.42 + 0.58 * clamp01(flashScale);
+  if (e.act === "sigh") {
+    const r = reduce ? 13 : Math.min(18, 6 + frame * 3);
+    welt(c, e.phase > 2 ? CRIMSON : VENOM, tx, ty, r, 0, false);
+  } else if (!reduce && u >= 0.2 && e.clock < lock && e.act !== "blackHole") {
+    const outward = dangerCues && !gold, k = Math.min(4, frame);
+    const ticks = cel(`coil-${e.boss}-${outward}-${k}-${col}-${ink}`, [-56, -56, 56, 56], (g) => {
+      const r = (e.boss ? 36 : 28) - 3 * k;
+      paint(g, path(p => {
+        for (let i = 0; i < 3; i++) {
+          const ang = -PI * 0.85 + i * 0.95;
+          lick(p, Math.cos(ang) * r, S(ang) * r, outward ? ang : ang + PI, (e.boss ? 11 : 6) + k, 2.4, 0, 0.22);
+        }
+      }), col, 1.4, "", ink);
+    });
+    if (ticks) {
+      c.save();
+      c.globalAlpha = alpha;
+      c.drawImage(ticks.el, tx - 56, ty - 56, 112, 112);
+      c.restore();
+    }
+  }
+  if (e.clock < lock) return;
+  const stepS = reduce ? 0.4 : Math.floor((e.clock - lock) / rate * 24) / 6;
+  const size = (e.boss ? 26 : 17) * S(Math.min(0.95, stepS + 0.12) * PI);
+  c.save();
+  c.globalAlpha = alpha;
+  if (dangerCues && !gold) dangerGlint(c, tx, ty, size, col, ink);
+  else celGlint(c, tx, ty, size, col, ink);
+  c.restore();
+}
+
+function speech(c: Pen, text: string, x: number, y: number, life: number, ink: string) {
   const pop = life > 1.55 ? 1 + (life - 1.55) * 2.6 : 1;
   c.save();
   c.globalAlpha = clamp01(life / 0.3);
@@ -1186,7 +1335,7 @@ function speech(c: Pen, text: string, x: number, y: number, life: number) {
   c.textAlign = "center";
   c.lineJoin = "round";
   c.lineWidth = 6;
-  c.strokeStyle = "#0a0610";
+  c.strokeStyle = ink;
   c.strokeText(text, 0, 0);
   c.fillStyle = "#fff4dc";
   c.fillText(text, 0, 0);
@@ -1199,11 +1348,14 @@ const tumbled = (life: number) => {
   return age < 0.39 ? (age / 0.39) * 0.42 : Math.min(0.999, 0.43 + ((age - 0.39) / 0.3) * 0.57);
 };
 
-export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, reduce: boolean, alpha = 0) {
+export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, reduce: boolean, alpha = 0, dangerCues = true, flashScale = 1) {
+  const room = roomOf(g.zone.biome), ink = inkCss(room), shadow = shadowCss(room), mist = BIOME_THEME[g.zone.biome].mid;
   for (const k of g.corpses) {
     const p = dead.get(k);
     if (!p) continue;
-    const h = bodies[k.foe.kind].h;
+    const { w, h } = bodies[k.foe.kind];
+    const lift = Math.max(0, k.foe.base.y - k.y);
+    if (puppetVisible(p)) contactShadow(c, k.x, k.foe.base.y, w * 1.15, 4.5, lift, shadow, clamp01(k.life / 0.32));
     c.save();
     c.translate(k.x, k.y - h * 0.4);
     // A drawn fall goes over backward, so it is turned to land the way it was thrown
@@ -1213,6 +1365,7 @@ export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, re
     c.scale(drawn ? -Math.sign(k.vx || -k.foe.face) : k.foe.face, 1);
     putPuppet(c, p);
     c.restore();
+    if (k.life < 0.42) deathSmoke(c, k.x, k.y, w * 1.15, h, (0.42 - k.life) / 0.42, ink, mist, k.foe.seed);
   }
   for (const e of onStage) {
     const a = cast.get(e);
@@ -1226,9 +1379,16 @@ export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, re
     const a = cast.get(e);
     if (!a) continue;
     const w = bodies[e.kind].w;
-    const lift = Math.max(0, e.base.y - e.y);
-    pool(c, e.x, e.base.y - 1, w * (1.7 - Math.min(0.9, lift / 300)), 9, "#000008c4");
+    const [shX, shY] = offstage(e);
+    const lift = Math.max(0, e.base.y - (e.y + shY));
+    const dyingFade = e.act === "dying" ? 1 - clamp01((e.clock / (e.span || 1) - 0.8) / 0.2) : 1;
     const m = moveOf(e);
+    const wideStance = (m && (e.beat === "wind" || e.beat === "live")) ? 1.24 : 1;
+    const shadowRx = Math.max(e.boss ? 44 : 20, w * (e.boss ? 1.48 : 1.18) * wideStance);
+    const shadowRy = e.boss ? 5.2 : 4.5;
+    const arena = e.arenaId ? world.arenaById[e.arenaId] : undefined;
+    const floorLo = arena ? arena.x : e.lo - 22, floorHi = arena ? arena.x + arena.w : e.hi + 22;
+    if (puppetVisible(a.puppet)) contactShadow(c, e.x + shX, e.base.y, shadowRx, shadowRy, lift, shadow, dyingFade, floorLo, floorHi);
     // On the Venom Road there is only the dragon until he steps out of its mouth
     const road = m?.clip === "slide" && e.beat === "live";
     const [backX, backY] = spotOf(e, "back"), [chestX, chestY] = spotOf(e, "chest");
@@ -1280,10 +1440,10 @@ export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, re
     // A swing passes behind the shoulder that throws it. Only a turning weapon comes round the front
     const inFront = m?.clip === "spin" || m?.clip === "drum", hoop = e.kind === "hanny" && m?.clip === "spin" && e.beat === "live" && !selfDrawn(e, "spin");
     if (!isWarden(e) && !inFront) blowTrail(c, e, a);
-    if (hoop) fireHoop(c, e, a, false);
+    if (hoop) fireHoop(c, e, a, false, ink);
     const [offX, offY] = offstage(e);
     const sinking = isWarden(e) && (e.act === "dying" || (e.act === "intro" && !!a.puppet.sunk));
-    if (sinking) bog(c, e, t, "back");
+    if (sinking) bog(c, e, t, "back", ink);
     c.save();
     if (sinking) {
       c.beginPath();
@@ -1293,38 +1453,53 @@ export function drawFoes(c: Pen, g: Run, _sheet: HTMLImageElement, t: number, re
     c.translate(e.x + offX, e.y + offY);
     c.scale(e.face, 1);
     if (a.puppet.sunk) c.translate(0, a.puppet.sunk);
+    // Foot-anchored held-extreme coil compression & tension tremor during wind-ups (no tint)
+    if (m && e.beat === "wind" && m.clip !== "roar" && m.clip !== "howl" && e.act !== "pullSlam" && e.act !== "blackHole") {
+      const u = clamp01(e.clock / (e.span || 1));
+      const hold = ease(clamp01((u - 0.1) / 0.22));
+      const tense = u > 0.5 && !reduce ? Math.sin(Math.floor(t * 24) * 2.3) * 1.3 * (u - 0.5) * 2 : 0;
+      const sx = 1 + (m.clip === "rise" ? -0.04 : 0.065) * hold;
+      const sy = 1 + (m.clip === "rise" ? 0.06 : -0.075) * hold;
+      const lean = (m.clip === "pounce" || m.clip === "charge" ? 0.04 : -0.05) * hold;
+      c.translate(tense, 0);
+      c.rotate(lean);
+      c.scale(sx, sy);
+    }
     if (e.kind === "teach") {
       c.save();
-      drawDarkness(c, e, a.puppet.tip, reduce ? 0 : t);
+      drawDarkness(c, e, a.puppet.tip, reduce ? 0 : t, ink);
       c.restore();
     }
     putPuppet(c, a.puppet);
     c.restore();
-    if (sinking) bog(c, e, t, "front");
-    if (e.frozen > 0) iceBlock(c, e, t);
+    if (sinking) bog(c, e, t, "front", ink);
+    if (e.act === "dying" && !isWarden(e) && e.span && e.clock / e.span > 0.72)
+      deathSmoke(c, e.x, e.y, w * 1.6, bodies[e.kind].h * 0.75, (e.clock / e.span - 0.72) / 0.28, ink, mist, e.seed);
+    if (e.frozen > 0) iceBlock(c, e, t, ink);
     if (isWarden(e)) {
       lances(c, e, t, "front");
       spitting(c, e, t);
     } else if (inFront) blowTrail(c, e, a);
-    if (hoop) fireHoop(c, e, a, true);
-    tell(c, e, a);
+    if (hoop) fireHoop(c, e, a, true, ink);
+    tell(c, e, a, ink, reduce, dangerCues, flashScale);
     if (e.act === "notice") {
       const pop = S(clamp01(e.clock / (e.span * 0.6)) * PI * 0.5);
       c.save();
       c.translate(e.x, e.y - bodies[e.kind].h - 20 - pop * 9);
       c.scale(pop, pop);
-      c.fillStyle = "#0a0610";
-      c.fillRect(-5, -23, 10, 30);
-      c.fillStyle = "#ffcf5e";
-      c.fillRect(-2.6, -20, 5.2, 16);
-      c.fillRect(-2.6, 0, 5.2, 5);
+      paint(c, path((p) => {
+        poly(p, [[-3.4, -21], [3.8, -22], [2.4, -4], [-2.1, -4]]);
+        smooth(p, [[-2.6, 2.2], [0, -0.4], [2.7, 2.1], [0.2, 4.9]]);
+      }), "#ffcf5e", 2.2, "", ink);
       c.restore();
     }
-    if (e.act === "stun" || e.act === "stagger")
+    if (e.act === "stun" || e.act === "stagger") {
+      const st = Math.floor(t * 12) / 12;
       for (let i = 0; i < 4; i++) {
-        const k = t * 5 + (i * PI) / 2;
-        drawGlint(c, e.x + Math.cos(k) * w * 0.9, e.y - bodies[e.kind].h - 12 + S(k) * 6, S(k) > 0 ? 6 : 4, "#ffe38a");
+        const k = st * 5 + (i * PI) / 2;
+        celGlint(c, e.x + Math.cos(k) * w * 0.9, e.y - bodies[e.kind].h - 12 + S(k) * 6, S(k) > 0 ? 7 : 5, "#ffe38a", ink);
       }
+    }
   }
-  for (const l of g.shouts) speech(c, l.text, l.foe.x, l.foe.y - bodies[l.foe.kind].h - 42, l.life);
+  for (const l of g.shouts) speech(c, l.text, l.foe.x, l.foe.y - bodies[l.foe.kind].h - 42, l.life, ink);
 }

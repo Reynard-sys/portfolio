@@ -303,15 +303,55 @@ export function rumours(seen: Set<number>) {
   return { near, far, doors };
 }
 
+/** Where the ember points next, read off the milestones. */
+export function objectiveOf(g: Run): { zoneId: string; label: string; x: number; y: number } {
+  const pick = (zoneId: string, label: string, x?: number, y?: number) => {
+    const z = world.zoneById[zoneId] ?? world.zones[0];
+    return { zoneId: z.id, label, x: x ?? z.x + z.w / 2, y: y ?? z.y + z.h / 2 };
+  };
+  if (!g.has("Dash")) return pick("alpha", "Blugori Alpha · Rubber Dash");
+  if (!g.has("Climb")) return pick("aviary", "Shattered Aviary · Wall Climb", 2680, 3920);
+  if (!g.has("West")) return pick("west", "West Cogwork Gallery · Override", 840, 6160);
+  if (!g.has("clear:lock")) return pick("lock", "Lockdown Cell-Block · Clear Waves");
+  if (!g.hasClawline) return pick("east", "East Cogwork Gauntlet · Clawline", 6280, 6160);
+  if (!g.has("East")) return pick("east", "East Cogwork Gauntlet · Override", 5000, 6160);
+  if (!g.has("Dive")) return pick("pit", "Minotaurus Pit · Aerial Dive");
+  if (!g.has("smash:pit")) return pick("pit", "Minotaurus Pit · Dive Smash Floor", 2980, 8400);
+  if (!g.has("Double")) return pick("forge", "Warden’s Armory · Double Jump", 7015, 9960);
+  if (!g.has("clear:cauldron")) return pick("cauldron", "Boiling Cauldron · Magellan");
+  if (!g.has("Burst")) return pick("sanctuary", "Newkama Land · Ivankov", 1360, 15160);
+  if (!g.hasSoar) return pick("vault", "Deepest Cells · Silk Soar", 5140, 17000);
+  if (!g.has("Flame")) return pick("ace", "Ace’s Cell · Vivre Card", 6120, 17200);
+  if (!g.has("clear:lift")) {
+    if (g.has("Lift") || g.zone.id === "landing" || g.zone.id === "lift")
+      return pick("lift", "Cargo Lift · Ascend to L3", 8440, Math.max(6160, Math.min(9180, g.liftY)));
+    return pick("landing", "Security Landing · Safe Cell #7", 7640, 9240);
+  }
+  if (!g.has("clear:duo")) return pick("duo", "Warden’s Stand · Hannyabal");
+  if (!g.has("clear:riot")) return pick("riot", "The Great Riot · Clear Lockdown", 7958, 3320);
+  if (!g.seen.has("throat")) return pick("threshold", "Abyssal Threshold · Drop into The Throat", 9470, 2200);
+  if (!g.has("escaped:abyss")) return pick("bulkhead", "Abyssal Ascent · Silk Soar to 0m", world.metrics.abyssSoarX, world.metrics.abyssSoarY - 40);
+  return pick("gates", "Gates of Justice · Final Stand");
+}
+
 /** The way through open air from one point to another, eased into a pen line. */
 export function route(g: Run, tx: number, ty: number, open: Set<number>) {
+  // Active doors, seals, bulkheads and unsmashed floors stay impassable unless the target lies inside them.
+  const blocked = new Uint8Array(CELLS);
+  for (const s of world.solids) {
+    if (s.bedrock || !g.solidActive(s) || (s.breakBy === "wall" && !s.hides)) continue;
+    if (tx >= s.x && tx <= s.x + s.w && ty >= s.y && ty <= s.y + s.h) continue;
+    for (let r = Math.max(0, Math.floor(s.y / TILE)); r < Math.min(ROWS, Math.ceil((s.y + s.h) / TILE)); r++)
+      for (let c = Math.max(0, Math.floor(s.x / TILE)); c < Math.min(COLS, Math.ceil((s.x + s.w) / TILE)); c++)
+        blocked[r * COLS + c] = 1;
+  }
   const cellOf = (x: number, y: number) => {
     const c = Math.floor(x / TILE), r = Math.floor(y / TILE);
     for (let d = 0; d < 8; d++)
       for (let dr = -d; dr <= d; dr++)
         for (let dc = -d; dc <= d; dc++) {
-          const cc = c + dc, rr = r + dr;
-          if (cc >= 0 && rr >= 0 && cc < COLS && rr < ROWS && owner[rr * COLS + cc] !== NONE) return rr * COLS + cc;
+          const cc = c + dc, rr = r + dr, k = rr * COLS + cc;
+          if (cc >= 0 && rr >= 0 && cc < COLS && rr < ROWS && owner[k] !== NONE && !blocked[k]) return k;
         }
     return -1;
   };
@@ -324,7 +364,7 @@ export function route(g: Run, tx: number, ty: number, open: Set<number>) {
     const next: number[] = [];
     for (const k of edge)
       for (const n of around(k)) {
-        if (back[n] >= 0 || owner[n] === NONE || (isSecret(owner[n]) && !open.has(owner[n]))) continue;
+        if (back[n] >= 0 || blocked[n] || owner[n] === NONE || (isSecret(owner[n]) && !open.has(owner[n]))) continue;
         back[n] = k;
         next.push(n);
       }
@@ -341,8 +381,17 @@ export function route(g: Run, tx: number, ty: number, open: Set<number>) {
   return pts;
 }
 
+const vellumCache = new Map<number, HTMLCanvasElement>();
+const MAX_VELLUM = 4;
+
 /** Vellum that has been wet: blooms, fibres and grit on a tile that repeats without a seam. */
 export function vellum(size = 640) {
+  const hit = vellumCache.get(size);
+  if (hit) {
+    vellumCache.delete(size);
+    vellumCache.set(size, hit);
+    return hit;
+  }
   const sheet = document.createElement("canvas");
   sheet.width = sheet.height = size;
   const c = sheet.getContext("2d")!;
@@ -358,25 +407,30 @@ export function vellum(size = 640) {
   };
   // Stains are folded noise, sampled on a ring in both directions so the tile meets itself
   const px = c.createImageData(size, size);
+  const data = px.data;
+  const invSize = 1 / size;
   const wrapped = (x: number, y: number, n: number, seed: number) => {
-    const u = (x / size) * n, v = (y / size) * n, a = Math.floor(u), b = Math.floor(v), fx = u - a, fy = v - b;
-    const at = (i: number, j: number) => hash(((a + i) % n) + seed, ((b + j) % n) + seed * 3);
+    const u = x * invSize * n, v = y * invSize * n, a = Math.floor(u), b = Math.floor(v), fx = u - a, fy = v - b;
+    const a0 = (a % n) + seed, a1 = ((a + 1) % n) + seed;
+    const b0 = (b % n) + seed * 3, b1 = ((b + 1) % n) + seed * 3;
     const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-    const top = at(0, 0) + (at(1, 0) - at(0, 0)) * sx, low = at(0, 1) + (at(1, 1) - at(0, 1)) * sx;
+    const h00 = hash(a0, b0), h10 = hash(a1, b0), h01 = hash(a0, b1), h11 = hash(a1, b1);
+    const top = h00 + (h10 - h00) * sx, low = h01 + (h11 - h01) * sx;
     return top + (low - top) * sy;
   };
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
       const bend = wrapped(x, y, 5, 11) * 90;
-      const wide = wrapped((x + bend) % size, (y + bend * 0.6) % size, 4, 23) * 0.6 + wrapped((x + bend) % size, y, 9, 37) * 0.28 + wrapped(x, y, 23, 51) * 0.12;
+      const bx = (x + bend) % size, by = (y + bend * 0.6) % size;
+      const wide = wrapped(bx, by, 4, 23) * 0.6 + wrapped(bx, y, 9, 37) * 0.28 + wrapped(x, y, 23, 51) * 0.12;
       // A dried tide edge wherever the stain crosses a level
       const rim = Math.max(0, 1 - Math.abs(((wide * 5) % 1) - 0.5) * 16) * 0.05;
       const grit = hash(x + 501, y) * 0.035;
       const k = (y * size + x) * 4, light = wide > 0.5;
-      px.data[k] = light ? 150 : 2;
-      px.data[k + 1] = light ? 168 : 6;
-      px.data[k + 2] = light ? 156 : 9;
-      px.data[k + 3] = 255 * (Math.abs(wide - 0.5) * (light ? 0.3 : 0.85) + rim + grit);
+      data[k] = light ? 150 : 2;
+      data[k + 1] = light ? 168 : 6;
+      data[k + 2] = light ? 156 : 9;
+      data[k + 3] = 255 * (Math.abs(wide - 0.5) * (light ? 0.3 : 0.85) + rim + grit);
     }
   c.putImageData(px, 0, 0);
   c.lineWidth = 0.7;
@@ -390,5 +444,10 @@ export function vellum(size = 640) {
       c.stroke();
     });
   }
+  if (vellumCache.size >= MAX_VELLUM) {
+    const oldKey = vellumCache.keys().next().value!;
+    vellumCache.delete(oldKey);
+  }
+  vellumCache.set(size, sheet);
   return sheet;
 }

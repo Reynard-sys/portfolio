@@ -96,18 +96,18 @@ export function buildChase({ addZone, carve, fill, plat, check, pit, thorns, haz
   // The old viaduct gives way under you
   trench(3640, TOP, 720);
   plat(4130, TOP - 20, 150, "crumble");
-  watchSnail(3960, TOP - 30);
+  watchSnail(3960, TOP - 74);
   plat(3710, TOP - 20, 150, "crumble");
   check(3300, TOP, 330);
   // Run straight onto the pad. Held, let go or sprinting, it carries you clear of the bed and the blade
   spring(3240, TOP, -1350, -480);
   trench(2970, TOP, 210);
-  saw(2995, TOP - 12, 3155, TOP - 12, 1.9, 26);
+  saw(3000, TOP - 12, 3122, TOP - 12, 1.9, 26);
   // Three bounces over thorns
   trench(1960, TOP, 720);
-  watchSnail(2520, TOP - 40);
-  watchSnail(2300, TOP - 40, 2300, TOP - 110, 2.6);
-  watchSnail(2090, TOP - 40);
+  watchSnail(2520, TOP - 76);
+  watchSnail(2300, TOP - 76, 2300, TOP - 130, 2.6);
+  watchSnail(2090, TOP - 76);
   check(1660, TOP, 280);
   tuft(1480, TOP);
   haz(1330, 4720, "boulder", 280);
@@ -121,7 +121,7 @@ export function buildChase({ addZone, carve, fill, plat, check, pit, thorns, haz
   plat(600, 4340, 120, "crumble");
   thorns(894, 4240, 26, 160, "left");
   plat(740, 4200, 110, "crumble");
-  saw(640, 4080, 880, 4080, 2.4, 22);
+  saw(810, 4080, 890, 4080, 2.4, 22);
   // Over the top, and a long way down between the thorns
   thorns(200, 4300, 26, 280, "right");
   thorns(494, 4700, 26, 280, "left");
@@ -147,9 +147,9 @@ export function buildChase({ addZone, carve, fill, plat, check, pit, thorns, haz
   haz(3360, MID, "updraft", 210, 180);
   haz(3550, MID, "updraft", 210, 190);
   trench(4000, MID, 600);
-  watchSnail(4120, MID - 40);
+  watchSnail(4112, MID - 72);
   saw(4270, 5150, 4270, MID - 20, 1.9, 26);
-  watchSnail(4420, MID - 40);
+  watchSnail(4428, MID - 72);
   check(4610, MID, 220);
   tuft(4960, MID);
   haz(5110, 5080, "boulder", 320);
@@ -157,9 +157,9 @@ export function buildChase({ addZone, carve, fill, plat, check, pit, thorns, haz
   haz(5420, 5080, "boulder", 320);
   // The east tower. Kick from wall to wall with the beast under your heels
   check(5620, MID, 180);
-  saw(5810, 4930, 5990, 4930, 2.6, 22);
+  saw(5786, 4930, 5880, 4930, 2.6, 22);
   thorns(5760, 4700, 26, 130, "right");
-  saw(5810, 4540, 5990, 4540, 2.6, 22, 0.5);
+  saw(6014, 4540, 5920, 4540, 2.6, 22, 0.5);
   thorns(6120, 4640, 26, 300, "right");
   thorns(6414, 5060, 26, 300, "left");
 
@@ -180,7 +180,7 @@ export function buildChase({ addZone, carve, fill, plat, check, pit, thorns, haz
   check(3220, LOW, 190);
   // The floor itself is going. Sprint, and jump the one plank that already fell
   trench(2700, LOW, 480);
-  for (const x of [3080, 2980, 2800, 2700]) plat(x, LOW, 100, "crumble");
+  for (const x of [3080, 2980, 2800, 2700]) plat(x === 2700 ? 2680 : x, LOW, x === 2700 || x === 3080 ? 120 : 100, "crumble");
   trench(1960, LOW, 640);
   plat(2360, LOW - 30, 130, "ledge", { motionX: { base: 2360, range: 70, period: 2.4 } });
   saw(2240, 5530, 2240, LOW - 10, 1.8, 26);
@@ -206,12 +206,12 @@ export function buildShaft({ addZone, carve, fill, plat, stop, check, pit, thorn
   stop(7240, 16260, 260, at);
   haz(7740, 16120, "ring", 44);
   saw(7890, 16080, 8130, 16080, 2.2, 26);
-  watchSnail(8000, 15985);
+  watchSnail(8000, 15968);
   haz(8250, 15930, "ring", 44);
   watchSnail(8480, 15930);
-  haz(8710, 15890, "orb", 44);
+  haz(8692, 15890, "orb", 44);
   saw(8825, 16040, 8825, 15760, 2, 26);
-  watchSnail(8940, 15880);
+  watchSnail(8958, 15880);
   haz(9150, 15830, "ring", 44);
   stop(9300, 15740, 300, at);
   fill(7200, 15520, 2000, 80, b);
@@ -222,7 +222,7 @@ export function buildShaft({ addZone, carve, fill, plat, stop, check, pit, thorn
   tuft(8860, 15520);
   haz(8720, 15160, "boulder", 360);
   bed(8360, 15520, 280);
-  watchSnail(8500, 15470);
+  watchSnail(8500, 15436);
   saw(8020, 15508, 8260, 15508, 1.9, 26);
   retract(7840, 15494, 90, 2.1);
   retract(7660, 15494, 90, 2.1, 1);
@@ -230,11 +230,11 @@ export function buildShaft({ addZone, carve, fill, plat, stop, check, pit, thorn
   thorns(7200, 15140, 26, 190, "right");
   plat(7430, 15330, 130, "crumble", at);
   watchSnail(7330, 15190);
-  watchSnail(7480, 15070);
-  saw(7250, 14940, 7520, 14940, 2.3, 26);
-  watchSnail(7340, 14920);
+  watchSnail(7470, 15060);
+  saw(7586, 15010, 7586, 14860, 2.3, 20); // hugs the far lip, well away from the bounces
+  watchSnail(7350, 14920);
   fill(7600, 14760, 2000, 400, b);
-  teeth(7760, 15160, 760);
+  teeth(7760, 15160, 560);
 
   // 3 · east over the roots and through the crawl, and out on a beam wound up with the venom at your feet
   check(7620, 14760, 170);
@@ -243,10 +243,12 @@ export function buildShaft({ addZone, carve, fill, plat, stop, check, pit, thorn
   check(8380, 14760, 160);
   fill(7200, 14080, 2040, 320, b);
   fill(7760, 14000, 1480, 80, b);
-  fill(8620, 14400, 440, 180, b);
-  teeth(8620, 14580, 440);
-  retract(8690, 14734, 90, 2, 0);
-  retract(8880, 14734, 90, 2, 1);
+  // Two low arches separated by a full-height pocket. The stone catches
+  // a held jump safely. A tap can clear the short roots under either arch.
+  fill(8600, 14400, 160, 200, b);
+  fill(8880, 14400, 200, 200, b);
+  retract(8710, 14734, 50, 2, 0);
+  retract(8890, 14734, 50, 2, 1);
   saw(9080, 14748, 9250, 14748, 1.7, 24);
   haz(9420, 14760, "soar", 760, { w: 140, top: 14000 });
   pit(7200, 14056, 560, "spikes", 24);
@@ -255,18 +257,18 @@ export function buildShaft({ addZone, carve, fill, plat, stop, check, pit, thorn
   // 4 · west along the roof of that, then the snail ladder
   check(9020, 14000, 200);
   bed(8640, 14000, 300);
-  watchSnail(8790, 13950);
+  watchSnail(8790, 13916);
   saw(8530, 13700, 8530, 13980, 1.8, 26);
   retract(8330, 13974, 100, 2.1);
   tuft(8180, 14000);
   check(7990, 14000, 150);
-  saw(7790, 13988, 7950, 13988, 1.8, 24);
-  watchSnail(7590, 13910);
-  watchSnail(7380, 13810);
-  watchSnail(7590, 13700);
-  watchSnail(7380, 13590);
-  saw(7485, 13860, 7485, 13600, 2.6, 24);
-  plat(7470, 13450, 130, "crumble", at);
+  saw(7874, 13988, 7950, 13988, 1.5, 22);
+  watchSnail(7608, 13910);
+  watchSnail(7362, 13810);
+  watchSnail(7608, 13700);
+  watchSnail(7362, 13590);
+  saw(7485, 13860, 7485, 13600, 2.6, 18);
+  plat(7440, 13450, 130, "crumble", at);
   fill(7680, 13240, 1920, 400, b);
   thorns(7654, 13360, 26, 240, "left");
 
@@ -274,30 +276,33 @@ export function buildShaft({ addZone, carve, fill, plat, stop, check, pit, thorn
   check(7700, 13240, 170);
   saw(7960, 13060, 7960, 13220, 1.8, 26);
   bed(8080, 13240, 240);
-  watchSnail(8200, 13190);
+  watchSnail(8200, 13156);
   check(8340, 13240, 150);
   haz(8740, 12880, "boulder", 360);
   bed(8840, 13240, 280);
-  watchSnail(8980, 13190);
+  watchSnail(8980, 13156);
   fill(7600, 12480, 1720, 400, b);
   fill(7200, 12560, 400, 320, b);
   fill(9240, 12880, 80, 140, b);
-  teeth(7760, 12880, 560);
+  teeth(7760, 12880, 300);
   check(9330, 13240, 260);
-  saw(9540, 12960, 9390, 12960, 2.5, 24);
-  saw(9540, 12700, 9390, 12700, 2.5, 24, 0.5);
+  saw(9576, 12960, 9496, 12960, 2.5, 24);
+  saw(9364, 12700, 9444, 12700, 2.5, 24, 0.5);
 
   // 6 · west through the long crawl, onto the spring
   check(9110, 12480, 190);
   tuft(8960, 12480);
   saw(8640, 12468, 8860, 12468, 1.8, 26);
   fill(7600, 11720, 2000, 400, b);
-  fill(7820, 12120, 720, 180, b);
-  teeth(7820, 12300, 720);
-  retract(8380, 12454, 90, 2, 0);
+  // One short hop under the lip, then room for two full jumps on the
+  // way to the spring. The staggered roots still punish running blind.
+  fill(8400, 12120, 160, 200, b);
+  fill(7800, 12120, 600, 80, b);
+  teeth(7800, 12200, 560);
+  retract(8400, 12454, 50, 2, 0);
   retract(8180, 12454, 90, 2, 0.7);
   retract(7940, 12454, 90, 2, 1.4);
-  stop(7220, 12440, 260, at);
+  stop(7200, 12440, 280, at);
   spring(7320, 12440, -2140, 160);
   saw(7230, 12100, 7520, 12100, 2.4, 26);
   thorns(7574, 11820, 26, 200, "left");
@@ -307,11 +312,11 @@ export function buildShaft({ addZone, carve, fill, plat, stop, check, pit, thorn
   pit(7920, 11696, 1680, "spikes", 24);
   haz(8130, 11580, "ring", 44);
   saw(8440, 11690, 8440, 11430, 2.2, 26);
-  watchSnail(8330, 11570);
-  watchSnail(8550, 11520);
-  haz(8770, 11480, "orb", 44);
+  watchSnail(8312, 11570);
+  watchSnail(8566, 11520);
+  haz(8754, 11480, "orb", 44);
   saw(8880, 11680, 8880, 11380, 2, 26);
-  watchSnail(8990, 11450);
+  watchSnail(9008, 11450);
   haz(9190, 11370, "ring", 44);
   teeth(7800, 11120, 560);
   stop(9320, 11220, 280, at);
@@ -322,14 +327,14 @@ export function buildShaft({ addZone, carve, fill, plat, stop, check, pit, thorn
   pit(7200, 10936, 1560, "spikes", 24);
   check(8840, 10960, 290);
   haz(8620, 10810, "ring", 44);
-  watchSnail(8420, 10810);
+  watchSnail(8436, 10810);
   saw(8310, 10920, 8310, 10620, 2, 26);
-  watchSnail(8200, 10750);
+  watchSnail(8184, 10750);
   haz(7980, 10680, "orb", 44);
-  watchSnail(7770, 10600);
-  saw(7660, 10660, 7660, 10340, 2.2, 26);
-  watchSnail(7560, 10490);
-  stop(7220, 10240, 280, at);
+  watchSnail(7788, 10600);
+  saw(7664, 10660, 7664, 10340, 2.2, 20);
+  watchSnail(7540, 10490);
+  stop(7200, 10240, 300, at);
   fill(7600, 9280, 2000, 640, b);
   teeth(7720, 9920, 1700);
   carve(7200, 8680, 280, 600, b);
@@ -376,16 +381,12 @@ export function buildThroat({ addZone, carve, fill, plat, stop, check, pit, thor
   carve(9960, 2200, 200, 280, b);
   sign(9850, ABYSS_FLOOR - 68, "↑ Climb");
 
-  // The long way down: thorns on one wall, then the other. The middle is always clear
-  thorns(9080, 3300, 26, 320, "right");
+  // The plunge turns twice. Give each leg a safe wall to slide down,
+  // then leave the final stretch open for a dive at terminal speed.
   thorns(9294, 4240, 26, 320, "left");
-  thorns(9080, 5180, 26, 320, "right");
   thorns(9294, 6120, 26, 320, "left");
-  thorns(9774, 10200, 26, 320, "left");
   thorns(9680, 11200, 26, 320, "right");
-  thorns(9774, 12200, 26, 320, "left");
   thorns(9680, 13200, 26, 320, "right");
-  thorns(9774, 14200, 26, 320, "left");
   check(9560, 9240, 110);
   check(9170, 7960, 140);
 
@@ -398,28 +399,29 @@ export function buildThroat({ addZone, carve, fill, plat, stop, check, pit, thor
   east(15480, 15690);
   plat(10030, 15620, 130, "ledge", at);
   fill(10000, 15400, 320, 80, b);
-  check(10010, 15400, 90);
-  retract(10120, 15374, 90, 2.1);
+  check(10000, 15400, 120);
+  retract(10140, 15374, 90, 2.1);
   west(14960, 15340);
   saw(10280, 15310, 10180, 15310, 2.6, 20);
   east(14780, 15210);
   plat(10010, 15140, 120, "crumble", at);
   fill(9880, 14880, 240, 80, b);
-  // A2 · Kick from wall to wall between two blades
-  check(10050, 14880, 60);
-  retract(9940, 14854, 90, 2.1);
+  // A2 · Kick from wall to wall between two blades. In every chimney a blade guards one wall and turns
+  // back at the middle, so the far side always has room for a body and a half to spare
+  check(10000, 14880, 120);
+  retract(9900, 14854, 80, 2.1);
   fill(10120, 14280, 200, 480, b);
-  saw(9930, 14620, 10065, 14620, 2.6, 22);
-  saw(9930, 14430, 10065, 14430, 2.6, 22, 0.5);
+  saw(9905, 14620, 9985, 14620, 2.6, 22);
+  saw(10095, 14430, 10015, 14430, 2.6, 22, 0.5);
   // A3 · Snail to snail, left and right
   check(10140, 14280, 170);
   west(13180, 14240);
   east(13730, 14190);
-  east(13180, 13580);
+  east(13180, 13520);
   watchSnail(10020, 14190);
   watchSnail(10180, 14090);
   watchSnail(10020, 13980);
-  watchSnail(10180, 13870);
+  watchSnail(10150, 13870);
   watchSnail(10020, 13760);
   // A short, thin shelf: it leaves the air above the last snail open
   fill(10200, 13640, 120, 40, b);
@@ -431,8 +433,8 @@ export function buildThroat({ addZone, carve, fill, plat, stop, check, pit, thor
   haz(10210, 13230, "ring", 44);
   haz(10100, 13160, "boulder", 480);
   fill(9880, 13080, 280, 80, b);
-  check(10110, 13080, 50);
-  saw(9950, 13068, 10080, 13068, 1.8, 22);
+  check(10040, 13080, 120);
+  saw(9910, 13068, 10000, 13068, 1.8, 22);
   // A5 · Up a bare wall, across on the line, and up the other
   saw(9920, 12940, 10050, 12940, 2.6, 22);
   west(12480, 12790);
@@ -444,19 +446,20 @@ export function buildThroat({ addZone, carve, fill, plat, stop, check, pit, thor
   // Over the lip, and back west under a low roof
   fill(9880, 12400, 320, 80, b);
   fill(10040, 12160, 280, 80, b);
-  check(10130, 12400, 60);
-  retract(10010, 12374, 90, 2.1);
+  check(10080, 12400, 120);
+  retract(10010, 12374, 50, 2.1);
   // A6 · Snails too far apart for a bounce alone
   check(10060, 12160, 220);
   east(11640, 12080);
   watchSnail(9990, 12050);
   watchSnail(10210, 11880, 10210, 11840, 2.4);
-  saw(10110, 12000, 10110, 11780, 2.4, 22);
-  plat(9930, 11740, 120, "crumble", at);
-  fill(10000, 11560, 320, 80, b);
+  saw(10100, 12000, 10100, 11780, 2.4, 18);
+  // The shelf stops short of the crumbling step, so nothing hangs over the way up
+  plat(9925, 11740, 110, "crumble", at);
+  fill(10080, 11560, 240, 80, b);
   // A7 · Two shelves: through the thorns, and up the open end
-  check(10020, 11560, 90);
-  retract(10130, 11534, 90, 2.1);
+  check(10080, 11560, 110);
+  retract(10206, 11534, 76, 2.1);
   saw(10280, 11440, 10190, 11440, 2.4, 20);
   fill(9880, 11280, 280, 80, b);
   // A8 · One breath: line, bounce, two jumps, kick, line
@@ -464,29 +467,30 @@ export function buildThroat({ addZone, carve, fill, plat, stop, check, pit, thor
   west(10560, 11200);
   east(10900, 11060);
   haz(10220, 11190, "ring", 44);
-  watchSnail(10040, 11080);
-  saw(10130, 11160, 10130, 10960, 2.2, 22);
-  plat(10170, 10920, 120, "crumble", at);
+  watchSnail(10022, 11080);
+  saw(10130, 11110, 10130, 10950, 2.2, 18);
+  plat(10150, 10920, 120, "crumble", at);
   east(10480, 10700);
   haz(9990, 10690, "ring", 44);
 
   // B · Halfway. The well pinches
-  watchSnail(9960, 10570);
-  stop(9880, 10460, 140, at);
-  saw(10110, 10560, 10290, 10560, 2.2, 24);
-  plat(10060, 10340, 110, "crumble", at);
-  plat(10210, 10220, 110, "crumble", at);
+  // Each step stands clear of the one below. A ledge over a bounce is a bumped head
+  watchSnail(10062, 10580);
+  stop(9880, 10460, 130, at);
+  saw(10190, 10560, 10290, 10560, 2.2, 24);
+  plat(10125, 10340, 110, "crumble", at);
+  plat(9990, 10220, 110, "crumble", at);
   fill(9880, 9720, 240, 320, b);
-  teeth(9890, 10040, 220);
-  saw(10270, 9960, 10170, 9960, 2.6, 22);
-  saw(10270, 9820, 10170, 9820, 2.6, 22, 0.5);
+  teeth(9890, 10040, 100);
+  saw(10145, 9960, 10195, 9960, 2.6, 22);
+  saw(10295, 9800, 10245, 9800, 2.6, 22, 0.5);
   check(9900, 9720, 200);
   plat(9880, 9590, 110, "crumble", at);
-  watchSnail(10090, 9540);
-  watchSnail(10240, 9440);
-  saw(9910, 9430, 10130, 9430, 2.4, 24);
+  watchSnail(10102, 9560);
+  watchSnail(10060, 9450);
+  saw(10224, 9450, 10290, 9450, 2.4, 20);
   stop(10180, 9320, 140, at);
-  plat(10010, 9200, 110, "crumble", at);
+  plat(9880, 9200, 110, "crumble", at);
 
   // C · Three wide floors. West over the blades
   check(9690, 9080, 180);
@@ -499,9 +503,9 @@ export function buildThroat({ addZone, carve, fill, plat, stop, check, pit, thor
   // East, where the floor is thorns
   check(9490, 8720, 140);
   pit(9650, 8696, 390, "spikes", 24);
-  watchSnail(9740, 8620);
-  saw(9845, 8700, 9845, 8470, 2, 24);
-  watchSnail(9950, 8590);
+  watchSnail(9724, 8617);
+  saw(9845, 8700, 9845, 8470, 2, 18);
+  watchSnail(9966, 8617);
   check(10050, 8720, 180);
   plat(10210, 8580, 110, "crumble", at);
   watchSnail(10080, 8490);
@@ -509,24 +513,24 @@ export function buildThroat({ addZone, carve, fill, plat, stop, check, pit, thor
   check(9840, 8360, 150);
   pit(9290, 8336, 390, "spikes", 24);
   haz(9570, 8230, "ring", 44);
-  saw(9460, 8340, 9460, 8120, 2, 24);
-  watchSnail(9360, 8240);
+  saw(9460, 8340, 9460, 8210, 2, 18);
+  watchSnail(9344, 8240);
   plat(9160, 8180, 130, "crumble", at);
-  watchSnail(9370, 8080);
+  watchSnail(9500, 8110); // right under the broken floor, with the hole open above it
   teeth(9640, 8000, 400);
 
   // 1 · The pit, then a kicked chimney
-  check(9610, 7960, 80);
-  tuft(9700, 7960);
+  check(9600, 7960, 120);
+  tuft(9740, 7960);
   tuft(9900, 7960);
   fill(9400, 7160, 680, 440, b);
   fill(10000, 7600, 80, 140, b);
   teeth(9480, 7600, 480);
   check(10100, 7960, 210);
   thorns(10080, 7520, 26, 100, "right");
-  saw(10265, 7640, 10135, 7640, 2.5, 22);
-  saw(10265, 7440, 10135, 7440, 2.5, 22, 0.5);
-  saw(10265, 7270, 10135, 7270, 2.5, 22);
+  saw(10105, 7640, 10185, 7640, 2.5, 22);
+  saw(10295, 7430, 10215, 7430, 2.5, 22, 0.5);
+  saw(10105, 7250, 10185, 7250, 2.5, 22);
   // 2 · Roots
   check(9870, 7160, 200);
   retract(9760, 7134, 90, 2.1);
@@ -535,50 +539,51 @@ export function buildThroat({ addZone, carve, fill, plat, stop, check, pit, thor
   watchSnail(9620, 6920);
   haz(9860, 6810, "ring", 44);
   saw(9960, 6900, 9960, 6660, 2.2, 24);
-  watchSnail(10070, 6790);
+  watchSnail(10086, 6790);
   stop(10150, 6620, 170, at);
-  plat(9940, 6560, 110, "crumble", at);
-  plat(9740, 6500, 110, "crumble", at);
+  plat(9910, 6550, 110, "crumble", at);
+  plat(9730, 6500, 110, "crumble", at);
   watchSnail(9640, 6430);
   watchSnail(9490, 6330);
   fill(9720, 6240, 600, 80, b);
-  teeth(9760, 6320, 380);
+  // The crumbling steps already demand speed. Keep their ceiling bare
+  // so an early jump can glance off the stone and keep moving west.
   // 3 · Back over it, out on a beam
   check(9730, 6240, 130);
   retract(9910, 6214, 90, 2.1);
   saw(10040, 6228, 10220, 6228, 1.8, 24);
-  thorns(10294, 5900, 26, 150, "left");
-  plat(10060, 6050, 110, "crumble", at);
+  thorns(10294, 5880, 26, 116, "left");
+  plat(10070, 6050, 110, "crumble", at);
   watchSnail(10220, 5940);
-  fill(9400, 5800, 600, 160, b);
-  teeth(9480, 5960, 480);
+  fill(9400, 5800, 600, 120, b);
+  teeth(9480, 5920, 420);
   check(9870, 5800, 130);
   haz(9520, 5800, "soar", 640, { w: 140, top: 5160 });
   fill(9680, 5160, 640, 160, b);
   teeth(9720, 5320, 560);
   // The empty side of each room bites as well, so a missed line is never a rest
   saw(10170, 5740, 10170, 5450, 2.3, 26);
-  haz(9900, 5320, "boulder", 480);
+  haz(9800, 5320, "boulder", 480);
   thorns(10294, 5360, 26, 160, "left");
   thorns(9400, 3560, 26, 240, "right");
   saw(9620, 3800, 9900, 3800, 2.6, 26);
   thorns(10294, 3180, 26, 280, "left");
-  watchSnail(10200, 3260);
+  watchSnail(10200, 3390);
 
   // 4 · Ribs
   check(9700, 5160, 400);
   plat(10120, 4940, 200, "ledge", at);
-  haz(9880, 4800, "ring", 44);
+  haz(9820, 4800, "ring", 44);
   saw(9810, 4950, 9640, 4950, 2.2, 24);
-  watchSnail(9740, 4865);
+  watchSnail(9690, 4836);
   stop(9400, 4640, 170, at);
   fill(9740, 4600, 580, 60, b);
   pit(9740, 4576, 580, "spikes", 24);
-  watchSnail(9770, 4500);
-  watchSnail(9970, 4410);
-  watchSnail(9770, 4320);
-  watchSnail(9970, 4230);
-  saw(9870, 4520, 9870, 4220, 2.2, 24);
+  watchSnail(9762, 4488);
+  watchSnail(9978, 4410);
+  watchSnail(9762, 4320);
+  watchSnail(9978, 4230);
+  saw(9870, 4520, 9870, 4220, 2.2, 18);
   thorns(10294, 4240, 26, 330, "left");
   fill(9400, 4000, 160, 400, b);
   fill(9400, 3920, 680, 80, b);
@@ -586,23 +591,22 @@ export function buildThroat({ addZone, carve, fill, plat, stop, check, pit, thor
   thorns(9560, 4040, 26, 320, "right");
   stop(10120, 4160, 200, at);
 
-  // 5 · Teeth: kick up the chimney past three blades that never share a side
+  // 5 · Teeth: kick up the chimney past two blades that never share a side
   fill(10000, 3520, 80, 440, b);
-  saw(10250, 3900, 10110, 3900, 2.6, 22);
-  saw(10250, 3760, 10110, 3760, 2.6, 22, 0.5);
-  saw(10250, 3620, 10110, 3620, 2.6, 22);
+  saw(10295, 3880, 10215, 3880, 2.6, 22);
+  saw(10105, 3680, 10185, 3680, 2.6, 22, 0.5);
   stop(9880, 3520, 200, at);
   haz(9640, 3390, "ring", 44);
-  saw(9560, 3540, 9560, 3260, 2.4, 24);
-  watchSnail(9480, 3400);
-  watchSnail(9650, 3310);
-  stop(9400, 3080, 160, at);
+  saw(9560, 3540, 9560, 3260, 2.4, 18);
+  watchSnail(9452, 3400);
+  watchSnail(9674, 3310);
+  stop(9400, 3080, 130, at);
   fill(9720, 3080, 600, 60, b);
   pit(9720, 3056, 600, "spikes", 24);
 
   // 6 · The gullet
   plat(9640, 2860, 120, "crumble", at);
-  haz(9990, 2680, "ring", 44);
+  haz(9936, 2690, "ring", 44);
   saw(9900, 2800, 10120, 2800, 2.2, 26);
   watchSnail(10190, 2700);
   watchSnail(10010, 2595);
@@ -614,70 +618,75 @@ export function buildThroat({ addZone, carve, fill, plat, stop, check, pit, thor
 export function buildAscent({ addZone, carve, fill, plat, stop, check, pit, thorns, haz, saw, watchSnail, sign }: Kit) {
   const b: Biome = "alert", at = { biome: b }, truss = { style: "truss" as const, biome: b };
   const teeth = (x: number, y: number, w: number) => thorns(x, y, w, 26, "down");
-  addZone({ id: "bulkhead", name: "The Abyssal Ascent", floor: 10, scene: 7, biome: b, x: 7280, y: 680, w: 2880, h: 1000, goal: "Bounce, swing and get out", flow: "up", escape: true });
+  addZone({ id: "bulkhead", name: "The Abyssal Ascent", floor: 10, scene: 7, biome: b, x: 7280, y: 600, w: 2880, h: 1120, goal: "Bounce, swing and get out", flow: "up", escape: true });
   carve(7560, 560, 240, 160, "gates");
-  // Three storeys, each open only at its far end: west over the lake, east over the thorns, west again
-  fill(7840, 1320, 2320, 40, b);
-  fill(7280, 1000, 2440, 40, b);
-  pit(7840, 1636, 1760, "lava", 44);
+  // Three storeys, each open only at its far end: west over the lake, east over the thorns, west again.
+  // Every one is tall enough for a whole bounce with a body's height to spare over the thorns
+  fill(7840, 1360, 2320, 40, b);
+  fill(7280, 960, 2440, 40, b);
+  // The lake lies in a basin between two banks
+  fill(7280, 1680, 560, 40, b);
+  fill(9600, 1680, 120, 80, b);
+  carve(7840, 1720, 1760, 40, b);
+  fill(7840, 1760, 1840, 40, b);
+  pit(7840, 1716, 1760, "lava", 44);
 
   // 1 · West over the burning lake
-  haz(9430, 1590, "ring", 44);
-  saw(9330, 1500, 9330, 1640, 1.9, 24);
-  watchSnail(9230, 1595);
-  watchSnail(8985, 1590);
-  teeth(8720, 1360, 520);
-  haz(8620, 1530, "ring", 44);
-  saw(8520, 1640, 8520, 1440, 2, 24);
-  watchSnail(8415, 1565);
-  stop(8040, 1530, 220, at);
-  haz(7960, 1360, "boulder", 280);
-  plat(7660, 1510, 155, "ledge", { ...truss, motionX: { base: 7740, range: 95, period: 3 } });
-  haz(7540, 1440, "orb", 44);
-  stop(7300, 1480, 200, truss);
-  haz(7410, 1480, "updraft", 330, 140);
-  plat(7570, 1390, 130, "ledge", truss);
+  haz(9440, 1580, "ring", 44);
+  saw(9325, 1590, 9325, 1712, 1.9, 24);
+  watchSnail(9195, 1616);
+  watchSnail(8960, 1616);
+  haz(8630, 1580, "ring", 44);
+  saw(8515, 1712, 8515, 1560, 2, 24);
+  watchSnail(8395, 1616);
+  stop(8040, 1570, 220, at);
+  haz(7960, 1400, "boulder", 280);
+  plat(7660, 1550, 155, "ledge", { ...truss, motionX: { base: 7740, range: 95, period: 3 } });
+  haz(7540, 1480, "orb", 44);
+  stop(7280, 1520, 220, truss);
+  haz(7410, 1520, "updraft", 330, 140);
+  plat(7615, 1415, 125, "ledge", truss); // well to the side of the orb, and high over the ferry
   thorns(7280, 1060, 26, 200, "right");
 
   // 2 · East between two floors, out to the far wall
-  check(7850, 1320, 150);
-  teeth(7860, 1040, 240);
-  pit(8020, 1296, 1480, "spikes", 24);
-  haz(8170, 1190, "ring", 44);
-  saw(8275, 1290, 8275, 1080, 2, 24);
-  watchSnail(8390, 1220);
-  watchSnail(8590, 1210);
-  stop(8740, 1240, 180, at);
-  haz(9080, 1170, "ring", 44);
-  saw(9185, 1290, 9185, 1080, 2.1, 24);
-  watchSnail(9300, 1215);
-  check(9540, 1320, 240);
-  teeth(9500, 1040, 200);
-  saw(9800, 1308, 9980, 1308, 1.8, 24);
-  plat(10040, 1210, 120, "crumble", at);
-  saw(9760, 1130, 10110, 1130, 2.6, 24);
+  check(7850, 1360, 150);
+  teeth(7860, 1000, 240);
+  pit(8020, 1336, 1480, "spikes", 24);
+  haz(8170, 1230, "ring", 44);
+  // The blades stop well short of the roof, so there is always a way over
+  saw(8290, 1330, 8290, 1160, 2, 24);
+  watchSnail(8420, 1236);
+  watchSnail(8610, 1236);
+  stop(8740, 1280, 180, at);
+  haz(9070, 1210, "ring", 44);
+  saw(9185, 1330, 9185, 1160, 2.1, 24);
+  watchSnail(9312, 1236);
+  check(9540, 1360, 240);
+  saw(9800, 1348, 9980, 1348, 1.8, 24);
+  plat(10040, 1220, 120, "crumble", at);
+  saw(9760, 1120, 9950, 1120, 2.6, 24); // turns back before the step
 
   // 3 · And the long line home, with nothing under it
-  check(9540, 1000, 180);
-  pit(7980, 976, 1520, "spikes", 24);
-  haz(9380, 860, "ring", 44);
-  watchSnail(9190, 885);
-  saw(9080, 970, 9080, 750, 2, 24);
-  watchSnail(8970, 880);
-  plat(8770, 920, 130, "crumble", at);
-  haz(8600, 840, "ring", 44);
-  watchSnail(8420, 880);
-  saw(8310, 970, 8310, 750, 2, 24);
-  watchSnail(8200, 870);
-  haz(8020, 850, "ring", 44);
-  check(7860, 1000, 110);
+  check(9540, 960, 180);
+  pit(7980, 936, 1520, "spikes", 24);
+  haz(9380, 820, "ring", 44);
+  watchSnail(9205, 836);
+  saw(9080, 930, 9080, 760, 2, 24);
+  watchSnail(8952, 836);
+  plat(8760, 880, 130, "crumble", at);
+  watchSnail(8630, 836);
+  saw(8515, 930, 8515, 760, 2, 22);
+  haz(8350, 810, "ring", 44); // the sea gap in the pier hangs low here, so this stretch is swung and not bounced
+  watchSnail(8170, 836);
+  haz(8000, 810, "ring", 44);
+  check(7860, 960, 110);
 
   // The chimney to daylight
-  stop(7520, 960, 320, { biome: "gates" });
-  haz(7680, 960, "soar", 400, { w: 140, top: 560 });
-  thorns(7470, 680, 90, 28, "down");
-  thorns(7800, 680, 90, 28, "down");
-  plat(7300, 845, 150, "ledge", truss);
-  haz(7520, 745, "orb", 44);
-  sign(7680, 886, "↑ Up + Jump to daylight");
+  stop(7520, 920, 320, { biome: "gates" });
+  haz(7680, 920, "soar", 360, { w: 140, top: 560 });
+  thorns(7300, 600, 90, 28, "down");
+  thorns(7820, 600, 90, 28, "down");
+  plat(7280, 805, 170, "ledge", truss);
+  haz(7490, 870, "orb", 44);
+  sign(7680, 846, "↑ Up + Jump to daylight");
 }

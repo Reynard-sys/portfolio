@@ -149,14 +149,14 @@ export function stepShots(g: Run) {
       g.deflect(b.x, b.y);
     } else {
       const before = g.hp;
-      g.damage(1, b.element, false, b.dx ? g.x - b.dx : b.x);
+      g.damage(1, b.element, false, b.dx ? g.x - b.dx : b.x, b.kind === "pool" || b.kind === "gas" ? "passive" : "strike");
       if (g.hp < before && (cast || b.kind === "shot" || b.kind === "blob")) b.life = 0;
       if (b.kind === "chloro") b.life = 0;
     }
   }
   // Never more floor denied than there is floor to stand on
   const pools = g.bolts.filter((b) => b.kind === "pool" && !b.friendly && b.life > 0.3);
-  const most = g.enemies.some((e) => e.kind === "demon") ? 4 : 6;
+  const most = g.enemies.some((e) => e.kind === "demon") ? 3 : 6;
   for (const b of pools.slice(0, Math.max(0, pools.length - most))) b.life = 0.3;
   g.bolts = g.bolts.filter((b) => b.life > 0);
 }

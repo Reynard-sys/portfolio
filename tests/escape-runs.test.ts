@@ -38,10 +38,14 @@ const routes: Route[] = [
   { name: "Prism II", from: [6240, 10760], flags: L6, steps: [["ring", 5900], ["pogo", 5690], ["ring", 5330], ["land", 4980, 5160, 10760]] },
   { name: "Prism III", from: [5080, 10760], flags: L6, steps: [["pogo", 4780], ["pogo", 4540], ["ring", 4190], ["land", 3760, 4040, 10760]] },
   { name: "Deepest Cells", from: [3800, 17000], flags: L6, steps: [["ring", 4280], ["pogo", 4485], ["ring", 4840], ["land", 5020, 5268, 17000]] },
-  { name: "Throat 1 · first rib", from: [10240, 4940], flags: L8, steps: [["ring", 9880, 4800], ["pogo", 9740, 4865], ["land", 9400, 9570, 4640]] },
-  { name: "Throat 2 · ribs", from: [9480, 4640], flags: L8, anytime: true, steps: [["pogo", 9770, 4500], ["pogo", 9970, 4410], ["pogo", 9770, 4320], ["pogo", 9970, 4230], ["land", 10120, 10320, 4160]] },
-  { name: "Throat 4 · the turn", from: [9990, 3520], flags: L8, steps: [["ring", 9640, 3390], ["pogo", 9480, 3400], ["pogo", 9670, 3310], ["land", 9400, 9560, 3080]] },
-  { name: "Throat 5 · gullet", from: [9680, 2860], flags: L8, steps: [["ring", 9990, 2680], ["pogo", 10190, 2700], ["pogo", 10010, 2595], ["land", 9760, 9960, 2440]] },
+  { name: "Throat 1 · first rib", from: [10240, 4940], flags: L8, steps: [["ring", 9820, 4800], ["pogo", 9690, 4850], ["land", 9400, 9570, 4640]] },
+  { name: "Throat 2 · ribs", from: [9480, 4640], flags: L8, anytime: true, steps: [["pogo", 9762, 4488], ["pogo", 9978, 4410], ["pogo", 9762, 4320], ["pogo", 9978, 4230], ["land", 10120, 10320, 4160]] },
+  { name: "Throat 4 · the turn", from: [9990, 3520], flags: L8, steps: [["ring", 9640, 3390], ["pogo", 9480, 3400], ["pogo", 9670, 3310], ["land", 9400, 9530, 3080]] },
+  { name: "Throat 5 · gullet", from: [9680, 2860], flags: L8, steps: [["ring", 9936, 2690], ["pogo", 10190, 2700], ["pogo", 10010, 2595], ["land", 9760, 9960, 2440]] },
+  { name: "Throat · halfway, two steps", from: [9950, 10460], flags: L8, steps: [["land", 10125, 10235, 10340], ["land", 9990, 10100, 10220]] },
+  { name: "Throat · the pinch, two bounces", from: [9960, 9720], flags: L8, anytime: true, steps: [["land", 9880, 9990, 9590], ["pogo", 10120, 9560], ["pogo", 10060, 9450], ["land", 10180, 10320, 9320], ["land", 9880, 9990, 9200]] },
+  { name: "Throat · the crumbling steps", from: [10230, 6620], flags: L8, steps: [["land", 9910, 10020, 6550], ["land", 9730, 9840, 6500]] },
+  { name: "Ascent · the last step up", from: [9700, 1360], flags: L8, anytime: true, steps: [["land", 10040, 10160, 1220]] },
   { name: "Throat 6 · out", from: [9870, 2440], flags: L8, steps: [["rise", 10050, 2190], ["land", 9800, 9960, 2200]] },
 ];
 

@@ -1,6 +1,9 @@
 import { jointOf } from "./joints";
 import { makeOffscreenCanvas, pool } from "../prisonArt";
 import { loaded, type Pen } from "../cel";
+import { roomBiome, roomOf } from "./ink";
+import { flameFist } from "./limbs";
+import { cuffOf, worn } from "../gearFive";
 import type { Bolt } from "./shots";
 import type { Run } from "./run";
 
@@ -8,8 +11,8 @@ import type { Run } from "./run";
  * Effects are drawn once as cels (flat tones and an ink line), then played back at 15 to 30
  * drawings a second. A frame of forty bolts is forty image copies.
  *
- * Colour language: whatever can hurt the hero carries a red hairline outside its ink. The
- * hero's own arts have a pale one, and a shot that was sent back has a mint one.
+ * Colour language: enemy shots wear one tinted dark ink outline and read by silhouette and
+ * upper-left cel planes, never neon exterior lines. Hero arts keep their pale hairline.
  */
 export const TAU = Math.PI * 2;
 export const rnd = (n: number) => {
@@ -17,8 +20,24 @@ export const rnd = (n: number) => {
   return s - Math.floor(s);
 };
 export const unit = (n: number) => Math.max(0, Math.min(1, n));
-const ink = "#0b0716";
-const foeRim = "#ff4a5e", ownRim = "#fff8e0", sentRim = "#89ffdc";
+const ink = "#11081b";
+const foeRim = "", ownRim = "#fff8e0", sentRim = "#89ffdc";
+const roomInk = () => {
+  const b = roomBiome();
+  if (!b) return ink;
+  const t = roomOf(b).ink;
+  return `rgb(${Math.round(t[0] * 255)},${Math.round(t[1] * 255)},${Math.round(t[2] * 255)})`;
+};
+/** Hand-cut wobbly cel blob instead of a geometric circle. */
+function wobPuff(p: Path2D, x: number, y: number, r: number, seed: number) {
+  if (r <= 0.3) return;
+  const pts: V[] = [];
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * TAU, rad = r * (0.86 + rnd(seed + k * 7) * 0.26);
+    pts.push([x + Math.cos(a) * rad, y + Math.sin(a) * rad]);
+  }
+  smooth(p, pts);
+}
 
 /** Lighter above zero, darker below. */
 export function tone(hex: string, k: number) {
@@ -33,22 +52,31 @@ export function tone(hex: string, k: number) {
 // ---------------------------------------------------------------- cels
 export type Cel = { el: HTMLCanvasElement; x: number; y: number; w: number; h: number };
 const cels = new Map<string, Cel>();
+const MAX_INKED = 8e6;
+const MAX_CELS = 256;
 let inked = 0;
 
 /** A drawing made once. `box` is left, top, right, bottom around its own origin. */
 export function cel(key: string, box: readonly [number, number, number, number], draw: (g: Pen) => void, scale = 2) {
   const had = cels.get(key);
-  if (had) return had;
+  if (had) {
+    cels.delete(key);
+    cels.set(key, had);
+    return had;
+  }
   const [x, y, r, b] = box;
   const el = makeOffscreenCanvas((r - x) * scale, (b - y) * scale);
   const g = el?.getContext("2d");
   if (!el || !g) return;
-  // Colours come from the simulation, so keep a ceiling on what is kept
-  inked += el.width * el.height;
-  if (inked > 48e6) {
-    cels.clear();
-    inked = el.width * el.height;
+  const px = el.width * el.height;
+  // Evict least-recently-used cels incrementally without zeroing backing canvases (callers like sway.ts keep refs)
+  while ((inked + px > MAX_INKED || cels.size >= MAX_CELS) && cels.size > 0) {
+    const oldKey = cels.keys().next().value!;
+    const old = cels.get(oldKey)!;
+    inked = Math.max(0, inked - old.el.width * old.el.height);
+    cels.delete(oldKey);
   }
+  inked += px;
   g.scale(scale, scale);
   g.translate(-x, -y);
   g.lineJoin = "round";
@@ -61,19 +89,69 @@ export function stamp(c: Pen, k?: Cel) {
   if (k) c.drawImage(k.el, k.x, k.y, k.w, k.h);
 }
 
+/** Hard-edged hand-cut stepped cel light shape (at most 2 flat tones, no gradient or blur). */
+export function celHalo(
+  c: Pen,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  color: string,
+  outerAlpha = 0.14,
+  innerAlpha = 0.22,
+  seed = 1,
+) {
+  if (rx <= 1 || ry <= 1 || (outerAlpha <= 0 && innerAlpha <= 0)) return;
+  const s = Math.abs(Math.floor(seed)) % 7;
+  const key = `halo-${color}-${Math.round(outerAlpha * 100)}-${Math.round(innerAlpha * 100)}-${s}`;
+  const shape = cel(key, [-66, -66, 66, 66], (g) => {
+    const ring = (rad: number, off: number) => {
+      const pts: V[] = [];
+      const n = 14;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU;
+        const wob = 0.87 + rnd(i * 17 + off + s * 31) * 0.24;
+        pts.push([Math.cos(a) * rad * wob, Math.sin(a) * rad * wob]);
+      }
+      return path((p) => poly(p, pts));
+    };
+    g.fillStyle = color;
+    if (outerAlpha > 0) {
+      g.globalAlpha = outerAlpha;
+      g.fill(ring(56, 3));
+    }
+    if (innerAlpha > 0) {
+      g.globalAlpha = innerAlpha;
+      g.fill(ring(31, 41));
+    }
+  }, 1);
+  if (!shape) return;
+  c.save();
+  c.translate(x, y);
+  c.scale(rx / 56, ry / 56);
+  stamp(c, shape);
+  c.restore();
+}
+
 /** The hero's sheets, for the fists. drawHero hands them over. */
 let sheets: HTMLImageElement[] = [];
 export function lendHero(images: HTMLImageElement[]) {
   sheets = images;
 }
 const cuts = {
-  // sheet, source rectangle, quarter turns that make it point right
-  haki: [6, 790, 1352, 206, 172, -1],
-  bare: [6, 312, 1398, 112, 100, -1],
+  // sheet, source rectangle, quarter turns that make it point right, then the wrist: half its width and how far it sits off centre, in fists, and where its shadow runs between its two edges
+  "gear-five": { haki: [6, 790, 1352, 206, 172, -1, 0.172, 0.061, -0.69, -0.07], bare: [6, 312, 1398, 112, 100, -1, 0.214, 0.018, 0, 0] },
+  "straw-hat": { haki: [6, 780, 1352, 210, 170, -1, 0.217, 0.042, -0.7, -0.48], bare: [6, 296, 1398, 134, 100, -1, 0.25, 0.026, 0, 0] },
 } as const;
+type Fist = "haki" | "bare";
+/** Where an arm has to meet the drawn fist, for a fist one unit tall with its knuckles at 0. */
+export function wristOf(which: Fist) {
+  const [, , , w, h, , half, off, from, to] = cuts[worn()][which];
+  return { half, off, long: h / w, from, to };
+}
 /** A real drawn fist pointing right, `size` tall, its knuckles at x = 0. */
-export function drawnFist(which: keyof typeof cuts, size: number, tint?: string) {
-  const [sheet, sx, sy, sw, sh, turn] = cuts[which];
+export function drawnFist(which: Fist, size: number, tint?: string) {
+  const [sheet, sx, sy, sw, sh, turn] = cuts[worn()][which];
   const image = sheets[sheet];
   if (!loaded(image)) return;
   const long = (size * sh) / sw;
@@ -223,10 +301,13 @@ export function fire(g: Pen, tongues: Tongue[], pal: readonly string[], line = 2
     paint(g, p, tint, k === 1 ? line : 0, k === 1 ? rim : "", pal[0]);
   }
 }
-/** Living darkness: near black, a violet heart and a pale violet edge. */
+/** Living darkness: near black, a violet heart and an inner lilac catch-light inside dark ink. */
 export function murk(g: Pen, tongues: Tongue[], line = 2, rim = "") {
-  for (const [w, tint] of [[1, "#12081f"], [0.42, "#3d1a69"]] as const)
-    paint(g, path((q) => tongues.forEach(([x, y, a, len, wide, curl]) => wisp(q, x, y, a, len * (0.35 + w * 0.65), wide * w, curl * (0.4 + w * 0.6)))), tint, w === 1 ? line : 0, w === 1 ? rim : "", "#c07cff");
+  paint(g, path((q) => tongues.forEach(([x, y, a, len, wide, curl]) => wisp(q, x, y, a, len, wide, curl))), "#140921", line, rim, "#0b0413");
+  g.fillStyle = "#482075";
+  g.fill(path((q) => tongues.forEach(([x, y, a, len, wide, curl]) => wisp(q, x, y, a, len * 0.72, wide * 0.46, curl * 0.7))));
+  g.fillStyle = "#a572d6";
+  g.fill(path((q) => tongues.forEach(([x, y, a, len, wide, curl]) => wisp(q, x - wide * 0.16, y - wide * 0.18, a, len * 0.5, wide * 0.15, curl * 0.55))));
 }
 /** One facet lit, one in shade. */
 export function crystal(g: Pen, x: number, y: number, a: number, len: number, w: number, line = 1.8, rim = "") {
@@ -315,12 +396,12 @@ const blob: Art = (c, b, _o, f) => {
     paint(g, path((p) => {
       smooth(p, [[r * 1.12 * w(0), 0], [r * 0.7, r * 0.95 * w(1)], [-r * 0.5, r * 0.98 * w(2)], [-r * 1.5 * w(3), r * 0.35], [-r * 1.5 * w(4), -r * 0.4], [-r * 0.4, -r * w(5)], [r * 0.7, -r * 0.95 * w(6)]]);
       lick(p, -r * 0.7, r * 0.15, Math.PI, r * 2.1 * w(2), r * 0.45, r * 0.3 * (w(4) - 1) * 6);
-      puff(p, -r * 2.75, -r * 0.34 * w(1), r * 0.2 * w(3));
+      wobPuff(p, -r * 2.75, -r * 0.34 * w(1), r * 0.22 * w(3), i * 13);
     }), b.color, 2, rim);
     g.fillStyle = tone(b.color, -0.42);
     g.fill(path((p) => smooth(p, [[r * 0.8, r * 0.3], [r * 0.4, r * 0.85], [-r * 0.6, r * 0.86], [-r * 1.4, r * 0.3], [-r * 0.4, r * 0.42]])));
     g.fillStyle = tone(b.color, 0.62);
-    g.fill(path((p) => { lick(p, r * 0.6, -r * 0.62, Math.PI, r * 1.1, r * 0.17, r * 0.12); puff(p, r * 0.72, -r * 0.18, r * 0.13); }));
+    g.fill(path((p) => { lick(p, r * 0.6, -r * 0.62, Math.PI, r * 1.1, r * 0.17, r * 0.12); wobPuff(p, r * 0.72, -r * 0.18, r * 0.14, i * 19 + 3); }));
   }));
 };
 
@@ -337,10 +418,10 @@ function infection(g: Pen, r: number, i: number, n: number) {
       lick(p, x, 1, -Math.PI / 2 + (u - 0.5) * 1.1 + Math.sin(ph + k * 2) * 0.09, 13 + rnd(k + r) * 13 * Math.sin(u * Math.PI), 6.5, Math.sin(ph + k) * 3, 0.1);
     }
     smooth(p, [[-r, 3], [-r * 0.8, -5], [0, -9], [r * 0.8, -5], [r, 3], [r * 0.7, 5], [-r * 0.7, 5]]);
-  }), "#c4102c", 2, "#ffb0a0", "#2c0209");
-  g.fillStyle = "#5e0416";
+  }), "#b81832", 2.2, "", "#240610");
+  g.fillStyle = "#5e0618";
   g.fill(path((p) => smooth(p, [[-r * 0.9, 3], [-r * 0.5, -1], [0, 0], [r * 0.5, -2], [r * 0.9, 3], [0, 5]])));
-  g.fillStyle = "#ff6a4c";
+  g.fillStyle = "#eb634c";
   g.fill(path((p) => {
     for (let k = 0; k < 4; k++) fork(p, (k - 1.5) * r * 0.42, 2, -Math.PI / 2 + (rnd(k + i) - 0.5) * 2, 12, 2.6, k + (i >> 1), 0);
   }));
@@ -361,18 +442,18 @@ function venom(g: Pen, r: number, color: string, i: number, n: number) {
   }
   paint(g, path((p) => {
     smooth(p, [...top, [r, 3], [r * 0.7, 5], [-r * 0.7, 5], [-r, 3]]);
-    // Bubbles rise as domes and burst into a crown
-    puff(p, bx, -9, 3 + s * 5);
-    puff(p, -bx * 0.9 + 4, -7, i < 5 ? 2 + i : 0);
+    // Hand-cut bubbles rise as domes and burst into a crown
+    wobPuff(p, bx, -9, 3 + s * 5, i * 11);
+    wobPuff(p, -bx * 0.9 + 4, -7, i < 5 ? 2 + i : 0, i * 17 + 5);
     if (i > 5) for (const a of [-0.7, 0, 0.7]) lick(p, -bx * 0.9 + 4, -8, -Math.PI / 2 + a, 13, 2, a * 4);
-  }), color, 2, "#ff9ad8", "#1d0730");
+  }), color, 2.2, "", "#1a082b");
   g.fillStyle = tone(color, -0.5);
   g.fill(path((p) => smooth(p, [[-r * 0.92, 3], [-r * 0.5, 0], [0, 2 + Math.sin(ph)], [r * 0.5, 0], [r * 0.92, 3], [0, 6]])));
   g.fillStyle = tone(color, 0.55);
   g.fill(path((p) => {
     lick(p, -r * 0.55, -6.5, 0, r * 0.5, 1.7, 1);
     lick(p, r * 0.62, -6, Math.PI, r * 0.3, 1.4, 1);
-    puff(p, bx - 2, -11 - s * 3, 1.2 + s);
+    wobPuff(p, bx - 2, -11 - s * 3, 1.4 + s, i * 7);
   }));
 }
 const spill: Art = (c, b, o, f) => {
@@ -386,7 +467,7 @@ const spill: Art = (c, b, o, f) => {
 
 const chloro: Art = (c, b, o, f) => {
   const r = b.r, i = (f + o.seed) % 8, rim = rimOf(b);
-  const grow = unit(b.age / 0.16), wob = Math.sin(b.age * 17) * 0.07;
+  const grow = unit(b.age / 0.16), wob = Math.sin((i / 8) * TAU) * 0.06;
   c.scale((0.35 + grow * 0.65) * (1 + wob), (0.35 + grow * 0.65) * (1 - wob));
   c.rotate(Math.atan2(b.dy, b.dx));
   stamp(c, cel(`chloro-${b.color}-${r}-${rim}-${i}`, [-r * 2.5, -r * 1.5, r * 1.5, r * 1.5], (g) => {
@@ -398,17 +479,17 @@ const chloro: Art = (c, b, o, f) => {
     }
     // The pinched neck it was blown from still trails behind it
     const body = path((p) => { smooth(p, skin); lick(p, -r * 0.9, 0, Math.PI, r * 1.1, r * 0.24, Math.sin(ph) * r * 0.5); });
-    paint(g, body, tone(b.color, -0.25) + "e8", 2, rim, "#0a2450");
+    paint(g, body, tone(b.color, -0.25) + "e8", 2.1, rim, "#0c1e42");
     g.save();
     g.clip(body);
     g.fillStyle = b.color;
-    g.fill(path((p) => { for (let k = 0; k < 4; k++) puff(p, Math.cos(ph + k * 1.6) * r * 0.45, Math.sin(ph + k * 1.6) * r * 0.45, r * 0.48); }));
+    g.fill(path((p) => { for (let k = 0; k < 4; k++) wobPuff(p, Math.cos(ph + k * 1.6) * r * 0.45, Math.sin(ph + k * 1.6) * r * 0.45, r * 0.46, k * 17 + i); }));
     g.fillStyle = tone(b.color, 0.45);
     g.rotate(ph);
     g.fill(path((p) => { crescent(p, r * 0.62, r * 0.62, 0, 2.6, r * 0.24, 1.6); crescent(p, r * 0.34, r * 0.34, 3, 5.6, r * 0.16, 1.6); }));
     g.restore();
-    g.fillStyle = "#f6feff";
-    g.fill(path((p) => { crescent(p, r * 0.88, r * 0.88, -2.5, -1.35, r * 0.2); puff(p, r * 0.52, -r * 0.62, r * 0.09); crescent(p, r * 0.9, r * 0.9, 0.5, 1.2, r * 0.1); }));
+    g.fillStyle = "#f2fcff";
+    g.fill(path((p) => { crescent(p, r * 0.88, r * 0.88, -2.5, -1.35, r * 0.2); wobPuff(p, r * 0.52, -r * 0.62, r * 0.1, i * 5); crescent(p, r * 0.9, r * 0.9, 0.5, 1.2, r * 0.1); }));
   }));
 };
 
@@ -446,17 +527,17 @@ const gumo: Art = (c, b, o, f, _g, reduce) => {
   c.globalAlpha *= 0.9;
   stamp(c, cel(`gumo-${r}-${d ? "d" + d : i}`, [-r * 2, -r * 1.25, r * 1.95, r * 0.95], (g) => {
     const { lobes, limbs } = spider(r, (i / 8) * TAU, d / 6);
-    paint(g, path((p) => { limbs.forEach((l) => poly(p, l)); lobes.forEach(([x, y, q]) => puff(p, x, y, q)); }), tone(GUMO, -0.42), 1.8, d ? "" : foeRim + "c0", tone(GUMO, -0.8));
+    paint(g, path((p) => { limbs.forEach((l) => poly(p, l)); lobes.forEach(([x, y, q], idx) => wobPuff(p, x, y, q, idx * 13 + i)); }), tone(GUMO, -0.42), 2, "", tone(GUMO, -0.82));
     g.fillStyle = GUMO;
-    g.fill(path((p) => { limbs.slice(0, 4).forEach((l) => poly(p, l)); lobes.forEach(([x, y, q]) => puff(p, x - q * 0.12, y - q * 0.22, q * 0.76)); }));
+    g.fill(path((p) => { limbs.slice(0, 4).forEach((l) => poly(p, l)); lobes.forEach(([x, y, q], idx) => wobPuff(p, x - q * 0.12, y - q * 0.22, q * 0.76, idx * 17 + i)); }));
     g.fillStyle = tone(GUMO, 0.42);
     g.fill(path((p) => lobes.slice(-8).forEach(([x, y, q], k) => { if (k % 2 === 0 && q > 3) shade(p, x - q * 0.1, y - q * 0.2, -q * 0.7); })));
     if (d) return;
     // A skull in the smoke of its back, the way Magellan marks what is his
     g.fillStyle = tone(GUMO, -0.62);
-    g.fill(path((p) => { puff(p, -r * 0.62, -r * 0.2, r * 0.075); puff(p, -r * 0.4, -r * 0.2, r * 0.075); lick(p, -r * 0.51, -r * 0.12, Math.PI / 2, r * 0.08, r * 0.03); for (let k = -1; k <= 1; k++) lick(p, -r * 0.51 + k * r * 0.075, r * 0.0, Math.PI / 2, r * 0.13, r * 0.02); }));
-    paint(g, path((p) => { for (const s of [-1, 1]) lick(p, r * (0.42 + s * 0.05), r * 0.14, Math.PI / 2 - 0.3 * s, r * 0.22, r * 0.045, 0, 0.3); }), "#f4e6ff", 1.4, "", tone(GUMO, -0.8));
-    paint(g, path((p) => { puff(p, r * 0.44, -r * 0.03, r * 0.055); puff(p, r * 0.3, -r * 0.06, r * 0.045); puff(p, r * 0.38, -r * 0.14, r * 0.035); }), "#ffe45c", 1.6, "", "#a3122c");
+    g.fill(path((p) => { wobPuff(p, -r * 0.62, -r * 0.2, r * 0.08, 3); wobPuff(p, -r * 0.4, -r * 0.2, r * 0.08, 9); lick(p, -r * 0.51, -r * 0.12, Math.PI / 2, r * 0.08, r * 0.03); for (let k = -1; k <= 1; k++) lick(p, -r * 0.51 + k * r * 0.075, r * 0.0, Math.PI / 2, r * 0.13, r * 0.02); }));
+    paint(g, path((p) => { for (const s of [-1, 1]) lick(p, r * (0.42 + s * 0.05), r * 0.14, Math.PI / 2 - 0.3 * s, r * 0.22, r * 0.045, 0, 0.3); }), "#f4e6ff", 1.4, "", tone(GUMO, -0.82));
+    paint(g, path((p) => { wobPuff(p, r * 0.44, -r * 0.03, r * 0.058, 1); wobPuff(p, r * 0.3, -r * 0.06, r * 0.048, 2); wobPuff(p, r * 0.38, -r * 0.14, r * 0.038, 3); }), "#ffe45c", 1.6, "", "#360a14");
   }));
 };
 const gas: Art = (c, b, o, f, _g, reduce) => {
@@ -465,7 +546,7 @@ const gas: Art = (c, b, o, f, _g, reduce) => {
   const i = reduce ? 0 : (f >> 1) % 8, d = Math.min(5, Math.floor(end * 6));
   const grow = 0.35 + 0.65 * (1 - (1 - open) ** 3);
   c.scale(grow * (o.seed % 2 ? 1 : -1), grow);
-  c.globalAlpha *= 0.8;
+  c.globalAlpha *= 0.85;
   stamp(c, cel(`gas-${b.color}-${r}-${d ? "d" + d : i}`, [-r * 1.25, -r * 1.05, r * 1.25, r * 1.05], (g) => {
     const ph = (i / 8) * TAU, k0 = d / 6;
     // As it dies the lobes part and shrink
@@ -474,9 +555,9 @@ const gas: Art = (c, b, o, f, _g, reduce) => {
       return [Math.cos(a) * r * 0.6 * inner * (1 + k0 * 0.55) + Math.sin(ph + k) * r * 0.035, Math.sin(a) * r * 0.4 * inner * (1 + k0 * 0.4) + Math.cos(ph + k * 2) * r * 0.035,
         r * (0.27 + rnd(k + 4) * 0.12) * (1 - k0) * (k > 9 ? 1.3 : 1)] as const;
     });
-    paint(g, path((p) => lobes.forEach(([x, y, q]) => puff(p, x, y, q))), tone(b.color, -0.35), 1.8, d ? "" : foeRim + "a0", tone(b.color, -0.78));
+    paint(g, path((p) => lobes.forEach(([x, y, q], idx) => wobPuff(p, x, y, q, idx * 11 + i))), tone(b.color, -0.35), 2, "", tone(b.color, -0.82));
     g.fillStyle = b.color;
-    g.fill(path((p) => lobes.forEach(([x, y, q]) => puff(p, x - q * 0.12, y - q * 0.2, q * 0.8))));
+    g.fill(path((p) => lobes.forEach(([x, y, q], idx) => wobPuff(p, x - q * 0.12, y - q * 0.2, q * 0.8, idx * 13 + i))));
     g.fillStyle = tone(b.color, 0.42);
     g.fill(path((p) => lobes.forEach(([x, y, q], k) => { if (k % 2 === 0 && q > 3) shade(p, x - q * 0.1, y - q * 0.2, -q * 0.72); })));
     // Rolls of ink, the way a fog is drawn on paper
@@ -505,9 +586,9 @@ const wave: Art = (c, b, o, f) => {
     g.fill(curls(0.7));
     g.fillStyle = "#fffdf4";
     g.fill(path((p) => lick(p, -r * 0.28, 2, -Math.PI / 2 - 0.35, h * 0.66, r * 0.26, r * 0.8, 0.1)));
-    // Broken floor rides in front of it and dust hangs behind
+    // Broken floor rides in front of it and hand-cut dust hangs behind
     for (let k = 0; k < 4; k++) rubble(g, r * (0.9 - k * 0.95), -h * (0.1 + rnd(k + i * 3) * 0.55) - (k ? 0 : 4), 3 + rnd(k) * 3, k * 9 + 2);
-    paint(g, path((p) => { for (let k = 0; k < 4; k++) puff(p, -r * (1.6 + k * 0.62), 1 - rnd(k + i) * 5, 7.5 - k * 1.5); }), "#cdb9a8", 1.4);
+    paint(g, path((p) => { for (let k = 0; k < 4; k++) wobPuff(p, -r * (1.6 + k * 0.62), 1 - rnd(k + i) * 5, 7.5 - k * 1.5, k * 9 + i); }), "#cdb9a8", 1.6);
   }));
 };
 
@@ -527,7 +608,7 @@ const wheel: Art = (c, b, o, f, _g, reduce) => {
     for (let k = 0; k < 3; k++) tongues.push([-r * 0.6, r * (0.75 - k * 0.55), Math.PI + 0.12 * k, r * (1.5 + rnd(k + i) * 0.6), r * 0.3, -r * 0.35 * Math.sin(ph + k)]);
     fire(g, tongues, fires.red, 2.2, rim);
     g.fillStyle = "#3d0a10";
-    g.fill(path((p) => puff(p, 0, 0, r * 0.62)));
+    g.fill(path((p) => wobPuff(p, 0, 0, r * 0.62, i * 17 + 5)));
     g.fillStyle = "#a3240f";
     g.rotate(ph / 3);
     g.fill(path((p) => { for (let k = 0; k < 3; k++) { const q = r * (0.58 - k * 0.13); crescent(p, q, q, k * 2, k * 2 + 2.7, r * 0.12, 1.8); } }));
@@ -580,18 +661,17 @@ const axe: Art = (c, b, o, _f, _g, reduce) => {
   }));
 };
 
-/** Where a stone will land: a patch of shadow that closes to its true width. */
+/** Where a stone will land: a crisp dark-inked flat shadow that closes to its true width. */
 function fallMark(c: Pen, b: Bolt, reduce: boolean) {
   if (b.floor > 1e8) return;
-  const u = b.age < b.delay ? unit(b.age / b.delay) : 1, i = reduce ? 0 : Math.floor(b.age * 12) % 3;
+  const u = b.age < b.delay ? unit(b.age / b.delay) : 1, i = reduce ? 0 : Math.floor(b.age * 12) % 3, edge = roomInk();
   c.save();
   c.translate(b.x, b.floor);
   c.scale(0.35 + u * 0.65, 0.7 + u * 0.3);
-  stamp(c, cel(`mark-${b.r}-${i}`, [-b.r * 2.2, -16, b.r * 2.2, 8], (g) => {
+  stamp(c, cel(`mark-${b.r}-${i}-${edge}`, [-b.r * 2.2, -16, b.r * 2.2, 8], (g) => {
     const r = b.r * 1.35;
-    paint(g, path((p) => smooth(p, [[-r, 0], [-r * 0.6, -3.4], [r * 0.1, -4], [r * 0.7, -3], [r, 0], [r * 0.5, 3.4], [-r * 0.5, 3]])), "#12060ed8", 0, foeRim);
-    g.fillStyle = "#e6d3bf";
-    g.fill(path((p) => { for (const s of [-1, 1]) for (let k = 0; k < 3; k++) lick(p, s * r * (0.95 - k * 0.3), -2, -Math.PI / 2 + s * (0.8 - k * 0.2), 6 + rnd(k + i * 7 + s) * 8, 2, s * 3); }));
+    paint(g, path((p) => smooth(p, [[-r, 0], [-r * 0.6, -3.4], [r * 0.1, -4], [r * 0.7, -3], [r, 0], [r * 0.5, 3.4], [-r * 0.5, 3]])), edge, 1.4, "", "#4d232b");
+    paint(g, path((p) => { for (const s of [-1, 1]) for (let k = 0; k < 3; k++) lick(p, s * r * (0.95 - k * 0.3), -2, -Math.PI / 2 + s * (0.8 - k * 0.2), 6 + rnd(k + i * 7 + s) * 8, 2.2, s * 3); }), "#e6d3bf", 1.1, "", edge);
   }));
   c.restore();
 }
@@ -600,11 +680,11 @@ const rock: Art = (c, b, o) => {
   c.save();
   c.scale(1, 0.3 + unit(b.dy / 900));
   stamp(c, cel(`rock-air-${r}`, [-r * 1.4, -r * 5, r * 1.4, r], (g) => {
-    paint(g, path((p) => { for (const [x, l, w] of [[-0.75, 3, 0.16], [-0.25, 4.6, 0.24], [0.3, 3.6, 0.2], [0.78, 2.4, 0.14]]) lick(p, x * r, -r * 0.2, -Math.PI / 2, l * r, w * r, 0, 0.1); }), "#e9dccb", 0, "#5b3d3a80");
+    paint(g, path((p) => { for (const [x, l, w] of [[-0.72, 2.5, 0.14], [-0.22, 4.4, 0.24], [0.36, 3.2, 0.18], [0.78, 1.9, 0.11]]) lick(p, x * r, -r * 0.2, -Math.PI / 2, l * r, w * r, 0, 0.1); }), "#e9dccb", 1.2, "", ink);
   }));
   c.restore();
   c.rotate(Math.round(b.age * 14) / 2 * (o.seed % 2 ? 1 : -1));
-  stamp(c, cel(`rock-${r}-${b.color}-${k}`, [-r * 1.4, -r * 1.4, r * 1.4, r * 1.4], (g) => rubble(g, 0, 0, r * 1.05, k * 40, b.color, foeRim)));
+  stamp(c, cel(`rock-${r}-${b.color}-${k}`, [-r * 1.4, -r * 1.4, r * 1.4, r * 1.4], (g) => rubble(g, 0, 0, r * 1.05, k * 40, b.color)));
 };
 
 // ---------------------------------------------------------------- the hero's arts
@@ -630,17 +710,23 @@ export function stretchArm(c: Pen, x: number, y: number, x2: number, y2: number,
   c.fill();
 }
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-/** The Gear 5 arm: thin at his fist, swelling like blown rubber, black from the wrist where the Armament creeps up it. */
-function giantArm(c: Pen, x: number, y: number, x2: number, y2: number, w2: number, time: number, wobble: number) {
-  const long = x2 - x, N = 22;
+/** The Gear 5 arm: thin at his sleeve, swelling like blown rubber, black from the wrist, whipping back with one bend. */
+function giantArm(c: Pen, x: number, y: number, root: number, x2: number, y2: number, w2: number, time: number, wobble: number, home = 0) {
+  const N = 22;
+  let long = x2 - x;
   if (long < 8) return;
   const spine: V[] = [], half: number[] = [];
+  const x0 = x;
+  // It starts inside the sleeve and tapers right from cuff thickness, so no seam shows at the cuff
+  x -= 8;
+  long += 8;
   for (let n = 0; n <= N; n++) {
     const t = n / N, loose = Math.sin(t * Math.PI);
-    // It hangs under its own weight and carries a wave from the last pump
-    const sway = loose * Math.min(20, long * 0.06) + Math.sin(t * 7 - time * 26) * loose * wobble * Math.min(1, long / 170);
+    // Outward: slight sagging arc; returning: one clean whip-like bend travelling home
+    const whip = home > 0 ? Math.sin(Math.PI * Math.pow(t, 1.3 - home * 0.5)) ** 1.3 * 22 * home * Math.min(1, long / 110) : 0;
+    const sway = loose * Math.min(18, long * 0.055) + Math.sin(t * Math.PI) * wobble * Math.cos(time * 18) * 0.5 * Math.min(1, long / 170) - whip;
     spine.push([x + long * t, lerp(y, y2, t * t * (3 - 2 * t)) + sway]);
-    half.push(lerp(5.5, w2, t ** 1.7) * (1 + 0.16 * Math.sin(t * t * Math.PI) - 0.16 * Math.exp(-(((t - 0.9) / 0.09) ** 2))));
+    half.push(lerp(root, w2, t ** 1.55) * (1 + 0.14 * Math.sin(t * t * Math.PI) - 0.14 * Math.exp(-(((t - 0.9) / 0.09) ** 2))));
   }
   // A strip of the arm between two heights, -1 its upper edge and 1 its lower
   const strip = (from: number, to: number, a: (t: number) => number, b: (t: number) => number) => path((p) => {
@@ -650,7 +736,27 @@ function giantArm(c: Pen, x: number, y: number, x2: number, y2: number, w2: numb
     p.closePath();
   });
   const top = () => -1, bottom = () => 1, skin = strip(0, 1, top, bottom), line = Math.max(1.8, Math.min(3.4, w2 * 0.075));
-  paint(c, skin, "#f5b97d", line);
+  c.save();
+  // Slant the cuff clip to match the Gear 5 sleeve opening so no hard vertical edge cuts the forearm
+  c.beginPath();
+  c.moveTo(x0 + 1, y - 400);
+  c.lineTo(x0 + 4000, y - 400);
+  c.lineTo(x0 + 4000, y + 400);
+  c.lineTo(x0 - 4, y + 400);
+  c.lineTo(x0 - 2.5, y + root + 4);
+  c.lineTo(x0 + 1, y - root - 4);
+  c.closePath();
+  c.clip();
+  // The ink starts as thin as his own and thickens as the arm does
+  c.fillStyle = "#12101c";
+  c.fill(path((p) => {
+    const ink = (n: number) => half[n] + 1.1 + (line - 1.1) * Math.min(1, (n / N) * 1.8);
+    for (let n = 0; n <= N; n++) p.lineTo(spine[n][0], spine[n][1] - ink(n));
+    for (let n = N; n >= 0; n--) p.lineTo(spine[n][0], spine[n][1] + ink(n));
+    p.closePath();
+  }));
+  c.fillStyle = "#f5b97d";
+  c.fill(skin);
   c.save();
   c.clip(skin);
   c.fillStyle = "#dc9560";
@@ -659,27 +765,35 @@ function giantArm(c: Pen, x: number, y: number, x2: number, y2: number, w2: numb
   c.fill(strip(0.1, 1, (t) => 0.74 + 0.08 * Math.sin(t * 13), bottom));
   c.fillStyle = "#ffd9ae";
   c.fill(strip(0.08, 0.66, (t) => -0.72 + 0.1 * Math.sin(t * 8), (t) => -0.72 + 0.3 * Math.sin(unit((t - 0.08) / 0.58) * Math.PI)));
-  // Fingers of Armament run back along the arm, no two the same length
-  const [wx, wy] = spine[N], reach = Math.min(long * 0.5, w2 * 2.1);
-  const creep = path((p) => {
-    const teeth = [0.72, 0.3, 1, 0.42, 0.8, 0.26, 0.6];
+  // Clean creeping gloss line of Armament coating the front half of the giant forearm
+  const cutN = Math.max(4, Math.min(N - 3, Math.round(N * (1 - Math.min(0.52, (w2 * 2.0) / Math.max(24, long))))));
+  const [cx, cy] = spine[cutN], ch = half[cutN], [wx, wy] = spine[N];
+  const coat = path((p) => {
     p.moveTo(wx + 9, wy - w2 * 2.4);
-    teeth.forEach((k, n) => {
-      const h = lerp(-1.5, 1.5, n / 6), gap = 0.5 * w2;
-      const root = wx - reach * 0.34, tip = wx - reach * (0.4 + k * 0.6);
-      p.lineTo(root, wy + (h - 0.22) * w2);
-      p.quadraticCurveTo(lerp(root, tip, 0.6), wy + h * w2 - gap * 0.36, tip, wy + h * w2 * 0.86);
-      p.quadraticCurveTo(lerp(root, tip, 0.5), wy + h * w2 + gap * 0.3, root, wy + (h + 0.22) * w2);
-    });
+    p.lineTo(cx + ch * 0.55, cy - ch * 1.45);
+    p.quadraticCurveTo(cx - ch * 0.7, cy - ch * 0.15, cx + ch * 0.15, cy + ch * 1.45);
     p.lineTo(wx + 9, wy + w2 * 2.4);
     p.closePath();
   });
-  paint(c, creep, "#141217", line * 0.5, "", "#5b2a2c");
-  c.clip(creep);
-  c.fillStyle = "#8d8a99";
-  c.fill(strip(0.4, 1, (t) => 0.8 + 0.04 * Math.sin(t * 20), () => 0.92));
-  c.fillStyle = "#ffffff";
-  c.fill(path((p) => smooth(p, [[wx - w2 * 0.5, wy - w2 * 0.42], [wx - w2 * 0.8, wy - w2 * 0.56], [wx - w2 * 1.15, wy - w2 * 0.4], [wx - w2 * 0.8, wy - w2 * 0.36]])));
+  c.fillStyle = "#3f3f3e";
+  c.fill(coat);
+  c.save();
+  c.clip(coat);
+  c.fillStyle = "#1b1b1b";
+  const wrist = wristOf("haki"), mid = (wrist.from + wrist.to) / 2, open = (t: number) => unit((t - 0.35) / 0.5);
+  c.fill(strip(0.3, 1, (t) => lerp(mid, wrist.from, open(t)), (t) => lerp(mid, wrist.to, open(t))));
+  // Crisp flat cel gloss highlight along the upper-left lit edge of the Haki half
+  c.fillStyle = "#7e838e";
+  const cutT = cutN / N;
+  c.fill(strip(cutT, 1, (t) => -0.76 + 0.06 * Math.sin(t * 7), (t) => -0.76 + 0.28 * (0.35 + 0.65 * Math.sin(unit((t - cutT) / Math.max(0.05, 1 - cutT)) * Math.PI))));
+  c.restore();
+  c.strokeStyle = "#14121b";
+  c.lineWidth = Math.max(1.2, line * 0.55);
+  c.beginPath();
+  c.moveTo(cx + ch * 0.55, cy - ch * 1.35);
+  c.quadraticCurveTo(cx - ch * 0.7, cy - ch * 0.15, cx + ch * 0.15, cy + ch * 1.35);
+  c.stroke();
+  c.restore();
   c.restore();
 }
 /** Gear 5: the arm really is that long, and it comes home. */
@@ -690,12 +804,16 @@ const fist: Art = (c, b, o, f, g, reduce) => {
   const pump = fill < 1 ? 0.16 + (Math.min(2, Math.floor(fill * 3)) + (1 - (1 - ((fill * 3) % 1)) ** 3)) * 0.3 : 1;
   const pop = t < 0 ? pump : 1 + 0.2 * Math.exp(-t * 14) * Math.cos(t * 42);
   const home = unit(1 - b.life / 0.14);
-  const hand = (g.x + s * 32 - b.x) * s, reach = b.r * (1 - home) + (hand + 30) * home;
+  const idx = b.age < b.delay * 0.65 || home > 0 ? (g.onGround ? 0 : 2) : g.onGround ? 1 : 3;
+  const h = idx === 0 ? 67 : idx === 1 ? 64 : 61;
+  const cuff = cuffOf({ sheet: "reach", index: idx, height: h, lift: g.onGround ? 0 : 5 });
+  const wrist = wristOf("haki"), hand = (g.x + s * cuff.x - b.x) * s, reach = b.r * (1 - home) + (hand + 30) * home;
   const k = pop * (1 - home * 0.62);
   c.scale(s, 1);
   // The drawn fist ends at its wrist, so the arm runs on underneath it
   const sx = k * (1 + (1 - pop) * 0.4);
-  giantArm(c, hand, g.y - 45 - b.y, reach - size * 0.76 * sx, size * 0.045 * k, size * 0.2 * k, b.age, reduce ? 0 : 7 * Math.exp(-Math.max(0, t) * 5));
+  // The cloud he drags is behind the arm
+  c.save();
   c.translate(reach, 0);
   c.scale(sx, k);
   if (!home && t >= 0) stamp(c, cel(`fist-wind-${b.h}-${i}`, [-size * 1.9, -size * 0.95, size * 0.45, size * 0.95], (p) => {
@@ -704,6 +822,10 @@ const fist: Art = (c, b, o, f, g, reduce) => {
       for (let n = 0; n < 9; n++) lobes.push([-size * (0.16 + n * 0.12), t * size * (0.47 + 0.06 * Math.sin(n * 1.7 + ph) - n * 0.02), size * (0.17 - n * 0.013) * (0.8 + rnd(n + t) * 0.4)]);
     cloud(p, lobes);
   }));
+  c.restore();
+  giantArm(c, hand, g.y + cuff.y - b.y, cuff.half, reach - (wrist.long - 0.03) * size * sx, wrist.off * size * k, wrist.half * size * k, b.age, reduce ? 0 : 7 * Math.exp(-Math.max(0, t) * 5), reduce ? 0 : home);
+  c.translate(reach, 0);
+  c.scale(sx, k);
   stamp(c, drawnFist("haki", size));
   if (!reduce && !home && t >= 0) stamp(c, cel(`fist-press-${b.h}-${f % 2}`, [-size, -size * 0.8, size * 0.5, size * 0.8], (p) =>
     paint(p, path((q) => q.addPath(path((z) => crescent(z, size * 0.3, size * 0.56, -1.2 + (f % 2) * 0.1, 1.2, size * 0.08)), new DOMMatrix([1, 0, 0, 1, -size * 0.2, 0]))), "#ffffff", 1.4, "", "#6d5bb0")));
@@ -714,45 +836,20 @@ const gatling: Art = (c, b, o) => {
   stamp(c, drawnFist("bare", b.r * 2));
 };
 
-const HIKEN = 330;
+/** Hiken leaves his knuckles as one long body of flame. Its root stays at his fist until it is as long as it will get. */
+const HIKEN = 300;
 const hiken: Art = (c, b, o, f) => {
-  const r = b.r, i = f % 6, travel = Math.abs(b.x - o.x), end = unit(1 - b.life / 0.14);
+  const r = b.r, travel = Math.abs(b.x - o.x), end = unit(1 - b.life / 0.16);
   c.scale(o.side, 1);
-  const swell = 0.55 + 0.45 * unit(b.age / 0.07) + 0.18 * Math.exp(-b.age * 14);
-  c.save();
-  // The column thins and tears away from the back once it is spent
-  c.scale(Math.min(1, (travel + 70) / HIKEN) * (1 - end * 0.35), swell * (1 - end * 0.72));
-  stamp(c, cel(`hiken-${r}-${i}`, [-HIKEN - 10, -r * 2.1, r * 1.5, r * 2.1], (p) => {
-    const ph = (i / 6) * TAU, tongues: Tongue[] = [[r * 0.9, 0, Math.PI, HIKEN * 0.92, r * 0.98, Math.sin(ph) * 10]];
-    // Uneven tongues peel off and slide back, a full gap per loop
-    for (let k = 0; k < 6; k++)
-      for (const s of [-1, 1]) {
-        const q = rnd(k * 5 + s * 2), fade = 1 - k / 8;
-        tongues.push([r * 0.45 - (k + i / 6 + (s > 0 ? 0.45 : 0)) * 44, s * r * 0.5 * fade, Math.PI + s * (0.3 + q * 0.3), 46 + q * 78, (9 + q * 11) * fade, -s * (14 + q * 34 + 8 * Math.sin(ph + k))]);
-      }
-    fire(p, tongues, fires.red, 2.4, ownRim);
-    p.fillStyle = "#fff3b0";
-    p.fill(path((q) => { for (let k = 0; k < 4; k++) lick(q, r * 0.3 - k * 46 - i * 7, (rnd(k + 2) - 0.5) * r, Math.PI, 66, 5, k % 2 ? 9 : -9); }));
-  }, 1.6));
-  c.restore();
-  if (end >= 0.75) return;
-  const k = swell * (1 - end * 0.5);
-  c.translate(r * 1.12, 0);
-  c.scale(k, k);
-  stamp(c, drawnFist("bare", r * 1.7, "#ff7a10a8"));
-  stamp(c, cel(`hiken-cap-${r}-${i}`, [-r * 2.1, -r * 1.5, r * 0.5, r * 1.5], (p) => {
-    const ph = (i / 6) * TAU, tongues: Tongue[] = [];
-    for (const s of [-1, 1]) for (let n = 0; n < 3; n++) tongues.push([-r * (0.12 + n * 0.3), s * r * (0.72 + n * 0.1), Math.PI + s * 0.35, r * (0.9 + 0.25 * Math.sin(ph + n * 2)), r * 0.2, -s * r * 0.24]);
-    fire(p, tongues, fires.red, 1.6);
-    p.fillStyle = "#fff6c4";
-    p.fill(path((q) => crescent(q, r * 0.22, r * 0.86, -1.15, 1.15, r * 0.12)));
-  }));
+  const swell = Math.min(1, 0.5 + b.age * 8) + 0.14 * Math.exp(-b.age * 14);
+  const tip = r * 1.1, root = -Math.min(HIKEN, travel + 8) * (1 - end * 0.45);
+  flameFist(c, Math.min(root, tip - 12), tip, 0, r * 1.75 * swell * (1 - end * 0.6), f, 1 - end * 0.7);
 };
 
 const firefly: Art = (c, b, o, f, _g, reduce) => {
   const r = b.r, i = (f + o.seed) % 6;
-  const beat = reduce ? 1 : 0.86 + 0.18 * Math.sin(b.age * 26 + o.seed), open = unit(b.age / 0.08);
-  pool(c, 0, 0, r * 2.5 * beat, r * 2.5 * beat, "#b8ff4a66");
+  const beat = reduce ? 1 : 0.88 + 0.14 * Math.sin(Math.floor(b.age * 12) * 2.1 + o.seed), open = unit(b.age / 0.08);
+  celHalo(c, 0, 0, r * 1.9 * beat, r * 1.9 * beat, "#b8ff4a", 0.14, 0.2, o.seed);
   c.rotate(Math.atan2(b.dy, b.dx) * 0.35);
   c.scale(open, open);
   stamp(c, cel(`firefly-${r}-${i}`, [-r * 2.6, -r * 1.9, r * 2.6, r * 1.6], (g) => {
@@ -941,10 +1038,12 @@ export function swirl(g: Pen, r: number, flat: number, ph: number) {
   })));
   const all = arms(1);
   all.addPath(hole(0.5));
-  paint(g, all, "#1b0b2e", 2.2, "", "#c07cff");
-  g.fillStyle = "#6a35a8";
-  g.fill(arms(0.42));
-  g.fillStyle = "#04010a";
+  paint(g, all, "#1b0b2e", 2.2, "", "#0b0413");
+  g.fillStyle = "#62329e";
+  g.fill(arms(0.46));
+  g.fillStyle = "#b07ee6";
+  g.fill(arms(0.18));
+  g.fillStyle = "#080311";
   g.fill(hole(0.36));
 }
 /** Kurouzu: a palm-sized drain that pulls the light in with it. */
@@ -994,7 +1093,7 @@ const darkness: Art = (c, b, o, f) => {
     r * (1 + trail * (2.7 - Math.abs(n) + 0.3 * Math.sin(i + n))), r * 0.57, n * 3 + Math.sin(i),
   ]), 1.4);
   if (stone) {
-    c.rotate(o.seed + o.side * b.age * 8);
+    c.rotate(o.seed + o.side * Math.floor(b.age * 15) * 0.53);
     rubble(c, 0, 0, r, o.seed, "#958097", rimOf(b));
   } else swirl(c, r, 1, -i * TAU / 30);
 };
@@ -1126,18 +1225,18 @@ const shatters: Record<Break, Shatter> = {
     }
   },
   rubble(g, r, u, color, i) {
-    paint(g, path((p) => { for (let k = 0; k < 8; k++) { const s = (k / 7) * 2 - 1; puff(p, s * r * (0.7 + ease(u) * 1.1), -r * 0.2 - rnd(k) * r * 0.5 * ease(u), r * 0.4 * (1 - u) * (1.2 - Math.abs(s) * 0.4)); } }), "#d8c6b2", 1.6, "", "#4a372f");
+    paint(g, path((p) => { for (let k = 0; k < 8; k++) { const s = (k / 7) * 2 - 1; wobPuff(p, s * r * (0.7 + ease(u) * 1.1), -r * 0.2 - rnd(k) * r * 0.5 * ease(u), r * 0.4 * (1 - u) * (1.2 - Math.abs(s) * 0.4), k * 13 + i); } }), "#d8c6b2", 1.6, "", "#4a372f");
     for (let k = 0; k < 7; k++) {
       const s = (k / 6) * 2 - 1, y = -r * (2.6 + rnd(k)) * u + r * 3 * u * u;
       if (y < 0) rubble(g, s * r * 1.9 * u, y, r * 0.26 * (0.7 + rnd(k + 2) * 0.6), k * 11 + i, color);
     }
   },
-  splash(g, r, u, color) {
+  splash(g, r, u, color, i) {
     paint(g, path((p) => {
       for (let k = 0; k < 7; k++) {
         const s = (k / 6) * 2 - 1, a = -Math.PI / 2 + s * 1.15, d = r * 0.9 * ease(u);
         lick(p, Math.cos(a) * d * 0.5, Math.sin(a) * d * 0.5 + r * 0.3, a, r * (1.3 - u * 0.6), r * 0.22 * (1 - u) + 0.5, s * r * 0.5 * u);
-        puff(p, Math.cos(a) * d * 1.9, Math.sin(a) * d * 1.7 + r * 1.5 * u * u, r * 0.13 * (1 - u));
+        wobPuff(p, Math.cos(a) * d * 1.9, Math.sin(a) * d * 1.7 + r * 1.5 * u * u, r * 0.14 * (1 - u), k * 17 + i);
       }
     }), color, 1.8, "", "#1d0730");
   },

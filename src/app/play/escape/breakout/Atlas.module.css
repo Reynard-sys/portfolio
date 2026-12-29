@@ -1,7 +1,12 @@
 .sheet {
   --ink: #eee3c6;
   --faded: #c9bf9f;
-  --hand: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --line: #090e12;
+  --hand: var(--font-newsreader), "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  /* 1:1 square 9-slice vellum-iron slips so tall legend panels and short buttons keep uniform ink edges */
+  --vellum-slip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cpath d='M9 3 48 2 84 3.2 112 2.4 117.6 9.4 116.8 60 117.4 110.6 111.2 117.4 72 116.4 34 117.6 8.8 116.6 2.4 110 3.2 58 2.6 9.8Z' fill='%23121c21' stroke='%23090e12' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M9.8 4.6 111 4.2 115.6 9.8 111 10.2 10.8 9.6 8.6 109.2 4.4 108.2 5 10.4Z' fill='%231f2f37'/%3E%3Cpath d='M9.8 111.4 110.8 111.8 112 10 115.6 11 115.4 109.4 110.4 115.4 9.2 115.2Z' fill='%230b1216'/%3E%3Cpath d='M11 7.2 109.2 7.6 112.8 11.4 112.4 108.4 108.8 112.2 11.2 112 7.4 108.2 7.8 11.6Z' fill='none' stroke='%23786a52' stroke-width='1.2'/%3E%3C/svg%3E");
+  --vellum-active: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cpath d='M9 3 48 2 84 3.2 112 2.4 117.6 9.4 116.8 60 117.4 110.6 111.2 117.4 72 116.4 34 117.6 8.8 116.6 2.4 110 3.2 58 2.6 9.8Z' fill='%23282218' stroke='%23090e12' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M9.8 4.6 111 4.2 115.6 9.8 111 10.2 10.8 9.6 8.6 109.2 4.4 108.2 5 10.4Z' fill='%23433723'/%3E%3Cpath d='M11 7.2 109.2 7.6 112.8 11.4 112.4 108.4 108.8 112.2 11.2 112 7.4 108.2 7.8 11.6Z' fill='none' stroke='%23e8c070' stroke-width='1.5'/%3E%3C/svg%3E");
+  --vellum-main: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cpath d='M9 3 48 2 84 3.2 112 2.4 117.6 9.4 116.8 60 117.4 110.6 111.2 117.4 72 116.4 34 117.6 8.8 116.6 2.4 110 3.2 58 2.6 9.8Z' fill='%23e5be6a' stroke='%23090e12' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M9.8 4.6 111 4.2 115.6 9.8 111 10.2 10.8 9.6 8.6 109.2 4.4 108.2 5 10.4Z' fill='%23f4dca0'/%3E%3Cpath d='M9.8 111 110.8 111.4 112 10 115.6 11 115.4 109.4 110.4 115.4 9.2 115.2Z' fill='%23b58130'/%3E%3C/svg%3E");
   position: relative;
   flex: 1;
   min-height: 0;
@@ -50,6 +55,7 @@
   letter-spacing: 0.02em;
   text-transform: none;
   color: var(--faded);
+  text-shadow: 1px 1px 0 var(--line);
 }
 .sheet .title h2 {
   margin: 1px 0 3px;
@@ -57,7 +63,7 @@
   letter-spacing: 0;
   text-transform: none;
   color: var(--ink);
-  text-shadow: 0 1px 8px #0a1013;
+  text-shadow: 1px 2px 0 var(--line);
 }
 .sheet .title p {
   margin: 0;
@@ -65,16 +71,17 @@
   align-items: center;
   font: 500 14px/1.3 var(--hand);
   color: var(--faded);
+  text-shadow: 1px 1px 0 var(--line);
 }
 .title i {
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
   margin: 0 9px;
-  border-radius: 50%;
+  transform: rotate(45deg);
   background: currentColor;
 }
 
-/* Every control is a slip of the same dark vellum */
+/* Every control is a hand-cut slip of dark vellum & iron */
 .sheet button {
   display: inline-flex;
   align-items: center;
@@ -82,35 +89,37 @@
   gap: 7px;
   width: auto;
   height: auto;
-  min-width: 40px;
+  min-width: 42px;
   min-height: 40px;
-  padding: 0 13px;
-  border: 1px solid #c9bf9f4d;
-  border-radius: 5px;
-  background: #101a1fe8;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-image: var(--vellum-slip) 16 16 16 16 fill / 14px 14px 14px 14px stretch;
+  background: transparent;
   box-shadow: none;
   color: var(--ink);
   font: 600 15px/1 var(--hand);
   letter-spacing: 0;
   text-transform: none;
   white-space: nowrap;
+  text-shadow: 1px 1px 0 var(--line);
 }
 .sheet button svg {
   width: 17px;
   height: 17px;
   flex: none;
 }
-.sheet button:is([aria-pressed="true"], [data-main]) {
-  border-color: #ffcf87;
-  color: #ffdca0;
+.sheet button[aria-pressed="true"] {
+  border-image: var(--vellum-active) 16 16 16 16 fill / 14px 14px 14px 14px stretch;
+  color: #f3d796;
 }
 .sheet button[data-main] {
-  background: #ffcf87;
-  color: #1a1410;
+  border-image: var(--vellum-main) 16 16 16 16 fill / 14px 14px 14px 14px stretch;
+  color: #19130f;
+  text-shadow: none;
 }
 @media (hover: hover) {
   .sheet button:hover {
-    border-color: #ffcf87;
+    filter: brightness(1.16);
   }
 }
 .foot {
@@ -134,7 +143,7 @@
   font: 500 15px/1.35 var(--hand);
   color: var(--faded);
   text-align: left;
-  text-shadow: 0 0 6px #0a1013, 0 0 2px #0a1013;
+  text-shadow: 1px 2px 0 var(--line);
 }
 .sheet .note b {
   font: 600 16px/1.3 var(--hand);
@@ -162,21 +171,22 @@
   margin-left: 6px;
   font-size: 15px;
   color: var(--ink);
-  text-shadow: 0 0 6px #0a1013;
+  text-shadow: 1px 1px 0 var(--line);
 }
 .legend {
   z-index: 2;
   position: absolute;
   right: max(20px, env(safe-area-inset-right));
   bottom: calc(max(16px, env(safe-area-inset-bottom)) + 50px);
-  width: 270px;
+  width: 274px;
   max-height: calc(100% - 150px);
   overflow: auto;
-  padding: 13px 15px 15px;
-  border: 1px solid #c9bf9f4d;
-  border-radius: 6px;
-  background: #101a1ff7;
+  padding: 17px 19px 19px;
+  border: 1px solid transparent;
+  border-image: var(--vellum-slip) 16 16 16 16 fill / 16px 16px 16px 16px stretch;
+  background: transparent;
   text-align: left;
+  filter: drop-shadow(3px 4px 0 #090e12);
 }
 .sheet .legend h3 {
   margin: 12px 0 5px;
@@ -192,7 +202,8 @@
   width: 100%;
   min-height: 34px;
   padding: 0 4px;
-  border-color: transparent;
+  border: 0;
+  border-image: none;
   background: none;
   color: var(--ink);
   white-space: normal;
@@ -234,11 +245,13 @@
 }
 @media (max-width: 620px) {
   .title {
-    background: linear-gradient(#101a1ff5 78%, #101a1f00);
+    background: #10191ee8;
+    border-bottom: 2px solid var(--line);
+    box-shadow: inset 0 -1px 0 #6e5e46;
     flex-direction: column-reverse;
     align-items: stretch;
     gap: 9px;
-    padding: max(10px, env(safe-area-inset-top)) 12px 0;
+    padding: max(10px, env(safe-area-inset-top)) 12px 10px;
   }
   .title nav {
     justify-content: space-between;

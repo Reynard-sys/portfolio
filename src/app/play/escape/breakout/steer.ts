@@ -5,6 +5,8 @@ export function leaning(dx: number, dy: number) {
   if (Math.hypot(x, y) < 0.2) return [];
   const out: ("left" | "right" | "up" | "down")[] = [];
   if (x > y * 0.45) out.push(dx < 0 ? "left" : "right");
-  if (y > x * 0.6) out.push(dy < 0 ? "up" : "down");
+  // A shallow thumb drift while running should not disable a spring or wind
+  // up a soar. Keep deliberate diagonals available for a travelling pogo.
+  if (y > x * 0.8) out.push(dy < 0 ? "up" : "down");
   return out;
 }

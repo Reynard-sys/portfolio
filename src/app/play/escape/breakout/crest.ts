@@ -17,12 +17,12 @@ type Style = {
 };
 export const styles: Record<Crest, Style> = {
   Rubber: { string: [1, 1, 1.6], finish: 1.2, strong: "Gigant Pistol", cast: "Gatling" },
-  Leopard: { string: [0.6, 0.6, 1.1], finish: 1.3, strong: "Rokuogan", cast: "Kamisori" },
+  Leopard: { string: [0.78, 0.78, 1.3], finish: 1.3, strong: "Rokuogan", cast: "Kamisori" },
   Light: { string: [0.66, 0.66, 0.95], finish: 1, strong: "Light-speed Kick", cast: "Yasakani no Magatama" },
   Ice: { string: [0.95, 0.95, 1.2], finish: 1.1, strong: "Ice Partisan", cast: "Pheasant Beak" },
   "Gear 5": { string: [1.15, 1.15, 1.75], finish: 1.15, strong: "Dawn Whip", cast: "Dawn Gigant" },
   Flame: { string: [0.9, 0.9, 1.1], finish: 1.05, strong: "Hibashira", cast: "Hiken" },
-  Dark: { string: [1.6, 1.6, 2.2], finish: 1, strong: "Kurouzu", cast: "Black Hole" },
+  Dark: { string: [1.16, 1.16, 1.7], finish: 1, strong: "Kurouzu", cast: "Black Hole" },
 };
 
 /** Down and up take a body's width, forward takes its height. */
@@ -275,7 +275,10 @@ export function touch(g: Run, e: Foe) {
     if (++e.chill < 3) return;
     e.chill = 0;
     if (e.boss) {
-      e.poise += 0.6;
+      e.hp -= g.power * 0.45;
+      if (!helpless(e)) e.poise += 2;
+      g.cue("crystal");
+      g.spawnBurst(e.x, e.y - bodies[e.kind].h * 0.5, 6, "#d9f8ff", { speed: 180, up: 50, kind: "spark" });
       return;
     }
     e.frozen = 1.3;
@@ -298,7 +301,7 @@ export function touch(g: Run, e: Foe) {
 function shatter(g: Run, e: Foe) {
   e.frozen = 0;
   e.chill = 0;
-  g.freeze = Math.max(g.freeze, 6);
+  g.hitStop(6);
   g.addTrauma(0.35);
   g.cue("crystal");
   g.ring(e.x, e.y - 34, "#c9f6ff", 130);

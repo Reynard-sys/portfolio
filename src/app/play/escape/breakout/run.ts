@@ -2,6 +2,7 @@ import {
   allies,
   COLS,
   CRUMBLE_SECONDS,
+  REFORM_SECONDS,
   crests,
   depthAtY,
   flipState,
@@ -9,6 +10,7 @@ import {
   floors,
   hazardPos,
   isKeeper,
+  kit,
   retractState,
   springs,
   TILE,
@@ -30,10 +32,12 @@ import {
 import { ABYSS_FLOOR, HALFWAY, CHASE_ENDS, CHASE_PACE, CHASE_WAKES, VENOM_PACE, chaseTrail, trailAt, trailOf } from "./escapes";
 import type { Input, Cue } from "../engine";
 import { bodies, clamp, helpless, makeFoe, moveOf, setAct, stagger, steady, stepFoe, type Foe } from "./foes";
-import { begin, catchUp, dueTale, inkMarks, scenes, stepTelling, type InkMark, type Shot as SceneShot, type Telling } from "./tale";
+import { begin, bossHints, catchUp, dueTale, inkMarks, scenes, stepTelling, type InkMark, type Shot as SceneShot, type Telling } from "./tale";
 import { boonOf } from "./boons";
+import { Footfalls, surface } from "./footing";
 import { makeBolt, stepShots, strikeShots, type Bolt, type Shot } from "./shots";
 import { castArt, dropArt, finishArt, stepFlurry, stepStrike, stepTouch, stepVortex, touch, strongArt } from "./crest";
+import { DEFAULT_ASSIST, type Assist } from "./options";
 
 export type Controls = Input & { use?: boolean; claw?: boolean; clawHeld?: boolean; dashHeld?: boolean };
 export const SAVE = "arcade:escape:breakout:3";
@@ -46,31 +50,90 @@ export type Save = {
   crest: Crest;
   seconds: number;
   deaths: number;
+  bossLosses?: Record<string, number>;
 };
+
+const MAX_SAVE_SECONDS = 360_000;
+const MAX_SAVE_DEATHS = 1_000_000;
+const KNOWN_FLAGS: ReadonlySet<string> = (() => {
+  const ok = new Set<string>([
+    ...Object.keys(crests),
+    ...Object.keys(allies),
+    ...Object.keys(kit),
+    "Key",
+    "Clawline",
+    "armBypass",
+    "story:impel-down",
+    "note:5",
+    "note:10",
+    "escaped:abyss",
+    "gate:armory",
+    "Short12",
+    "Short45",
+  ]);
+  for (const it of world.items) {
+    ok.add(it.id);
+    for (const f of it.need) ok.add(f);
+  }
+  for (const sl of world.solids) {
+    if (sl.id) ok.add(sl.id);
+    if (sl.openWhen) for (const f of sl.openWhen) ok.add(f);
+    if (sl.closedWhen) for (const f of sl.closedWhen) ok.add(f);
+  }
+  for (const p of world.platforms) if (p.unlock) ok.add(p.unlock);
+  for (const h of world.hazards) if (h.need) ok.add(h.need);
+  for (const a of world.arenas) {
+    ok.add("clear:" + a.id);
+    // Packs beaten before a loss stay beaten
+    if (a.id === "clash") for (let i = 1; i <= a.waves.length; i++) ok.add("clash:" + i);
+    if (a.needSwitch) ok.add(a.needSwitch);
+  }
+  for (const id of Object.keys(scenes)) ok.add(id.startsWith("ink:") ? id : "tale:" + id);
+  for (const m of inkMarks) ok.add("ink:" + m.id);
+  for (const id of [...Object.keys(crests), ...Object.keys(kit), "Ivankov"]) ok.add("new:" + id);
+  return ok;
+})();
+const MAX_SAVE_FLAGS = Math.max(256, KNOWN_FLAGS.size);
 
 export function readSave(raw: string | null): Save | null {
   try {
     const s = JSON.parse(raw ?? "null");
+    if (!s || typeof s !== "object" || Array.isArray(s) || s.version !== 3) return null;
+    if (!Array.isArray(s.flags) || !s.flags.every((f: unknown) => typeof f === "string")) return null;
+    if (!Array.isArray(s.seen)) return null;
+    if (typeof s.seconds !== "number" || !Number.isFinite(s.seconds)) return null;
+    if (typeof s.deaths !== "number" || !Number.isInteger(s.deaths) || s.deaths < 0 || s.deaths > MAX_SAVE_DEATHS) return null;
     // The original Leopard unlock used the fruit class as its save key.
-    if (s?.version === 3 && Array.isArray(s.flags)) {
-      if (s.crest === "Zoan") s.crest = "Leopard";
-      s.flags = s.flags.map((key: unknown) => key === "Zoan" ? "Leopard" : key);
+    const crestRaw = s.crest === "Zoan" ? "Leopard" : s.crest;
+    if (typeof crestRaw !== "string" || !Object.hasOwn(crests, crestRaw)) return null;
+    const crest = crestRaw as Crest;
+    const flagSet = new Set<string>();
+    for (const rawKey of s.flags) {
+      const key = rawKey === "Zoan" ? "Leopard" : rawKey;
+      if (key.length > 48 || !KNOWN_FLAGS.has(key)) continue;
+      flagSet.add(key);
+      if (flagSet.size >= MAX_SAVE_FLAGS) break;
     }
-    if (
-      s?.version === 3 &&
-      Array.isArray(s.flags) &&
-      s.flags.every((f: unknown) => typeof f === "string") &&
-      Array.isArray(s.seen) &&
-      Object.hasOwn(crests, s.crest) &&
-      s.flags.includes(s.crest) &&
-      Number.isFinite(s.seconds) &&
-      Number.isInteger(s.deaths)
-    ) {
-      // A room that was renamed or cut since must cost one room, never the whole campaign
-      const seen = s.seen.filter((id: unknown) => typeof id === "string" && Object.hasOwn(world.zoneById, id));
-      const cell = world.cells.some((c) => c.item.id === s.cell) ? s.cell : "dock";
-      return { ...s, seen: seen.length ? seen : ["dock"], cell };
+    if (!flagSet.has(crest)) return null;
+    const flags = flagSet.has("Rubber") ? [...flagSet] : ["Rubber", ...flagSet];
+    // A room that was renamed or cut since must cost one room, never the whole campaign
+    const seenSet = new Set<string>();
+    for (const id of s.seen) if (typeof id === "string" && Object.hasOwn(world.zoneById, id)) seenSet.add(id);
+    const seen = seenSet.size ? [...seenSet] : ["dock"];
+    const cell = typeof s.cell === "string" && world.cells.some((c) => c.item.id === s.cell) ? s.cell : "dock";
+    const seconds = clamp(s.seconds, 0, MAX_SAVE_SECONDS);
+    let bossLosses: Record<string, number> | undefined;
+    if (s.bossLosses && typeof s.bossLosses === "object" && !Array.isArray(s.bossLosses)) {
+      const clean: Record<string, number> = {};
+      for (const [k, v] of Object.entries(s.bossLosses)) {
+        if (Object.hasOwn(world.arenaById, k) && typeof v === "number" && Number.isInteger(v) && v > 0)
+          clean[k] = Math.min(9999, v);
+      }
+      if (Object.keys(clean).length) bossLosses = clean;
     }
+    const out: Save = { version: 3, flags, seen, cell, crest, seconds, deaths: s.deaths };
+    if (bossLosses) out.bossLosses = bossLosses;
+    return out;
   } catch {}
   return null;
 }
@@ -134,6 +197,7 @@ export type ClawTarget = {
 const dt = 1 / 60;
 const HALF_W = 16;
 const BODY_H = 64;
+const pits = world.hazards.filter(h => !h.dir && (h.type === "spikes" || h.type === "ice-pit" || h.type === "lava" || h.type === "abyss"));
 const NEVER = -1e9;
 /** From the last blow to the dark. */
 export const DYING = 0.95;
@@ -227,18 +291,18 @@ export const keeperNames: Partial<Record<Kind, readonly [string, string]>> = {
 };
 
 const shotCues: Partial<Record<SceneShot, [number, Cue][]>> = {
-  orders: [[0.42, "cut"]],
-  card: [[0.24, "relicHum"]],
+  orders: [[0.316, "cut"]],
+  card: [[0.333, "relicHum"]],
   descent: [[0.14, "shade"]],
-  venom: [[0.46, "hurt"]],
-  shelter: [[0.28, "shutter"]],
-  treatment: [[0.42, "crystal"]],
-  recovery: [[0.56, "heal"]],
+  venom: [[0.252, "shade"], [0.488, "hurt"]],
+  shelter: [[0.515, "shutter"]],
+  treatment: [[0.39, "crystal"]],
+  recovery: [[0.23, "heal"]],
   cell: [[0.35, "clink"]],
-  climbing: [[0.26, "break"]],
-  wake: [[0.45, "slam"]],
-  switch: [[0.43, "shutter"]],
-  gates: [[0.08, "shutter"], [0.94, "gateSealed"]],
+  climbing: [[0.52, "break"]],
+  wake: [[0.456, "slam"]],
+  switch: [[0.365, "shutter"]],
+  gates: [[0.06, "shutter"], [0.94, "gateSealed"]],
 };
 
 export const story: Record<string, string> = {
@@ -297,6 +361,23 @@ export class Run {
   drowned = false;
   /** Where moving things stood a tick ago, so a fast screen can draw them in between. */
   private stood = new WeakMap<Point, Point>();
+  private stoodAngle = new WeakMap<Corpse, number>();
+  private prevTime = 0;
+  private prevAbyssY = world.metrics.abyssStartY;
+  private prevVenomY = world.metrics.venomStartY;
+  private prevSphinxX = chaseTrail[0].x;
+  private prevSphinxY = chaseTrail[0].y;
+  private prevSphinxS = 0;
+  private prevLiftY = world.metrics.liftBottomY;
+  private prevClaw?: ClawState;
+  private prevClawTipX = 0;
+  private prevClawTipY = 0;
+  private interpObj: Point[] = [];
+  private interpXY = new Float64Array(512);
+  private interpCorpse: Corpse[] = [];
+  private interpAng = new Float64Array(64);
+  private interpSurge: Surge[] = [];
+  private interpSurgeAt = new Float64Array(32);
   /** Times in this fight a keeper has caught him healing beside it. */
   caught = 0;
 
@@ -319,6 +400,10 @@ export class Run {
   private fallStartY = 0;
   stride = 0;
   landedAt = NEVER;
+  lastStepAt = NEVER;
+  footfalls = new Footfalls();
+  /** Nearest active surface below the airborne player, shared by pose and shadow. */
+  shadow?: Point & { w: number };
 
   enemies: Foe[] = [];
   bolts: Bolt[] = [];
@@ -395,6 +480,8 @@ export class Run {
   camFocusX = 240;
   camFocusY = 560;
   camFloorY = 560;
+  /** Where the lift was when the camera last looked. */
+  camLiftY = NaN;
   leadX = 0;
   leadY = 0;
   frameX = 0;
@@ -403,6 +490,10 @@ export class Run {
   lookY = 0;
   trauma = 0;
   freeze = 0;
+  private ramp = 0;
+  hitStop(frames: number) {
+    if (frames > this.freeze) this.ramp = this.freeze = frames;
+  }
 
   // Visual-only Squash & Stretch spring (game-feel skill Pattern 3 — NEVER touches collision!)
   scaleX = 1;
@@ -519,6 +610,25 @@ export class Run {
   parriedAt = NEVER;
   /** Keepers already introduced this session, so a retry gets to the fight. */
   private met = new Set<Kind>();
+  /** Defeats per keeper arena; tactical hints wait until the second loss. */
+  bossLosses: Record<string, number> = {};
+  private lastBossLost?: string;
+
+  /** Assist multipliers (all off / 1 by default). */
+  assist: Assist = { ...DEFAULT_ASSIST };
+
+  setAssist(next: Partial<Assist>) {
+    const prevExtra = this.assist.extraHearts;
+    this.assist = {
+      speed: clamp(next.speed ?? this.assist.speed, 0.7, 1),
+      extraHearts: Math.max(0, Math.min(4, Math.round(next.extraHearts ?? this.assist.extraHearts))),
+      graceScale: clamp(next.graceScale ?? this.assist.graceScale, 1, 2),
+      chaseScale: clamp(next.chaseScale ?? this.assist.chaseScale, 0.65, 1),
+    };
+    const delta = this.assist.extraHearts - prevExtra;
+    if (delta > 0) this.hp = Math.min(this.maxHP, this.hp + delta);
+    else if (delta < 0) this.hp = Math.min(this.maxHP, this.hp);
+  }
 
   cue: (cue: Cue | "alert", step?: number) => void = () => {};
   persist: (save: Save | null) => void = () => {};
@@ -531,6 +641,7 @@ export class Run {
       this.seconds = s.seconds;
       this.deaths = s.deaths;
       this.seen = new Set(s.seen);
+      if (s.bossLosses) this.bossLosses = { ...s.bossLosses };
     }
     this.respawn();
   }
@@ -560,20 +671,23 @@ export class Run {
   get trueEnding() {
     return this.crew.length === 6;
   }
+  get noteCount() {
+    return inkMarks.filter((m) => this.has("ink:" + m.id)).length;
+  }
   get maxHP() {
-    return 6 + this.count("meat");
+    return 6 + this.count("meat") + (this.noteCount >= 10 ? 1 : 0) + this.assist.extraHearts;
   }
   get maxHaki() {
-    return 6 + this.count("haki") * 2;
+    return 6 + this.count("haki") * 2 + (this.noteCount >= 5 ? 2 : 0);
   }
   get healTime() {
     return this.has("Ivankov") ? 0.44 : 0.52;
   }
   get power() {
-    return (2 + this.count("arm") * 0.42) * (this.poisoned ? 0.55 : 1);
+    return (2 + this.count("arm") * 0.35) * (this.poisoned ? 0.55 : 1);
   }
   get poisoned() {
-    return (this.zone.floor === 5 || this.zone.floor === 6) && !this.has("Ivankov");
+    return (this.has("clear:cauldron") || this.zone.floor === 5 || this.zone.floor === 6) && !this.has("Ivankov");
   }
   get fruit() {
     return crests[this.crest];
@@ -618,8 +732,8 @@ export class Run {
     if (this.zone.id === "clash" && this.has("clear:clash"))
       return this.has("Dark") ? "Return west to the chimney" : "Claim the Dark Fruit on the east side";
     if (this.abyssActive) {
-      return this.y <= 1040 && Math.abs(this.x - world.metrics.abyssSoarX) < 220
-        ? "Up + Jump at the golden beacon, and keep holding Up"
+      return this.y <= 1000 && Math.abs(this.x - world.metrics.abyssSoarX) < 220
+        ? "Hold Up + Clawline at the golden beacon"
         : "Beat the rising lava to the golden chimney";
     }
     if (this.zone.id === "dust") {
@@ -718,6 +832,21 @@ export class Run {
     this.invuln = Math.max(this.invuln, 0.3);
     if (t.scene.kind === "paint") this.veil = 1;
     this.mark(t.id.startsWith("ink:") ? t.id : "tale:" + t.id);
+    if (t.id.startsWith("ink:")) {
+      const notes = this.noteCount;
+      if (notes >= 5 && !this.has("note:5")) {
+        this.mark("note:5");
+        this.haki = Math.min(this.maxHaki, this.haki + 2);
+        this.cue("relicPickup");
+        this.say("5 wall notes found · +2 Max Haki", 4.2);
+      }
+      if (notes >= 10 && !this.has("note:10")) {
+        this.mark("note:10");
+        this.hp = Math.min(this.maxHP, this.hp + 1);
+        this.cue("relicPickup");
+        this.say("10 wall notes found · +1 Max Heart", 4.2);
+      }
+    }
   }
   /** A note within reach. */
   get inkMark(): InkMark | undefined {
@@ -732,6 +861,7 @@ export class Run {
       crest: this.crest,
       seconds: this.seconds,
       deaths: this.deaths,
+      bossLosses: Object.keys(this.bossLosses).length ? { ...this.bossLosses } : undefined,
     };
   }
   mark(...keys: string[]) {
@@ -843,6 +973,14 @@ export class Run {
     this.abyssActive = false;
     this.abyssY = world.metrics.abyssStartY;
     this.chaseProgress = 0;
+    this.prevTime = this.time;
+    this.prevAbyssY = this.abyssY;
+    this.prevVenomY = this.venomY;
+    this.prevSphinxX = this.sphinxX;
+    this.prevSphinxY = this.sphinxY;
+    this.prevSphinxS = this.sphinxS;
+    this.prevLiftY = this.liftY;
+    this.prevClaw = undefined;
   }
 
   makeFoe(id: string, kind: Kind, x: number, y: number, arenaId?: string): Foe {
@@ -855,16 +993,20 @@ export class Run {
     e.awake = true;
     e.face = Math.sign(this.x - x) || -1;
     if (e.boss) {
-      // A keeper braces for the arm it is about to meet. Exploring still pays, but never ends the fight early.
+      // Mild scaling keeps late bosses sturdy without cancelling optional Armament upgrades.
       const extra = this.count("arm") - (kind === "alpha" ? 0 : 1);
-      if (extra > 0) e.hp = e.max = Math.round(e.max * (1 + extra * 0.17));
+      if (extra > 0) e.hp = e.max = Math.round(e.max * (1 + extra * 0.05));
       const known = this.met.has(kind);
       this.met.add(kind);
       setAct(e, "intro", known ? 0.9 : 1.9);
       if (!known) this.card = { name: keeperNames[kind]?.[0] ?? kind, title: keeperNames[kind]?.[1] ?? "", at: this.time, right: x < this.x };
     } else {
       // Late crews come knowing how strong you have grown
-      const extra = ["clash", "lift", "riot"].includes(arenaId) ? this.count("arm") : 0;
+      const extra = ["lift", "riot"].includes(arenaId) ? this.count("arm") : 0;
+      if (arenaId === "clash") {
+        e.pack = this.wave;
+        e.max = e.hp = Math.ceil(e.max * 0.75);
+      }
       if (extra > 0) e.hp = e.max = Math.round(e.max * (1 + extra * 0.15) * 10) / 10;
     }
     if (!e.boss) {
@@ -881,20 +1023,108 @@ export class Run {
   }
   /** Draws with everything that moves part of the way between two ticks. */
   between(alpha: number, paint: () => void) {
-    const moved: [Point, number, number][] = [];
-    if (alpha < 1 && this.panel === "play")
-      for (const list of [this.enemies, this.bolts, this.platforms] as Point[][])
-        for (const o of list) {
+    const a = clamp(alpha, 0, 1);
+    const active = a < 1 && this.panel === "play";
+    let nObj = 0, nCorpse = 0, nSurge = 0;
+    const oldAbyssY = this.abyssY, oldVenomY = this.venomY, oldLiftY = this.liftY;
+    const oldSphinxX = this.sphinxX, oldSphinxY = this.sphinxY, oldSphinxS = this.sphinxS;
+    const oldTaleTime = this.taleTime;
+    const claw = this.claw;
+    const oldClawX = claw ? claw.tipX : 0, oldClawY = claw ? claw.tipY : 0;
+    let movedClaw = false;
+    if (active) {
+      const lerpList = (list: readonly Point[]) => {
+        for (let i = 0; i < list.length; i++) {
+          const o = list[i];
           const at = this.stood.get(o);
-          if (!at || (at.x === o.x && at.y === o.y) || Math.abs(o.x - at.x) > 48 || Math.abs(o.y - at.y) > 48) continue;
-          moved.push([o, o.x, o.y]);
-          o.x = at.x + (o.x - at.x) * alpha;
-          o.y = at.y + (o.y - at.y) * alpha;
+          if (!at || (at.x === o.x && at.y === o.y)) continue;
+          const dx = o.x - at.x, dy = o.y - at.y;
+          if (dx > 140 || dx < -140 || dy > 140 || dy < -140) continue;
+          if (nObj * 2 + 2 > this.interpXY.length) {
+            const grown = new Float64Array(this.interpXY.length * 2);
+            grown.set(this.interpXY);
+            this.interpXY = grown;
+          }
+          this.interpObj[nObj] = o;
+          this.interpXY[nObj * 2] = o.x;
+          this.interpXY[nObj * 2 + 1] = o.y;
+          nObj++;
+          o.x = at.x + dx * a;
+          o.y = at.y + dy * a;
         }
+      };
+      lerpList(this.enemies);
+      lerpList(this.bolts);
+      lerpList(this.platforms);
+      lerpList(this.particles);
+      lerpList(this.corpses);
+      for (let i = 0; i < this.corpses.length; i++) {
+        const k = this.corpses[i];
+        const prevA = this.stoodAngle.get(k);
+        if (prevA === undefined || prevA === k.angle || Math.abs(k.angle - prevA) > 2) continue;
+        if (nCorpse >= this.interpAng.length) {
+          const grown = new Float64Array(this.interpAng.length * 2);
+          grown.set(this.interpAng);
+          this.interpAng = grown;
+        }
+        this.interpCorpse[nCorpse] = k;
+        this.interpAng[nCorpse] = k.angle;
+        nCorpse++;
+        k.angle = prevA + (k.angle - prevA) * a;
+      }
+      if (Math.abs(oldAbyssY - this.prevAbyssY) <= 140) this.abyssY = this.prevAbyssY + (oldAbyssY - this.prevAbyssY) * a;
+      if (Math.abs(oldVenomY - this.prevVenomY) <= 140) this.venomY = this.prevVenomY + (oldVenomY - this.prevVenomY) * a;
+      if (Math.abs(oldLiftY - this.prevLiftY) <= 140) this.liftY = this.prevLiftY + (oldLiftY - this.prevLiftY) * a;
+      if (this.sphinxActive && Math.abs(oldSphinxX - this.prevSphinxX) <= 140 && Math.abs(oldSphinxY - this.prevSphinxY) <= 140) {
+        this.sphinxX = this.prevSphinxX + (oldSphinxX - this.prevSphinxX) * a;
+        this.sphinxY = this.prevSphinxY + (oldSphinxY - this.prevSphinxY) * a;
+        this.sphinxS = this.prevSphinxS + (oldSphinxS - this.prevSphinxS) * a;
+      }
+      if (claw && claw === this.prevClaw && Math.abs(oldClawX - this.prevClawTipX) <= 140 && Math.abs(oldClawY - this.prevClawTipY) <= 140) {
+        claw.tipX = this.prevClawTipX + (oldClawX - this.prevClawTipX) * a;
+        claw.tipY = this.prevClawTipY + (oldClawY - this.prevClawTipY) * a;
+        movedClaw = true;
+      }
+      const timeDelta = this.time - this.prevTime;
+      if (timeDelta > 0 && timeDelta <= 0.05) {
+        const shift = (1 - a) * timeDelta;
+        for (let i = 0; i < this.surges.length; i++) {
+          const q = this.surges[i];
+          if (nSurge >= this.interpSurgeAt.length) {
+            const grown = new Float64Array(this.interpSurgeAt.length * 2);
+            grown.set(this.interpSurgeAt);
+            this.interpSurgeAt = grown;
+          }
+          this.interpSurge[nSurge] = q;
+          this.interpSurgeAt[nSurge] = q.at;
+          nSurge++;
+          q.at += shift;
+        }
+        // Smooth wave/flow phase (g.time + g.taleTime) without rewinding g.time timestamps.
+        if (!this.tale) this.taleTime = oldTaleTime - shift;
+      }
+    }
     try {
       paint();
     } finally {
-      for (const [o, x, y] of moved) (o.x = x), (o.y = y);
+      for (let i = 0; i < nObj; i++) {
+        const o = this.interpObj[i];
+        o.x = this.interpXY[i * 2];
+        o.y = this.interpXY[i * 2 + 1];
+      }
+      for (let i = 0; i < nCorpse; i++) this.interpCorpse[i].angle = this.interpAng[i];
+      for (let i = 0; i < nSurge; i++) this.interpSurge[i].at = this.interpSurgeAt[i];
+      this.interpObj.length = 0;
+      this.interpCorpse.length = 0;
+      this.interpSurge.length = 0;
+      this.abyssY = oldAbyssY;
+      this.venomY = oldVenomY;
+      this.liftY = oldLiftY;
+      this.sphinxX = oldSphinxX;
+      this.sphinxY = oldSphinxY;
+      this.sphinxS = oldSphinxS;
+      this.taleTime = oldTaleTime;
+      if (movedClaw && claw) (claw.tipX = oldClawX), (claw.tipY = oldClawY);
     }
   }
 
@@ -911,6 +1141,9 @@ export class Run {
       c ? c.item.y : world.metrics.dockSpawn.y,
     );
     this.veil = 1;
+    const lost = this.lastBossLost;
+    this.lastBossLost = undefined;
+    if (lost && (this.bossLosses[lost] ?? 0) >= 2 && bossHints[lost]) this.say(bossHints[lost]!, 5);
   }
 
   /** Instantly position player at exact continuous world coordinates (used on respawn & tests). */
@@ -934,10 +1167,11 @@ export class Run {
     this.fallStartY = y;
     this.stride = 0;
     this.landedAt = NEVER;
+    this.lastStepAt = NEVER;
     this.arc = this.springCD = this.respite = this.trauma = this.lookHold = 0;
     this.floorBannerTimer = this.notice = 0;
     this.dash = this.dashCD = this.dashCarry = this.kick = this.recoil = this.swing = this.cool = 0;
-    this.clawCD = this.clawVault = this.soar = this.soarCharge = this.freeze = 0;
+    this.clawCD = this.clawVault = this.soar = this.soarCharge = this.ramp = this.freeze = 0;
     this.platVx = 0;
     this.focus = this.charge = this.parry = this.parryCD = this.hurt = this.fury = this.flurry = this.slowmo = 0;
     this.held = false;
@@ -952,8 +1186,8 @@ export class Run {
     this.scaleX = 1;
     this.scaleY = 1;
     this.tilt = 0;
-    this.invuln = 0.8;
-    this.grace = GRACE;
+    this.invuln = 0.8 * this.assist.graceScale;
+    this.grace = GRACE * this.assist.graceScale;
     this.zone = zoneAt(this.x, this.y);
     this.lastFloor = this.zone.floor;
     this.seen.add(this.zone.id);
@@ -963,8 +1197,19 @@ export class Run {
   }
 
   private resetView() {
+    this.shadow = undefined;
+    this.footfalls = new Footfalls();
+    this.footfalls.material = surface(this.zone.biome, this.on);
     this.previousX = this.camFocusX = this.x;
     this.previousY = this.camFocusY = this.camFloorY = this.y;
+    this.prevTime = this.time;
+    this.prevAbyssY = this.abyssY;
+    this.prevVenomY = this.venomY;
+    this.prevSphinxX = this.sphinxX;
+    this.prevSphinxY = this.sphinxY;
+    this.prevSphinxS = this.sphinxS;
+    this.prevLiftY = this.liftY;
+    this.prevClaw = undefined;
     this.camX = clamp(this.x - 480, 0, WORLD_W - 960);
     this.camY = clamp(this.y - 340, -140, WORLD_H - 540);
     this.leadX = 0;
@@ -986,8 +1231,35 @@ export class Run {
   recover() {
     // Safe ground has to still be ground. Failing that, wake at the last snail.
     const { x: lx, y: ly } = this.ledge;
-    const footing = [...this.platforms, ...world.solids.filter(this.solidActive)]
-      .some((d) => Math.abs(d.y - ly) < 6 && lx > d.x - HALF_W && lx < d.x + d.w + HALF_W);
+    let footing = false;
+    for (let i = 0; i < this.platforms.length; i++) {
+      const d = this.platforms[i];
+      if (Math.abs(d.y - ly) < 6 && lx > d.x - HALF_W && lx < d.x + d.w + HALF_W) {
+        footing = true;
+        break;
+      }
+    }
+    if (!footing) {
+      const x0 = Math.floor((lx - HALF_W) / SOLID_BLOCK), x1 = Math.floor((lx + HALF_W) / SOLID_BLOCK);
+      const y0 = Math.floor((ly - 6) / SOLID_BLOCK), y1 = Math.floor((ly + 6) / SOLID_BLOCK);
+      if (++solidStamp === 0) { solidSeen.fill(0); solidStamp = 1; }
+      outer: for (let cx = x0; cx <= x1; cx++) {
+        for (let cy = y0; cy <= y1; cy++) {
+          const b = solidBuckets.get(cx * 4096 + cy);
+          if (!b) continue;
+          for (let i = 0; i < b.length; i++) {
+            const idx = b[i];
+            if (solidSeen[idx] === solidStamp) continue;
+            solidSeen[idx] = solidStamp;
+            const d = world.solids[idx];
+            if (Math.abs(d.y - ly) < 6 && lx > d.x - HALF_W && lx < d.x + d.w + HALF_W && this.solidActive(d)) {
+              footing = true;
+              break outer;
+            }
+          }
+        }
+      }
+    }
     if (!footing) {
       const c = world.cells.find((entry) => entry.item.id === this.cell);
       this.ledge = c ? { x: c.item.x, y: c.item.y } : { ...world.metrics.dockSpawn };
@@ -1019,8 +1291,8 @@ export class Run {
     this.airDash = this.double = this.airClaw = true;
     this.scaleX = 1;
     this.scaleY = 1;
-    this.invuln = 1.05;
-    this.grace = GRACE;
+    this.invuln = 1.05 * this.assist.graceScale;
+    this.grace = GRACE * this.assist.graceScale;
     this.veil = 1;
     this.respite = 1.45;
     for (const p of this.platforms) if (p.kind === "crumble") p.timer = undefined;
@@ -1043,7 +1315,7 @@ export class Run {
   }
 
   get prompt(): string {
-    if (this.onSoarBeacon && !this.soar) return this.soarCharge > 0 ? "" : "Silk Soar · Up + Jump, keep holding Up";
+    if (this.onSoarBeacon && !this.soar) return this.soarCharge > 0 ? "" : "Silk Soar · Hold Up + Clawline";
     if (this.bypass && this.x < world.metrics.bypassX) return "Bon Clay’s hatch · Skip the last wave";
     const it = this.interactable;
     if (it) {
@@ -1168,7 +1440,7 @@ export class Run {
     this.arenaAt = this.time;
     this.pierGoes = 0;
     if (arena.id === "gates") this.ledge = { x: 8620, y: 560 };
-    this.wave = 0;
+    this.wave = arena.id === "clash" && this.has("tale:teach") ? arena.waves.length - 1 : 0;
     this.waveDelay = 0;
     this.nextWave();
   }
@@ -1183,9 +1455,17 @@ export class Run {
     this.pierGoes = 0;
   }
 
+  // Packs overlap, so a later wave can fall before an earlier one.
+  private nextPack(a: ArenaDef) {
+    let i = this.wave;
+    if (a.id === "clash") while (i < a.waves.length - 1 && this.has("clash:" + (i + 1))) i++;
+    return i;
+  }
+
   nextWave() {
     if (!this.activeArena) return;
     const a = this.activeArena;
+    this.wave = this.nextPack(a);
     // Hold the last wave until the entrance finishes. The saved scene flag
     // lets the next tick spawn him and keeps retries free of the interruption.
     if (a.id === "clash" && a.waves[this.wave]?.includes("teach") && this.tell("teach")) {
@@ -1235,7 +1515,21 @@ export class Run {
       this.say("Get aboard the Navy ship!", 3.8);
       return;
     }
+    if (a.id === "cauldron" && this.tales && !this.has("tale:after:cauldron")) {
+      if (!this.onGround) {
+        this.invuln = Math.max(this.invuln, 0.2);
+        return;
+      }
+      if (this.tell("after:cauldron")) return;
+    }
     this.mark("clear:" + a.id);
+    if (a.id === "cauldron") {
+      // His venom coat bursts as he drops to one knee, poisoning Luffy and melting the floor.
+      this.effect(this, "#a951e8", 150, 6);
+      this.spawnBurst(this.x, this.y - 32, 26, "#a951e8", { speed: 280, up: 90, kind: "spark", life: 0.55 });
+      this.addTrauma(0.75);
+      this.cue("roar");
+    }
     const prize = world.items.find((i) => i.type === "boon" && i.need.includes("clear:" + a.id));
     if (prize && !this.has(prize.id)) {
       this.boonAt = this.time;
@@ -1260,21 +1554,24 @@ export class Run {
 
   /** Only the front of a dash slips through a blow. Light is the exception: there is nothing there to hit. */
   get untouchable() {
-    return this.dash > (this.crest === "Light" ? 0 : 3);
+    return this.dash > (this.crest === "Light" ? 0 : 1);
   }
 
-  damage(n = 1, element = false, fall = false, from = this.x + this.face) {
-    if ((!fall && (this.invuln > 0 || this.untouchable || this.soar > 0)) || this.panel !== "play" || this.dying) return;
+  damage(n = 1, element = false, fall = false, from = this.x + this.face, source: "strike" | "passive" | "hazard" = "hazard") {
+    // The map was cut to the old slip, so its blades still catch the tail of a dash
+    const slips = this.untouchable && (source !== "hazard" || this.crest === "Light" || this.dash > 3);
+    if ((!fall && (this.invuln > 0 || slips || this.soar > 0)) || this.panel !== "play" || this.dying) return;
     this.hp = Math.max(
       0,
       this.hp -
         n * (element && this.has("Mr. 3") ? 0.5 : 1) * (!fall && this.crest === "Dark" ? 1.25 : 1),
     );
-    this.fury = this.focus = this.charge = 0;
-    this.invuln = 1.3;
+    this.fury = Math.max(0, this.fury - 2);
+    this.focus = this.charge = 0;
+    this.invuln = 1.3 * this.assist.graceScale;
     this.struckAt = this.time;
-    // Every blow it lands steadies a keeper again
-    for (const e of this.enemies) if (e.boss) e.poise *= 0.5;
+    if (source !== "passive")
+      for (const e of this.enemies) if (e.boss) e.poise = source === "strike" ? Math.max(0, e.poise - 2) : e.poise * 0.5;
     this.hurt = 0.22;
     this.claw = undefined;
     this.clawAsk = {};
@@ -1289,6 +1586,7 @@ export class Run {
     this.squash(1.25, 0.78);
     this.spawnBurst(this.x, this.y - 32, 10, "#ff6b57", { speed: 220, up: 80, kind: "spark" });
     this.cue("hurt");
+    this.kickX = (this.x < from ? -1 : 1) * 7;
     this.effect(this, "#ff654e", 62, 9);
     if (this.hp <= 0) {
       this.dying = DYING;
@@ -1297,6 +1595,14 @@ export class Run {
       this.focus = 0;
       this.vx *= 0.7;
       this.deaths++;
+      const lostBoss =
+        this.activeArena && this.enemies.some((e) => e.boss && e.arenaId === this.activeArena!.id)
+          ? this.activeArena.id
+          : undefined;
+      if (lostBoss) {
+        this.bossLosses[lostBoss] = (this.bossLosses[lostBoss] ?? 0) + 1;
+        this.lastBossLost = lostBoss;
+      } else this.lastBossLost = undefined;
       this.persist(this.save());
     } else if (fall) {
       this.recover();
@@ -1320,7 +1626,10 @@ export class Run {
     if (e.boss && moveOf(e)?.clip === "roar") n *= 0.3;
     // A keeper on its guard shrugs off part of a blow and gives him little to live on. Its recovery is the time to strike
     const braced = melee && e.boss && e.beat !== "rest" && e.act !== "stagger" && e.act !== "down";
-    if (braced) n *= 0.75;
+    // The venom coat thins while he catches his breath.
+    const coat = e.kind === "venom" || e.kind === "demon";
+    if (braced) n *= coat ? 0.4 : 0.75;
+    else if (melee && e.kind === "demon" && e.beat === "rest" && Math.abs(e.x - this.x) < 150) n *= this.time - this.struckAt < TRADED ? 1.2 : 1.4;
     // Riding its head is worth less every time
     const riding = melee && e.boss && this.aim > 0 && e.act !== "stagger" && e.act !== "down" && this.hops >= 2;
     if (riding) n *= 0.4;
@@ -1341,23 +1650,27 @@ export class Run {
     if (heft && !this.aim) e.launch = dir * heft * (this.strong ? 620 : 380);
     if (e.boss) {
       if (e.act !== "stagger" && e.act !== "down" && e.act !== "rise") {
-        e.poise += (n / this.power) * weight;
+        e.poise += (n / this.power) * weight * (coat && melee && !braced ? 1.5 : 1);
         // Stand there swinging and it stops waiting for you
         if (e.act === "idle" || e.act === "walk") e.wait = Math.min(e.wait, 0.08);
-        if (e.hp > 0 && e.poise >= steady(e) && e.y >= e.base.y - 2) stagger(e, this, 2.3);
+        if (e.hp > 0 && e.poise >= steady(e) && e.y >= e.base.y - 2) stagger(e, this, 2);
       }
     } else if (this.strong && e.hp > 0) stagger(e, this, 0.62);
     const fatal = e.hp <= 0;
     const at = { x: e.x - dir * bodies[e.kind].w * 0.4, y: Math.min(e.y - 12, Math.max(e.y - h * 0.9, this.aim ? e.y - h * 0.5 : this.y - 36)) };
     this.spawnBurst(at.x, at.y, fatal ? 16 : 8, this.fruit.color, { speed: fatal ? 340 : 230, up: 40, kind: "spark", spread: 1.6, angle: dir > 0 ? -0.8 : Math.PI - 0.8 });
     this.sparks.push({ x: at.x, y: at.y, angle: this.aim ? (this.aim * Math.PI) / 2 : dir > 0 ? 0 : Math.PI, color: "#fff6df", life: SPARK, size: this.strong || fatal ? 1.5 : 1 });
-    this.freeze = Math.max(this.freeze, fatal ? 6 : this.flurry > 0 ? 1 : this.strong ? 6 : 3);
+    if (fatal || (this.strong && !this.flurry)) this.hitStop(6);
+    else this.freeze = Math.max(this.freeze, this.flurry > 0 ? 1 : 3);
     this.addTrauma(fatal ? 0.34 : this.strong ? 0.4 : 0.16);
+    this.kickX = dir * (this.strong || fatal ? 6.5 : this.combo === 2 ? 5 : 3.2);
+    this.kickY = this.aim * 3.5;
     this.cue("hit");
   }
 
   /** Rings, sparks and dust fade on their own, even once the fight is over. */
   private settleFx() {
+    this.footfalls.settle(this.time);
     this.fx = this.fx.filter((f) => (f.life -= dt) > 0);
     this.sparks = this.sparks.filter((f) => (f.life -= dt) > 0);
     for (const pt of this.particles) {
@@ -1396,8 +1709,9 @@ export class Run {
     this.gain(2);
     this.vx = -this.face * 220;
     this.recoil = 0.1;
-    this.freeze = Math.max(this.freeze, 9);
+    this.hitStop(9);
     this.addTrauma(0.5);
+    this.kickX = -this.face * 6.5;
     e.flash = 0.13;
     e.hitAt = this.time;
     e.hitDir = Math.sign(e.x - this.x) || 1;
@@ -1407,7 +1721,7 @@ export class Run {
     this.cue("parryPerfect");
     if (e.boss) {
       e.poise += 3;
-      if (e.poise >= steady(e) && e.y >= e.base.y - 2) stagger(e, this, 2.3);
+      if (e.poise >= steady(e) && e.y >= e.base.y - 2) stagger(e, this, 2);
       else {
         // The combo ends here
         e.beat = "rest";
@@ -1420,13 +1734,14 @@ export class Run {
     this.parriedAt = this.time;
     this.cool = this.parryCD = 0;
     this.gain(1.5);
-    this.freeze = Math.max(this.freeze, 5);
+    this.hitStop(5);
     this.addTrauma(0.3);
     this.sparks.push({ x, y, angle: 0, color: "#bffcff", life: SPARK * 1.4, size: 1.5 });
     this.cue("parryPerfect");
   }
 
   corpse(e: Foe) {
+    if (e.pack && !this.has("clash:" + e.pack) && !this.enemies.some((o) => o.pack === e.pack && o.hp > 0)) this.mark("clash:" + e.pack);
     const dir = this.time - e.hitAt < 0.3 ? e.hitDir : -e.face;
     this.corpses.push({ foe: { ...e, heads: [] }, x: e.x, y: e.y, vx: dir * (210 + Math.random() * 120), vy: -330, spin: dir * (5 + Math.random() * 4), angle: 0, life: 0.95, floor: e.base.y });
     this.spawnBurst(e.x, e.y - 34, 10, "#fff0cf", { speed: 220, up: 80, kind: "silk", gravity: 160, life: 0.5 });
@@ -1462,7 +1777,11 @@ export class Run {
     this.claw = undefined;
     this.dive = false;
     this.lastWallTick = NEVER;
-    this.vy = -Math.max(820, this.fruit.bounce * 1.12) * mult;
+    // A room's bounce chain has one rhythm. Keep the different heights and
+    // Leopard's sideways pounce for combat, never throw the player off a snail.
+    const combat = key === "foe";
+    const fruit = combat ? this.fruit : crests.Rubber;
+    this.vy = -Math.max(820, fruit.bounce * 1.12) * mult;
     this.dashedAt = NEVER;
     this.cut = false;
     this.onGround = false;
@@ -1473,7 +1792,7 @@ export class Run {
     this.clawCD = 0;
     this.squash(0.76, 1.28);
     this.spawnBurst(this.x, this.y, 9, this.fruit.color, { speed: 185, up: 30, kind: "silk", gravity: 180 });
-    if (this.crest === "Leopard") {
+    if (combat && this.crest === "Leopard") {
       this.kick = 0.12;
       this.vx = 410 * this.face;
     }
@@ -1516,7 +1835,7 @@ export class Run {
   }
 
   get reach() {
-    return this.fruit.reach * (this.strong ? 1.55 : this.lunge ? 1.15 : 1);
+    return (this.crest === "Leopard" && !this.aim ? 104 : this.fruit.reach) * (this.strong ? 1.55 : this.lunge ? 1.15 : 1);
   }
 
   /** Which technique is landing, so a keeper can tell a new one from the rest of the last. */
@@ -1615,7 +1934,8 @@ export class Run {
     stepStrike(this);
     const down = this.aim > 0;
 
-    // Silksong Down-Strike Pogo off Void Orbs, Watch snails, Patrolling Sawblades & Spikes!
+    // Never less than Rubber's, so a short crest keeps up. A longer one keeps its own.
+    const terrainReach = Math.max(this.reach, crests.Rubber.reach * (this.strong ? 1.55 : 1));
     // What hangs over the thorns is met before the thorns, and only one of them answers.
     // The rest are still parried: they cannot bite during the same blow.
     for (const floor of [false, true]) {
@@ -1626,7 +1946,7 @@ export class Run {
           const key = `orb:${h.x}:${h.y}`;
           if (this.pogoStruck.has(key)) continue;
           const dy = h.y - (this.y - 16);
-          if (Math.abs(h.x - this.x) < 72 && dy > -34 && dy < this.reach + 22) {
+          if (Math.abs(h.x - this.x) < 72 && dy > -34 && dy < terrainReach + 22) {
             this.pogoStruck.add(key);
             if (this.pogoed) continue;
             this.orbPulses.set(key, 0.42);
@@ -1641,7 +1961,7 @@ export class Run {
           if (this.pogoStruck.has(key)) continue;
           const pos = hazardPos(h, this.time);
           const dy = pos.y - (this.y - 16);
-          if (Math.abs(pos.x - this.x) < 76 && dy > -38 && dy < this.reach + 24) {
+          if (Math.abs(pos.x - this.x) < 76 && dy > -38 && dy < terrainReach + 24) {
             this.pogoStruck.add(key);
             if (this.pogoed) continue;
             this.snailPulses.set(key, 0.36);
@@ -1657,7 +1977,7 @@ export class Run {
           const pos = hazardPos(h, this.time);
           const rad = (h.r ?? 28) + 22;
           const dy = pos.y - (this.y - 14);
-          if (Math.abs(pos.x - this.x) < rad + 26 && dy > -26 && dy < this.reach + rad * 0.65) {
+          if (Math.abs(pos.x - this.x) < rad + 26 && dy > -26 && dy < terrainReach + rad * 0.65) {
             this.pogoStruck.add(key);
             if (this.pogoed) continue;
             this.bounce(1.04, key, pos.x, pos.y - (h.r ?? 28));
@@ -1670,7 +1990,7 @@ export class Run {
           const key = `ret:${h.x}:${h.y}`;
           if (this.pogoStruck.has(key)) continue;
           const hw = h.w ?? 80;
-          if (this.x + 30 > h.x && this.x - 30 < h.x + hw && h.y >= this.y - 18 && h.y - this.y < this.reach + 8) {
+          if (this.x + 30 > h.x && this.x - 30 < h.x + hw && h.y >= this.y - 18 && h.y - this.y < terrainReach + 8) {
             this.pogoStruck.add(key);
             if (this.pogoed) continue;
             this.bounce(0.98, key, this.x, h.y);
@@ -1682,7 +2002,7 @@ export class Run {
           const key = `spk:${h.x}:${h.y}`;
           if (this.pogoStruck.has(key)) continue;
           const hw = h.w ?? 60;
-          if (this.x + 30 > h.x && this.x - 30 < h.x + hw && h.y >= this.y - 18 && h.y - this.y < this.reach + 6) {
+          if (this.x + 30 > h.x && this.x - 30 < h.x + hw && h.y >= this.y - 18 && h.y - this.y < terrainReach + 6) {
             this.pogoStruck.add(key);
             if (this.pogoed) continue;
             this.bounce(0.96, key, this.x, h.y);
@@ -1732,38 +2052,53 @@ export class Run {
     return (this.time * 0.46 + Math.abs(h.x + h.y) * 0.0037) % 1;
   }
 
-  private nearbySolids(padX = 200, padY = 260): { solid?: Solid; plat?: Platform; x: number; y: number; w: number; h: number }[] {
-    const out: { solid?: Solid; plat?: Platform; x: number; y: number; w: number; h: number }[] = [];
-    for (const s of world.solids) {
-      if (!this.solidActive(s)) continue;
-      if (
-        s.x + s.w >= this.x - padX &&
-        s.x <= this.x + padX &&
-        s.y + s.h >= this.y - padY &&
-        s.y <= this.y + padY
-      )
-        out.push({ solid: s, x: s.x, y: s.y, w: s.w, h: s.h });
+  private nearbySolids(padX = 200, padY = 260): Collider[] {
+    const out = nearBuf;
+    out.length = 0;
+    const minX = this.x - padX, maxX = this.x + padX, minY = this.y - padY, maxY = this.y + padY;
+    const x0 = Math.floor(minX / SOLID_BLOCK), x1 = Math.floor(maxX / SOLID_BLOCK);
+    const y0 = Math.floor(minY / SOLID_BLOCK), y1 = Math.floor(maxY / SOLID_BLOCK);
+    if (++solidStamp === 0) { solidSeen.fill(0); solidStamp = 1; }
+    let solidCount = 0;
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cy = y0; cy <= y1; cy++) {
+        const b = solidBuckets.get(cx * 4096 + cy);
+        if (!b) continue;
+        for (let i = 0; i < b.length; i++) {
+          const idx = b[i];
+          if (solidSeen[idx] === solidStamp) continue;
+          solidSeen[idx] = solidStamp;
+          const s = world.solids[idx];
+          if (s.x + s.w >= minX && s.x <= maxX && s.y + s.h >= minY && s.y <= maxY && this.solidActive(s)) {
+            nearIdx[solidCount++] = idx;
+          }
+        }
+      }
     }
-    for (const p of this.platforms) {
+    // Preserve exact world.solids index order so overlapping walls resolve identically to the linear scan.
+    for (let i = 1; i < solidCount; i++) {
+      const k = nearIdx[i];
+      let j = i - 1;
+      while (j >= 0 && nearIdx[j] > k) { nearIdx[j + 1] = nearIdx[j]; j--; }
+      nearIdx[j + 1] = k;
+    }
+    for (let i = 0; i < solidCount; i++) out.push(solidColliders[nearIdx[i]]);
+    for (let i = 0; i < this.platforms.length; i++) {
+      const p = this.platforms[i];
       if (
+        p.x + p.w < minX || p.x > maxX || p.y + p.h < minY || p.y > maxY ||
         (p.unlock && !this.has(p.unlock)) ||
         (p.kind === "edge" && this.phase3) ||
         (p.kind === "crumble" && p.timer !== undefined && p.timer <= 0) ||
         (p.kind === "flip" && flipState(p, this.time) === "gone")
-      )
-        continue;
-      if (
-        p.x + p.w >= this.x - padX &&
-        p.x <= this.x + padX &&
-        p.y + p.h >= this.y - padY &&
-        p.y <= this.y + padY
-      )
-        out.push({ plat: p, x: p.x, y: p.y, w: p.w, h: p.h });
+      ) continue;
+      let w = platWraps.get(p);
+      if (!w) platWraps.set(p, (w = { plat: p, x: p.x, y: p.y, w: p.w, h: p.h }));
+      else { w.x = p.x; w.y = p.y; w.w = p.w; w.h = p.h; }
+      out.push(w);
     }
     if (this.activeArena) {
-      for (const d of this.activeArena.doors) {
-        out.push({ x: d.x, y: d.y, w: d.w, h: d.h });
-      }
+      for (const d of this.activeArena.doors) out.push(d);
     }
     return out;
   }
@@ -2117,6 +2452,7 @@ export class Run {
   }
 
   move(a: Controls) {
+    this.shadow = undefined;
     // Hands full: only a dash gets him out of a meal in the air
     if (this.focus > 0 && !this.onGround) a = { ...a, dir: 0, jump: false };
     const dir = a.dir ?? 0;
@@ -2287,12 +2623,8 @@ export class Run {
           this.face = -this.lastWallSide;
           this.airDash = true;
           this.airClaw = true;
-          this.squash(0.78, 1.24);
-          this.spawnBurst(this.x + this.lastWallSide * HALF_W, this.y - 26, 8, "#e8dcc8", {
-            speed: 170,
-            up: 60,
-            kind: "dust",
-          });
+          this.squash(0.89, 1.13);
+          this.footfalls.mark(this, 0.8, 0, this.lastWallSide);
           this.cue("wallKick");
         } else if (canGround) {
           this.vy = PHYSICS.JUMP_VY;
@@ -2306,8 +2638,8 @@ export class Run {
             // Moving Horizontal Ferry inherited jump momentum (capped so it feels physical, never flinging!)
             this.vx = clamp(this.vx + this.platVx * 0.75, -560, 560);
           }
-          this.squash(0.8, 1.24);
-          this.spawnBurst(this.x, this.y, 6, "#ded3be", { speed: 120, up: 35, kind: "dust", gravity: 260 });
+          this.squash(0.91, 1.11);
+          this.footfalls.mark(this, 0.66, Math.sign(this.vx));
           this.cue("jump");
         } else {
           this.double = false;
@@ -2494,6 +2826,7 @@ export class Run {
     if (!this.onGround && this.wallDir !== 0 && this.kick <= 0) {
       this.lastWallSide = this.wallDir;
       this.lastWallTick = this.tickCount;
+      this.footfalls.wall = { x: this.x + this.wallDir * HALF_W, y: this.y - 24 };
       if (this.has("Climb") && this.vy > 40 && dir === this.wallDir && this.tickCount % 5 === 0) {
         this.spawnBurst(this.x + this.wallDir * HALF_W, this.y - 24, 1, "#d9cfc0", {
           speed: 55,
@@ -2544,6 +2877,7 @@ export class Run {
             this.onGround = true;
             this.on = s.plat;
             landedSolid = s.solid;
+            this.footfalls.floor = s.plat ?? s.solid ?? s;
           }
         }
       }
@@ -2552,6 +2886,17 @@ export class Run {
 
     this.y = nextY;
     if (this.onGround) this.camFloorY = this.y;
+    else {
+      // Use the swept collision set, never a map tile behind a vanished bridge.
+      for (const s of colliders) {
+        if (s.y < nextY || s.y > nextY + 210 || this.x < s.x || this.x > s.x + s.w) continue;
+        if (!this.shadow || s.y < this.shadow.y) this.shadow = s.plat ?? s.solid ?? s;
+      }
+      const deck = this.shadow;
+      if (deck && pits.some(h => h.y < deck.y && h.y + h.h >= this.y && this.x >= h.x && this.x < h.x + (h.w ?? 80))) {
+        this.shadow = undefined;
+      }
+    }
     if (wasOnGround || prevVy <= 0) this.fallStartY = oldY;
 
     // Second half-step of gravity integration while airborne
@@ -2574,6 +2919,7 @@ export class Run {
       this.double = this.airDash = this.airClaw = true;
       this.lastWallTick = NEVER;
       this.lastGroundTick = this.tickCount;
+      this.footfalls.material = surface(this.on?.biome ?? this.zone.biome, this.on);
       if (this.on?.kind === "crumble" && this.on.timer === undefined) this.on.timer = CRUMBLE_SECONDS;
       const check = this.check;
       if (check) this.setLedge(check, check.w > 420 ? this.x : check.x + check.w / 2);
@@ -2585,32 +2931,22 @@ export class Run {
         this.slam(landedSolid);
       } else if (!wasOnGround) {
         this.landedAt = this.time;
-        this.cue("land");
-        const impact = clamp(prevVy / 920, 0.25, 1);
-        this.squash(1 + 0.26 * impact, 1 - 0.22 * impact);
-        this.spawnBurst(this.x, this.y, Math.round(4 + 6 * impact), "#dfd4be", {
-          speed: 95 + 110 * impact,
-          up: 28,
-          kind: "dust",
-          gravity: 340,
-        });
+        const impact = clamp(prevVy / PHYSICS.MAX_FALL, 0.25, 1);
+        this.cue("land", impact);
         // A held jump also hits terminal velocity. Measure the drop itself.
-        if (prevVy > 860 && this.y - this.fallStartY > 300) {
-          this.addTrauma(0.24);
-          this.effect(this, "#e8d2a8", 68, 0);
-        }
+        const deep = prevVy > 860 && this.y - this.fallStartY > 300;
+        const squeeze = deep ? 0.21 : 0.12 * impact;
+        this.squash(1 + squeeze, 1 - squeeze);
+        this.footfalls.mark(this, deep ? 1.38 : 0.25 + 0.7 * impact);
+        if (deep) this.addTrauma(0.24);
       } else if (Math.abs(this.vx) > 20 && !this.dash) {
         const oldStep = Math.floor(this.stride / 90);
         this.stride = (this.stride + Math.abs(this.vx) * dt) % 180;
-        if (Math.floor(this.stride / 90) !== oldStep && Math.abs(this.vx) > 190) {
-          this.cue("step");
-          this.spawnBurst(this.x - this.face * 10, this.y, this.sprint ? 3 : 1, "#cfc3ae", {
-            speed: 45,
-            up: 25,
-            size: 2.5,
-            life: 0.24,
-            kind: "dust",
-          });
+        if (Math.floor(this.stride / 90) !== oldStep && Math.abs(this.vx) > 70 && this.time - this.lastStepAt >= 0.14) {
+          this.lastStepAt = this.time;
+          const pace = clamp(Math.abs(this.vx) / 680, 0.2, 0.55);
+          this.cue("step", this.sprint ? 0.55 : pace);
+          this.footfalls.mark(this, this.sprint ? 0.45 : Math.max(0.18, pace * 0.72), Math.sign(this.vx));
         }
       }
     }
@@ -2732,7 +3068,7 @@ export class Run {
         if (beat < dt) this.cue("roar");
         const bound = beat > 0.45 && beat < 1.05 ? 235 : 0;
         const lead = gone - this.sphinxS;
-        const pace = (CHASE_PACE + this.chaseProgress * 45 + bound) * (lead < 150 ? 0.76 : 1 + clamp((lead - 360) / 260, 0, 1));
+        const pace = (CHASE_PACE + this.chaseProgress * 45 + bound) * (lead < 150 ? 0.76 : 1 + clamp((lead - 360) / 260, 0, 1)) * this.assist.chaseScale;
         const before = trailAt(this.sphinxS);
         const after = trailAt(this.sphinxS + pace * dt);
         // Down a shaft it simply lets go
@@ -2761,7 +3097,7 @@ export class Run {
       }
       this.chaseProgress = clamp((m.venomStartY - this.y) / (m.venomStartY - m.venomTopY), 0, 1);
       if (!this.respite) {
-        this.venomY = Math.min(this.venomY - flood(this.venomY - this.y, VENOM_PACE + this.chaseProgress * 10) * dt, Math.max(this.camFloorY, this.y) + 500);
+        this.venomY = Math.min(this.venomY - flood(this.venomY - this.y, VENOM_PACE + this.chaseProgress * 10) * this.assist.chaseScale * dt, Math.max(this.camFloorY, this.y) + 500);
         this.stepSurges(this.venomY);
       }
       if (this.y > this.venomY) {
@@ -2798,7 +3134,7 @@ export class Run {
         this.effect(this, "#77ffe7", 99);
       }
       if (!this.respite) {
-        this.abyssY = Math.min(this.abyssY - flood(this.abyssY - this.y, this.zone.id === "bulkhead" ? 50 : 58 + this.chaseProgress * 10) * dt, Math.max(this.camFloorY, this.y) + 420);
+        this.abyssY = Math.min(this.abyssY - flood(this.abyssY - this.y, this.zone.id === "bulkhead" ? 50 : 58 + this.chaseProgress * 10) * this.assist.chaseScale * dt, Math.max(this.camFloorY, this.y) + 420);
         this.stepSurges(this.abyssY);
       }
       // Ambient Abyssal embers rising from below!
@@ -2847,7 +3183,16 @@ export class Run {
     if (this.lifting) {
       const rush = this.has("clear:lift");
       const rise = (rush ? Math.min(1050, 200 + (this.time - this.arenaAt) * 700) : 62) * dt;
+      const was = this.liftY;
       this.liftY = Math.max(m.liftTopY, this.liftY - rise);
+      const climbed = this.liftY - was;
+      if (!this.onGround) this.camFloorY += climbed;
+      // Everyone aboard goes up with it, in the same tick
+      for (const e of this.enemies)
+        if (e.arenaId === "lift") {
+          e.y += climbed;
+          e.base.y += climbed;
+        }
       const lp = this.platforms.find((p) => p.id === "cargo-lift");
       if (lp) {
         lp.y = this.liftY;
@@ -2867,23 +3212,44 @@ export class Run {
     if (this.panel !== "play") return;
     this.previousX = this.x;
     this.previousY = this.y;
-    for (const list of [this.enemies, this.bolts, this.platforms] as Point[][])
-      for (const o of list) {
+    this.prevTime = this.time;
+    this.prevAbyssY = this.abyssY;
+    this.prevVenomY = this.venomY;
+    this.prevSphinxX = this.sphinxX;
+    this.prevSphinxY = this.sphinxY;
+    this.prevSphinxS = this.sphinxS;
+    this.prevLiftY = this.liftY;
+    this.prevClaw = this.claw;
+    if (this.claw) (this.prevClawTipX = this.claw.tipX), (this.prevClawTipY = this.claw.tipY);
+    const snap = (list: readonly Point[]) => {
+      for (let i = 0; i < list.length; i++) {
+        const o = list[i];
         const at = this.stood.get(o);
         if (at) (at.x = o.x), (at.y = o.y);
         else this.stood.set(o, { x: o.x, y: o.y });
       }
+    };
+    snap(this.enemies);
+    snap(this.bolts);
+    snap(this.platforms);
+    snap(this.particles);
+    snap(this.corpses);
+    for (const k of this.corpses) this.stoodAngle.set(k, k.angle);
     if (this.tale) {
       this.stepTale(a);
       return;
     }
     if (this.dying > 0) {
+      const skip = Boolean(a.jump || a.use);
       a = { dir: 0, jump: false, hit: false, cast: false };
       this.pending = {};
-      if (!this.freeze && (this.dying -= dt) <= 0) {
-        this.dying = 0;
-        this.panel = "dead";
-        return;
+      if (!this.freeze) {
+        this.dying -= dt;
+        if (this.dying <= 0 || (skip && DYING - this.dying >= 0.25 - 1e-6)) {
+          this.dying = 0;
+          this.panel = "dead";
+          return;
+        }
       }
       if (this.drowned) {
         this.time += dt;
@@ -2933,8 +3299,12 @@ export class Run {
     this.veil = Math.max(0, this.veil - 2.6 * dt);
     this.clock += dt;
     // Hit-stop: buffer all action presses cleanly through freeze frames (game-feel skill Gotchas!)
-    if (this.freeze > 0) {
-      this.freeze--;
+    // One simulation step in each two-frame shoulder, none through the hold.
+    if (this.freeze > this.ramp || !this.freeze) this.ramp = 0;
+    const shoulder = this.ramp && (this.freeze === this.ramp || this.freeze === 1);
+    const stopping = this.freeze > 0;
+    if (stopping) this.freeze--;
+    if (stopping && !shoulder) {
       this.trauma = Math.max(0, this.trauma - 2.4 * dt);
       if ((a.hit && !this.held && !this.pending.hit) || a.cast) this.pending.aim = a.aim ?? 0;
       for (const key of ["jump", "cast", "parry", "dash", "use", "hit", "claw"] as const)
@@ -2974,7 +3344,8 @@ export class Run {
       "floorBannerTimer",
     ] as const)
       this[key] = Math.max(0, this[key] - dt);
-    if (this.grace > 0 && (this.grace < GRACE || !this.onGround || Math.abs(this.vx) > 1)) {
+    const graceMax = GRACE * this.assist.graceScale;
+    if (this.grace > 0 && (this.grace < graceMax || !this.onGround || Math.abs(this.vx) > 1)) {
       this.grace = Math.max(0, this.grace - dt);
       this.invuln = Math.max(this.invuln, this.grace);
     }
@@ -3011,7 +3382,13 @@ export class Run {
     // Update moving (vertical + horizontal ferry!), crumbling & temporary ice platforms
     this.platVx = 0;
     for (const p of this.platforms) {
-      if (p.timer !== undefined) p.timer -= dt;
+      if (p.timer !== undefined) {
+        p.timer -= dt;
+        // A miss onto a lower shelf must not cost a life to get the route back.
+        // Wait for the body to clear before restoring all four solid faces.
+        if (p.kind === "crumble" && p.timer <= -REFORM_SECONDS &&
+            this.isBoxFree(this.x, this.y, [p])) p.timer = undefined;
+      }
       if (p.motion) {
         const { base, range, period, phase } = p.motion;
         p.y = base + range * Math.sin(((this.time + (phase ?? 0)) * Math.PI * 2) / period);
@@ -3064,7 +3441,7 @@ export class Run {
     }
 
     if (a.parry && !this.parryCD) {
-      this.parry = 0.18;
+      this.parry = 0.22;
       this.parryCD = 0.52;
       // Guess wrong and the fist is late
       this.cool = Math.max(this.cool, 0.4);
@@ -3211,7 +3588,7 @@ export class Run {
       const left = this.enemies.filter((e) => e.arenaId === arena.id);
       // Ordinary packs overlap. Keep the floor clear for a keeper's entrance
       // and give Bon Clay's hatch its full window before the last lift wave.
-      const next = arena.waves[this.wave];
+      const next = arena.waves[this.nextPack(arena)];
       if (
         left.length === 1 && !left[0].boss && next && !next.some(isKeeper) &&
         !(arena.id === "lift" && this.wave === arena.waves.length - 1) &&
@@ -3224,3 +3601,25 @@ export class Run {
     }
   }
 }
+
+type Collider = { solid?: Solid; plat?: Platform; x: number; y: number; w: number; h: number };
+const SOLID_BLOCK = 480;
+const solidColliders: Collider[] = world.solids.map((s) => ({ solid: s, x: s.x, y: s.y, w: s.w, h: s.h }));
+const solidBuckets = new Map<number, number[]>();
+for (let i = 0; i < world.solids.length; i++) {
+  const s = world.solids[i];
+  const x0 = Math.floor(s.x / SOLID_BLOCK), x1 = Math.floor((s.x + s.w) / SOLID_BLOCK);
+  const y0 = Math.floor(s.y / SOLID_BLOCK), y1 = Math.floor((s.y + s.h) / SOLID_BLOCK);
+  for (let cx = x0; cx <= x1; cx++)
+    for (let cy = y0; cy <= y1; cy++) {
+      const k = cx * 4096 + cy;
+      let b = solidBuckets.get(k);
+      if (!b) solidBuckets.set(k, (b = []));
+      b.push(i);
+    }
+}
+const solidSeen = new Uint32Array(world.solids.length);
+let solidStamp = 0;
+const nearBuf: Collider[] = [];
+const nearIdx: number[] = [];
+const platWraps = new WeakMap<Platform, Collider>();

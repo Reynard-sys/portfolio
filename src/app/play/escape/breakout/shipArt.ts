@@ -1,5 +1,5 @@
 import { loaded, type Pen } from "../cel";
-import { makeOffscreenCanvas, pool } from "../prisonArt";
+import { makeOffscreenCanvas } from "../prisonArt";
 import { clamp, type Run } from "./run";
 import { path, unit, type V } from "./shotArt";
 
@@ -158,10 +158,6 @@ export function drawShip(c: Pen, art: ShipArt, b: Berth, t: number, aboard: () =
     c.globalAlpha *= b.far;
     c.drawImage(inRain(hull), 0, 0, 1150, 720);
     c.globalAlpha = alpha;
-  }
-  for (const x of [58, 168]) {
-    const radius = 31 + 3 * Math.sin(t * 4 + x);
-    pool(c, x, 358, radius, radius, "#ffac4466");
   }
   c.restore();
   aboard();

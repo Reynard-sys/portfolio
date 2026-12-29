@@ -1,10 +1,10 @@
 import { onDeck } from "./filmArt";
 import type { Pen } from "../cel";
-import { pool } from "../prisonArt";
 import { looped, reelOf, stamp, stepped } from "./frameArt";
+import { roomBiome, roomOf } from "./ink";
 import { clamp, type Run } from "./run";
 import { crewGo, deckScale, FLIGHT, sceneTime, seat } from "./shipArt";
-import { cloud, crescent, lick, paint, path, puff, rnd, star, TAU, unit, type V } from "./shotArt";
+import { cloud, crescent, lick, paint, path, rnd, smooth, star, TAU, unit, type V } from "./shotArt";
 import { world, type allies } from "./world";
 
 /*
@@ -34,7 +34,13 @@ type Mood = {
 };
 type Draw = (c: Pen, m: Mood) => void;
 
-const ink = "#140b1c", LINE = 1.05;
+const LINE = 1.05;
+const roomInk = () => {
+  const b = roomBiome();
+  if (!b) return "#140b1c";
+  const t = roomOf(b).ink;
+  return `rgb(${Math.round(t[0] * 255)},${Math.round(t[1] * 255)},${Math.round(t[2] * 255)})`;
+};
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const soft = (k: number) => { const u = unit(k); return u * u * (3 - 2 * u); };
 /** Up, held, and down again over a gesture. */
@@ -67,17 +73,17 @@ export function lit(c: Pen, p: Path2D, fill: string, line: number, edge: string,
   c.fill(p);
   c.restore();
 }
-const live = (c: Pen, make: (p: Path2D) => void, fill: string, line = LINE, edge = ink) => (line === LINE ? lit(c, path(make), fill, line, edge, 2) : paint(c, path(make), fill, line * 0.7, "", edge));
+const live = (c: Pen, make: (p: Path2D) => void, fill: string, line = LINE, edge = roomInk()) => (line === LINE ? lit(c, path(make), fill, line, edge, 2) : paint(c, path(make), fill, line * 0.7, "", edge));
 
 // ---------------------------------------------------------------- effects
 /** A pink trail follows the pirouette. */
 const bonFront: Draw = (c, m) => {
-  const up = hold(m.act, 0.2, 0.8), spin = spinOf(m);
+  const up = hold(m.act, 0.2, 0.8), spin = Math.floor(spinOf(m) * 4) / 4;
   if (up < 0.3 || m.calm) return;
   c.save();
-  c.globalAlpha *= 0.6 * up;
+  c.globalAlpha *= 0.72 * up;
   c.translate(0, -44);
-  live(c, (p) => { crescent(p, 38, 8, 0.4 + spin, 2.6 + spin, 3.4, 1.6); crescent(p, 31, 6, 3.4 + spin, 5.4 + spin, 2.6, 1.6); }, "#ffd3e8", 0);
+  paint(c, path((p) => { crescent(p, 38, 8, 0.4 + spin, 2.6 + spin, 3.6, 1.6); crescent(p, 31, 6, 3.4 + spin, 5.4 + spin, 2.8, 1.6); }), "#f7bfd9", 1.1, "", roomInk());
   c.restore();
 };
 /** The toast peaks on drawings 17 and 18, before the glass returns to chest height. */
@@ -85,23 +91,24 @@ const inazumaFront: Draw = (c, m) => {
   const frame = ((m.act - ON) / (OFF - ON)) * reelOf("inazuma")!.clips.act!.f!.length;
   const u = (frame - 5) / 2;
   if (u <= 0 || u >= 1) return;
-  const r = 11 * Math.sin(u * Math.PI);
+  const su = Math.floor(u * 4) / 4, r = 11 * Math.sin(Math.min(0.95, su + 0.12) * Math.PI);
   c.save();
   c.translate(frame < 6 ? 32 : 33, -107);
-  c.rotate(u * 0.8);
-  live(c, (p) => star(p, r, r, 4, 0.2, 3), "#ffffff", 0);
+  c.rotate(su * 0.8);
+  paint(c, path((p) => star(p, r, r, 4, 0.2, 3)), "#fff5de", 1.2, "", roomInk());
   c.restore();
 };
 /** Water drawn out of the air round his palm. */
 const jinbeFront: Draw = (c, m) => {
-  const u = (m.act - ON) / (OFF - ON), a = m.t * (m.calm ? 0.8 : 3.4), out = unit(Math.min(u, 1 - u) / 0.42), up = 0.62 * soft(out / 0.5);
+  const u = (m.act - ON) / (OFF - ON), st = Math.floor(m.t * 15) / 15, a = st * (m.calm ? 0.8 : 3.4), out = unit(Math.min(u, 1 - u) / 0.42), up = 0.62 * soft(out / 0.5);
   if (u <= 0 || u >= 1 || up < 0.05) return;
+  const ink = roomInk();
   c.save();
   // It rides on the palm as the arm goes out and comes back
   c.translate(27 + 32 * out, -66 - 14 * out);
   c.scale(up, up);
-  live(c, (p) => { for (let k = 0; k < 3; k++) crescent(p, 32 - k * 3, 25 - k * 2, a + k * 2.1, a + k * 2.1 + 1.7, 6, 1.7); }, "#7fd4f6", 1.2, "#154a80");
-  live(c, (p) => { for (let k = 0; k < 3; k++) crescent(p, 31 - k * 3, 24 - k * 2, a + 0.5 + k * 2.1, a + k * 2.1 + 1.6, 2.4, 1.7); for (let k = 0; k < 5; k++) puff(p, Math.cos(a * 1.3 + k * 1.3) * 36, Math.sin(a * 1.3 + k * 1.3) * 28, 1.6 + rnd(k)); }, "#eafcff", 0);
+  paint(c, path((p) => { for (let k = 0; k < 3; k++) crescent(p, 32 - k * 3, 25 - k * 2, a + k * 2.1, a + k * 2.1 + 1.7, 6, 1.7); }), "#7fd4f6", 1.4, "", ink);
+  paint(c, path((p) => { for (let k = 0; k < 3; k++) crescent(p, 31 - k * 3, 24 - k * 2, a + 0.5 + k * 2.1, a + k * 2.1 + 1.6, 2.4, 1.7); for (let k = 0; k < 5; k++) { const ang = a * 1.3 + k * 1.3; lick(p, Math.cos(ang) * 35, Math.sin(ang) * 27, ang + 1.5, 5 + rnd(k) * 3, 1.7 + rnd(k) * 0.8, 0, 0.25); } }), "#e6f8ff", 0.7, "", ink);
   c.restore();
 };
 
@@ -192,7 +199,17 @@ export function drawAlly(c: Pen, who: Ally, x: number, y: number, height: number
   const { front, inset = 0 } = cast[who], m = moodOf(who, t, s), k = height / 100, wide = cast[who].scale / 0.255;
   c.save();
   c.translate(x, y);
-  if (layer !== "front" && m.air < 0.98) pool(c, 0, 0, height * 0.36 * wide * (1 - m.air * 0.4), height * 0.075, "#04020cd8");
+  if (layer !== "front" && m.air < 0.98) {
+    const rx = height * 0.28 * wide * (1 - m.air * 0.4), ry = 4.5 * Math.min(1.15, height / 76);
+    const b = roomBiome(), ti = b ? roomOf(b).ink : [0.04, 0.03, 0.07];
+    c.save();
+    c.fillStyle = `rgb(${Math.round(Math.min(18, ti[0] * 140 + 4))},${Math.round(Math.min(14, ti[1] * 120 + 2))},${Math.round(Math.min(26, ti[2] * 165 + 8))})`;
+    c.globalAlpha = 0.62 * (1 - m.air * 0.5);
+    c.beginPath();
+    c.ellipse(0, -1, rx, ry, 0, 0, TAU);
+    c.fill();
+    c.restore();
+  }
   // They are painted facing right, and turn to whoever they are looking at
   c.scale(m.look < 0 ? -k : k, k);
   if (layer !== "both") c.translate(-inset, 0);
@@ -263,13 +280,13 @@ function openCage(c: Pen, f: Freed, age: number, reduce: boolean, cage: (x: numb
   if (!reduce) c.rotate(u * 0.5);
   cage(0, 0);
   c.restore();
-  const w = 1 - unit(age / 0.3);
+  const w = 1 - unit(Math.floor(age * 15) / 15 / 0.3);
   if (w > 0) {
     c.save();
     c.translate(f.x, f.y - 4);
     cloud(c, [-2, -1, 1, 2].map((k) => [k * 20 * (1.4 - w * 0.6), -2, (9 - Math.abs(k) * 2) * w] as const), 1.4);
     c.translate(0, -60);
-    live(c, (p) => { for (let k = 0; k < 9; k++) { const a = (k / 9) * TAU + 0.2; lick(p, Math.cos(a) * 62 * (1.3 - w * 0.5), Math.sin(a) * 66 * (1.3 - w * 0.5), a, 30 * w, 3 * w, 0, 0.3); } }, "#fff3c4", 0);
+    paint(c, path((p) => { for (let k = 0; k < 9; k++) { const a = (k / 9) * TAU + 0.2; lick(p, Math.cos(a) * 62 * (1.3 - w * 0.5), Math.sin(a) * 66 * (1.3 - w * 0.5), a, 30 * w, 3 * w, 0, 0.3); } }), "#fff3c4", 1.1, "", roomInk());
     c.restore();
   }
 }
@@ -283,9 +300,9 @@ function drawHost(c: Pen, g: Run, reduce: boolean) {
 }
 
 /** Freed friends turn up again beside the snails further on, so a rescue is somebody you meet and not a tally. */
-const camps: readonly (readonly [string, Ally, number])[] = [
+export const camps: readonly (readonly [string, Ally, number])[] = [
   ["cell2B", "Buggy", -112], ["cell3", "Mr. 3", -150], ["cell4", "Bon Clay", -150], ["cell5", "Inazuma", 150],
-  ["cell6B", "Jinbe", -160], ["cell7", "Bon Clay", 150], ["cell8", "Buggy", 150], ["cell8B", "Mr. 3", -150], ["cell9", "Jinbe", -150],
+  ["cell6B", "Jinbe", -160], ["cell7", "Bon Clay", -110], ["cell8", "Buggy", 150], ["cell8B", "Mr. 3", -150], ["cell9", "Jinbe", -150],
 ];
 export function drawCamps(c: Pen, g: Run, snails: readonly { id: string; x: number; y: number }[], reduce: boolean) {
   for (const [cell, who, dx] of camps) {
