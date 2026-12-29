@@ -91,7 +91,7 @@ export function useCrossing(pathname: string, soundOn: boolean) {
 }
 
 /**
- * The way between pages: a zoom toward the island, then first person on the Going Merry,
+ * The way between pages: a zoom toward the island, then first person on Reynard's ship,
  * riding the swell toward it from behind her figurehead. The scene is built once, while the first page
  * is idle, and kept for every voyage after.
  */

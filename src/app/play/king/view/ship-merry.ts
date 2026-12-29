@@ -47,7 +47,7 @@ function pieces(g: THREE.BufferGeometry) {
 }
 
 /** Snap one piece to a grid and drop the triangles that collapse. */
-function weld(p: THREE.BufferAttribute, tris: number[], cell: number) {
+export function weld(p: THREE.BufferAttribute, tris: ArrayLike<number>, cell: number) {
   const ids = new Map<string, number>(), sums: number[] = [], index: number[] = [];
   const id = (i: number) => {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
