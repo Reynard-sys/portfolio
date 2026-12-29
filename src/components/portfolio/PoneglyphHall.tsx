@@ -28,13 +28,12 @@ import {
   type Rect,
 } from "./poneglyphHallLayout";
 import { createHallScene, stoneAt, type HallScene, type Rider } from "./poneglyphHallScene";
+import { headerEdge, reducedMotion, surface } from "./pageSurface";
 import { playEarth, playGrind, playRead, playThud } from "./poneglyphAudio";
 import s from "./PoneglyphHall.module.css";
 
 /** Height of the ground between page and hall, in screens. Matches `.earth`. */
 const EARTH = 1.05;
-
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Faces of the stones on the page, without the sides of their cubes. */
 function pageFaces(section: HTMLElement) {
@@ -49,17 +48,6 @@ function pageFaces(section: HTMLElement) {
     };
   });
 }
-
-/** The lowest edge of the bars that stay at the top of the page. */
-const headerEdge = () =>
-  Math.max(0, ...Array.from(document.querySelectorAll("body header, [data-page-bar]"), (el) => {
-    const r = el.getBoundingClientRect();
-    return r.top < 120 ? r.bottom : 0;
-  }));
-
-/** What slides away when the ground goes by: the page and its header. */
-const surface = () =>
-  Array.from(document.querySelectorAll<HTMLElement>("#main-content, body header"));
 
 /**
  * Every event, in the hall buried under the glade. The stones on the page sink into
