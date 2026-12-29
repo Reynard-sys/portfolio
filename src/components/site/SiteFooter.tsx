@@ -127,7 +127,7 @@ export const SiteFooter = React.memo(function SiteFooter() {
         aria-hidden="true"
         className="site-footer-merry-stage pointer-events-none relative z-10 -mt-3 h-[clamp(240px,31vw,520px)] w-full overflow-hidden sm:-mt-4 lg:-mt-6"
       >
-        <HeroSeaStage isDark={isDark} framing="footer" lazy />
+        <HeroSeaStage isDark={isDark} framing="footer" />
       </div>
     </footer>
   );
