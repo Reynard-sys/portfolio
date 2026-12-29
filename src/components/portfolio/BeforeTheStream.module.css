@@ -127,15 +127,29 @@
 }
 
 .copy {
+  --wanted-slice: 20px;
+  position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  max-width: 560px;
+  align-items: stretch;
+  width: min(100%, 540px);
+  padding: 16px;
+  pointer-events: auto;
   text-align: center;
-  color: #fff;
+  color: #1a1006;
   transition:
     opacity 360ms var(--ease-out, ease-out),
     transform 420ms var(--ease-out, ease-out);
+}
+.copyInner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 22px 22px;
+  border: 1.5px solid rgba(75, 51, 23, 0.42);
+  background: rgba(253, 245, 226, 0.24);
 }
 .stage[data-erupting] .copy {
   opacity: 0;
@@ -143,31 +157,27 @@
 }
 
 .copy :is(h2, h3, p) {
-  paint-order: stroke fill;
   text-wrap: balance;
 }
 
 .copy h2,
 .copy h3 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(27px, 7.6vw, 38px);
-  font-weight: 800;
-  line-height: 1.06;
-  letter-spacing: -0.02em;
-  -webkit-text-stroke: 7px var(--line);
-  text-shadow: 0 3px 12px rgb(6 22 44 / 0.28);
+  font-family: var(--font-wanted);
+  font-size: clamp(24px, 6.8vw, 34px);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  color: #1a1006;
 }
 
 .copy p {
   max-width: 38ch;
   margin: 10px 0 0;
-  font-size: clamp(14.5px, 3.8vw, 17px);
-  font-weight: 600;
-  line-height: 1.45;
-  word-spacing: 0.03em;
-  -webkit-text-stroke: 4px var(--line);
-  text-shadow: 0 2px 8px rgb(6 22 44 / 0.24);
+  font-size: clamp(14px, 3.6vw, 16px);
+  font-weight: 500;
+  line-height: 1.5;
+  color: #4a321b;
 }
 
 .action {
@@ -213,8 +223,9 @@
   color: var(--color-on-accent-primary);
 }
 .actionWaiting {
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
+  background: rgba(255, 248, 232, 0.9);
+  color: #1b1006;
+  border-color: #3b220d;
 }
 
 /* ---- Inline SVG fallback painting animation ---- */
@@ -374,12 +385,10 @@
   }
   .copy h2,
   .copy h3 {
-    font-size: clamp(38px, 4.8vw, 48px);
-    -webkit-text-stroke-width: 8.5px;
+    font-size: clamp(30px, 4.2vw, 38px);
   }
   .copy p {
-    font-size: 17.5px;
-    -webkit-text-stroke-width: 4.5px;
+    font-size: 16px;
   }
   .action {
     height: 48px;
@@ -396,16 +405,15 @@
     padding: 36px 32px 38px;
   }
   .copy {
-    max-width: 640px;
+    width: min(100%, 560px);
   }
   .copy h2,
   .copy h3 {
-    font-size: clamp(44px, 4vw, 56px);
-    -webkit-text-stroke-width: 9.5px;
+    font-size: clamp(32px, 3.2vw, 40px);
   }
   .copy p {
-    margin-top: 12px;
-    font-size: 18.5px;
+    margin-top: 10px;
+    font-size: 16.5px;
   }
   .action {
     margin-top: 18px;
@@ -545,13 +553,11 @@
 }
 
 .stage[data-embedded] .copy h3 {
-  font-size: clamp(22px, 5.8vw, 30px);
-  -webkit-text-stroke-width: 6px;
+  font-size: clamp(22px, 5.4vw, 28px);
 }
 
 .stage[data-embedded] .copy p {
-  font-size: clamp(13.5px, 3.4vw, 15.5px);
-  -webkit-text-stroke-width: 3.5px;
+  font-size: clamp(13.5px, 3.4vw, 15px);
 }
 
 @media (width >= 40rem) {
@@ -560,12 +566,10 @@
     padding-bottom: 108px;
   }
   .stage[data-embedded] .copy h3 {
-    font-size: clamp(28px, 3.4vw, 36px);
-    -webkit-text-stroke-width: 7px;
+    font-size: clamp(26px, 3.2vw, 32px);
   }
   .stage[data-embedded] .copy p {
-    font-size: 16px;
-    -webkit-text-stroke-width: 4px;
+    font-size: 15.5px;
   }
 }
 
@@ -575,8 +579,7 @@
     padding-bottom: 48px;
   }
   .stage[data-embedded] .copy h3 {
-    font-size: clamp(32px, 3vw, 40px);
-    -webkit-text-stroke-width: 7.5px;
+    font-size: clamp(28px, 2.8vw, 34px);
   }
 }
 

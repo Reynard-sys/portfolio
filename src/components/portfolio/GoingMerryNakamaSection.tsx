@@ -528,45 +528,69 @@ function NakamaRing({ crew: CREW, sectionId = "gl-nakama", isDark, onHoverReadou
           </p>
         </div>
 
-        <div ref={panelRef} data-dominion="" className={`gear-reactive-frame power-frame ${s.panel}`}>
-          <div ref={frameRef} className={s.frame} />
-          <div key={front.id} className={s.who}>
-            <div className={s.mate}>
-              <CrewFlag friend={front} className={s.flag} />
-              <div>
-                <h3>{front.name}</h3>
-                <p className={s.craft}>{front.crewRole}</p>
+        <div ref={panelRef} data-dominion="" className={`gear-reactive-frame ${s.panel}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/voyage-scroll-top.png"
+            alt=""
+            aria-hidden="true"
+            width={960}
+            height={48}
+            decoding="async"
+            draggable={false}
+            className={s.scrollRod}
+          />
+          <div className={s.panelBody}>
+            <div ref={frameRef} className={s.frame} />
+            <div key={front.id} className={s.who}>
+              <div className={s.mate}>
+                <CrewFlag friend={front} className={s.flag} />
+                <div>
+                  <h3>{front.name}</h3>
+                  <p className={s.craft}>{front.crewRole}</p>
+                </div>
               </div>
+              <p className={s.trade}>{front.discipline}</p>
             </div>
-            <p className={s.trade}>{front.discipline}</p>
-          </div>
-          <p key={`${front.id}-note`} className={s.note}>
-            {front.collabNote}
-          </p>
-          <div className={s.links}>
-            <a
-              ref={visitRef}
-              href={front.portfolioUrl}
-              target="_blank"
-              rel="noreferrer"
-              className={`rubber-pill ${s.visit}`}
-            >
-              <span>Visit website</span>
-              <ArrowUpRight aria-hidden="true" />
-              <span className="sr-only">(opens in a new tab)</span>
-            </a>
-            {front.githubUrl ? (
+            <p key={`${front.id}-note`} className={s.note}>
+              {front.collabNote}
+            </p>
+            <div className={s.links}>
               <a
-                href={front.githubUrl}
+                ref={visitRef}
+                href={front.portfolioUrl}
                 target="_blank"
                 rel="noreferrer"
-                aria-label={`${front.name} on GitHub (opens in a new tab)`}
-                className={`rubber-pill ${s.github}`}
+                className={`rubber-pill ${s.visit}`}
               >
-                <Github aria-hidden="true" />
+                <span>Visit website</span>
+                <ArrowUpRight aria-hidden="true" />
+                <span className="sr-only">(opens in a new tab)</span>
               </a>
-            ) : null}
+              {front.githubUrl ? (
+                <a
+                  href={front.githubUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`${front.name} on GitHub (opens in a new tab)`}
+                  className={`rubber-pill ${s.github}`}
+                >
+                  <Github aria-hidden="true" />
+                </a>
+              ) : null}
+            </div>
           </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/voyage-scroll-bottom.png"
+            alt=""
+            aria-hidden="true"
+            width={960}
+            height={48}
+            decoding="async"
+            draggable={false}
+            className={s.scrollRod}
+          />
         </div>
 
         <div className={s.stepper}>
