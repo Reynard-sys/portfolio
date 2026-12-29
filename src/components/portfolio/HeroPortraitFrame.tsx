@@ -453,7 +453,7 @@ export const HeroPortraitFrame = React.memo(function HeroPortraitFrame({
     <span
       className={`inline-flex items-center gap-1.5 rounded-[3px] border-[2.5px] px-2.5 py-1 font-mono text-[10px] leading-none font-extrabold tracking-[0.12em] uppercase transition-colors sm:text-[11px] ${
         armamentOn
-          ? "border-[#FBBF24] bg-black/90 text-[#FDE047] shadow-[3px_3px_0_#A855F7]"
+          ? "border-[#FBBF24] bg-black/90 text-[#FDE047]"
           : drumsOn
             ? "border-[#DC2626] bg-[#DC2626] text-white shadow-[3px_3px_0_var(--color-stroke-ink)]"
             : "border-[#245133] bg-[#F6EBD5]/95 text-[#245133] outline-1 outline-offset-[-4px] outline-[#245133]/55 shadow-[0_2px_6px_rgba(33,28,25,0.22)]"

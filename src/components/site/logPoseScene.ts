@@ -97,14 +97,21 @@ function createLogPose(tracker: ResourceTracker) {
 
   const parts = globeParts(tracker, brass);
   const globes = [-1, 0, 1].map((side) => {
-    const { globe, needle, tip, uniforms } = createGlobe(tracker, parts);
+    // Its own card and ring, so the picked one can be lit while the others stand back
+    const card = tracker.trackMat(parts.card.clone());
+    const { globe, needle, tip, uniforms } = createGlobe(tracker, { ...parts, card });
     globe.position.set(side * GAP, 0.72, 0);
     group.add(globe);
+    const ring = tracker.trackMat(new THREE.MeshBasicMaterial({ color: 0xffc83d, transparent: true, opacity: 0, depthWrite: false }));
+    const halo = add(new THREE.RingGeometry(1.04, 1.15, tier === "low" ? 32 : 56).rotateX(-Math.PI / 2), ring, globe);
+    halo.position.y = -0.62;
     return {
       globe,
       needle,
       tip,
       uniforms,
+      card,
+      ring,
       turn: side * -1.5,
       spin: 0,
       lit: 0,
@@ -373,6 +380,12 @@ export function mountLogPose(
       g.uniforms.uGlow.value = g.lit * lerp(1, 0.6, dark) * (0.75 + Math.sin(elapsed * 3) * 0.12 * sway);
       (g.uniforms.uSky.value as THREE.Color).copy(atmosphere.skyColor).lerp(atmosphere.haze, 0.5);
       g.tip.emissiveIntensity = 0.12 + g.lit * lerp(0.55, 1, dark);
+      const size = lerp(0.84, 1.1, g.lit);
+      g.globe.scale.setScalar(size);
+      // Stands on its seat at any size, and the picked one lifts off the strap a little
+      g.globe.position.y = 0.72 * size + g.lit * 0.1;
+      g.card.color.setScalar(lerp(0.5, 1, g.lit));
+      g.ring.opacity = g.lit * (0.86 + Math.sin(elapsed * 3) * 0.14 * sway);
       g.globe.getWorldPosition(p).project(camera);
       g.sx = (p.x * 0.5 + 0.5) * w;
       g.sy = (-p.y * 0.5 + 0.5) * h;

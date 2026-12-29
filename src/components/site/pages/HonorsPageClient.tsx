@@ -39,7 +39,6 @@ export function HonorsPage() {
         onSelectEvent={site.openEvent}
         onSelectProject={site.openProject}
         onHoverReadout={site.setHoverReadout}
-        onActionBurst={site.actionBurst}
       />}
       {shown("gl-certs") && <MarineWarrantsCertsSection
         sectionId="gl-certs"
@@ -47,7 +46,6 @@ export function HonorsPage() {
         armamentOn={armamentOn}
         observationOn={observationOn}
         onHoverReadout={site.setHoverReadout}
-        onActionBurst={site.actionBurst}
       />}
     </>
   );

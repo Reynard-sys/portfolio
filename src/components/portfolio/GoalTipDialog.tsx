@@ -1,11 +1,13 @@
 "use client";
 
-import React, { memo, useEffect, useRef, useState } from "react";
-import { Lightbulb, Send, X } from "lucide-react";
+import React, { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowRight, X } from "lucide-react";
 import { CommunityRequestError, communityErrorMessage, type GoalTip } from "@/lib/content/community";
 import type { SiteGoal } from "@/lib/content/types";
 import { MAX_MESSAGE_LEN } from "./commentsData";
 import type { BountySuggestion, BountyTipKind, UndatedVoyagePlan } from "./portfolioData";
+import { useModal } from "./useModal";
+import s from "./GoalTipDialog.module.css";
 
 const TIP_KINDS: BountyTipKind[] = [
   "Feature Idea",
@@ -31,8 +33,21 @@ export interface BountyTipItem extends Omit<BountySuggestion, "kind"> {
   featured?: boolean;
 }
 
+/** Each kind of tip hangs on its own colour of wish slip, as at a Japanese star festival. */
+const SLIP: Record<string, string> = {
+  "Feature Idea": "#b3261e",
+  "Study Tip": "#22548f",
+  Resource: "#2d6b46",
+  "Tool Rec": "#9a6412",
+};
+
+const RAISE_M = 50;
+const MIN_TIP_LEN = 4;
+
 export function goalAccent(plan: BountyBoardGoal): string {
-  return plan.accentHex ?? plan.accent ?? "#6d28d9";
+  const accent = plan.accentHex ?? plan.accent;
+  // The site's default violet has no place at the festival: indigo dye stands in for it
+  return !accent || accent.toLowerCase() === "#6d28d9" ? "#27518c" : accent;
 }
 
 export function toTipView(tip: GoalTip): BountyTipItem {
@@ -49,6 +64,7 @@ export function toTipView(tip: GoalTip): BountyTipItem {
 
 export const RaiseBountyModal = memo(function RaiseBountyModal({
   plan,
+  from,
   currentBountyM,
   tips,
   removedCount = 0,
@@ -58,6 +74,8 @@ export const RaiseBountyModal = memo(function RaiseBountyModal({
   onSubmitTip,
 }: {
   plan: BountyBoardGoal;
+  /** The lantern on the pier or in the sky, which this one is while it is open. */
+  from?: Element | null;
   currentBountyM: number;
   tips: ReadonlyArray<BountyTipItem>;
   removedCount?: number;
@@ -72,63 +90,55 @@ export const RaiseBountyModal = memo(function RaiseBountyModal({
       comment: string;
       website?: string;
       waited?: number;
-    },
-    submitBtn: Element | null
+    }
   ) => void | Promise<void>;
 }) {
-  const accentHex = goalAccent(plan);
+  const lanternRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const { dialogRef, close, dialogProps } = useModal(onClose, {
+    paper: lanternRef,
+    from,
+    swing: "rotate(-1.4deg)",
+    otherwise: [
+      { transform: "translateY(70px) rotate(-2.5deg)", opacity: 0 },
+      { transform: "none", opacity: 1 },
+    ],
+    duration: 640,
+  });
+  // The lower rod rides down with the paper as it unrolls
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current;
+    scroll?.style.setProperty("--drop", `${scroll.offsetHeight - 40}px`);
+  }, []);
   const isClaimed = plan.claimed === true;
-  const [tipKind, setTipKind] = useState<BountyTipKind>(
-    plan.category === "Certification" || plan.category === "Study"
-      ? "Study Tip"
-      : "Feature Idea"
-  );
+  const studying = plan.category === "Certification" || plan.category === "Study";
+  const [tipKind, setTipKind] = useState<BountyTipKind>(studying ? "Study Tip" : "Feature Idea");
   const [tipAuthor, setTipAuthor] = useState("");
   const [tipComment, setTipComment] = useState("");
   const [website, setWebsite] = useState("");
   const [tipError, setTipError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /** The tip just posted. It stays on the lantern as it lifts. */
+  const [posted, setPosted] = useState<string | null>(null);
   const openedAtRef = useRef<number>(Date.now());
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  // A phone keyboard would cover the lantern before anyone has seen it
   useEffect(() => {
-    setTipKind(
-      plan.category === "Certification" || plan.category === "Study"
-        ? "Study Tip"
-        : "Feature Idea"
-    );
-    setTipComment("");
-    setWebsite("");
-    setTipError(null);
-    setSubmitting(false);
-    openedAtRef.current = Date.now();
-    const timer = !isClaimed
-      ? window.setTimeout(() => textareaRef.current?.focus(), 40)
-      : 0;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      // Otherwise the same key press goes on to close the sky behind the form
-      e.preventDefault();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [plan, isClaimed, onClose]);
+    if (matchMedia("(hover: hover) and (pointer: fine)").matches) textareaRef.current?.focus({ preventScroll: true });
+  }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const cleaned = tipComment.trim().replace(/\s+/g, " ");
+  const ready = cleaned.length >= MIN_TIP_LEN;
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isClaimed || submitting) return;
-    const cleaned = tipComment.trim().replace(/\s+/g, " ");
-    if (cleaned.length < 4) {
-      setTipError("Write a quick suggestion, tip, or idea first to raise the bounty.");
+    if (!ready) {
+      setTipError("Write a short tip first, at least 4 characters.");
+      textareaRef.current?.focus();
       return;
     }
-    const submitBtn = (e.currentTarget as HTMLFormElement).querySelector(
-      'button[type="submit"]'
-    );
     setSubmitting(true);
     setTipError(null);
     try {
@@ -140,12 +150,11 @@ export const RaiseBountyModal = memo(function RaiseBountyModal({
           comment: cleaned,
           website,
           waited: Math.max(0, Date.now() - openedAtRef.current),
-        },
-        submitBtn
+        }
       );
+      setPosted(cleaned);
       setTipComment("");
       setWebsite("");
-      setTipError(null);
       openedAtRef.current = Date.now();
     } catch (error) {
       const code = error instanceof CommunityRequestError ? error.code : "unknown";
@@ -156,85 +165,65 @@ export const RaiseBountyModal = memo(function RaiseBountyModal({
   };
 
   const left = MAX_MESSAGE_LEN - tipComment.length;
+  const wish = cleaned || posted;
+  // The flame is fed by the writing, and is full by about two sentences
+  const fed = posted && !cleaned ? 1 : Math.min(1, cleaned.length / 120);
 
   return (
-    <div
-      className="fixed inset-0 z-[95] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={
-        isClaimed
-          ? `Tips for claimed goal ${plan.title}`
-          : `Suggest a tip and raise bounty for ${plan.title}`
-      }
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="goal-tip-title"
+      className={s.dialog}
+      style={{ "--fed": fed } as React.CSSProperties}
+      {...dialogProps}
     >
-      <div className="fixed inset-0 bg-[var(--color-scrim)]" onClick={onClose} />
-      <div className="animate-g5-boing relative z-10 flex max-h-[88dvh] w-full max-w-[680px] flex-col overflow-hidden rounded-[26px] border-[3px] border-border-ink bg-surface shadow-[10px_11px_0_var(--color-shadow-cel)]">
-        {/* Modal Header */}
-        <div className="flex items-start justify-between gap-4 border-b-[2.5px] border-border-ink bg-surface-alt px-6 py-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] font-extrabold">
-              <span
-                className="rounded px-2 py-0.5 text-white"
-                style={{ backgroundColor: accentHex }}
-              >
-                {plan.category.toUpperCase()}
-              </span>
-              <span className="text-punch">
-                {isClaimed
-                  ? "CLAIMED GOAL"
-                  : "DROP A SUGGESTION TO RAISE BOUNTY +฿50M"}
-              </span>
-            </div>
-            <h3 className="mt-1 font-display text-xl font-extrabold text-ink sm:text-2xl">
-              {plan.title}
-            </h3>
-            {plan.why ? <p className="mt-1 text-sm leading-relaxed text-muted">{plan.why}</p> : null}
-            <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs font-extrabold tabular-nums">
-              <span className="text-muted">
-                {isClaimed ? "Final Bounty" : "Current"}: ฿ {currentBountyM.toLocaleString()}M-
-              </span>
-              {!isClaimed && (
-                <>
-                  <span className="text-punch">→</span>
-                  <span className="text-accent">
-                    After Your Tip: ฿ {(currentBountyM + 50).toLocaleString()}M-
-                  </span>
-                </>
-              )}
-            </div>
+      <div ref={lanternRef} className={s.lantern} data-lifted={(posted && !cleaned) || undefined}>
+        <div className={s.body}>
+          <span aria-hidden="true" className={s.glow} />
+          <span aria-hidden="true" className={s.paper} />
+          <div className={s.wish}>
+            <span className={s.category} style={{ backgroundColor: `color-mix(in srgb, ${goalAccent(plan)} 76%, #1a0c04)` }}>
+              {plan.category}
+            </span>
+            <h2 id="goal-tip-title">{plan.title}</h2>
+            {isClaimed ? (
+              <span className={s.stamp}>Claimed</span>
+            ) : (
+              <p aria-hidden="true" className={s.written} data-empty={!wish || undefined}>
+                {wish || "Your tip gets written here"}
+              </p>
+            )}
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close raise bounty modal"
-            className="rubber-pill grid h-10 w-10 shrink-0 place-items-center rounded-xl border-2 border-border-ink bg-surface text-ink hover:bg-accent hover:text-on-accent"
-          >
-            <X className="h-5 w-5" />
-          </button>
         </div>
+        <div className={s.tag}>
+          <span>{isClaimed ? "Final bounty" : "Bounty"}</span>
+          <strong>
+            ฿ {currentBountyM.toLocaleString()}M
+            {!isClaimed && ready && (
+              <em>
+                <ArrowRight aria-hidden="true" />
+              <span className="sr-only">rises to</span>
+                {(currentBountyM + RAISE_M).toLocaleString()}M
+              </em>
+            )}
+          </strong>
+        </div>
+      </div>
 
-        {/* Scrollable Body: Suggestion Form (open goals only) + Existing Crew Tips */}
-        <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-6 py-5">
+      <div ref={scrollRef} className={s.scroll}>
+        <span aria-hidden="true" className={s.rod} />
+        <div className={`op-heat ${s.sheet}`}>
+          <button type="button" onClick={close} aria-label="Close tips" className={`rubber-pill ${s.close}`}>
+            <X aria-hidden="true" />
+          </button>
+
+          <h3 className={s.heading}>{isClaimed ? "Tips that helped" : "Suggest a tip"}</h3>
+          {plan.why && <p className={s.why}>{plan.why}</p>}
+
           {!isClaimed && (
-            <form
-              onSubmit={handleSubmit}
-              className="relative rounded-2xl border-2 border-border-ink bg-surface-alt p-4"
-            >
+            <form noValidate onSubmit={handleSubmit} className={s.form}>
               {/* Hidden trap field for automated spam; visitors never see or tab to it */}
-              <div
-                aria-hidden="true"
-                style={{
-                  position: "absolute",
-                  left: "-9999px",
-                  width: "1px",
-                  height: "1px",
-                  overflow: "hidden",
-                  opacity: 0,
-                  pointerEvents: "none",
-                }}
-              >
+              <div aria-hidden="true" className={s.trap}>
                 <label htmlFor="bounty-tip-website">Website</label>
                 <input
                   id="bounty-tip-website"
@@ -247,160 +236,105 @@ export const RaiseBountyModal = memo(function RaiseBountyModal({
                 />
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label
-                  htmlFor="bounty-tip-textarea"
-                  className="inline-flex items-center gap-1.5 font-mono text-[11px] font-extrabold uppercase text-ink"
-                >
-                  <Lightbulb className="h-3.5 w-3.5 text-punch" />
-                  Your Suggestion, Tip, or Feature Idea (Required)
-                </label>
-                <div className="flex flex-wrap gap-1">
-                  {TIP_KINDS.map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setTipKind(k)}
-                      className={`rounded-full border px-2 py-0.5 font-mono text-[9.5px] font-extrabold transition-colors ${
-                        tipKind === k
-                          ? "border-border-ink bg-accent text-on-accent"
-                          : "border-border-subtle bg-surface text-muted hover:text-ink"
-                      }`}
-                    >
-                      {k}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <fieldset className={s.kinds}>
+                <legend>What kind of tip?</legend>
+                {TIP_KINDS.map((kind) => (
+                  <label key={kind} style={{ "--slip": SLIP[kind] } as React.CSSProperties}>
+                    <input type="radio" name="kind" value={kind} checked={tipKind === kind} onChange={() => setTipKind(kind)} />
+                    <span>{kind === "Tool Rec" ? "Tool" : kind}</span>
+                  </label>
+                ))}
+              </fieldset>
 
-              <textarea
-                ref={textareaRef}
-                id="bounty-tip-textarea"
-                rows={3}
-                maxLength={MAX_MESSAGE_LEN}
-                value={tipComment}
-                onChange={(e) => {
-                  setTipComment(e.target.value);
-                  if (tipError) setTipError(null);
-                }}
-                placeholder={
-                  plan.category === "Certification" || plan.category === "Study"
-                    ? "Share a study tip, exam strategy, practice lab, or helpful course for this cert..."
-                    : "Suggest a feature, UX twist, library, or creative idea I should include when building this..."
-                }
-                className="mt-2.5 w-full rounded-xl border-2 border-border-ink bg-surface px-3.5 py-2.5 text-sm font-medium text-ink placeholder:text-muted focus:outline-none"
-              />
-
-              <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[10.5px] text-muted">
-                <span>Shown here right away. Reynard picks which tips appear on the card.</span>
-                <span className="shrink-0 tabular-nums">{left} left</span>
-              </div>
-
-              {tipError && (
-                <p
-                  role="alert"
-                  className="mt-2 font-mono text-[11px] font-extrabold text-[var(--color-feedback-error)]"
-                >
-                  {tipError}
-                </p>
-              )}
-
-              <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                <input
-                  type="text"
-                  maxLength={60}
-                  value={tipAuthor}
+              <div>
+                <label htmlFor="bounty-tip-textarea">Your tip</label>
+                <textarea
+                  ref={textareaRef}
+                  id="bounty-tip-textarea"
+                  rows={4}
+                  maxLength={MAX_MESSAGE_LEN}
+                  value={tipComment}
                   onChange={(e) => {
-                    setTipAuthor(e.target.value);
+                    setTipComment(e.target.value);
                     if (tipError) setTipError(null);
                   }}
-                  placeholder="Your name / handle (optional)"
-                  className="rounded-xl border-2 border-border-ink bg-surface px-3 py-2 text-xs font-semibold text-ink placeholder:text-muted sm:w-56"
+                  aria-invalid={Boolean(tipError)}
+                  aria-describedby={tipError ? "bounty-tip-error" : "bounty-tip-note"}
+                  placeholder={studying ? "A practice lab, a course, an exam strategy…" : "A feature, a library, a twist worth building…"}
                 />
+                <p id="bounty-tip-error" role="alert" className={s.error}>
+                  {tipError}
+                </p>
+                {!tipError && (
+                  <p id="bounty-tip-note" className={s.note}>
+                    {left} {left === 1 ? "character" : "characters"} left
+                  </p>
+                )}
+              </div>
 
-                <button
-                  type="submit"
-                  disabled={submitting || tipComment.trim().length < 4}
-                  className={`rubber-pill inline-flex items-center justify-center gap-2 rounded-xl border-2 border-border-ink px-4 py-2 font-mono text-xs font-extrabold transition-[transform,background-color,border-color,opacity] duration-150 ${
-                    submitting || tipComment.trim().length < 4
-                      ? "cursor-not-allowed bg-surface text-muted opacity-65"
-                      : "bg-accent text-on-accent shadow-[4px_4px_0_var(--color-shadow-cel)]"
-                  }`}
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  {submitting ? "Posting…" : "Post Suggestion & Raise +฿50M!"}
+              <div>
+                <label htmlFor="bounty-tip-author">
+                  Your name <span>(optional)</span>
+                </label>
+                <input
+                  id="bounty-tip-author"
+                  type="text"
+                  maxLength={60}
+                  autoComplete="name"
+                  value={tipAuthor}
+                  onChange={(e) => setTipAuthor(e.target.value)}
+                />
+              </div>
+
+              <div className={s.send}>
+                <button type="submit" disabled={submitting} className={`rubber-pill ${s.raise}`}>
+                  {submitting ? "Posting…" : `Suggest & raise +${RAISE_M}M`}
                 </button>
+                <p role="status">
+                  {posted && !cleaned
+                    ? "Your tip is up, and the bounty rose."
+                    : "Posted here right away. Reynard picks which tips show on the lantern."}
+                </p>
               </div>
             </form>
           )}
 
-          {/* All Crew Suggestions & Tips for this Target */}
-          <div>
-            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] font-extrabold uppercase text-muted">
-              <span>
-                CREW SUGGESTIONS &amp; TIPS ({tips.length}
-                {removedCount > 0 ? ` · ${removedCount} removed` : ""})
-              </span>
-              {!isClaimed && <span className="text-accent">EACH TIP ADDS +฿50M</span>}
-            </div>
-
+          <section className={s.tips}>
+            <h3>
+              {tips.length ? `${tips.length} ${tips.length === 1 ? "tip" : "tips"} so far` : "No tips yet"}
+              {removedCount > 0 && <span>{removedCount} removed</span>}
+            </h3>
             {tipsError && (
-              <div
-                role="alert"
-                className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-border-ink bg-surface-alt px-3.5 py-2.5 text-xs font-semibold text-ink"
-              >
-                <span>Could not load tips right now.</span>
+              <div role="alert" className={s.failed}>
+                <p>The tips could not load.</p>
                 {onRetryTips && (
-                  <button
-                    type="button"
-                    onClick={onRetryTips}
-                    className="rubber-pill cursor-pointer rounded-lg border-2 border-border-ink bg-accent px-3 py-1 font-mono text-[11px] font-extrabold text-on-accent"
-                  >
+                  <button type="button" onClick={onRetryTips} className="rubber-pill">
                     Try again
                   </button>
                 )}
               </div>
             )}
-
-            <div className="space-y-2.5">
-              {!tipsError && tips.length === 0 && (
-                <p className="text-sm text-muted">No tips yet for this target.</p>
-              )}
-              {tips.map((tip) => (
-                <div
-                  key={tip.id}
-                  className="rounded-2xl border-2 border-border-ink bg-surface-alt p-3.5 shadow-[3px_3px_0_var(--color-shadow-cel)]"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-display text-sm font-extrabold text-ink">
-                        {tip.author}
-                      </span>
-                      <span className="rounded-md border border-border-ink bg-surface px-2 py-0.5 font-mono text-[9.5px] font-extrabold text-accent">
-                        {tip.kind}
-                      </span>
-                      <span className="rounded-md bg-punch/15 px-2 py-0.5 font-mono text-[9.5px] font-extrabold text-punch">
-                        +฿{tip.boostM.toLocaleString()}M
-                      </span>
-                      {tip.featured === false && (
-                        <span className="rounded-full border border-border-subtle bg-surface px-2 py-0.5 font-mono text-[9.5px] font-bold text-muted">
-                          Not featured
-                        </span>
-                      )}
-                    </div>
-                    <span className="font-mono text-[10px] font-bold text-muted">
-                      {tip.time}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-sm leading-relaxed text-ink/90">
-                    {tip.comment}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
+            {!tipsError && tips.length === 0 && !isClaimed && <p className={s.none}>Yours would be the first to feed this flame.</p>}
+            {tips.length > 0 && (
+              <ul>
+                {tips.map((tip) => (
+                  <li key={tip.id} style={{ "--slip": SLIP[tip.kind] ?? "#7a4d25" } as React.CSSProperties}>
+                    <p>{tip.comment}</p>
+                    <footer>
+                      <strong>{tip.author}</strong>
+                      <span>{tip.kind}</span>
+                      <span>{tip.time}</span>
+                      <span>+{tip.boostM.toLocaleString()}M</span>
+                      {tip.featured === false && <span>Not on the lantern</span>}
+                    </footer>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
+        <span aria-hidden="true" className={s.rod} />
       </div>
-    </div>
+    </dialog>
   );
 });

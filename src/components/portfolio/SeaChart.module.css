@@ -1,5 +1,60 @@
 /* Voyage Sea Chart: a realistic sea and islands, with quiet manga chrome on top. */
 
+/* Everything on the water is the navigator's own: chart paper and a boxwood rule */
+.card,
+.sheet,
+.bar {
+  --paper: #f4e8c8;
+  --box: #d9ad68;
+  --sea-ink: #14485a;
+  --color-text-primary: #26190d;
+  --color-text-muted: #55402a;
+  --color-accent-primary: #a5301f;
+  --color-accent-hover: #0d3646;
+  --color-on-accent-primary: #fff5dc;
+  --color-accent-secondary: #14485a;
+  --color-stroke-ink: #33210f;
+  --color-stroke-subtle: rgb(51 33 15 / 0.3);
+  --color-bg-surface: #f4e8c8;
+  --color-bg-surface-alt: rgb(120 84 36 / 0.16);
+  --color-shadow-cel: transparent;
+  --chart-paper:
+    linear-gradient(90deg, transparent 49.7%, rgb(90 60 20 / 0.13) 50%, rgb(255 255 255 / 0.22) 50.3%, transparent 51%),
+    radial-gradient(120% 90% at 50% 40%, transparent 55%, rgb(134 92 38 / 0.26)),
+    url("/textures/parchment.webp") 0 0 / 420px,
+    var(--paper);
+}
+:global([data-theme="blackbeard"]) :where(.card, .sheet, .bar) {
+  --paper: #dcc89c;
+  --box: #b98a4b;
+  --color-text-muted: #523e27;
+  --color-accent-primary: #8f2416;
+  --color-bg-surface: #dcc89c;
+}
+
+/* The black and white scale that borders every sea chart */
+.neatline {
+  --check: 22px;
+  --rule: var(--neat, var(--color-stroke-ink));
+  position: absolute;
+  inset: 7px;
+  z-index: 1;
+  border: 1.5px solid var(--rule);
+  background:
+    repeating-linear-gradient(90deg, var(--rule) 0 var(--check), transparent var(--check) calc(var(--check) * 2)) 0 0 / 100% 4px no-repeat,
+    repeating-linear-gradient(270deg, var(--rule) 0 var(--check), transparent var(--check) calc(var(--check) * 2)) 0 100% / 100% 4px no-repeat,
+    repeating-linear-gradient(0deg, var(--rule) 0 var(--check), transparent var(--check) calc(var(--check) * 2)) 0 0 / 4px 100% no-repeat,
+    repeating-linear-gradient(180deg, var(--rule) 0 var(--check), transparent var(--check) calc(var(--check) * 2)) 100% 0 / 4px 100% no-repeat;
+  opacity: 0.82;
+  pointer-events: none;
+}
+.neatline::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid var(--rule);
+}
+
 .section {
   --masthead: 76px;
   --deep: #0b2a45;
@@ -46,9 +101,17 @@
   pointer-events: auto;
   display: grid;
   gap: 6px;
-  padding: 10px 16px 4px;
-  background: var(--color-bg-surface);
-  border-bottom: 2.5px solid var(--color-stroke-ink);
+  position: relative;
+  padding: 10px 16px 9px;
+  background:
+    repeating-linear-gradient(90deg, rgb(51 33 15 / 0.75) 0 1.5px, transparent 1.5px 50px) 0 100% / 100% 9px no-repeat,
+    repeating-linear-gradient(90deg, rgb(51 33 15 / 0.55) 0 1px, transparent 1px 10px) 0 100% / 100% 5px no-repeat,
+    linear-gradient(180deg, rgb(255 244 214 / 0.55), rgb(255 238 200 / 0.2) 40%, rgb(80 40 8 / 0.16)),
+    url("/textures/oak.webp") 0 0 / 900px 260px,
+    var(--box);
+  background-blend-mode: normal, normal, normal, soft-light, normal;
+  border-bottom: 2px solid var(--color-stroke-ink);
+  box-shadow: 0 10px 16px -10px rgb(3 20 36 / 0.7);
   contain: layout style;
 }
 .heading {
@@ -81,14 +144,16 @@
   right: var(--inset);
   height: 4px;
   border-radius: 4px;
-  background: var(--color-stroke-subtle);
+  background: rgb(51 33 15 / 0.42);
+  box-shadow: 0 1px 0 rgb(255 244 214 / 0.5);
   container-type: inline-size;
 }
 .wake {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: var(--color-accent-primary);
+  /* Red thread, drawn as far as the ship has sailed */
+  background: repeating-linear-gradient(115deg, #b83522 0 3px, #8c2315 3px 5px);
   transform: scaleX(var(--route, 0));
   transform-origin: left;
 }
@@ -99,11 +164,10 @@
   left: -9px;
   width: 18px;
   height: 18px;
-  border: 3px solid var(--color-bg-surface);
   border-radius: 50%;
-  outline: 2.5px solid var(--color-stroke-ink);
-  outline-offset: -1px;
-  background: var(--color-accent-primary);
+  outline: 2px solid var(--color-stroke-ink);
+  background: radial-gradient(circle at 36% 30%, #ffb09c 0 12%, #c93a25 34%, #84200f);
+  box-shadow: 0 4px 5px rgb(30 14 2 / 0.5);
   transform: translateX(calc(var(--route, 0) * 100cqw));
 }
 .today {
@@ -138,13 +202,13 @@
   left: calc(50% - 6px);
   width: 12px;
   height: 12px;
-  border: 2.5px solid var(--color-stroke-ink);
+  border: 1.5px solid var(--color-stroke-ink);
   border-radius: 50%;
-  background: var(--color-bg-surface);
+  background: radial-gradient(circle at 36% 30%, #fff6d8, #e4bd63 45%, #94651f);
   transition: scale 160ms var(--ease-out);
 }
 .stop[data-past]::before {
-  background: var(--color-accent-primary);
+  background: radial-gradient(circle at 36% 30%, #f0a08e, #b83522 45%, #741c0d);
 }
 .stop[aria-current] {
   font-weight: 700;
@@ -355,15 +419,23 @@
   margin-top: 8px;
   contain: layout style;
 }
-.card {
+.port .card {
   position: relative;
-  padding: 16px;
+  padding: 26px 24px 24px;
+  background: var(--chart-paper);
+  background-blend-mode: normal, normal, hard-light, normal;
+  border: 1px solid #a98a55;
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgb(3 20 36 / 0.55), 0 24px 28px -16px rgb(3 20 36 / 0.75);
   text-align: left;
   cursor: pointer;
 }
-.forged {
+.port .forged {
+  --neat: #fcd34d;
+  --sea-ink: #fcd34d;
+  --color-accent-hover: #ffe08a;
   --color-text-primary: #ffffff;
-  --color-text-muted: #d6cdf0;
+  --color-text-muted: #e2d9cc;
   --color-accent-primary: #fcd34d;
   --color-on-accent-primary: #120d1d;
   --color-feedback-succ: #fcd34d;
@@ -377,24 +449,34 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: 14px;
 }
+/* The day, on the card of a compass */
 .date {
+  position: relative;
   display: grid;
-  align-content: start;
+  align-content: center;
   justify-items: center;
-  min-width: 44px;
+  width: 78px;
+  height: 78px;
   font-family: var(--font-display);
-  color: var(--color-accent-primary);
+  color: var(--color-text-primary);
+}
+.date svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 .date span {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.1;
 }
 .date strong {
-  font-size: 40px;
+  font-size: 28px;
   font-weight: 800;
-  line-height: 0.9;
-  letter-spacing: -0.04em;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
 }
 .summary {
   position: relative;
@@ -410,18 +492,23 @@
   z-index: 10;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
   margin-top: 14px;
+}
+.open,
+.attended {
+  white-space: nowrap;
 }
 .open {
   padding: 9px 16px;
   font-size: 14px;
   font-weight: 700;
   color: var(--color-on-accent-primary);
-  background: var(--color-accent-primary);
-  border: 2px solid var(--color-stroke-ink);
-  border-radius: 12px;
+  background: var(--sea-ink);
+  border: 1.5px solid var(--color-stroke-ink);
+  border-radius: 4px;
   cursor: pointer;
   transition: background-color 160ms var(--ease-out);
 }
@@ -438,8 +525,13 @@
   font-weight: 600;
   color: var(--color-text-muted);
 }
+/* Rubber-stamped once the ship has called there */
 .attended {
-  color: var(--color-feedback-succ);
+  padding: 3px 9px;
+  color: var(--color-accent-primary);
+  border: 2px solid currentColor;
+  border-radius: 4px;
+  rotate: -5deg;
 }
 
 /* ---------------------------------------------------------------- Dialog */
@@ -461,6 +553,20 @@
 }
 .dialog::backdrop {
   background: var(--color-scrim);
+  animation: veil 320ms ease-out;
+}
+@keyframes veil {
+  from { opacity: 0; }
+}
+.dialog[data-closing]::backdrop {
+  opacity: 0;
+  transition: opacity 280ms ease-out;
+}
+.dialog[data-closing=""] {
+  animation: leaveChart 180ms var(--ease-out) forwards;
+}
+@keyframes leaveChart {
+  to { opacity: 0; transform: translateY(30px); }
 }
 .sheet {
   position: relative;
@@ -469,14 +575,13 @@
   width: 100%;
   max-height: calc(100dvh - 28px);
   overflow: hidden;
-  background: var(--color-bg-surface);
-  border: 3px solid var(--color-stroke-ink);
+  padding: 12px 12px 0;
+  color: var(--color-text-primary);
+  background: var(--chart-paper);
+  background-blend-mode: normal, normal, hard-light, normal;
+  border: 1px solid #a98a55;
   border-bottom: 0;
-  border-radius: 24px 24px 0 0;
-  animation: sheet 320ms var(--ease-drawer);
-}
-@keyframes sheet {
-  from { transform: translateY(100%); }
+  border-radius: 3px 3px 0 0;
 }
 .scroll {
   flex: 1;
@@ -487,27 +592,50 @@
 .close {
   position: absolute;
   z-index: 3;
-  top: 12px;
-  right: 12px;
+  top: 24px;
+  right: 24px;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  color: var(--color-text-primary);
-  background: var(--color-bg-surface);
-  border: 2.5px solid var(--color-stroke-ink);
-  border-radius: 14px;
+  color: #33210f;
+  background: radial-gradient(circle at 36% 28%, #fff3c9, #e9c672 48%, #b17f2d);
+  border: 1.5px solid var(--color-stroke-ink);
+  border-radius: 50%;
+  box-shadow: 0 5px 8px -2px rgb(3 20 36 / 0.6);
   cursor: pointer;
 }
 .banner {
   position: relative;
   height: 196px;
   overflow: hidden;
-  background: linear-gradient(#59b6d2, #1f80ab);
-  border-bottom: 2.5px solid var(--color-stroke-ink);
+  /* Printed water: a graticule over tinted shallows */
+  background:
+    repeating-linear-gradient(90deg, rgb(15 62 70 / 0.38) 0 1px, transparent 1px 44px) 50% 0,
+    repeating-linear-gradient(0deg, rgb(15 62 70 / 0.38) 0 1px, transparent 1px 44px),
+    radial-gradient(60% 70% at 50% 74%, #b9e0cf, transparent),
+    #7cbcae;
+  border-bottom: 1.5px solid var(--color-stroke-ink);
 }
 :global([data-theme="blackbeard"]) .banner {
-  background: linear-gradient(#071a33, #10395c);
+  background:
+    repeating-linear-gradient(90deg, rgb(168 214 214 / 0.2) 0 1px, transparent 1px 44px) 50% 0,
+    repeating-linear-gradient(0deg, rgb(168 214 214 / 0.2) 0 1px, transparent 1px 44px),
+    radial-gradient(60% 70% at 50% 74%, #2f7484, transparent),
+    #163f52;
+}
+.course {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #b02f1d;
+  stroke-width: 3.5;
+  stroke-dasharray: 11 8;
+}
+:global([data-theme="blackbeard"]) .course {
+  stroke: #f07a5e;
 }
 .banner img {
   position: absolute;
@@ -553,9 +681,8 @@
 }
 .insight {
   margin-top: 24px;
-  padding: 18px;
-  background: var(--color-bg-surface-alt);
-  border-radius: 16px;
+  padding: 16px 2px;
+  border-block: 1.5px dashed var(--color-accent-primary);
 }
 .insight p {
   font-size: 16px;
@@ -578,9 +705,10 @@
   display: grid;
   gap: 12px;
   padding-left: 20px;
-  list-style: disc;
+  list-style: "×  ";
 }
 .takeaways li::marker {
+  font-weight: 800;
   color: var(--color-accent-primary);
 }
 .schedule li {
@@ -608,9 +736,9 @@
   font-size: 15px;
   font-weight: 700;
   color: var(--color-on-accent-primary);
-  background: var(--color-accent-primary);
-  border: 2.5px solid var(--color-stroke-ink);
-  border-radius: 14px;
+  background: var(--sea-ink);
+  border: 1.5px solid var(--color-stroke-ink);
+  border-radius: 4px;
   cursor: pointer;
 }
 
@@ -679,9 +807,29 @@
     width: min(940px, 100% - 180px);
     margin: 18px auto 0;
     padding: 12px 14px 8px 24px;
-    border: 2.5px solid var(--color-stroke-ink);
-    border-radius: 20px;
-    box-shadow: 5px 6px 0 var(--color-shadow-cel);
+    padding-inline: 38px 32px;
+    border: 2px solid var(--color-stroke-ink);
+    border-radius: 5px;
+    box-shadow: 0 2px 2px rgb(3 20 36 / 0.5), 0 20px 24px -14px rgb(3 20 36 / 0.75);
+  }
+  /* Brass caps on the ends of the rule */
+  .bar::before,
+  .bar::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: 16px;
+    border-right: 1.5px solid var(--color-stroke-ink);
+    border-radius: 3px 0 0 3px;
+    background:
+      radial-gradient(circle at 50% 50%, #6d4714 0 2.5px, #f7dc93 2.5px 3.5px, transparent 4px) 50% 50% / 16px 34px no-repeat,
+      linear-gradient(90deg, #9b6a22, #f3d387 42%, #b98430);
+  }
+  .bar::after {
+    left: auto;
+    right: 0;
+    scale: -1 1;
   }
   .heading {
     width: 270px;
@@ -701,20 +849,21 @@
     color: var(--color-accent-secondary);
     translate: -50% 0;
   }
-  .card {
-    padding: 22px;
+  .port .card {
+    padding: 32px 30px 28px;
   }
   .cardBody {
     gap: 18px;
   }
   .date {
-    min-width: 56px;
+    width: 96px;
+    height: 96px;
   }
   .date span {
-    font-size: 17px;
+    font-size: 15px;
   }
   .date strong {
-    font-size: 54px;
+    font-size: 36px;
   }
   /* Everything hangs off the date */
   .summary {
@@ -722,7 +871,7 @@
   }
   .summary,
   .cardFoot {
-    margin-left: 74px;
+    margin-left: 114px;
   }
   .cardFoot {
     margin-top: 18px;
@@ -747,13 +896,10 @@
   .sheet {
     max-width: 640px;
     max-height: calc(100dvh - 48px);
-    border-bottom: 3px solid var(--color-stroke-ink);
-    border-radius: 24px;
-    box-shadow: 10px 10px 0 var(--color-shadow-cel);
-    animation: dialog 260ms var(--ease-out);
-  }
-  @keyframes dialog {
-    from { transform: translateY(18px) scale(0.97); opacity: 0; }
+    padding-bottom: 12px;
+    border-bottom: 1px solid #a98a55;
+    border-radius: 3px;
+    box-shadow: 0 30px 50px -12px rgb(0 8 18 / 0.8);
   }
   .banner {
     height: 236px;
@@ -803,21 +949,18 @@
   .sail:hover {
     background: var(--color-accent-hover);
   }
-  .forged:hover .open {
-    background: #ffe08a;
-  }
   .close:hover {
-    background: var(--color-bg-surface-alt);
+    filter: brightness(1.08);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dialog[data-closing=""] {
+    animation: none;
+  }
   .surf {
     animation: none;
     opacity: 0;
-  }
-  .sheet {
-    animation: none;
   }
 }
 
@@ -863,8 +1006,9 @@
 .switcher {
   flex: none;
   padding: 3px;
-  border-radius: 14px;
-  background: var(--color-bg-surface-alt);
+  border-radius: 6px;
+  background: rgb(51 33 15 / 0.2);
+  box-shadow: inset 0 1px 3px rgb(51 33 15 / 0.45);
 }
 .years {
   position: relative;
@@ -874,7 +1018,7 @@
 .controls button {
   cursor: pointer;
   padding: 7px 12px;
-  border-radius: 11px;
+  border-radius: 4px;
   color: var(--color-text-muted);
 }
 .controls button:hover,
@@ -887,7 +1031,7 @@
 }
 .switcher button[aria-pressed="true"] {
   color: var(--color-on-accent-primary);
-  background: var(--color-accent-primary);
+  background: var(--sea-ink);
 }
 .controls button:focus-visible {
   outline: 2px solid var(--color-stroke-ink);
@@ -929,4 +1073,8 @@
   flex-direction: row-reverse;
   margin-left: -48px;
   translate: -100% 0;
+}
+
+:global([data-haki="armament"]) .bar {
+  --sea-ink: #fcd34d;
 }

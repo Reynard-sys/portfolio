@@ -51,7 +51,7 @@ import {
   type PortfolioEvent,
   type PortfolioProject,
 } from "./portfolioData";
-import { fireArmamentClang, fireGear5Pop } from "./sakugaHelpers";
+import { fireGear5Pop } from "./sakugaHelpers";
 
 const BountyWall = dynamic(
   () => import("./BountyWall").then((m) => m.BountyWall),
@@ -94,7 +94,6 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
   obsBurstKey,
   onSelectProject,
   onHoverReadout,
-  onActionBurst,
   titleAs: Title = "h2",
 }: {
   sectionId: string;
@@ -104,12 +103,8 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
   observationOn: boolean;
   armamentOn: boolean;
   obsBurstKey: number;
-  onSelectProject: (p: PortfolioProject) => void;
+  onSelectProject: (p: PortfolioProject, from?: Element | null) => void;
   onHoverReadout?: (text: string) => void;
-  onActionBurst?: (
-    el: Element | null,
-    variant?: "armament" | "dawn" | "eclipse" | "observation"
-  ) => void;
 }) {
   const [filter, setFilter] = useState<BoardFilter>("All");
   const [wallOpen, setWallOpen] = useState(false);
@@ -156,7 +151,6 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
         obsBurstKey={obsBurstKey}
         onSelectProject={onSelectProject}
         onHoverReadout={onHoverReadout}
-        onActionBurst={onActionBurst}
       />
     ),
     [
@@ -166,7 +160,6 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
       obsBurstKey,
       onSelectProject,
       onHoverReadout,
-      onActionBurst,
     ]
   );
 
@@ -215,11 +208,11 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
                 className={`rubber-pill cursor-pointer rounded-lg border-2 px-3 py-1.5 font-mono text-xs font-extrabold transition ${
                   active
                     ? isDark
-                      ? "border-[#1E1006] bg-[#F59E0B] text-[#1A0E06] shadow-[3px_3px_0_rgba(0,0,0,0.65)]"
-                      : "border-[#1B1136] bg-[#6D28D9] text-white shadow-[3px_3px_0_#1B1136]"
+                      ? "border-[#1E1006] bg-[#E0A03A] text-[#1A0E06]"
+                      : "border-[#3B1F0E] bg-[#8a2413] text-[#FFF4DD]"
                     : isDark
-                      ? "border-[#8C6239] bg-[#1E150E] text-[#FAF2E1] hover:border-[#F59E0B]"
-                      : "border-[#3B1F0E]/60 bg-[#FFF8E7] text-[#1B1136] hover:bg-white"
+                      ? "border-[#8C6239] bg-[#1E150E] text-[#FAF2E1] hover:border-[#E0A03A]"
+                      : "border-[#3B1F0E]/60 bg-[#FFF8E7] text-[#2A1A0A] hover:bg-white"
                 }`}
               >
                 {opt}
@@ -286,10 +279,10 @@ export const BountyBoardProjectsSection = memo(function BountyBoardProjectsSecti
                 type="button"
                 aria-haspopup="dialog"
                 onClick={() => setWallOpen(true)}
-                className={`rubber-pill inline-flex cursor-pointer items-center gap-2 rounded-xl border-[3px] px-6 py-2.5 font-display text-sm font-extrabold uppercase tracking-wide shadow-[4px_4px_0_rgba(27,17,54,0.35)] transition ${
+                className={`rubber-pill inline-flex cursor-pointer items-center gap-2 rounded-xl border-[3px] px-6 py-2.5 font-display text-sm font-extrabold uppercase tracking-wide shadow-[0_10px_14px_-7px_rgba(34,18,6,0.7)] transition ${
                   isDark
-                    ? "border-[#D49B38] bg-[#221912] text-[#FAF2E1] shadow-[4px_4px_0_rgba(0,0,0,0.65)] hover:bg-[#F59E0B] hover:text-[#1A0E06]"
-                    : "border-[#3B1F0E] bg-[#FFF8E7] text-[#1B1136] hover:bg-[#6D28D9] hover:text-white"
+                    ? "border-[#D49B38] bg-[#221912] text-[#FAF2E1] hover:bg-[#E0A03A] hover:text-[#1A0E06]"
+                    : "border-[#3B1F0E] bg-[#FFF8E7] text-[#2A1A0A] hover:bg-[#8a2413] hover:text-[#FFF4DD]"
                 }`}
               >
                 <span className="md:hidden">See all {sortedProjects.length} posters</span>
@@ -325,7 +318,6 @@ export const ProjectPosterItem = memo(function ProjectPosterItem({
   obsBurstKey,
   onSelectProject,
   onHoverReadout,
-  onActionBurst,
 }: {
   project: PortfolioProject;
   index: number;
@@ -334,12 +326,8 @@ export const ProjectPosterItem = memo(function ProjectPosterItem({
   observationOn: boolean;
   armamentOn: boolean;
   obsBurstKey: number;
-  onSelectProject: (p: PortfolioProject) => void;
+  onSelectProject: (p: PortfolioProject, from?: Element | null) => void;
   onHoverReadout?: (text: string) => void;
-  onActionBurst?: (
-    el: Element | null,
-    variant?: "armament" | "dawn" | "eclipse" | "observation"
-  ) => void;
 }) {
   const tilt = POSTER_TILTS[index % POSTER_TILTS.length];
   const pinStyle = featured ? "wax" : PIN_STYLES[index % PIN_STYLES.length];
@@ -481,21 +469,7 @@ export const ProjectPosterItem = memo(function ProjectPosterItem({
           }
           onMouseLeave={() => onHoverReadout?.("OBSERVATION · X-RAY INVERT")}
           onClick={(e) => {
-            const cardEl = e.currentTarget.closest("[data-dominion]") ?? e.currentTarget;
-            if (armamentOn) {
-              fireArmamentClang(cardEl, "BUSOSHOKU KOKA!");
-            }
-            onActionBurst?.(
-              cardEl,
-              armamentOn
-                ? "armament"
-                : observationOn
-                  ? "observation"
-                  : isDark
-                    ? "eclipse"
-                    : "dawn"
-            );
-            onSelectProject(project);
+            onSelectProject(project, e.currentTarget.closest("[data-dominion]"));
           }}
           className={`tap inline-flex cursor-pointer items-center gap-1.5 font-mono text-xs font-extrabold hover:underline ${
             armamentOn
@@ -652,12 +626,8 @@ interface InscriptionProps {
   armamentOn: boolean;
   observationOn: boolean;
   onSelectEvent: (ev: PortfolioEvent) => void;
-  onSelectProject: (project: PortfolioProject) => void;
+  onSelectProject: (project: PortfolioProject, from?: Element | null) => void;
   onHoverReadout?: (text: string) => void;
-  onActionBurst?: (
-    el: Element | null,
-    variant?: "armament" | "dawn" | "eclipse" | "observation"
-  ) => void;
 }
 
 /** What a stone says about its event, on the page and in the hall below it. */
@@ -670,7 +640,6 @@ const EventInscription = memo(function EventInscription({
   onSelectEvent,
   onSelectProject,
   onHoverReadout,
-  onActionBurst,
 }: InscriptionProps) {
   return (
     <>
@@ -723,24 +692,7 @@ const EventInscription = memo(function EventInscription({
             onHoverReadout?.(`${ev.title} · ${ev.placement}`)
           }
           onMouseLeave={() => onHoverReadout?.("OBSERVATION · X-RAY INVERT")}
-          onClick={(e) => {
-            const cardEl =
-              e.currentTarget.closest("[data-dominion], [data-plate]") ?? e.currentTarget;
-            if (armamentOn) {
-              fireArmamentClang(cardEl, "BUSOSHOKU KOKA!");
-            }
-            onActionBurst?.(
-              cardEl,
-              armamentOn
-                ? "armament"
-                : observationOn
-                  ? "observation"
-                  : isDark
-                    ? "eclipse"
-                    : "dawn"
-            );
-            onSelectEvent(ev);
-          }}
+          onClick={() => onSelectEvent(ev)}
           className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 font-mono text-[13px] font-extrabold text-[#F59E0B] hover:underline"
         >
           View Details <ArrowUpRight className="h-3.5 w-3.5" />
@@ -799,7 +751,6 @@ export const PoneglyphEventsSection = memo(
     onSelectEvent,
     onSelectProject,
     onHoverReadout,
-    onActionBurst,
     onAhead,
   }: {
     sectionId: string;
@@ -810,12 +761,8 @@ export const PoneglyphEventsSection = memo(
     obsBurstKey?: number;
     soundOn?: boolean;
     onSelectEvent: (ev: PortfolioEvent) => void;
-    onSelectProject: (project: PortfolioProject) => void;
+    onSelectProject: (project: PortfolioProject, from?: Element | null) => void;
     onHoverReadout?: (text: string) => void;
-    onActionBurst?: (
-      el: Element | null,
-      variant?: "armament" | "dawn" | "eclipse" | "observation"
-    ) => void;
     /** Leaves for the events still to come. */
     onAhead?: () => void;
   }) {
@@ -906,7 +853,6 @@ export const PoneglyphEventsSection = memo(
                 onSelectEvent={onSelectEvent}
                 onSelectProject={onSelectProject}
                 onHoverReadout={onHoverReadout}
-                onActionBurst={onActionBurst}
               />
               </div>
             </RubberScrollReveal>
@@ -953,8 +899,7 @@ export const PoneglyphEventsSection = memo(
     prev.onAhead === next.onAhead &&
     prev.onSelectEvent === next.onSelectEvent &&
     prev.onSelectProject === next.onSelectProject &&
-    prev.onHoverReadout === next.onHoverReadout &&
-    prev.onActionBurst === next.onActionBurst
+    prev.onHoverReadout === next.onHoverReadout
 );
 
 /* ============================================================================
@@ -968,31 +913,15 @@ export const MarineWarrantsCertsSection = memo(function MarineWarrantsCertsSecti
   armamentOn = false,
   observationOn = false,
   onHoverReadout,
-  onActionBurst,
 }: {
   sectionId: string;
   isDark: boolean;
   armamentOn?: boolean;
   observationOn?: boolean;
   onHoverReadout?: (text: string) => void;
-  onActionBurst?: (
-    el: Element | null,
-    variant?: "armament" | "dawn" | "eclipse" | "observation"
-  ) => void;
 }) {
   const { certificates } = useContent();
   const words = useWording("certificates");
-  const handlePicked = useCallback(
-    (el: HTMLElement) => {
-      const sheet = el.querySelector("[data-dominion]") ?? el;
-      if (armamentOn) fireArmamentClang(sheet, "VERIFIED · KOKA!");
-      onActionBurst?.(
-        sheet,
-        armamentOn ? "armament" : observationOn ? "observation" : isDark ? "eclipse" : "dawn"
-      );
-    },
-    [armamentOn, observationOn, isDark, onActionBurst]
-  );
 
   return (
     <section id={sectionId} className="op-scene-section op-vault-section relative isolate">
@@ -1015,7 +944,6 @@ export const MarineWarrantsCertsSection = memo(function MarineWarrantsCertsSecti
         armamentOn={armamentOn}
         observationOn={observationOn}
         onHoverReadout={onHoverReadout}
-        onPicked={handlePicked}
       />
     </section>
   );
@@ -1231,7 +1159,7 @@ export const DispatchDeskContactSection = memo(
                       nothing opened, copy your message and email{" "}
                       <a
                         href={`mailto:${details.email}`}
-                        className="font-bold text-[#5b21b6] underline"
+                        className="font-bold text-[#8a2413] underline"
                       >
                         {details.email}
                       </a>
@@ -1249,7 +1177,7 @@ export const DispatchDeskContactSection = memo(
                             setSent(false); // Back to the form, where the text can be selected
                           }
                         }}
-                        className="rubber-pill min-h-11 cursor-pointer rounded-lg border-2 border-[#2a1a0a] bg-[#5b21b6] px-4 font-display text-sm font-extrabold text-white"
+                        className="rubber-pill min-h-11 cursor-pointer rounded-lg border-2 border-[#2a1a0a] bg-[#a3302a] px-4 font-display text-sm font-extrabold text-[#fff4dd] hover:bg-[#8a2413]"
                       >
                         {copiedMessage ? "Message copied" : "Copy message"}
                       </button>
@@ -1320,7 +1248,7 @@ export const DispatchDeskContactSection = memo(
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                       <button
                         type="submit"
-                        className="rubber-pill cursor-pointer rounded-xl border-[2.5px] border-[#2a1a0a] bg-[#5b21b6] px-6 py-2.5 font-display text-base font-extrabold text-white shadow-[3px_4px_0_rgba(42,26,10,0.45)] hover:bg-[#4c1d95]"
+                        className="rubber-pill cursor-pointer rounded-xl border-[2.5px] border-[#2a1a0a] bg-[#a3302a] px-6 py-2.5 font-display text-base font-extrabold text-[#fff4dd] shadow-[inset_0_2px_0_rgba(255,214,190,0.4),0_10px_14px_-7px_rgba(42,26,10,0.7)] hover:bg-[#8a2413]"
                       >
                         Write the email
                       </button>
@@ -1344,7 +1272,7 @@ export const DispatchDeskContactSection = memo(
                         type="button"
                         onClick={handleCopyEmail}
                         className={`inline-flex cursor-pointer items-center gap-1.5 underline-offset-4 hover:underline ${
-                          armamentOn ? "text-[#FDE047]" : "text-[#5b21b6]"
+                          armamentOn ? "text-[#FDE047]" : "text-[#8a2413]"
                         }`}
                       >
                         {copiedEmail ? (

@@ -186,7 +186,7 @@
   font-size: 15.5px;
   font-weight: 800;
   white-space: nowrap;
-  box-shadow: 4px 4px 0 var(--color-shadow-cel);
+  box-shadow: 0 2px 3px rgba(4, 24, 44, 0.35), 0 12px 16px -8px rgba(4, 24, 44, 0.75);
   transition:
     transform 150ms var(--ease-out, ease-out),
     background-color 150ms ease;

@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GoingMerryNakamaSection } from "@/components/portfolio/GoingMerryNakamaSection";
 import { DispatchDeskContactSection, EventSlab, LogbookExperienceSection, ProjectPosterItem } from "@/components/portfolio/RedesignedSections";
+import { GoalLantern } from "@/components/portfolio/GoalLantern";
+import { RaiseBountyModal } from "@/components/portfolio/GoalTipDialog";
 import { ElasticHeroWords } from "@/components/portfolio/RubberScroll";
 import styles from "@/components/portfolio/SeaChart.module.css";
 import { SeaChartDialog } from "@/components/portfolio/SeaChartDialog";
 import { SeaChartPort } from "@/components/portfolio/SeaChartPort";
 import { V4DetailModals } from "@/components/portfolio/V4DetailModals";
-import { BountyScrollCard, RaiseBountyModal } from "@/components/portfolio/V6UnifiedHorizonSection";
 import { voyagePorts } from "@/components/portfolio/voyagePorts";
 import { Warrant } from "@/components/portfolio/Warrant";
 import { WarrantReader } from "@/components/portfolio/WarrantReader";
@@ -115,7 +116,7 @@ function Drawn({ state }: { state: PreviewState }) {
           {project && <ProjectPosterItem {...CALM} project={project} index={0} featured={project.isEmperorTier} isDark={isDark} onSelectProject={open} />}
           {hackathon && <EventSlab {...CALM} ev={hackathon} build={content.projects.find((p) => p.id === hackathon.projectId)} idx={0} isDark={isDark} onSelectEvent={open} onSelectProject={nothing} />}
           {kind === "certificate" && cert && <div className="mx-auto h-60 w-full max-w-[300px]"><Warrant cert={cert} armamentOn={false} observationOn={false} onPick={open} /></div>}
-          {kind === "goal" && goal && <BountyScrollCard {...CALM} plan={goal} idx={0} totalBountyM={goal.bountyM} tipsCount={0} latestTip={undefined} isPinned={false} isJustRaised={false} isDark={isDark} onOpenRaiseModal={open} onPinTarget={nothing} />}
+          {kind === "goal" && goal && <GoalLantern armamentOn={false} observationOn={false} plan={goal} totalBountyM={goal.bountyM} tipsCount={0} latestTip={undefined} isPinned={false} isJustRaised={false} moored onOpenRaiseModal={open} onPinTarget={nothing} />}
         </div>
       </main>
       {modal && (project || hackathon) && <V4DetailModals selectedProject={project ?? null} selectedEvent={hackathon ?? null} onCloseProject={shut} onCloseEvent={shut} />}

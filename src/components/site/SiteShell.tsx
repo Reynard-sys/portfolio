@@ -85,10 +85,9 @@ interface SiteContextValue {
   conquerorOn: boolean;
   obsBurstKey: number;
   setHoverReadout: (text: string) => void;
-  openProject: (project: PortfolioProject) => void;
+  /** `from` is the poster it comes off the board from. */
+  openProject: (project: PortfolioProject, from?: Element | null) => void;
   openEvent: (event: PortfolioEvent) => void;
-  /** Impact frame, or King's Dominion while Conqueror's Haki is on. */
-  actionBurst: (el: Element | null, variant?: BurstVariant) => void;
   triggerImpact: (el: Element | null, variant?: BurstVariant, label?: string) => void;
   releaseWave: (el: Element | null) => void;
   /** Leaves for another page in first person, riding the waves on the Going Merry. */
@@ -200,8 +199,13 @@ export function SiteShell({ children }: { children: ReactNode }) {
     | "eclipse";
   }>({ tick: 0, label: "", variant: "dawn" });
 
-  const [selectedProject, setSelectedProject] = useState<PortfolioProject | null>(null);
+  const [selectedProject, setSelectedProject] = useState<{ project: PortfolioProject; from?: Element | null } | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<PortfolioEvent | null>(null);
+  // Whatever was open belongs to the page it was opened on
+  useEffect(() => {
+    setSelectedProject(null);
+    setSelectedEvent(null);
+  }, [pathname]);
 
   // On stage before anyone picks a power: React holds a lazy component back the first time it shows
   const [powersReady, setPowersReady] = useState(false);
@@ -336,13 +340,16 @@ export function SiteShell({ children }: { children: ReactNode }) {
     } else if (impact.variant.startsWith("gear")) {
       setImpact({ tick: 0, label: "", variant: isDark ? "eclipse" : "dawn" });
     }
-    fireGear5Pop(el, {
-      sfxText: spec?.callout ?? "GOMU GOMU NO!",
-      withBurst: next !== 0,
-      withDonut: next >= 3,
-      intensity: next === 5 || next === 4 ? "loud" : "soft",
-      silentText: next === 2 || next === 3 || next === 4 || next === 5,
-    });
+    // Steam and Haki fill the screen on their own in Gear 2 and 4
+    if (next !== 2 && next !== 4) {
+      fireGear5Pop(el, {
+        sfxText: spec?.callout ?? "GOMU GOMU NO!",
+        withBurst: next !== 0,
+        withDonut: next >= 3,
+        intensity: next === 5 ? "loud" : "soft",
+        silentText: next === 3 || next === 5,
+      });
+    }
   };
 
 
@@ -358,9 +365,14 @@ export function SiteShell({ children }: { children: ReactNode }) {
       conquerorOn,
       obsBurstKey,
       setHoverReadout,
-      openProject: setSelectedProject,
-      openEvent: setSelectedEvent,
-      actionBurst: conquerorOn ? releaseWave : triggerImpact,
+      openProject: (project, from) => {
+        setSelectedEvent(null);
+        setSelectedProject({ project, from });
+      },
+      openEvent: (event) => {
+        setSelectedProject(null);
+        setSelectedEvent(event);
+      },
       triggerImpact,
       releaseWave,
       setSail,
@@ -425,10 +437,13 @@ export function SiteShell({ children }: { children: ReactNode }) {
 
         {(selectedProject !== null || selectedEvent !== null) && (
           <V4DetailModals
-            selectedProject={selectedProject}
+            selectedProject={selectedProject?.project ?? null}
+            from={selectedProject?.from}
             selectedEvent={selectedEvent}
             onCloseProject={() => setSelectedProject(null)}
             onCloseEvent={() => setSelectedEvent(null)}
+            armamentOn={armamentOn}
+            observationOn={observationOn}
           />
         )}
 

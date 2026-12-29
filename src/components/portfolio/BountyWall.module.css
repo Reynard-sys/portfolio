@@ -4,10 +4,10 @@
   --cork: #efe1c6;
   --oak: #865431;
   --plank: #fff8e7;
-  --plank-ink: #1b1136;
+  --plank-ink: #2a1a0a;
   --plank-line: #3b1f0e;
-  --plank-on: #6d28d9;
-  --plank-on-ink: #ffffff;
+  --plank-on: #8a2413;
+  --plank-on-ink: #fff4dd;
   position: fixed;
   inset: 0;
   width: 100%;
@@ -34,7 +34,7 @@
   --plank: #1e150e;
   --plank-ink: #faf2e1;
   --plank-line: #8c6239;
-  --plank-on: #f59e0b;
+  --plank-on: #e0a03a;
   --plank-on-ink: #1a0e06;
 }
 .wall::backdrop {
@@ -276,7 +276,7 @@
   display: none;
 }
 .small:focus-visible {
-  outline: 3px solid #6d28d9;
+  outline: 3px solid #8a2413;
   outline-offset: 4px;
 }
 :global([data-theme="blackbeard"]) .small:focus-visible {

@@ -714,7 +714,7 @@ function Button({ block }: { block: Block<"button"> }) {
   const href = safeHref(block.href);
   if (!href || !block.label) return null;
   const look =
-    "rubber-pill inline-flex min-h-11 items-center gap-2 self-start rounded-xl border-2 border-border-ink bg-accent px-4 py-2 font-mono text-xs font-extrabold text-on-accent shadow-[3px_3px_0_var(--color-shadow-cel)] lg:min-h-0";
+    "rubber-pill inline-flex min-h-11 items-center gap-2 self-start rounded-xl border-2 border-[#8a5a34] bg-[#4b2b17] px-4 py-2 font-mono text-xs font-extrabold text-[#fbf0d9] shadow-[0_8px_12px_-6px_rgba(24,12,4,0.7)] hover:bg-[#5f3820] lg:min-h-0";
   if (href === CONTACT_HREF) {
     return (
       <ContactLink className={look}>

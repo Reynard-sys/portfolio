@@ -26,6 +26,7 @@ import {
 } from "./treasureVaultLayout";
 import { Warrant } from "./Warrant";
 import { WarrantReader } from "./WarrantReader";
+import { lockScroll } from "./useModal";
 import s from "./TreasureVault.module.css";
 
 /** Warrants pinned inside the lid; the rest wait in the gold. */
@@ -49,7 +50,7 @@ interface WarrantTileProps {
   armamentOn: boolean;
   observationOn: boolean;
   onTileHover: (cert: PortfolioCertificate, over: boolean) => void;
-  onTilePick: (index: number, onPage: boolean, el: HTMLElement) => void;
+  onTilePick: (index: number) => void;
 }
 
 const WarrantTile = memo(function WarrantTile({
@@ -66,8 +67,8 @@ const WarrantTile = memo(function WarrantTile({
     [cert, onTileHover]
   );
   const handlePick = useCallback(
-    (el: HTMLElement) => onTilePick(index, onPage, el),
-    [index, onPage, onTilePick]
+    () => onTilePick(index),
+    [index, onTilePick]
   );
   return (
     <li style={onPage ? undefined : index < ON_LID ? DEEP_Z_FRONT : DEEP_Z_BACK}>
@@ -119,14 +120,12 @@ export function TreasureVault({
   armamentOn,
   observationOn,
   onHoverReadout,
-  onPicked,
 }: {
   certs: PortfolioCertificate[];
   isDark: boolean;
   armamentOn: boolean;
   observationOn: boolean;
   onHoverReadout?: (text: string) => void;
-  onPicked?: (el: HTMLElement) => void;
 }) {
   const [open, setOpen] = useState(true);
   const [deep, setDeep] = useState(false);
@@ -423,9 +422,7 @@ export function TreasureVault({
     const host = deepHostRef.current;
     if (!deep || !dialog || !host) return;
     const r = rig.current;
-    const root = document.documentElement;
-    const overflow = root.style.overflow;
-    root.style.overflow = "hidden";
+    const unlock = lockScroll();
     dialog.showModal();
     dialog.focus({ preventScroll: true });
     live.current.deep = true;
@@ -439,7 +436,7 @@ export function TreasureVault({
     paintBoard();
     wake();
     return () => {
-      root.style.overflow = overflow;
+      unlock();
       live.current.deep = false;
       dialog.close();
     };
@@ -794,11 +791,10 @@ export function TreasureVault({
   );
 
   const handleTilePick = useCallback(
-    (index: number, onPage: boolean, el: HTMLElement) => {
-      if (onPage) onPicked?.(el);
+    (index: number) => {
       setReading(index);
     },
-    [onPicked]
+    []
   );
 
   const pinnedCerts = useMemo(() => certs.slice(0, ON_LID), [certs]);

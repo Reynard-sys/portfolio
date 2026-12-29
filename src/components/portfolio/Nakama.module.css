@@ -88,19 +88,84 @@
   text-wrap: pretty;
 }
 
-/* ---- The card the front sail docks on ---- */
+/* ---- The card the front sail docks on: spare sailcloth laced into an oak frame ---- */
+.panel,
+.stepper {
+  --cloth: #fbf1da;
+  --rope: #c79a5c;
+  --color-text-primary: #2a1a0f;
+  --color-text-muted: #5f4731;
+  --color-accent-primary: #a5371f;
+  --color-on-accent-primary: #fff4dd;
+  --color-stroke-ink: #3b210f;
+  --color-shadow-cel: transparent;
+  --oak:
+    linear-gradient(180deg, rgba(255, 226, 180, 0.2), rgba(30, 12, 2, 0.28)),
+    url("/textures/oak.webp") 0 0 / 300px,
+    #9a6233;
+}
+:global([data-theme="blackbeard"]) :is(.panel, .stepper) {
+  --cloth: #e6d8bb;
+  --rope: #a87d46;
+  --oak:
+    linear-gradient(180deg, rgba(255, 200, 140, 0.1), rgba(14, 5, 2, 0.45)),
+    url("/textures/oak.webp") 0 0 / 300px,
+    #7a4926;
+}
 .panel {
+  --timber: 10px;
   grid-area: panel;
   display: grid;
   grid-template: "frame who" auto "note note" auto "links links" auto / 42% minmax(0, 1fr);
   gap: 14px;
-  padding: 14px;
-  border: 2.5px solid var(--color-stroke-ink);
-  border-radius: 20px;
-  background: var(--color-bg-surface);
-  box-shadow: 5px 6px 0 var(--color-shadow-cel);
+  padding: calc(var(--timber) + 13px);
+  border: 2px solid var(--color-stroke-ink);
+  border-radius: 8px;
+  background: var(--oak);
+  background-blend-mode: normal, hard-light, normal;
+  box-shadow: 0 2px 3px rgba(26, 10, 2, 0.5), 0 22px 30px -14px rgba(26, 10, 2, 0.75);
   color: var(--color-text-primary);
   contain: layout style;
+}
+.panel::before {
+  content: "";
+  position: absolute;
+  inset: var(--timber);
+  z-index: -1;
+  border-radius: 2px;
+  background:
+    repeating-linear-gradient(90deg, rgba(120, 84, 40, 0.05) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(0deg, rgba(120, 84, 40, 0.05) 0 1px, transparent 1px 3px),
+    var(--cloth);
+  box-shadow: 0 0 0 1.5px rgba(40, 18, 4, 0.7), inset 0 0 22px rgba(140, 96, 44, 0.28);
+}
+/* The cloth covers the frame, so Gear 2 warms the cloth itself */
+:global([data-gear="2"]) .panel::before {
+  box-shadow:
+    0 0 0 1.5px rgba(40, 18, 4, 0.7),
+    inset 0 -96px 74px -46px var(--gear-flush),
+    inset 0 0 22px var(--gear-flush);
+}
+:global([data-gear="4"]) .panel::before {
+  box-shadow:
+    0 0 0 2px var(--gear-haki),
+    inset 0 -5px 0 var(--gear-haki),
+    inset 0 -8px 0 var(--gear-seam),
+    inset 0 -96px 74px -56px var(--gear-soot);
+}
+/* Rope through the cloth and round the timber */
+.panel::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  z-index: -1;
+  --stitch: transparent 0 17px, #4a2b12 17px 18px, var(--rope) 18px 22px, #4a2b12 22px 23px, transparent 23px 40px;
+  background:
+    repeating-linear-gradient(90deg, var(--stitch)) 50% 0 / calc(100% - 30px) 15px no-repeat,
+    repeating-linear-gradient(90deg, var(--stitch)) 50% 100% / calc(100% - 30px) 15px no-repeat,
+    repeating-linear-gradient(0deg, var(--stitch)) 0 50% / 15px calc(100% - 30px) no-repeat,
+    repeating-linear-gradient(0deg, var(--stitch)) 100% 50% / 15px calc(100% - 30px) no-repeat;
+  pointer-events: none;
 }
 .frame {
   grid-area: frame;
@@ -170,8 +235,8 @@
   justify-content: center;
   height: 46px;
   cursor: pointer;
-  border: 2.5px solid var(--color-stroke-ink);
-  border-radius: 13px;
+  border: 2px solid var(--color-stroke-ink);
+  border-radius: 6px;
 }
 .visit {
   flex: 1;
@@ -192,7 +257,7 @@
 .github {
   flex: none;
   width: 46px;
-  background: var(--color-bg-surface);
+  background: transparent;
   color: var(--color-text-primary);
 }
 .visit svg,
@@ -208,11 +273,13 @@
   display: flex;
   align-items: center;
   margin-top: 16px;
-  border: 2.5px solid var(--color-stroke-ink);
-  border-radius: 14px;
-  background: var(--color-bg-surface);
-  box-shadow: 3px 3px 0 var(--color-shadow-cel);
-  color: var(--color-text-primary);
+  border: 2px solid var(--color-stroke-ink);
+  border-radius: 7px;
+  background: var(--oak);
+  background-blend-mode: normal, hard-light, normal;
+  box-shadow: 0 10px 16px -8px rgba(26, 10, 2, 0.75);
+  color: #fff4dd;
+  text-shadow: 0 1px 2px #2c1407;
 }
 .stepper button {
   display: grid;
@@ -325,7 +392,7 @@
   padding: 12px 9px 8px;
   border-radius: 0 0 9px 9px;
   background: #fff7e2;
-  color: #1b1136;
+  color: #2a1a0f;
   text-align: left;
   opacity: 0;
 }
@@ -362,7 +429,7 @@
   font-size: 18.5px;
   font-weight: 600;
   line-height: 1.25;
-  color: #5a4d78;
+  color: #6b4f36;
 }
 :global([data-theme="blackbeard"]) :is(.name, .print) {
   background-color: #eadfca;
@@ -373,14 +440,22 @@
   outline: 3px solid var(--color-accent-primary);
   outline-offset: 3px;
 }
+.panel :focus-visible {
+  outline-color: #a5371f;
+}
 .sail:focus-visible {
   outline-offset: 9px;
 }
 
 @media (hover: hover) {
-  .stepper button:hover,
+  .stepper button:hover {
+    background: rgba(40, 16, 2, 0.35);
+  }
   .github:hover {
-    background: var(--color-bg-surface-alt);
+    background: rgba(120, 72, 24, 0.16);
+  }
+  .visit:hover {
+    background: #8c2c17;
   }
   .sail[data-out="1"]:hover .cloth {
     translate: 0 -8px;
@@ -404,8 +479,9 @@
     column-gap: 20px;
     row-gap: 12px;
     justify-self: center;
-    width: min(100%, 560px);
-    padding: 15px 16px 16px;
+    --timber: 12px;
+    width: min(100%, 568px);
+    padding: 25px 24px;
   }
   .frame {
     aspect-ratio: 3 / 2;
@@ -488,8 +564,9 @@
     grid-template: "frame who" auto "frame note" 1fr "links links" auto / 40% minmax(0, 1fr);
     align-self: center;
     justify-self: stretch;
+    --timber: 8px;
     width: auto;
-    padding: 12px;
+    padding: 19px;
   }
   .who h3 {
     font-size: 20px;
@@ -540,6 +617,11 @@
   .who h3 {
     font-size: 16.5px;
   }
+}
+
+:global([data-haki="armament"]) .panel:is(.panel)::before,
+:global([data-haki="armament"]) .panel:is(.panel)::after {
+  display: none;
 }
 
 /* Hardened, down to the name plates under the sails */

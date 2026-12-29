@@ -148,7 +148,7 @@ export const CommentComposer = memo(function CommentComposer({
     <dialog
       ref={dialogRef}
       aria-labelledby="composer-title"
-      className={s.composer}
+      className={`op-heat ${s.composer}`}
       style={{ "--accent": accent.hex } as CSSProperties}
       {...dialogProps}
     >
