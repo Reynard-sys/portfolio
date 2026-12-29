@@ -32,7 +32,7 @@ export const ARCADE_GAMES: readonly ArcadeGame[] = [
     genre: "Action platformer",
     detail:
       "Descend six prison levels to find Ace, then race the rising venom back to the surface.",
-    art: "/images/arcade-posters/breakout.webp",
+    art: "/images/arcade-posters/escape.webp",
     focus: [0.94, 0.3],
     scoreKey: "arcade:escape:campaign-best",
     record: (seconds) =>

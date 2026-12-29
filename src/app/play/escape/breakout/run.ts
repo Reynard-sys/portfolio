@@ -606,6 +606,8 @@ export class Run {
   private divedAt = NEVER;
   private diveFrom = 0;
   burstAt = NEVER;
+  /** The same moment on the clock that runs through hit-stop, so the lightning never hangs on its first drawing. */
+  burstClock = NEVER;
   /** When a parry last met steel or a shot. */
   parriedAt = NEVER;
   /** Keepers already introduced this session, so a retry gets to the fight. */

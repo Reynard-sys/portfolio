@@ -59,7 +59,7 @@
   background:
     linear-gradient(0deg, #080f27eb, transparent 15%),
     linear-gradient(90deg, #07102abe, #07112bc4 28%, #08112680 42%, transparent 65%),
-    #081329 url(/arcade/escape/breakout.webp) 66% center/cover;
+    #081329 url(/arcade/escape/straw-hat/cover.webp) 66% center/cover;
 }
 .introTop, .padBadge {
   display: flex;
@@ -214,7 +214,7 @@
     padding: 12px 5vw 18px;
     background:
       linear-gradient(0deg, #08132a 51%, #08132ad9 63%, transparent 86%),
-      #08132a url(/arcade/escape/breakout.webp) 78% 0 / auto 47vh no-repeat;
+      #08132a url(/arcade/escape/straw-hat/cover.webp) 78% 0 / auto 47vh no-repeat;
   }
   .introTop > a { text-shadow: 0 1px 3px #091127; }
   .start { width: 100%; margin-top: max(13vh, 60px); }
@@ -1510,7 +1510,7 @@
   .root .intro {
     padding: 12px 4vw;
     background: linear-gradient(90deg, #091026cc 14%, #08132a9c 41%, transparent 68%),
-      #08132a url(/arcade/escape/breakout.webp) 65% center/cover;
+      #08132a url(/arcade/escape/straw-hat/cover.webp) 65% center/cover;
   }
   .introTop { position: absolute; right: 12px; top: 8px; }
   .introTop > a { padding-inline: 10px; background: #091026ce; border-radius: 6px; }
