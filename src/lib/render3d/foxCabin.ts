@@ -1074,7 +1074,7 @@ function buildHelm(f: Fittings) {
    Frames physically join base plate, bars, cap and finial around the glass.
    ---------------------------------------------------------------------------- */
 
-interface HexLanternSpec {
+export interface HexLanternSpec {
   cx: number;
   glassCenterY: number;
   cz: number;
@@ -1085,7 +1085,7 @@ interface HexLanternSpec {
   hanging: boolean;
 }
 
-function buildHexLantern(f: Fittings, glass: Fittings, spec: HexLanternSpec) {
+export function buildHexLantern(f: Fittings, glass: Fittings, spec: HexLanternSpec) {
   const { cx, glassCenterY, cz, glassH, rBot, rTop, hanging } = spec;
   const yBot = glassCenterY - glassH * 0.5;
   const yTop = glassCenterY + glassH * 0.5;

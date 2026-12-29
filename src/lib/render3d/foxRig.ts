@@ -39,10 +39,36 @@ export function sailGeometry(): THREE.BufferGeometry {
   return facing(patch(GORES * detail(7), detail(34, 12), (u, v) => sailPoint(u, v)), () => V(1, 0));
 }
 
+/** Ends of the yard, port then starboard. */
+export const YARD_TIPS = sides.map((s) => yard(s * YARD_HALF));
+/** Heights and width a scene needs to frame the sail. */
+export const RIG = { yard: YARD_Y, clew: YARD_Y - DROP - 0.3, top: TOP + 0.2, width: 2 * YARD_HALF + 0.5 } as const;
+
+/** Where the rig meets the ship that carries it. */
+export interface RigFit {
+  /** Foot of the mast. */
+  foot: number;
+  /** Deck end of the shrouds, from the aftermost (0) to the foremost (1). */
+  shroud: (u: number, side: number) => THREE.Vector3;
+  /** Foot of the iron strap that holds each shroud to the hull. */
+  strap: (u: number, side: number) => THREE.Vector3;
+  /** Where the sheet and the brace are made fast. */
+  cleat: (side: number) => THREE.Vector3;
+  quarter: (side: number) => THREE.Vector3;
+}
+
+const ownHull: RigFit = {
+  foot: DECK.main - 0.4,
+  shroud: (u, s) => hullPoint(lerp(-0.26, 0.02, u), 0.955, s, 0.1),
+  strap: (u, s) => hullPoint(lerp(-0.26, 0.02, u), 0.8, s, 0.012),
+  cleat: (s) => hullPoint(-0.1, 1, s, -0.02),
+  quarter: (s) => hullPoint(-0.62, 1, s, -0.02),
+};
+
 /** `bent: false` leaves out every line that is made fast to the sail. */
-export function buildFoxRig(f: Fittings, bent = true) {
+export function buildFoxRig(f: Fittings, bent = true, fit = ownHull) {
   const mast = (y: number) => V(MAST_X, y);
-  f.rod(mast(DECK.main - 0.4), mast(NEST_Y + 0.5), PAINT.mast, 0.25, 0.135, detail(24, 10));
+  f.rod(mast(fit.foot), mast(NEST_Y + 0.5), PAINT.mast, 0.25, 0.135, detail(24, 10));
   f.rod(mast(NEST_Y + 0.4), mast(TOP), PAINT.mast, 0.075, 0.05, detail(14, 7));
   f.ball(mast(TOP + 0.05), PAINT.gold, 0.125, 0.125, 0.125, 20);
   f.rod(mast(TOP - 0.1), mast(TOP - 0.02), PAINT.gold, 0.085, 0.085, 14);
@@ -107,25 +133,25 @@ export function buildFoxRig(f: Fittings, bent = true) {
 
   // Shrouds and ratlines run to chainplates bolted outside the cap rail
   for (const s of sides) {
-    const foot = (u: number) => hullPoint(lerp(-0.26, 0.02, u), 0.955, s, 0.1);
+    const foot = (u: number) => fit.shroud(u, s);
     const head = (u: number) => V(MAST_X - 0.16 + u * 0.13, NEST_Y - 0.36, s * 0.16);
     for (let i = 0; i < 4; i++) {
       const p = foot(i / 3);
       f.rod(p, head(i / 3), PAINT.rope, 0.026, 0.02, 6);
       f.ball(p, PAINT.iron, 0.085, 0.085, 0.085, 12);
-      f.rod(p, hullPoint(lerp(-0.26, 0.02, i / 3), 0.8, s, 0.012), PAINT.iron, 0.038, 0.038, 8);
+      f.rod(p, fit.strap(i / 3, s), PAINT.iron, 0.038, 0.038, 8);
       f.ball(p.clone().lerp(head(i / 3), 0.075), PAINT.teakDark, 0.07, 0.085, 0.07, 10);
     }
     for (let i = 3; i < 25; i++) f.rod(foot(0).lerp(head(0), i / 27), foot(1).lerp(head(1), i / 27), PAINT.rope, 0.016, 0.016, 5);
     // Sheets from the clews to cleats on the rail, and a brace from each yardarm
-    const cleat = hullPoint(-0.1, 1, s, -0.02);
+    const cleat = fit.cleat(s);
     if (bent) {
       const clew = sailPoint(s > 0 ? 0 : 1, 0.995);
       f.rod(clew, cleat, PAINT.rope, 0.028, 0.028, 6);
       f.ball(clew, PAINT.gold, 0.07, 0.07, 0.07, 12);
     }
     f.ball(cleat, PAINT.iron, 0.08, 0.06, 0.08, 10);
-    const quarter = hullPoint(-0.62, 1, s, -0.02);
+    const quarter = fit.quarter(s);
     f.rod(yard(s * (YARD_HALF - 0.3)), quarter, PAINT.rope, 0.018, 0.018, 5);
     f.ball(quarter, PAINT.iron, 0.07, 0.055, 0.07, 10);
   }

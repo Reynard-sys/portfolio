@@ -428,61 +428,6 @@ export function merryPaints(tracker: RenderTracker) {
   };
 }
 
-/** The Merry's main mast by itself, for a scene set on deck. Bow is +X, the mast stands at x = 0. */
-export function createMerryMast(tracker: RenderTracker, fit: MastFit) {
-  const tier = getDetailTier();
-  const group = new THREE.Group();
-  const rig = new THREE.Group();
-  rig.position.x = -mastX;
-  group.add(rig);
-  const f = new Fittings();
-  const shift = (p: THREE.Vector3) => p.add(V(mastX,0));
-  buildMast(f,{ foot:fit.foot, sheet:s=>shift(fit.sheet(s)), shroud:(i,s)=>shift(fit.shroud(i,s)) });
-  rig.add(new THREE.Mesh(tracker.trackGeo(f.bake()),merryPaints(tracker).wood));
-
-  const sailCols = tier === "high" ? 84 : tier === "medium" ? 56 : 42;
-  const sailRows = tier === "high" ? 24 : tier === "medium" ? 18 : 14;
-  const sail = new THREE.Mesh(tracker.trackGeo(patch(sailCols, sailRows, mainSail)),cloth(tracker,"main",true));
-  // Full sun on white cloth would pass the bloom threshold and fog the emblem
-  sail.material.color.setScalar(0.74);
-  rig.add(sail);
-
-  const cols = tier === "high" ? 24 : tier === "medium" ? 18 : 14;
-  const rows = tier === "high" ? 8 : tier === "medium" ? 6 : 5;
-  const flag = new THREE.Mesh(tracker.trackGeo(patch(cols,rows,flagPoint(0,10.74,1.98))),cloth(tracker,"flag"));
-  // Turned across the wind so the emblem can be read from the deck
-  flag.rotation.y = -1.05;
-  group.add(flag);
-
-  return {
-    group,
-    flag,
-    /** Fills the sail and flies the flag. */
-    update(time: number) {
-      sail.scale.x = 1 + 0.045*sin(time*0.9) + 0.02*sin(time*2.3+1);
-      sail.position.x = mastX*(1-sail.scale.x);
-      const phase = time * 4.4;
-      const w = 1.98;
-      const p = flag.geometry.attributes.position;
-      const stride = cols + 1;
-      for (let i = 0; i < p.count; i++) {
-        const u = (i % stride) / cols;
-        const v = Math.floor(i / stride) / rows;
-        const u2 = u * u;
-        const fx = -w * u * (1 - 0.14 * u2 * u2 * sin(v * PI));
-        const fy = 10.74 - w * (0.59 * v + 0.047 * sin(u * 6 - phase));
-        const fz = w * (0.058 * sin(u * PI * 2.2 - phase) - 0.22 * u);
-        p.setXYZ(i, fx, fy, fz);
-      }
-      p.needsUpdate = true;
-      flag.geometry.computeVertexNormals();
-    },
-    setNight(night: number) {
-      sail.material.emissiveIntensity = lerp(0.2,0.24,night);
-    },
-  };
-}
-
 /**
  * Going Merry, in the original East Blue configuration with the orchard.
  * `forestay: false` leaves out the line down to the bow, for a view from the foredeck.

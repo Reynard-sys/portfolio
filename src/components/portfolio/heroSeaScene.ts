@@ -73,7 +73,8 @@ export function mountHeroSea(
     camera,
     sky: sky.mesh,
     keyLight: key,
-    shadowRadius: 9.8,
+    // The ship rolls through her own shadow, which would come and go
+    shadowRadius: 0,
     bloom: 0.16,
     vignette: 0.16,
   });

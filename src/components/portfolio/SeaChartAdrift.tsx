@@ -306,6 +306,20 @@ export const SeaChartAdrift = memo(function SeaChartAdrift({
     r.draw?.();
   };
 
+  // Coming back from the full voyage: the splash of the landing throws up the Log Pose
+  useEffect(() => {
+    const pose = poseRef.current;
+    if (!pose) return;
+    const land = () => {
+      const r = sea.current;
+      r.kick = 1;
+      r.engine?.addSplash(r.lid.x, r.lid.y, 1.85);
+      r.draw?.();
+    };
+    pose.addEventListener("touchdown", land);
+    return () => pose.removeEventListener("touchdown", land);
+  }, []);
+
   const spin = () => {
     const r = sea.current;
     r.needle.spin();
@@ -327,7 +341,7 @@ export const SeaChartAdrift = memo(function SeaChartAdrift({
       <canvas ref={seaRef} aria-hidden="true" />
       <canvas ref={foamRef} aria-hidden="true" />
       <div className={s.layout}>
-        <button ref={poseRef} type="button" onClick={spin} aria-label="Spin the Log Pose needle" data-ready={ready || undefined} className={s.pose}>
+        <button ref={poseRef} type="button" onClick={spin} aria-label="Spin the Log Pose needle" data-ready={ready || undefined} data-landfall="" className={s.pose}>
           <span ref={hostRef} aria-hidden="true" />
         </button>
         <div className={s.words}>

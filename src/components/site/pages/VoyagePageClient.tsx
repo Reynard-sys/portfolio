@@ -23,6 +23,7 @@ export function VoyagePage() {
       {shown("gl-seachart") && <V6SeaChartSection
         sectionId="gl-seachart"
         isDark={isDark}
+        soundOn={soundOn}
         armamentOn={armamentOn}
         observationOn={observationOn}
         onHoverReadout={setHoverReadout}

@@ -67,7 +67,7 @@ export interface OceanFrameParams {
   pointerX: number;
   pointerY: number;
   pointerActive: boolean;
-  /** Thousand Sunny waterline position in stage CSS px (for night lantern glow & wake) */
+  /** Ship waterline position in stage CSS px (for night lantern glow & wake) */
   shipX: number;
   shipY: number;
   shipSpeedNorm: number;
@@ -504,7 +504,7 @@ void main() {
   }
   col = mix(col, shoalCol, clamp(shoalMask * 0.72, 0.0, 0.78));
 
-  // Soft underwater hull shadow beneath Thousand Sunny (refracts when ripples pass!)
+  // Soft underwater hull shadow beneath the ship (refracts when ripples pass!)
   vec2 sd = (px - (u_ship + vec2(10.0, 14.0))) / vec2(66.0, 26.0);
   float shipShadow = exp(-dot(sd, sd) * 1.35);
   col *= 1.0 - shipShadow * mix(0.26, 0.36, u_night);
@@ -584,7 +584,7 @@ void main() {
  * - Adds subtle open-sea swell crest shimmer & delicate sunlit foam filaments
  * - Computes Blinn-Phong speculars + slope lighting + twinkling cross-star glints
  * - Handles full Moonlit Night Ocean: broken moonlight reflection column,
- *   silver moonlight speculars, twinkling micro-glitter, and Thousand Sunny's
+ *   silver moonlight speculars, twinkling micro-glitter, and the ship's
  *   warm golden lantern light dancing on the surrounding ripples!
  */
 const OUT_FS = `#version 300 es
@@ -829,7 +829,7 @@ void main() {
     nc += vec3(0.90, 0.95, 1.0) * bstar * bt * step(0.952, hash(bc + 21.0)) * 0.82 * u_glint;
     nc += vec3(0.78, 0.88, 1.0) * gl * 0.52 * u_glint;
 
-    // Thousand Sunny's warm golden lantern glow dancing on the surrounding night ripples (like ref-pond-night.png!)
+    // The ship's warm golden lantern glow dancing on the surrounding night ripples (like ref-pond-night.png!)
     vec2 dShip = (px - u_ship) / (185.0 + u_shipSpeed * 38.0);
     float flicker = 0.93 + 0.07 * sin(animT * 3.1) + 0.04 * sin(animT * 7.4);
     float shipGlow = exp(-dot(dShip, dShip) * 0.72) * flicker;

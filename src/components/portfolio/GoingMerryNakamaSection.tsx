@@ -72,9 +72,9 @@ interface SectionProps {
 }
 
 /**
- * Sail With My Nakama: aboard the Going Merry on an open sea. Every friend has a
+ * Sail With My Nakama: aboard Reynard's fox ship on an open sea. Every friend has a
  * post in the crew, a flag of their own and a sail that shows their site. The sails
- * hang on lines from the Merry's yard, and the front one is lowered to the card.
+ * hang on lines from her yard, and the front one is lowered to the card.
  */
 export function GoingMerryNakamaSection(props: SectionProps) {
   const { nakama } = useContent();
@@ -396,6 +396,7 @@ function NakamaRing({ crew: CREW, sectionId = "gl-nakama", isDark, onHoverReadou
         sea.current = mountNakamaSea(host, {
           dark: dark.current,
           wide: view.current.width >= 960,
+          onPainted: wake,
           onLost: () => {
             loop.current.announcedReady = false;
             setReady(false);
