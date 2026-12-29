@@ -106,6 +106,13 @@ export function mountHeroSea(
     : host.parentElement?.querySelector<HTMLElement>(
         "[data-hero-intro-card], .manga-panel-skew"
       );
+  // Where the card comes to rest: its entrance is a transform, which a client rect
+  // would catch halfway and a ResizeObserver never reports
+  const restingBottom = (el: HTMLElement) => {
+    let y = el.offsetHeight;
+    for (let at: HTMLElement | null = el; at; at = at.offsetParent as HTMLElement | null) y += at.offsetTop;
+    return y;
+  };
   const layout = () => {
     winW = window.innerWidth || 1;
     const w = Math.max(1, host.clientWidth);
@@ -114,7 +121,7 @@ export function mountHeroSea(
     const rawClearance = isFooter
       ? h * (desktop ? 0.88 : 0.92)
       : desktop && panel
-        ? host.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom
+        ? restingBottom(host) - restingBottom(panel)
         : 310;
     const clearance = Math.max(200, rawClearance);
     if (w === lastW && h === lastH && Math.abs(clearance - lastClearance) < 0.5) {
@@ -130,7 +137,7 @@ export function mountHeroSea(
         : 60;
     const ppu = Math.max(
       16,
-      Math.min(isFooter ? 52 : 52, (clearance - waterline) / (isFooter ? 8.8 : 8.5), w / 11.5)
+      Math.min(isFooter ? 52 : 52, (clearance - waterline) / (isFooter ? 11.2 : 8), w / 13)
     );
     const shipX = isFooter
       ? w >= 1024
@@ -179,6 +186,7 @@ export function mountHeroSea(
     float.rotation.z = wave.roll * 0.55;
     float.rotation.x = wave.pitch * 0.55 + 0.02;
     ship.setNight(dark);
+    ship.update(elapsed);
 
     sway += (pointer - sway) * (1 - Math.exp(-2.5 * dt));
     camera.position.x = sway * 1.3;

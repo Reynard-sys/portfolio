@@ -61,6 +61,10 @@ export function facing(geo: THREE.BufferGeometry, out: (p: THREE.Vector3) => THR
 export class Fittings {
   private parts: { geo: THREE.BufferGeometry; tint: number }[] = [];
 
+  get empty() {
+    return this.parts.length === 0;
+  }
+
   add(g: THREE.BufferGeometry, tint: number) {
     const c = new THREE.Color(tint);
     const colors = new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3);

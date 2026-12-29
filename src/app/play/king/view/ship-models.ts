@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { FoeKind, ShipId } from "../sim/types";
 import { CELL } from "./ship-atlas";
 import { Kit, V, wave, cos, sin, PI } from "./ship-kit";
+import { addReynard } from "./ship-reynard";
 import { addSunny } from "./ship-sunny";
 import { addMerry, type MerryParts } from "./ship-merry";
 
@@ -272,36 +273,6 @@ function admiral(kit: Kit) {
   kit.flag(-0.75, 7.6, 2.1, 1, CELL.admiral).rod(V(-0.75, 6.6), V(-0.75, 7.7), 0.07, gold, { line: 0.6 });
 }
 
-function reynard(kit: Kit) {
-  const crimson = 0xb3152b, black = 0x231a2e, fur = 0xe5592b, bone = 0xfff1dc;
-  kit.hull({ beam: 1.6, sheer: (t) => wave(t, 2.2, 1.15, 1.75), transom: 0.82, shoulder: 0.5, rake: 1.4, bands: [[0.46, 0x15101d], [0.6, crimson], [0.7, gold], [1, black]], deck: 0x8a5233, rail: crimson }, 18);
-  kit.ports(0.26, 0.72, 7, 0.74, 0.16, crimson, gold);
-  const low = kit.castle(0, 0.28, 1.0, crimson, 0x8a5233, gold);
-  kit.box(-4.05, low + 0.5, 0, 1.3, 1, 2.0, black).box(-4.05, low + 1.05, 0, 1.6, 0.18, 2.3, gold);
-  for (const z of [-0.6, 0, 0.6]) kit.box(-3.38, low + 0.5, z, 0.06, 0.5, 0.34, 0xffb52e, { heat: 2, line: 0 });
-  for (const s of [-1, 1]) kit.lantern(V(-4.95, low + 1.7, s * 0.95), 0.32, 0xff9a2a);
-  kit.lantern(V(-4.95, low + 2.2, 0), 0.4, 0xffc53d);
-  // Fox prow: long muzzle, white cheeks and two tall ears that read from above
-  kit.tube([V(3.4, 1.2), V(4.3, 1.7), V(4.7, 2.5)], 0.75, fur, {}, 6, 0.9);
-  kit.ball(V(4.8, 2.75), [0.95, 0.72, 0.92], fur, {}, 10);
-  kit.add(new THREE.ConeGeometry(0.62, 2.1, 7).rotateZ(-PI / 2 - 0.12).scale(1, 0.75, 1).translate(6.1, 2.4 - 0.45, 0).translate(0, 0.55, 0), fur, { heat: 0.4 });
-  kit.ball(V(7.05, 2.5), 0.2, black, { line: 0.6 }, 7);
-  for (const s of [-1, 1]) {
-    kit.add(new THREE.ConeGeometry(0.42, 1.6, 4).rotateX(s * 0.35).rotateZ(0.5).translate(4.2, 3.75, s * 0.62), fur);
-    kit.add(new THREE.ConeGeometry(0.22, 1.0, 4).rotateX(s * 0.35).rotateZ(0.5).translate(4.36, 3.68, s * 0.64), black, { line: 0 });
-    kit.add(new THREE.ConeGeometry(0.45, 1.5, 5).rotateX(s * 1.9).rotateY(s * 0.6).translate(4.6, 2.35, s * 1.0), bone);
-    kit.ball(V(5.45, 3.02, s * 0.5), [0.22, 0.14, 0.14], 0xffd84a, { heat: 2, line: 0.5 }, 7);
-    // Brush of a tail curling up each quarter
-    kit.tube([V(-4.6, 1.3, s * 1.45), V(-5.6, 1.7, s * 1.9), V(-6.3, 2.8, s * 1.6)], 0.42, fur, {}, 8, 0.75);
-    kit.ball(V(-6.35, 3.0, s * 1.55), [0.36, 0.5, 0.36], bone, {}, 8);
-  }
-  for (const [x, h, w] of [[1.7, 5.7, 2.0], [-0.7, 6.6, 2.4], [-2.85, 5.9, 1.75]]) {
-    kit.mast(x, 0.8, h + 0.8, 0x3a2430, 0.17).nest(x, h + 0.12, crimson);
-    kit.sail(x, h, 2.75, w, CELL.fox, { rag: 0.9, yard: 0x3a2430 });
-  }
-  kit.flag(-0.7, 8.4, 2.4, 1.15, CELL.foxFlag, 0xffffff, 0.45).rod(V(-0.7, 7.2), V(-0.7, 8.5), 0.08, black, { line: 0.6 });
-}
-
 function trader(kit: Kit) {
   kit.hull({ beam: 1.75, sheer: (t) => wave(t, 1.7, 0.95, 1.6), transom: 0.86, shoulder: 0.55, blunt: 2.8, rake: 0.8, bands: [[0.5, 0x5c2f1c], [0.8, 0xa65a2a], [1, 0x7c3f1f]], deck: plank, rail: 0xf3c26b });
   const top = kit.castle(0, 0.2, 0.7, 0xa65a2a, plank, 0xf3c26b);
@@ -318,8 +289,8 @@ function trader(kit: Kit) {
 }
 
 const makers: Record<Exclude<ShipKind, "merry">, (kit: Kit) => void> = {
-  sunny: addSunny,
-  cutter, brig, mortar, rammer, powder, warship, seaking, turret, axehand, gatekeeper, admiral, reynard, trader,
+  sunny: addSunny, reynard: addReynard,
+  cutter, brig, mortar, rammer, powder, warship, seaking, turret, axehand, gatekeeper, admiral, trader,
 };
 
 export function shipGeometry(kind: ShipKind, merry: MerryParts) {

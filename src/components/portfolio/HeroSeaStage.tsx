@@ -4,8 +4,6 @@ import { calm } from "@/lib/calm";
 import { useEffect, useRef, useState } from "react";
 import { curtained, onCurtain, useStage } from "@/lib/stages";
 
-const NOOP = () => {};
-
 /**
  * Hero / footer backdrop: Captain Reynard's customized Fox Ship under sail on
  * a live Grand Line sea.
@@ -13,38 +11,16 @@ const NOOP = () => {};
 export function HeroSeaStage({
   isDark,
   framing = "hero",
-  lazy = false,
 }: {
   isDark: boolean;
   framing?: "hero" | "footer";
-  lazy?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const isDarkRef = useRef(isDark);
   const wakeRef = useRef<(() => void) | null>(null);
-  const stage = useStage(hostRef, !lazy);
-  const [lazyNear, setLazyNear] = useState(false);
+  // The footer is reached at full scroll speed, so a weak device starts on it from further away
+  const { near, settled } = useStage(hostRef, framing === "footer" ? "2400px 0px" : undefined);
   const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    if (!lazy) return;
-    const host = hostRef.current;
-    if (!host) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setLazyNear(true);
-          io.disconnect();
-        }
-      },
-      { rootMargin: "900px 0px" }
-    );
-    io.observe(host);
-    return () => io.disconnect();
-  }, [lazy]);
-
-  const near = lazy ? lazyNear : stage.near;
-  const settled = lazy ? NOOP : stage.settled;
 
   useEffect(() => {
     isDarkRef.current = isDark;
@@ -83,7 +59,7 @@ export function HeroSeaStage({
       stop?.();
       setReady(false);
     };
-  }, [framing, lazy, near, settled]);
+  }, [framing, near, settled]);
 
   return (
     <div

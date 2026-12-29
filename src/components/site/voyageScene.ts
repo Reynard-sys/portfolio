@@ -11,7 +11,7 @@ const { lerp, clamp, damp, smoothstep, degToRad } = THREE.MathUtils;
 
 /* ============================================================================
    THE VOYAGE
-   First person on the Going Merry's foredeck: the back of her ram's head dead
+   First person on Reynard's foredeck: the back of the fox's head dead
    ahead and the next island growing over the bow. It opens on a long lens,
    carrying on the Log Pose's zoom, then pulls back as she climbs a big swell,
    tips over the crest and surges down the other side.
@@ -21,7 +21,7 @@ const { lerp, clamp, damp, smoothstep, degToRad } = THREE.MathUtils;
 const REVEAL = 1.05;
 
 /** Where the reader stands: on the foredeck, just ahead of the mainsail. */
-const EYE = V(0, 4.45, -1.3);
+const EYE = V(0, 5.2, -0.95);
 /** Height of the rollers, and how closely they follow each other. */
 const SWELL = 1.15;
 const SWELL_K = 0.23;
@@ -104,7 +104,7 @@ export function mountVoyage(host: HTMLElement, opts: { isDark: () => boolean; on
 
   const float = new THREE.Group();
   scene.add(float);
-  const ship = createReynardFoxShip(tracker, { forestay: false, deckView: true });
+  const ship = createReynardFoxShip(tracker, { deckView: true });
   // Bow toward the horizon
   ship.group.rotation.y = Math.PI / 2;
   // It hangs right behind the reader, who would only ever stand in its shadow
@@ -236,6 +236,7 @@ export function mountVoyage(host: HTMLElement, opts: { isDark: () => boolean; on
     hemi.intensity = lerp(1.02, 0.95, dark);
     rim.color.copy(atmosphere.sunColor);
     ship.setNight(dark);
+    ship.update(time * 2);
 
     // Slow up the face of each wave, then she runs down its back
     const phase = ((time - CREST) / WAVE) * Math.PI * 2;
@@ -285,7 +286,7 @@ export function mountVoyage(host: HTMLElement, opts: { isDark: () => boolean; on
     at.y += Math.cos(phase - 0.5) * 0.07;
     at.applyMatrix4(float.matrixWorld);
     camera.position.copy(at);
-    // Over the ram's head while the lens is long, then down to the bow
+    // Over the fox's head while the lens is long, then down to the bow
     at.set(0, lerp(4.55, 1.35, back) + dash * 3, -14);
     camera.lookAt(at);
     // Eyes stay on the island while the deck tips under them

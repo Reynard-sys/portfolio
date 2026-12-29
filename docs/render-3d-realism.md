@@ -31,6 +31,10 @@ How the portfolio's 3D works, why it looks the way it does, and what to follow w
 | `src/lib/render3d/atmosphere.ts` | Sky dome, ocean and their colour moods |
 | `src/lib/render3d/shapes.ts` | Cliffs and clouds |
 | `src/lib/render3d/goingMerry.ts` | The Going Merry |
+| `src/lib/render3d/reynardShip.ts` | Reynard's fox ship, for the hero, the footer and the page crossing (`deckView`): puts the parts below together. `king/view/ship-reynard.ts` builds the boss ship of King of the Seas from the same parts |
+| `src/lib/render3d/foxLines.ts` | The fox ship's paint, hull lines and deck heights, which every part measures from |
+| `src/lib/render3d/foxHull.ts`, `foxCabin.ts`, `foxRig.ts`, `foxFigure.ts` | Her hull and decks, cabin, mast and sail, and the fox with its tails |
+| `src/lib/render3d/sculpt.ts` | Carves the fox: blends soft shapes into one skin and cuts the markings into it |
 | `src/lib/render3d/wano.ts` | Wano scenery: torii, pagodas, cherry trees, Fuji, Onigashima, lanterns, petals |
 | `src/components/portfolio/WanoArcadeStage.tsx`, `wanoArcadeScene.ts` | Loads the arcade scene, and the scene itself: poster ring, camera, touch |
 | `src/components/portfolio/HeroSeaStage.tsx` | Loads and unloads the hero scene |

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { foxCloth } from "@/lib/render3d/reynardShip";
 
 /** Sail and flag paint for the whole fleet, one sheet of 4 x 4 cells so all ships share a texture. */
 export const CELL = {
@@ -42,18 +43,6 @@ function anchor(c: Ctx, color: string, s = 1) {
   c.restore();
 }
 
-function foxSkull(c: Ctx, bone: string, dark: string) {
-  c.lineJoin = "round";
-  c.strokeStyle = bone;
-  c.lineWidth = 26;
-  c.lineCap = "round";
-  c.stroke(new Path2D("M-170 150L170 -20M170 150L-170 -20"));
-  shape(c, "M-150 -170L-52 -96C-20 -108 20 -108 52 -96L150 -170C158 -84 142 -30 112 6C104 56 52 96 26 162C14 180 -14 180 -26 162C-52 96 -104 56 -112 6C-142 -30 -158 -84 -150 -170Z", bone);
-  shape(c, "M-128 -128L-72 -82L-112 -42ZM128 -128L72 -82L112 -42Z", dark);
-  shape(c, "M-92 -20L-26 24C-40 56 -84 40 -92 -20ZM92 -20L26 24C40 56 84 40 92 -20Z", dark);
-  shape(c, "M-18 124H18L0 150Z", dark);
-}
-
 export function createAtlas(quality: "high" | "medium" | "low", painted: Partial<Record<Cell, CanvasImageSource>>) {
   const size = quality === "high" ? 2048 : 1024;
   const canvas = document.createElement("canvas");
@@ -76,8 +65,6 @@ export function createAtlas(quality: "high" | "medium" | "low", painted: Partial
   draw(CELL.navyAnchor, (c) => { fill(c, cloth); seams(c, "#d5dbe8"); c.fillStyle = navy; c.fillRect(-256, 206, 512, 50); anchor(c, navy, 1.12); });
   draw(CELL.navyStripe, (c) => { fill(c, cloth); c.fillStyle = navy; for (const x of [-256, -51, 154]) c.fillRect(x, -256, 102, 512); });
   draw(CELL.navyFlag, (c) => { fill(c, navy); anchor(c, cloth, 1.1); });
-  draw(CELL.fox, (c) => { fill(c, "#c4172c"); seams(c, "#8e0f27", 6); foxSkull(c, "#fff1dc", "#2a0d1c"); });
-  draw(CELL.foxFlag, (c) => { fill(c, "#1d1424"); foxSkull(c, "#fff1dc", "#c4172c"); });
   draw(CELL.trader, (c) => { fill(c, "#f08a24"); c.fillStyle = "#a94a14"; for (let y = -256; y < 256; y += 86) c.fillRect(-256, y, 512, 20); });
   draw(CELL.admiral, (c) => { fill(c, "#fffaf0"); c.fillStyle = "#e9a820"; c.fillRect(-256, -256, 512, 44); c.fillRect(-256, 200, 512, 56); anchor(c, "#d8371c", 1.12); });
   draw(CELL.gate, (c) => {
@@ -96,6 +83,13 @@ export function createAtlas(quality: "high" | "medium" | "low", painted: Partial
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
+  // Reynard's own colours. His emblem is an image, so the cloth flies plain until it has loaded.
+  const hoist = () => {
+    draw(CELL.fox, (c) => c.drawImage(foxCloth("sail", cell, hoist), -256, -256, 512, 512));
+    draw(CELL.foxFlag, (c) => c.drawImage(foxCloth("flag", cell), -256, -256, 512, 512));
+    map.needsUpdate = true;
+  };
+  hoist();
   return map;
 }
 
