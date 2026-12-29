@@ -9,7 +9,7 @@ import { Button, StatusMark, fieldClass } from "~/ui/bits";
 import { Title } from "~/ui/Shell";
 
 const EMPTY: Record<string, { title: string; note: string; add: string }> = {
-  goals: { title: "No bounties posted yet", note: "Visitors see the empty board until you post your first goal.", add: "Post a goal" },
+  goals: { title: "No goals written yet", note: "Visitors see one unlit lantern waiting at the pier until you publish your first goal.", add: "Add a goal" },
 };
 /** Fixed parts are always listed, whether or not Rey has changed them. */
 const rowsOf = (s: State, section: (typeof SECTIONS)[number]): Entry[] =>

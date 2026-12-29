@@ -7,7 +7,7 @@ export type Place = "site" | "modal";
 
 type Kind =
   | "text" | "long" | "url" | "email" | "when" | "lines" | "tags" | "choice" | "suggest" | "switch" | "color" | "number"
-  | "logo" | "picture" | "pictures" | "file" | "island" | "own" | "project" | "goal" | "flag" | "blocks";
+  | "logo" | "picture" | "pictures" | "file" | "island" | "own" | "project" | "goal" | "event" | "flag" | "blocks";
 export interface Field {
   key: string;
   label: string;
@@ -15,6 +15,8 @@ export interface Field {
   at: Place | "both";
   note?: string;
   options?: readonly string[];
+  labels?: Record<string, string>;
+  max?: number;
   /** Shown only while this is true of the item. */
   when?: (item: Attributes) => boolean;
 }
@@ -46,7 +48,7 @@ export const EVENTS: SectionInfo = { id: "events", name: "Voyage", one: "event",
 
 /** The parts that always exist. Fixed ids, so two devices never make two of one. */
 export const PARTS: Record<string, { key: WordingKey; name: string; note: string }> = {
-  "5ec71000-0000-4000-8000-000000000001": { key: "hero", name: "Hero", note: "Headline and intro" },
+  "5ec71000-0000-4000-8000-000000000001": { key: "hero", name: "Hero", note: "Intro and portraits" },
   "5ec71000-0000-4000-8000-000000000002": { key: "contact", name: "Contact", note: "Heading and invitation" },
   "5ec71000-0000-4000-8000-000000000003": { key: "details", name: "Your details", note: "Availability, email and links, also in the footer" },
   "5ec71000-0000-4000-8000-000000000004": { key: "projects", name: "Projects", note: "Section title, or hide it" },
@@ -61,6 +63,8 @@ export const PARTS: Record<string, { key: WordingKey; name: string; note: string
 
 export const ended = (item: Attributes) => Date.parse(text(item.endsAt)) <= Date.now();
 const upcoming = (item: Attributes) => !ended(item);
+const EVENT_TYPES = ["Hackathon", "Tech Conference", "Dev Jam", "Workshop"] as const;
+const GOAL_COLORS = ["#27518c", "#d97706", "#0d9488", "#b4232a", "#2563eb", "#be185d"] as const;
 
 /** Matches what each card and modal shows on the portfolio today, in the same order. */
 const FORMS: Partial<Record<ItemKind, Form>> = {
@@ -93,7 +97,7 @@ const FORMS: Partial<Record<ItemKind, Form>> = {
     site: "Stone",
     modal: "Details",
     fields: [
-      { key: "type", label: "Type", kind: "suggest", options: ["Hackathon", "Tech Conference", "Dev Jam", "Workshop"], at: "modal" },
+      { key: "type", label: "Type", kind: "suggest", options: EVENT_TYPES, at: "modal" },
       { key: "title", label: "Title", kind: "text", at: "both" },
       { key: "placement", label: "Result", kind: "text", at: "both" },
       { key: "dateLabel", label: "Date", kind: "text", at: "both" },
@@ -104,13 +108,14 @@ const FORMS: Partial<Record<ItemKind, Form>> = {
       { key: "takeaways", label: "Key takeaways", kind: "lines", at: "modal" },
       { key: "stack", label: "Tech stack", kind: "tags", note: "The stone shows the first four", at: "site" },
       { key: "projectId", label: "Linked project", kind: "project", note: "Add the project first, then pick it here. It shows once the project is live", at: "site" },
+      { key: "eventIds", label: "Voyage event", kind: "event", note: "So the same event is not shown twice", at: "site" },
     ],
   },
   certificate: {
     site: "Warrant",
     modal: "Opened warrant",
     fields: [
-      { key: "type", label: "Type", kind: "choice", options: ["Learning Cert", "Hackathon Cert", "Recognition"], note: "Sets the label and wax seal", at: "both" },
+      { key: "type", label: "Type", kind: "choice", options: ["Learning Cert", "Hackathon Cert", "Recognition"], note: "Sets the label and wax seal. An issuer containing the word Accredited gets its own gold seal", at: "both" },
       { key: "dateLabel", label: "Date", kind: "text", at: "both" },
       { key: "title", label: "Title", kind: "text", at: "both" },
       { key: "issuer", label: "Issued by", kind: "text", at: "both" },
@@ -127,6 +132,7 @@ const FORMS: Partial<Record<ItemKind, Form>> = {
       { key: "title", label: "Title", kind: "text", at: "both" },
       { key: "startsAt", label: "Starts", kind: "when", at: "both" },
       { key: "endsAt", label: "Ends", kind: "when", at: "both" },
+      { key: "attendance", label: "Did you go?", kind: "choice", options: ["attended", "missed"], labels: { attended: "Attended", missed: "Missed" }, note: "Only attended events stay on the site", at: "site", when: ended },
       { key: "city", label: "City", kind: "text", note: "All visitors see of the place until the event ends", at: "both" },
       { key: "venue", label: "Venue", kind: "text", at: "both" },
       { key: "showVenue", label: "Show the venue now", kind: "switch", note: "Otherwise the venue and Luma link appear after the event ends", at: "both", when: upcoming },
@@ -136,6 +142,7 @@ const FORMS: Partial<Record<ItemKind, Form>> = {
       { key: "meetingUrl", label: "Meeting link", kind: "url", note: "Only for you. Never shown on the site", at: "modal", when: upcoming },
       { key: "overview", label: "About the event", kind: "long", at: "modal", when: upcoming },
       { key: "agenda", label: "Schedule", kind: "lines", note: "Start each line with a time, like 6:30 PM · Check-in", at: "modal", when: upcoming },
+      { key: "type", label: "Type", kind: "suggest", options: EVENT_TYPES, note: "Labels the stone in Hackathons and events", at: "modal", when: ended },
       { key: "summary", label: "Your summary", kind: "long", at: "modal", when: ended },
       { key: "highlight", label: "Highlight", kind: "text", at: "modal", when: ended },
       { key: "takeaways", label: "Key takeaways", kind: "lines", at: "modal", when: ended },
@@ -143,15 +150,15 @@ const FORMS: Partial<Record<ItemKind, Form>> = {
     ],
   },
   goal: {
-    site: "Wanted scroll",
-    modal: "Raise the bounty",
-    modalNote: "Visitors leave tips here, so it reuses the scroll's title, category and bounty.",
+    site: "Lantern",
+    modal: "Suggest a tip",
+    modalNote: "Visitors leave tips here, so it reuses everything from the lantern.",
     fields: [
       { key: "category", label: "Category", kind: "choice", options: ["Certification", "Build", "Community", "Study"], at: "both" },
-      { key: "accent", label: "Color", kind: "color", at: "both" },
+      { key: "accent", label: "Color", kind: "color", options: GOAL_COLORS, at: "both" },
       { key: "title", label: "Title", kind: "text", at: "both" },
       { key: "bountyM", label: "Bounty in millions", kind: "number", at: "both" },
-      { key: "why", label: "Why it matters", kind: "long", at: "site" },
+      { key: "why", label: "Why it matters", kind: "long", at: "both" },
     ],
   },
   nakama: {
@@ -189,7 +196,7 @@ const titled = (note?: string, intro = true): Form => ({
 });
 const SECTION_FORMS: Record<WordingKey, Form> = {
   projects: titled(),
-  logbook: titled("Phones show only the title"),
+  logbook: titled("Shown on desktop only"),
   hackathons: titled(),
   certificates: titled("{count} becomes the number of certificates"),
   voyage: titled(undefined, false),
@@ -199,8 +206,6 @@ const SECTION_FORMS: Record<WordingKey, Form> = {
   hero: {
     site: "Hero",
     fields: [
-      { key: "headline", label: "Headline", kind: "text", at: "site" },
-      { key: "highlight", label: "Highlighted words", kind: "text", note: "Words from the headline, separated by commas", at: "site" },
       { key: "name", label: "Name", kind: "text", note: "Follows “I'm”", at: "site" },
       { key: "intro", label: "Intro", kind: "long", note: "Continues the sentence after your name", at: "site" },
       { ...portrait("portrait", "Portrait"), note: "Square. Without your own pictures, the current ones stay. Use the same pose for each set, since they change on the spot" },
@@ -267,11 +272,11 @@ export function blank(kind: ItemKind, id: string): Attributes {
         category: "Full-Stack", ownership: "Author", featured: false, stack: [], icon: "sunny", logo: null, pictures: [], repoUrl: "", liveUrl: "",
       };
     case "hackathon":
-      return { title: "", type: "Hackathon", dateLabel: "", location: "", placement: "", summary: "", detail: "", takeaways: [], stack: [], icon: "logpose", featured: false, projectId: null, pictures: [] };
+      return { title: "", type: "Hackathon", dateLabel: "", location: "", placement: "", summary: "", detail: "", takeaways: [], stack: [], icon: "logpose", featured: false, projectId: null, eventIds: [], pictures: [] };
     case "certificate":
       return { title: "", issuer: "", dateLabel: "", type: "Learning Cert", note: "", skills: [], icon: "poneglyph", file: null };
     case "goal":
-      return { title: "", category: "Build", why: "", bountyM: 100, accent: "#6d28d9", claimed: false };
+      return { title: "", category: "Build", why: "", bountyM: 100, accent: "#27518c", claimed: false };
     case "nakama":
       return { name: "", handle: "", crewRole: "", title: "", description: "", siteUrl: "", githubUrl: "", location: "", stack: [], flag: "goggles", accent: "#6d28d9", screenshot: null };
     case "logbook_page":
