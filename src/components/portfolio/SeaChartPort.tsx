@@ -11,6 +11,17 @@ export const islandImage = (port: Port, isDark: boolean) =>
 
 const DRUMS = ["drum-sync", "drum-sync-delay-1", "drum-sync-delay-2"];
 
+/** Degrees round the day, with north in red. */
+const CompassCard = () => (
+  <svg viewBox="-50 -50 100 100" fill="none" stroke="currentColor" aria-hidden="true">
+    <circle r="47" strokeWidth="1.5" />
+    <circle r="44" strokeWidth="6" strokeDasharray="1.2 6.48" />
+    <circle r="40" strokeWidth="1" />
+    <path d="M47 0l7-3.5v7ZM-47 0l-7-3.5v7ZM0 47l-3.5 7h7Z" fill="currentColor" stroke="none" />
+    <path d="M0-41l-6.5-17h13Z" fill="#b83522" stroke="none" />
+  </svg>
+);
+
 export const SeaChartPort = memo(function SeaChartPort({
   port,
   past,
@@ -86,8 +97,10 @@ export const SeaChartPort = memo(function SeaChartPort({
           className={`manga-panel rubber-card gear-reactive-frame ${DRUMS[port.index % 3]} ${styles.card} ${haki}`}
         >
           <ArmamentShineOverlay active={armamentOn} />
+          <span aria-hidden="true" className={styles.neatline} />
           <div className={styles.cardBody}>
             <p className={styles.date}>
+              <CompassCard />
               <span>{port.month}</span>
               <strong>{port.day}</strong>
             </p>

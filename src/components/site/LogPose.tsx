@@ -4,6 +4,7 @@ import { calm } from "@/lib/calm";
 import { useStage } from "@/lib/stages";
 import { prepareVoyage } from "./SeaCrossing";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { usePagePath } from "./usePagePath";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import s from "./LogPose.module.css";
@@ -26,6 +27,7 @@ export function LogPose() {
   const { isDark, setSail, setHoverReadout } = useSite();
   const ports = useMemo(() => nextPorts(pathname), [pathname]);
   const home = pathname === "/";
+  const router = useRouter();
 
   const [index, setIndex] = useState(1);
   const [live, setLive] = useState(false);
@@ -89,7 +91,20 @@ export function LogPose() {
     if (live) prepareVoyage();
   }, [live]);
 
-  const depart = (event: MouseEvent<HTMLAnchorElement>, i: number, to = ports[i].href) => {
+  const sail = (i: number) => {
+    if (leaving) return;
+    window.clearTimeout(settle.current);
+    setLeaving(true);
+    setIndex(i);
+    if (!live || !scene.current) {
+      setSail(ports[i]);
+      return;
+    }
+    scene.current.launch(i);
+    window.setTimeout(() => setSail(ports[i]), LEAP_MS);
+  };
+
+  const depart = (event: MouseEvent<HTMLAnchorElement>, i: number) => {
     if (swallow.current) {
       swallow.current = false;
       event.preventDefault();
@@ -98,16 +113,15 @@ export function LogPose() {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     event.preventDefault();
-    if (leaving) return;
-    window.clearTimeout(settle.current);
-    setLeaving(true);
-    setIndex(i);
-    if (!live || !scene.current) {
-      setSail(ports[i], to);
-      return;
-    }
-    scene.current.launch(i);
-    window.setTimeout(() => setSail(ports[i], to), LEAP_MS);
+    sail(i);
+  };
+
+  /** The first press turns the needle, a press on the one already picked sets sail. */
+  const press = (i: number) => {
+    if (swallow.current) return;
+    if (i !== index) steer(i);
+    else if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) router.push(ports[i].href);
+    else sail(i);
   };
 
   const onDown = (e: PointerEvent) => {
@@ -199,14 +213,11 @@ export function LogPose() {
             key={port.href}
             ref={(el) => { dialEls.current[i] = el; }}
             type="button"
-            aria-pressed={i === index}
-            aria-label={`Turn to ${port.label}`}
-            onClick={() => {
-              if (swallow.current) return;
-              steer(i);
-            }}
+            aria-current={i === index || undefined}
+            aria-label={i === index ? `Sail to ${port.label}` : `Turn to ${port.label}`}
+            onClick={() => press(i)}
           >
-            <span aria-hidden="true">{port.label}</span>
+            <span aria-hidden="true">{i === index ? `Sail to ${port.label}` : port.label}</span>
           </button>
         ))}
       </div>

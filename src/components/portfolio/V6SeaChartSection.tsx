@@ -7,7 +7,7 @@ import { useContent } from "@/lib/content/ContentProvider";
 import { CoupDeBurst, prepareCoupDeBurst } from "./CoupDeBurst";
 import { voyagePorts } from "./voyagePorts";
 import { voyageSample } from "./voyageSample";
-import { fireArmamentClang, fireGear5Pop } from "./sakugaHelpers";
+import { fireGear5Pop } from "./sakugaHelpers";
 import { OceanWaterEngine, type OceanIslandAnchor } from "./oceanWaterEngine";
 import { AbyssalShadowsController } from "./oceanAbyssalShadows";
 import { burstAt, drawSurface, splashAt, trailTo, type WaterDroplet, type WaterRipple } from "./seaChartRipples";
@@ -193,6 +193,8 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
   const chartRef = useRef<Chart>(EMPTY);
   const portsRef = useRef(ports);
   const [openId, setOpen] = useState<string | null>(null);
+  /** The open port's island, as it stands on the chart. */
+  const [island, setIsland] = useState<Element | null>(null);
   const open = ports.find(port => port.id === openId) ?? null;
   const sunnyRef = useRef<HTMLSpanElement>(null);
   const [position, setHud] = useState(() => voyageHud(ship.progress, ports, full));
@@ -787,12 +789,10 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
 
   const handleOpen = useCallback(
     (port: Port, card: Element) => {
-      const past = isPast(port, now);
-      if (armamentOn) fireArmamentClang(card, past ? "LOGBOOK!!" : "NEXT PORT!!");
-      else fireGear5Pop(card, { sfxText: past ? "LOGBOOK!!" : "NEXT PORT!!", withBurst: true });
+      setIsland([...(card.closest("[data-island]")?.querySelectorAll("img") ?? [])].at(-1) ?? null);
       setOpen(port.id);
     },
-    [armamentOn, now]
+    []
   );
 
   const handleBurst = useCallback((el: Element) => {
@@ -917,14 +917,16 @@ const SeaChartVoyage = memo(function SeaChartVoyage({
         </div>
       </div>
 
-      <SeaChartDialog
+      {open && <SeaChartDialog
+        key={open.id}
         port={open}
+        from={island}
         today={now}
         isDark={isDark}
         onClose={handleCloseDialog}
-        docked={open !== null && open.index === hud.docked}
+        docked={open.index === hud.docked}
         onSail={handleSail}
-      />
+      />}
     </section>
   );
 });

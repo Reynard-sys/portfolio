@@ -126,7 +126,7 @@ export function fireGear2SoruWarp(goingDown: boolean) {
 
     // Split-second crimson-pink afterimage flash
     if (t < 0.32) {
-      ctx.fillStyle = `rgba(225, 29, 72, ${(0.18 * (1 - t / 0.32)).toFixed(3)})`;
+      ctx.fillStyle = `rgba(217, 71, 43, ${(0.18 * (1 - t / 0.32)).toFixed(3)})`;
       ctx.fillRect(0, 0, w, h);
     }
 
@@ -142,7 +142,7 @@ export function fireGear2SoruWarp(goingDown: boolean) {
       ctx.beginPath();
       ctx.moveTo(x, yStart);
       ctx.lineTo(x, yStart + (goingDown ? len : -len));
-      ctx.strokeStyle = i % 3 === 0 ? "#FDA4AF" : "#E11D48";
+      ctx.strokeStyle = i % 3 === 0 ? "#FFB08C" : "#D9472B";
       ctx.lineWidth = (i % 2 === 0 ? 4.5 : 2) * scale;
       ctx.lineCap = "round";
       ctx.stroke();
@@ -208,7 +208,7 @@ export function scrollToSection(targetId: string, gearMode: GearLevel = 0) {
         window.innerWidth - 130,
         window.innerHeight * 0.42,
         "JET PISTOL!!",
-        { color: "#FDA4AF", shadow: "#BE123C", size: "md" }
+        { color: "#FFB08C", shadow: "#A8321A", size: "md" }
       );
       window.setTimeout(() => {
         delete document.documentElement.dataset.jetDash;

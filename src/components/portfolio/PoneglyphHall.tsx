@@ -30,6 +30,7 @@ import {
 import { createHallScene, stoneAt, type HallScene, type Rider } from "./poneglyphHallScene";
 import { headerEdge, reducedMotion, surface } from "./pageSurface";
 import { playEarth, playGrind, playRead, playThud } from "./poneglyphAudio";
+import { lockScroll } from "./useModal";
 import s from "./PoneglyphHall.module.css";
 
 /** Height of the ground between page and hall, in screens. Matches `.earth`. */
@@ -329,10 +330,8 @@ export function PoneglyphHall({
     const section = sectionRef.current;
     if (!dialog || !section) return;
     const L = live.current;
-    const root = document.documentElement;
-    const overflow = root.style.overflow;
+    const unlock = lockScroll();
     let gone = false;
-    root.style.overflow = "hidden";
     section.dataset.calling = "";
     dialog.showModal();
     dialog.focus({ preventScroll: true });
@@ -401,7 +400,7 @@ export function PoneglyphHall({
       surface().forEach((el) => (el.style.transform = ""));
       delete section.dataset.sunk;
       delete section.dataset.calling;
-      root.style.overflow = overflow;
+      unlock();
       dialog.close();
     };
     // The hall is opened once per visit.
@@ -645,7 +644,7 @@ export function PoneglyphHall({
                     key={i < count ? events[i].id : "uncarved"}
                     data-plate={i}
                     inert={phase !== "open" || (i < count ? !here.includes(i) : row !== layout.rows)}
-                    className={i < count ? s.plate : `${s.plate} ${s.blank}`}
+                    className={`op-heat-stone ${s.plate} ${i < count ? "" : s.blank}`}
                     data-armament={armamentOn || undefined}
                     style={{ width: plate.w * layout.stone.w, height: plate.h * layout.stone.w }}
                   >

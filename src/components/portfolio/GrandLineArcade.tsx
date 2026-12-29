@@ -13,7 +13,7 @@ const COUNT = ARCADE_GAMES.length;
 const NO_SCORES = ARCADE_GAMES.map(() => 0);
 
 const ROUND_BUTTON =
-  "rubber-pill grid size-12 shrink-0 cursor-pointer place-items-center rounded-xl border-[2.5px] border-border-ink bg-surface text-ink shadow-[3px_3px_0_var(--color-shadow-cel)] hover:bg-surface-alt";
+  "rubber-pill grid size-12 shrink-0 cursor-pointer place-items-center rounded-xl border-[2.5px] border-[#3a0f0a] bg-[#fff2d6] text-[#3a0f0a] shadow-[0_10px_14px_-7px_rgba(40,10,6,0.75)] hover:bg-[#ffdf9c]";
 
 /** Leaving a game with the browser's back button should land here again. */
 function markReturnPoint() {
@@ -164,7 +164,7 @@ export function GrandLineArcade({
                 }}
                 aria-label={`Play ${game.title}`}
                 data-game={game.id}
-                className="rubber-pill inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border-[2.5px] border-border-ink bg-accent px-8 font-display text-base font-extrabold text-on-accent shadow-[4px_4px_0_var(--color-shadow-cel)] sm:flex-none"
+                className="rubber-pill inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border-[2.5px] border-[#3a0f0a] bg-[#b0281c] px-8 font-display text-base font-extrabold text-[#fff2d6] shadow-[inset_0_2px_0_rgba(255,205,170,0.45),0_12px_16px_-8px_rgba(40,10,6,0.8)] hover:bg-[#c4402a] sm:flex-none"
               >
                 <Play className="size-4 fill-current" />
                 Play
@@ -194,7 +194,7 @@ export function GrandLineArcade({
         >
           {!has3D && (
             <div className="absolute inset-0 grid place-items-center">
-              <div className="relative h-full max-h-[460px] w-full max-w-[420px] overflow-hidden rounded-xl border-[3px] border-border-ink shadow-[6px_7px_0_var(--color-shadow-cel)]">
+              <div className="relative h-full max-h-[460px] w-full max-w-[420px] overflow-hidden rounded-xl border-[3px] border-border-ink shadow-[0_22px_30px_-14px_rgba(40,10,6,0.8)]">
                 <Image
                   src={game.art}
                   fill

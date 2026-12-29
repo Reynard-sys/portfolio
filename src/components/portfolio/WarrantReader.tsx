@@ -169,7 +169,7 @@ export const WarrantReader = memo(function WarrantReader({
         ref={paperRef}
         tabIndex={-1}
         data-dominion="detail"
-        className={`op-marine-warrant ${s.paper}`}
+        className={`op-marine-warrant op-heat ${s.paper}`}
         onPointerDown={(e) => {
           if (e.pointerType === "mouse" || !e.isPrimary) return;
           if ((e.target as Element).closest("button, a, code")) return;

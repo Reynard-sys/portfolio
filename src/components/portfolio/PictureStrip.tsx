@@ -10,7 +10,7 @@ export interface StripPicture {
   height: number;
 }
 
-const STEP = "rubber-pill grid size-11 place-items-center rounded-xl border-2 border-border-ink bg-surface-alt text-ink disabled:opacity-40";
+const STEP = "rubber-pill grid size-11 shrink-0 place-items-center rounded-xl border-2 border-border-ink bg-surface-alt text-ink disabled:opacity-40";
 
 /** One picture at a time. Swipe, use the arrows, or focus it and use the arrow keys. */
 export function PictureStrip({ pictures, title }: { pictures: StripPicture[]; title: string }) {
@@ -39,8 +39,8 @@ export function PictureStrip({ pictures, title }: { pictures: StripPicture[]; ti
         ))}
       </ul>
       {(pictures.length > 1 || pictures[now].caption) && (
-        <div className="mt-2 flex min-h-11 items-center gap-2.5">
-          <p className="min-w-0 flex-1 text-sm text-muted">{pictures[now].caption}</p>
+        <div className="mt-2 flex min-h-11 flex-wrap items-center gap-2.5">
+          <p className="min-w-0 flex-[1_1_9rem] text-sm text-muted">{pictures[now].caption}</p>
           {pictures.length > 1 && (
             <>
               <button type="button" aria-label="Previous picture" disabled={now === 0} onClick={() => show(now - 1)} className={STEP}><ChevronLeft className="size-5" /></button>

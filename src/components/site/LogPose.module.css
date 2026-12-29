@@ -3,6 +3,9 @@
 .section {
   --lit: #ffffff;
   --line: #1b1136;
+  /* The same brass as the instrument on the rail */
+  --brass: linear-gradient(180deg, #ffe3a0 0%, #eeb955 46%, #d2933a 100%);
+  --brass-edge: inset 0 1.5px 0 rgba(255, 250, 226, 0.85), inset 0 -2px 0 rgba(110, 62, 14, 0.4);
   position: relative;
   isolation: isolate;
   contain: layout style paint;
@@ -159,23 +162,23 @@
   padding: 9px 18px 11px;
   font-size: 19px;
   letter-spacing: -0.01em;
-  color: var(--color-on-accent-primary);
+  color: #2b1606;
   -webkit-text-stroke: 0;
-  background: var(--color-accent-primary);
-  border: 2.5px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 4px 4px 0 var(--line);
+  background: var(--brass);
+  border: 2px solid #4a2b12;
+  border-radius: 6px;
+  box-shadow: var(--brass-edge), 0 14px 16px -8px rgba(6, 20, 44, 0.8);
 }
 .section[data-live] li[data-active] .verb {
   display: inline;
 }
 .section[data-live] li[data-active] a:hover .name {
-  transform: translate(-1px, -2px);
-  box-shadow: 6px 7px 0 var(--line);
+  transform: translateY(-2px);
+  filter: brightness(1.07);
 }
 .section[data-live] li[data-active] a:active .name {
-  transform: translate(3px, 3px);
-  box-shadow: 1px 1px 0 var(--line);
+  transform: translateY(1px);
+  filter: brightness(0.94);
 }
 .section[data-live] a:focus-visible .name {
   text-decoration: underline;
@@ -289,11 +292,12 @@
   cursor: pointer;
   border-radius: 50%;
 }
-/* Where only one island fits, the globes also say what is off to each side */
+/* Each globe says where its needle points; the picked one is the button that sails there */
 .dials span {
   position: absolute;
-  top: 78px;
+  bottom: calc(100% + 1px);
   left: 50%;
+  white-space: nowrap;
   font-family: var(--font-display);
   font-size: 15px;
   font-weight: 800;
@@ -302,10 +306,62 @@
   paint-order: stroke fill;
   transform: translateX(-50%);
 }
-.dials button[aria-pressed="true"] span {
-  color: #ffd25a;
+.dials button[aria-current] span {
+  bottom: calc(100% + 13px);
+  padding: 5px 12px 6px;
+  color: #2b1606;
+  -webkit-text-stroke: 0;
+  background: var(--brass);
+  border: 2px solid #4a2b12;
+  border-radius: 6px;
+  box-shadow: var(--brass-edge), 0 8px 10px -5px rgba(6, 20, 44, 0.8);
 }
-@media (width >= 60rem), (height <= 31.25rem) {
+/* Points down at its globe */
+.dials button[aria-current] span::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 14px;
+  height: 8px;
+  background: #4a2b12;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  translate: -50% 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .dials button:hover span {
+    filter: brightness(1.07);
+  }
+  .dials button:not([aria-current]):hover span {
+    color: #ffd25a;
+  }
+}
+@media (width >= 60rem) and (height > 31.25rem) {
+  .dials button {
+    top: -62px;
+    left: -62px;
+    width: 124px;
+    height: 124px;
+  }
+  .dials span {
+    font-size: 17px;
+  }
+}
+/* One island at a time leaves its caption just above the globes, so these go below */
+@media (width < 60rem) {
+  .dials span,
+  .dials button[aria-current] span {
+    top: 92px;
+    bottom: auto;
+  }
+  .dials button[aria-current] span {
+    padding: 2px 10px 3px;
+  }
+  .dials button[aria-current] span::after {
+    display: none;
+  }
+}
+@media (height <= 31.25rem) {
   .dials span {
     display: none;
   }
@@ -315,7 +371,7 @@
   outline-offset: 2px;
 }
 
-.section[data-leaving] :is(.head, .ports li, .ashore li) {
+.section[data-leaving] :is(.head, .ports li, .ashore li, .dials span) {
   opacity: 0;
 }
 

@@ -9,6 +9,7 @@ import { HIDDEN, TOP, cloudFoot, cloudSea, loadClouds, type CloudSea, type Light
 import { driftingLanterns, type Drift } from "./lanternDrift";
 import { pageBars, reducedMotion } from "./pageSurface";
 import { playRise, playSnap } from "./poneglyphAudio";
+import { lockScroll } from "./useModal";
 import s from "./GoalFestival.module.css";
 
 const UP_S = 3.7;
@@ -270,12 +271,10 @@ export function LanternSky({
     const section = sectionRef.current;
     if (!dialog || !section) return;
     const L = live.current;
-    const root = document.documentElement;
-    const overflow = root.style.overflow;
+    const unlock = lockScroll();
     let gone = false;
     L.leaving = false;
     L.t = 0;
-    root.style.overflow = "hidden";
     dialog.showModal();
     dialog.focus({ preventScroll: true });
     pan();
@@ -333,7 +332,7 @@ export function LanternSky({
       L.drift = null;
       restore(L.bars);
       delete section.dataset.released;
-      root.style.overflow = overflow;
+      unlock();
       dialog.close();
     };
     // The sky is opened once per visit.

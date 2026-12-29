@@ -58,13 +58,13 @@ export const GoalLantern = memo(function GoalLantern({
           <span aria-hidden="true" className={s.glow} />
           <span aria-hidden="true" className={s.paper} />
           <div className={s.wish}>
-            <span className={s.kind} style={{ backgroundColor: goalAccent(plan) }}>
+            <span className={s.kind} style={{ backgroundColor: `color-mix(in srgb, ${goalAccent(plan)} 76%, #1a0c04)` }}>
               {plan.category}
             </span>
             <h3>{plan.title}</h3>
             <p className={`gear-scalable-copy ${s.why}`}>{plan.why}</p>
             {latestTip && (
-              <button type="button" onClick={() => onOpenRaiseModal(plan)} className={s.tip}>
+              <button type="button" onClick={(e) => onOpenRaiseModal(plan, e.currentTarget)} className={s.tip}>
                 <span>
                   <Lightbulb aria-hidden="true" className="h-3 w-3 shrink-0" />
                   Tip from {latestTip.author}

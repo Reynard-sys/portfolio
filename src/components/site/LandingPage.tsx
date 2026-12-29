@@ -61,7 +61,6 @@ export function LandingPage() {
         obsBurstKey={obsBurstKey}
         onSelectProject={site.openProject}
         onHoverReadout={site.setHoverReadout}
-        onActionBurst={site.actionBurst}
       />}
 
       {shown("gl-experience") && <LogbookExperienceSection

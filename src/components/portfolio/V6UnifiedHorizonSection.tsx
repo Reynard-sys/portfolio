@@ -73,6 +73,8 @@ export const V6UnifiedHorizonSection = memo(function V6UnifiedHorizonSection({
 
   // Raise-Bounty-With-Suggestion Modal state
   const [modalPlan, setModalPlan] = useState<BountyBoardGoal | null>(null);
+  /** The lantern it was opened from, which comes along into the form. */
+  const [modalFrom, setModalFrom] = useState<Element | null>(null);
   const [justRaisedId, setJustRaisedId] = useState<string | null>(null);
 
   const sectionRef = useRef<HTMLElement>(null);
@@ -151,10 +153,10 @@ export const V6UnifiedHorizonSection = memo(function V6UnifiedHorizonSection({
   const openRaiseModal = useCallback(
     (plan: BountyBoardGoal, el?: Element | null) => {
       setModalPlan(plan);
+      setModalFrom(el?.closest(".op-goal-lantern") ?? null);
       if (!fetchedIdsRef.current.has(plan.id)) {
         void loadTipsForGoal(plan.id);
       }
-      if (el && !plan.claimed) fireGear5Pop(el, { sfxText: "DROP A TIP!" });
     },
     [loadTipsForGoal]
   );
@@ -175,8 +177,7 @@ export const V6UnifiedHorizonSection = memo(function V6UnifiedHorizonSection({
         comment: string;
         website?: string;
         waited?: number;
-      },
-      submitBtn: Element | null
+      }
     ) => {
       const { id } = await submitGoalTip({
         goalId: planId,
@@ -207,12 +208,6 @@ export const V6UnifiedHorizonSection = memo(function V6UnifiedHorizonSection({
         [planId]: sortGoalTips([newTip, ...(prev[planId] ?? []).filter((t) => t.id !== id)]),
       }));
       setJustRaisedId(planId);
-
-      fireGear5Pop(submitBtn, {
-        sfxText: "+฿50M!! BIG NEWS!",
-        withBurst: true,
-        withDonut: true,
-      });
 
       window.setTimeout(() => {
         setJustRaisedId((cur) => (cur === planId ? null : cur));
@@ -273,6 +268,7 @@ export const V6UnifiedHorizonSection = memo(function V6UnifiedHorizonSection({
   const tipDialog = modalPlan && (
     <RaiseBountyModal
       plan={modalPlan}
+      from={modalFrom}
       currentBountyM={modalBountyM}
       tips={modalTips}
       removedCount={removedByGoal[modalPlan.id] ?? 0}
