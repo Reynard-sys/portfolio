@@ -140,7 +140,7 @@ export function HeroNewsEdition({
       onFocusCapture={delivering ? finishDelivery : undefined}
       className={`hero-sea ${styles.heroSection} ${delivering ? styles.delivering : ""}`}
     >
-      {/* Live 3D Going Merry under sail on the Grand Line sea */}
+      {/* Live 3D Reynard Fox Ship under sail on the Grand Line sea */}
       <HeroSeaStage isDark={isDark} />
 
       {/* Decorative sky layer: sunlit edge clouds, News Coo flock, loose drifting sheets */}

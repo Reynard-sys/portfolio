@@ -3766,36 +3766,13 @@ section[data-in-view="false"] *::after,
   opacity: 1;
 }
 
-/* Site footer: editorial top canvas dissolving seamlessly into the animated Going Merry seascape */
+/* Site footer: editorial top canvas dissolving seamlessly into the animated Reynard Fox Ship seascape */
 .site-footer-merry-stage {
-  background-color: #9dc6e8;
-  background-image: url("/images/footer-merry-day.webp");
-  background-position: 40% 100%;
-  background-size: cover;
-  background-repeat: no-repeat;
-}
-
-@media (min-width: 768px) {
-  .site-footer-merry-stage {
-    background-position: 46% 100%;
-  }
-}
-
-@media (min-width: 1024px) {
-  .site-footer-merry-stage {
-    background-position: 50% 100%;
-  }
-}
-
-@media (min-width: 1920px) {
-  .site-footer-merry-stage {
-    background-position: 50% 82%;
-  }
+  background: linear-gradient(180deg, #9dc6e8 0%, #6bbce6 42%, #bfe8f7 66%, #4d8aa6 79%, #235370 100%);
 }
 
 [data-theme="blackbeard"] .site-footer-merry-stage {
-  background-color: #150b26;
-  background-image: url("/images/footer-merry-night.webp");
+  background: linear-gradient(180deg, #1c0f33 0%, #43204f 38%, #9a5230 66%, #3b2036 79%, #150b26 100%);
 }
 
 .site-footer-merry-stage::before {

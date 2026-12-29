@@ -8,7 +8,7 @@ import {
 } from "@/lib/render3d/atmosphere";
 import { curtained } from "@/lib/stages";
 import { createCinematicPipeline } from "@/lib/render3d/pipeline";
-import { createGoingMerry } from "@/lib/render3d/goingMerry";
+import { createReynardFoxShip } from "@/lib/render3d/reynardShip";
 import { ResourceTracker, supportsWebGL } from "./nakama-mockups/goingMerry3DKit";
 
 const SHIP_DISTANCE = 30;
@@ -52,7 +52,9 @@ export function mountHeroSea(
   ocean.uniforms.uFogDensity.value = 0.009;
   scene.add(ocean.mesh);
 
-  const ship = createGoingMerry(tracker);
+  const isFooter = opts.framing === "footer";
+  let wakeRef: () => void = () => {};
+  const ship = createReynardFoxShip(tracker, { onTextureReady: () => wakeRef() });
   ship.group.rotation.y = HEADING;
   const float = new THREE.Group();
   float.add(ship.group);
@@ -71,7 +73,7 @@ export function mountHeroSea(
     camera,
     sky: sky.mesh,
     keyLight: key,
-    shadowRadius: 8.5,
+    shadowRadius: 9.8,
     bloom: 0.16,
     vignette: 0.16,
   });
@@ -99,7 +101,6 @@ export function mountHeroSea(
   // Fit the ship to the space under the introduction, including when its text
   // reflows. In footer framing, fit the full masthead-to-waterline ship inside
   // the lower scenic stage beneath the top sky dissolve.
-  const isFooter = opts.framing === "footer";
   const panel = isFooter
     ? null
     : host.parentElement?.querySelector<HTMLElement>(
@@ -220,6 +221,7 @@ export function mountHeroSea(
     last = performance.now();
     raf = requestAnimationFrame(tick);
   };
+  wakeRef = wake;
 
   const resize = new ResizeObserver(() => {
     layout();

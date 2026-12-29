@@ -7,9 +7,8 @@ import { curtained, onCurtain, useStage } from "@/lib/stages";
 const NOOP = () => {};
 
 /**
- * Hero / footer backdrop: the Going Merry under sail on a live Grand Line sea.
- * In hero mode it builds behind the loading screen; in lazy footer mode it mounts
- * smoothly over the still fallback once the visitor scrolls near the footer.
+ * Hero / footer backdrop: Captain Reynard's customized Fox Ship under sail on
+ * a live Grand Line sea.
  */
 export function HeroSeaStage({
   isDark,
@@ -38,7 +37,7 @@ export function HeroSeaStage({
           io.disconnect();
         }
       },
-      { rootMargin: "420px 0px" }
+      { rootMargin: "900px 0px" }
     );
     io.observe(host);
     return () => io.disconnect();

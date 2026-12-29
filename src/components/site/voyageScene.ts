@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { ResourceTracker, supportsWebGL } from "@/components/portfolio/nakama-mockups/goingMerry3DKit";
 import { getDetailTier } from "@/lib/perfProfile";
 import { createAtmosphereState, createOcean, createSkyDome, sampleOceanWave, sampleSwell } from "@/lib/render3d/atmosphere";
-import { V, createGoingMerry } from "@/lib/render3d/goingMerry";
+import { V } from "@/lib/render3d/goingMerry";
+import { createReynardFoxShip } from "@/lib/render3d/reynardShip";
 import { createCinematicPipeline } from "@/lib/render3d/pipeline";
 import { CREST, WAVE } from "./waves";
 
@@ -103,7 +104,7 @@ export function mountVoyage(host: HTMLElement, opts: { isDark: () => boolean; on
 
   const float = new THREE.Group();
   scene.add(float);
-  const ship = createGoingMerry(tracker, { forestay: false });
+  const ship = createReynardFoxShip(tracker, { forestay: false, deckView: true });
   // Bow toward the horizon
   ship.group.rotation.y = Math.PI / 2;
   // It hangs right behind the reader, who would only ever stand in its shadow
