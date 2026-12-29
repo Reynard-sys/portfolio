@@ -8,7 +8,7 @@ const PLATFORM_SELECTOR = [
   "main .op-poneglyph-frame",
   "main .op-pinned-poster",
   "main .op-marine-warrant",
-  "main .op-target-scroll-card",
+  "main .op-goal-lantern",
   "main .op-logbook-cover",
   "main .op-dispatch-panel",
   "main .poster-swing",
@@ -25,7 +25,7 @@ function classifyElement(el: HTMLElement): PlatformKind {
   if (el.matches("[data-dominion='poster']") || el.querySelector("[data-dominion-portrait]")) {
     return "portrait";
   }
-  if (el.matches(".poster-swing, .op-marine-warrant, .op-target-scroll-card")) return "wanted";
+  if (el.matches(".poster-swing, .op-marine-warrant, .op-goal-lantern")) return "wanted";
   if (el.matches("[data-game]")) return "arcade";
   if (el.matches(".bento-tile, .op-pinned-poster")) return "project";
   if (el.closest("#gl-top")) return "hero";

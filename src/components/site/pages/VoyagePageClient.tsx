@@ -13,7 +13,7 @@ const VOYAGE = [
 ];
 
 export function VoyagePage() {
-  const { isDark, armamentOn, observationOn, obsBurstKey, gearMode, setHoverReadout } = useSite();
+  const { isDark, armamentOn, observationOn, soundOn, setHoverReadout } = useSite();
   const shown = useShown();
   const listed = VOYAGE.filter(({ id }) => shown(id)).map(({ id }) => id).join();
   const sections = useMemo(() => VOYAGE.filter(({ id }) => listed.split(",").includes(id)), [listed]);
@@ -29,11 +29,9 @@ export function VoyagePage() {
       />}
       {shown("gl-bounties") && <V6UnifiedHorizonSection
         bountySectionId="gl-bounties"
-        isDark={isDark}
         armamentOn={armamentOn}
         observationOn={observationOn}
-        obsBurstKey={obsBurstKey}
-        gearMode={gearMode}
+        soundOn={soundOn}
         onHoverReadout={setHoverReadout}
       />}
     </>
