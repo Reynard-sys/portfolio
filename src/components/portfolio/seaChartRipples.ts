@@ -172,6 +172,71 @@ export function burstAt(ripples: WaterRipple[], droplets: WaterDroplet[], x: num
   }
 }
 
+export interface GasPuff {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  age: number;
+  life: number;
+}
+
+/** The fox lets one go: a string of puffs that shoot aft (`side` -1 or 1), stop and float up. */
+export function tootAt(gas: GasPuff[], x: number, y: number, side: number, scale: number) {
+  for (let i = 0; i < 11; i++) {
+    const far = i / 10;
+    gas.push({
+      x,
+      y,
+      vx: side * (90 + 260 * far) * scale,
+      vy: (Math.random() - 0.62) * 90 * scale,
+      size: (9 + 13 * far + Math.random() * 5) * scale,
+      age: -0.03 * (10 - i),
+      life: 0.75 + Math.random() * 0.45,
+    });
+  }
+}
+
+/** Flat puffs in two tones: all the undersides first, so they read as one cloud. */
+export function drawGas(
+  ctx: CanvasRenderingContext2D,
+  gas: GasPuff[],
+  { dt, x, y, isDark }: { dt: number; x: number; y: number; isDark: boolean }
+) {
+  if (!gas.length) return;
+  for (let i = gas.length - 1; i >= 0; i--) {
+    const g = gas[i];
+    g.age += dt;
+    if (g.age >= g.life) {
+      gas.splice(i, 1);
+      continue;
+    }
+    if (g.age < 0) continue;
+    const drag = Math.exp(-dt * 5);
+    g.vx *= drag;
+    g.vy = g.vy * drag - 34 * dt;
+    g.x += g.vx * dt;
+    g.y += g.vy * dt;
+  }
+  const tones = isDark ? ["#2f7d5b", "#a5dc62"] : ["#8fbd45", "#e6ee7c"];
+  tones.forEach((tone, lit) => {
+    ctx.fillStyle = tone;
+    ctx.beginPath();
+    for (const g of gas) {
+      if (g.age <= 0) continue;
+      const p = g.age / g.life;
+      const r = g.size * (1 - Math.exp(-g.age * 14)) * (1 + 0.5 * p) * (1 - Math.max(0, (p - 0.55) / 0.45) ** 2);
+      const cx = g.x + x - (lit ? r * 0.14 : 0);
+      const cy = g.y + y - (lit ? r * 0.2 : 0);
+      const radius = Math.max(0, lit ? r * 0.78 : r);
+      ctx.moveTo(cx + radius, cy);
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  });
+}
+
 /** Ages and draws every ring and bead, dropping the finished ones. `x`, `y` place the world on the canvas. */
 export function drawSurface(
   ctx: CanvasRenderingContext2D,

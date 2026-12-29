@@ -197,7 +197,7 @@ export function mountVoyage(host: HTMLElement, opts: { isDark: () => boolean; on
 
   const pipeline = createCinematicPipeline({
     renderer, scene, camera, sky: sky.mesh, keyLight: key,
-    shadowRadius: 7, bloom: 0.18, vignette: 0.14, pixelFloor: 700_000,
+    shadowRadius: 0, bloom: 0.18, vignette: 0.14, pixelFloor: 700_000,
   });
 
   const keyDay = new THREE.Color(0xfff2da);

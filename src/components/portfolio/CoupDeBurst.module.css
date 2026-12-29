@@ -17,8 +17,8 @@
 .overlay[data-phase="enter"][data-live] { animation-duration: 90ms; }
 .overlay[data-phase="fade"] { animation: leave 160ms ease-in both; }
 .overlay[data-phase="quick"] { animation: leave 100ms ease-in both; }
-.overlay[data-phase="land"] { animation: leave 120ms ease-in 380ms both; }
-.overlay[data-phase="land"][data-back] { animation-duration: 78ms; animation-delay: 247ms; }
+/* The splash opens a hole in its own canvas, so there is nothing left to fade */
+.overlay[data-open] { background: none; }
 
 /* The global motion reset also shortens opacity fades to a single frame. */
 @media (prefers-reduced-motion: reduce) {
@@ -43,7 +43,7 @@
 
 /* The painted launch, for phones and wherever the 3D scene cannot run. Only transforms and opacity move. */
 .overlay { --k: 1; }
-.overlay[data-back] { --k: .65; }
+.overlay[data-back] { --k: .8; }
 .painted, .launch { position: absolute; inset: 0; overflow: hidden; }
 .painted { display: none; }
 [data-painted] > .painted { display: block; }
@@ -53,26 +53,15 @@
 .far { left: 50%; bottom: 33%; width: max(110vw, 560px); translate: -50% 42%; opacity: .72; clip-path: inset(0 0 42% 0); }
 .ship { position: absolute; left: 50%; bottom: 17%; width: min(78vw, 50vh); aspect-ratio: 1 / 1.3; translate: -50% 0; }
 .hull { inset: auto 0 0; width: 100%; }
-.blast, .ring { position: absolute; border-radius: 50%; opacity: 0; }
-/* On the stern cannon */
-.blast { left: 57%; bottom: 12%; width: 90%; aspect-ratio: 1; translate: -50% 50%; background: radial-gradient(#fff 12%, #a5f1ffd9 30%, #6fe0ff66 48%, transparent 68%); }
-.ring { left: 50%; bottom: 14%; width: 70vmin; aspect-ratio: 3; translate: -50% 0; border: 10px solid #fff; }
-[data-night] .blast { background: radial-gradient(#fff6d8 12%, #ffc04dd9 30%, #ff8a1f66 48%, transparent 68%); }
-[data-night] .ring { border-color: #ffd58a; }
-.trail {
-  position: absolute;
-  left: 57%;
-  top: 86%;
-  width: 34%;
-  height: 66vh;
-  opacity: 0;
-  rotate: -9deg;
-  translate: -50% 0;
-  transform-origin: 50% 0;
-  clip-path: polygon(34% 0, 66% 0, 100% 100%, 0 100%);
-  background: linear-gradient(#fff, #c9f5ffcc 35%, #8fe4ff00 88%);
-}
-[data-night] .trail { background: linear-gradient(#fff3cf, #ffc65ccc 35%, #ff9a3a00 88%); }
+.blast, .ring, .puff { opacity: 0; }
+/* The big one: it stays on the water when she leaves */
+.painted .blast { left: 50%; bottom: 3%; width: min(120vw, 74vh); translate: -44% 0; }
+.ring { position: absolute; border-radius: 50%; left: 50%; bottom: 14%; width: 70vmin; aspect-ratio: 3; translate: -50% 0; border: 10px solid #fff; }
+[data-night] .ring { border-color: #d9ffa0; }
+/* Two of warning, then three that chase her up. All from under the tails. */
+.painted .puff { left: 60%; bottom: 14%; width: 30%; translate: -50% 50%; }
+.painted .puff2 { width: 40%; }
+.painted :is(.puff3, .puff4, .puff5) { width: 52%; }
 /* Foam at the waterline, then the splash of the launch */
 .spray {
   left: 50%;
@@ -83,11 +72,15 @@
   mask: radial-gradient(closest-side, #000 52%, transparent);
 }
 
-[data-painted] .ship { animation: soar calc(960ms * var(--k)) both; }
-[data-painted] .blast { animation: blast calc(960ms * var(--k)) both; }
-[data-painted] .trail { animation: trail calc(960ms * var(--k)) both; }
-[data-painted] .ring { animation: ring calc(960ms * var(--k)) both; }
-[data-painted] .spray { animation: spray calc(960ms * var(--k)) both; }
+[data-painted] .ship { animation: soar calc(1300ms * var(--k)) both; }
+[data-painted] .blast { animation: blast calc(1300ms * var(--k)) both; }
+[data-painted] .ring { animation: ring calc(1300ms * var(--k)) both; }
+[data-painted] .spray { animation: spray calc(1300ms * var(--k)) both; }
+[data-painted] .puff { animation: poot calc(420ms * var(--k)) cubic-bezier(.15, .7, .4, 1) calc(90ms * var(--k)) both; }
+[data-painted] .puff2 { animation-delay: calc(270ms * var(--k)); }
+[data-painted] :is(.puff3, .puff4, .puff5) { animation-name: chase; animation-duration: calc(480ms * var(--k)); animation-delay: calc(640ms * var(--k)); }
+[data-painted] .puff4 { animation-delay: calc(760ms * var(--k)); }
+[data-painted] .puff5 { animation-delay: calc(880ms * var(--k)); }
 
 /* Twelve overlapping rows of cloud: taller than any screen, plus the distance they drift while waiting */
 .sweep {
@@ -105,43 +98,53 @@
 .drift { position: absolute; inset: 0; }
 .row { left: 0; width: 100%; }
 .row:nth-child(even) { scale: -1 1; }
-[data-painted][data-phase="enter"] .sweep { animation: engulf calc(510ms * var(--k)) cubic-bezier(.45, .1, .75, .85) calc(420ms * var(--k)) both; }
+[data-painted][data-phase="enter"] .sweep { animation: engulf calc(480ms * var(--k)) cubic-bezier(.45, .1, .75, .85) calc(790ms * var(--k)) both; }
 [data-painted][data-phase="covered"] .sweep, [data-painted][data-phase="quick"] .sweep { transform: translateY(calc(100vh - 93%)); }
 [data-painted][data-phase="covered"] .drift, [data-painted][data-phase="land"] .drift, [data-painted][data-phase="quick"] .drift { animation: drift 1.5s linear infinite; }
 [data-painted][data-phase="land"] .drift { animation-play-state: paused; }
-[data-painted][data-phase="land"] .sweep { animation: clear calc(520ms * var(--k)) cubic-bezier(.4, .1, .7, .8) both; }
+[data-painted][data-phase="land"] .sweep { animation: clear calc(900ms * var(--k)) cubic-bezier(.35, 0, .6, 1) both; }
 /* The chart may only show once the clouds hold the whole screen */
 [data-painted]:is([data-phase="covered"], [data-phase="land"], [data-phase="quick"]) .launch { display: none; }
 .overlay[data-painted][data-phase="land"] { background: none; animation: none; }
-[data-painted][data-phase="land"] > .status { opacity: 0; transition: opacity 180ms; }
+.overlay[data-phase="land"] > .skip { animation: none; }
+[data-phase="land"] > .status { opacity: 0; transition: opacity 180ms; }
 
 @keyframes soar {
-  0% { transform: translateY(2%) rotate(-11deg); animation-timing-function: ease-in-out; }
-  24% { transform: translateY(8%) rotate(-7deg) scale(1.03, .97); animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
-  100% { transform: translate(-9vw, -58vh) scale(.62); }
+  0% { transform: translateY(2%) rotate(-3deg); }
+  9% { transform: translateY(2%) rotate(-3deg); animation-timing-function: ease-out; }
+  14% { transform: translateY(-2%) rotate(1deg); animation-timing-function: ease-in; }
+  20% { transform: translateY(2%) rotate(-3deg); animation-timing-function: ease-out; }
+  26% { transform: translateY(-3%) rotate(2deg); animation-timing-function: ease-in-out; }
+  41% { transform: translateY(8%) rotate(-4deg) scale(1.08, .9); }
+  44% { transform: translateY(8%) rotate(-4deg) scale(1.1, .88); animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
+  100% { transform: translate(-9vw, -62vh) scale(.6); }
 }
 @keyframes blast {
-  0% { opacity: 0; transform: scale(1.1); }
-  22% { opacity: .9; transform: scale(.35); }
-  32% { opacity: 1; transform: scale(1.9); }
-  62%, 100% { opacity: 0; transform: scale(2.5); }
+  0%, 43% { opacity: 0; transform: scale(.08); animation-timing-function: cubic-bezier(.1, .8, .3, 1); }
+  45% { opacity: 1; }
+  74% { opacity: 1; transform: scale(1) rotate(9deg); }
+  100% { opacity: 1; transform: scale(1.12) rotate(13deg); }
+}
+@keyframes poot {
+  0% { opacity: 1; transform: scale(.05); }
+  60% { opacity: 1; transform: translate(42%, 6%) scale(1) rotate(30deg); }
+  100% { opacity: 0; transform: translate(60%, -14%) scale(.7) rotate(50deg); }
+}
+@keyframes chase {
+  0% { opacity: 1; transform: scale(.1); }
+  70% { opacity: 1; transform: translate(14%, 120%) scale(1) rotate(40deg); }
+  100% { opacity: 0; transform: translate(18%, 190%) scale(.6) rotate(70deg); }
 }
 @keyframes ring {
-  0%, 24% { opacity: 0; transform: scale(.1); }
-  28% { opacity: .95; }
-  62%, 100% { opacity: 0; transform: scale(2.3); }
+  0%, 43% { opacity: 0; transform: scale(.1); }
+  47% { opacity: .95; }
+  74%, 100% { opacity: 0; transform: scale(2.3); }
 }
 @keyframes spray {
   0% { opacity: .95; transform: translateY(6%) scale(.5, .42); }
-  24% { opacity: 1; transform: translateY(10%) scale(.56, .5); }
-  46% { opacity: 1; transform: translateY(-14%) scale(1.05, 1.5); }
+  44% { opacity: 1; transform: translateY(10%) scale(.56, .5); }
+  62% { opacity: 1; transform: translateY(-14%) scale(1.05, 1.5); }
   88%, 100% { opacity: 0; transform: translateY(12%) scale(1.4, .9); }
-}
-@keyframes trail {
-  0%, 25% { opacity: 0; transform: scaleY(.1); }
-  32% { opacity: 1; }
-  52% { opacity: .9; transform: scaleY(1); }
-  85%, 100% { opacity: 0; transform: scaleY(1); }
 }
 @keyframes engulf { from { transform: translateY(-104%); } to { transform: translateY(calc(100vh - 93%)); } }
 @keyframes clear { from { transform: translateY(calc(100vh - 93%)); } to { transform: translateY(104vh); } }

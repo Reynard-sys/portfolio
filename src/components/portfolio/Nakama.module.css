@@ -312,7 +312,7 @@
   z-index: 3;
   pointer-events: none;
 }
-/* Lines from the Merry's yard to every sail */
+/* Lines from the ship's yard to every sail */
 .lines {
   position: absolute;
   inset: 0;

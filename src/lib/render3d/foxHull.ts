@@ -91,7 +91,8 @@ function shell(f: Fittings) {
   ], inward);
 }
 
-function turned(f: Fittings, p: Point, color: number, section: Profile, segments: number, axis = up()) {
+/** A post turned on the lathe, standing at `p`. */
+export function turned(f: Fittings, p: Point, color: number, section: Profile, segments: number, axis = up()) {
   const points = section.map(([radius, h]) => new THREE.Vector2(radius, h));
   f.add(new THREE.LatheGeometry(points, detail(segments, 6))
     .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up(), axis))

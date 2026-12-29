@@ -111,5 +111,5 @@ Secrets go straight into the service or server settings, never into chat or the 
 - 27 Dec 2026: the app screens with the two-part editor, Coup de Burst, and the empty comments screen (`BeforeTheStream`).
 
 ## Known before launch
-- Phones count as low detail, so they get a painted Coup de Burst (about 1.7 s out, 1.2 s back) from pictures of the same 3D Sunny.
+- Phones count as low detail, so they get a painted Coup de Burst (about 2.2 s out, 1.8 s back) from pictures of the same 3D fox ship.
 - `tests/escape-combat.test.ts`, "mashing and healing by turns does not carry a fight", fails (5 falls in 20). No file it covers has changed on this branch.

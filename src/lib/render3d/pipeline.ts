@@ -163,6 +163,7 @@ export function createCinematicPipeline({
   camera: THREE.PerspectiveCamera;
   sky: THREE.Mesh;
   keyLight: THREE.DirectionalLight;
+  /** How far around the middle shadows are cast. 0 leaves them out. */
   shadowRadius?: number;
   bloom?: number;
   exposure?: number;
@@ -184,9 +185,10 @@ export function createCinematicPipeline({
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = exposure;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.shadowMap.enabled = true;
+  // Fixed for the life of the stage: switching it later would recompile every material
+  renderer.shadowMap.enabled = shadowRadius > 0;
   renderer.shadowMap.autoUpdate = false;
-  keyLight.castShadow = true;
+  keyLight.castShadow = shadowRadius > 0;
 
   const cam = keyLight.shadow.camera;
   cam.left = cam.bottom = -shadowRadius;
@@ -551,7 +553,7 @@ function getLiteSkyEnvTexture(dark: number): THREE.CanvasTexture {
       }
 
       frame++;
-      if (frame % TIER_SPEC[tier].shadowEvery === 0) {
+      if (shadowRadius && frame % TIER_SPEC[tier].shadowEvery === 0) {
         renderer.shadowMap.needsUpdate = true;
       }
       if (composer && gradePass) {
