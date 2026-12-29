@@ -1,0 +1,1330 @@
+.root {
+  --ink: #101c37;
+  --gold: #ffd54b;
+  --gold-hi: #ffec96;
+  --gold-lo: #f6a432;
+  --brass: #d49430;
+  --foam: #fff8df;
+  /* Day cel sky & cloud palette matching title.webp */
+  --sky-top: #2f93dd;
+  --sky-mid: #4ba9e8;
+  --sky-low: #83cbf4;
+  --sky-horizon: #aee0fa;
+  --wisp: #95d5f7;
+  --cumulus-hi: #f5fbff;
+  --cumulus-mid: #e1f1fb;
+  --cumulus-shade: #c2ddf1;
+  --isle-fill: #e6f3fb;
+  --isle-shade: #c5def1;
+  --isle-line: #6d97c1;
+  /* Day ocean & abyss palette */
+  --sea-far: #279bae;
+  --sea-far-hi: #4ebbc9;
+  --sea-mid: #167b96;
+  --sea-deep: #092853;
+  --sea-deep-hi: #0f3d76;
+  --sea-abyss: #051836;
+  --deep-fish: #133f78;
+  --deep-bubble: #5eb9e0;
+  --crest: #f2fbff;
+  --wood: #b86c31;
+  --wood-hi: #d48947;
+  --wood-lo: #7a411c;
+  --world-sky: #399ce2;
+  --world-sea: #167b96;
+  --scene: url(/arcade/king/title.webp);
+  --night-on: 0;
+  --heavy: var(--font-dela), Impact, sans-serif;
+  --display: var(--font-bricolage), system-ui, sans-serif;
+  --loop: 5.4s;
+  /* Hero phone dimensions: ~min(88vw, 41dvh) on phones, up to 560px on tablets, never touching edges */
+  --ph: clamp(200px, min(87vw, 41dvh), 560px);
+  --pw: calc(var(--ph) / 1.76);
+  --world-s: calc(var(--ph) * 1.08);
+  --img-w: calc(var(--ph) * 1.18);
+  --img-h: calc(var(--ph) * 0.664);
+
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--foam);
+  font-family: var(--display);
+}
+
+:global(:root[data-theme="blackbeard"]) .root {
+  /* Night cel sky, moon & violet cumulus palette matching title-night.webp */
+  --sky-top: #1f1a54;
+  --sky-mid: #342975;
+  --sky-low: #59408f;
+  --sky-horizon: #7a56a1;
+  --wisp: #584899;
+  --cumulus-hi: #947fc4;
+  --cumulus-mid: #7b66ad;
+  --cumulus-shade: #5f4b91;
+  --isle-fill: #9bb1d4;
+  --isle-shade: #758db5;
+  --isle-line: #4e6491;
+  /* Night ocean & abyss palette */
+  --sea-far: #1c5770;
+  --sea-far-hi: #2f728b;
+  --sea-mid: #133e59;
+  --sea-deep: #140e30;
+  --sea-deep-hi: #21184c;
+  --sea-abyss: #0a061c;
+  --deep-fish: #251c54;
+  --deep-bubble: #8c82cc;
+  --crest: #d4e3f8;
+  --wood: #925226;
+  --wood-hi: #b06c38;
+  --wood-lo: #5a2e14;
+  --world-sky: #28215f;
+  --world-sea: #133e59;
+  --scene: url(/arcade/king/title-night.webp);
+  --night-on: 1;
+}
+
+@media (min-width: 700px) {
+  .root {
+    --ph: clamp(360px, min(74vw, 43dvh), 560px);
+  }
+}
+
+/* Unified backdrop curtain + towering breaking wave wipe */
+.curtain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--sea-deep);
+}
+
+.sky {
+  position: relative;
+  flex: 0 0 56%;
+  overflow: hidden;
+  background: linear-gradient(
+    to bottom,
+    var(--sky-top) 0%,
+    var(--sky-mid) 46%,
+    var(--sky-low) 80%,
+    var(--sky-horizon) 100%
+  );
+}
+
+.nightSky {
+  position: absolute;
+  inset: 0;
+  opacity: var(--night-on);
+}
+
+.stars {
+  display: block;
+  width: 100%;
+  height: 78%;
+}
+
+.skyWisps,
+.cumulus,
+.cloudIsles {
+  position: absolute;
+  left: 0;
+  width: 200%;
+  will-change: transform;
+}
+
+.skyWisps {
+  top: 5%;
+  height: 44%;
+  opacity: 0.58;
+  animation: driftLeft 48s linear infinite;
+}
+
+.cumulus {
+  bottom: 4%;
+  height: 76%;
+  animation: driftLeft 36s linear infinite;
+}
+
+.cloudIsles {
+  bottom: -2px;
+  height: 27%;
+  animation: driftLeft 56s linear infinite;
+}
+
+.cloudStrip {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.wispGroup {
+  fill: var(--wisp);
+  stroke: none;
+}
+
+.cumulusHi {
+  fill: var(--cumulus-hi);
+  stroke: none;
+}
+
+.cumulusMid {
+  fill: var(--cumulus-mid);
+  stroke: none;
+}
+
+.cumulusShade {
+  fill: var(--cumulus-shade);
+  stroke: none;
+}
+
+.isleFill {
+  fill: var(--isle-fill);
+  stroke: none;
+}
+
+.isleShade {
+  fill: var(--isle-shade);
+  stroke: none;
+}
+
+.isleLine,
+.isleInnerLine {
+  fill: none;
+  stroke: var(--isle-line);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.isleLine {
+  stroke-width: 1.8;
+}
+
+.isleInnerLine {
+  stroke-width: 1.3;
+  opacity: 0.72;
+}
+
+.seaBed {
+  flex: 1 1 auto;
+  background: linear-gradient(
+    to bottom,
+    var(--sea-far) 0%,
+    var(--sea-mid) 22%,
+    var(--sea-deep) 52%,
+    var(--sea-abyss) 100%
+  );
+}
+
+/* Towering breaking wave locked to the curtain's right edge during landscape exit */
+.washWave {
+  position: absolute;
+  top: -10%;
+  left: calc(100% - min(14vw, 24dvh));
+  width: min(44vw, 76dvh);
+  height: 120%;
+  opacity: 0;
+  transform: translateX(min(18vw, 30dvh));
+  will-change: transform, opacity;
+}
+
+.washBody {
+  fill: var(--sea-mid);
+  stroke: none;
+}
+
+.washSheen {
+  fill: var(--sea-far);
+  stroke: none;
+}
+
+.washShadow {
+  fill: var(--sea-deep);
+  stroke: none;
+}
+
+.washFoam {
+  fill: var(--crest);
+  stroke: var(--ink);
+  stroke-width: 4.5;
+  stroke-linejoin: round;
+}
+
+.washCurlLine {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+}
+
+.washDrop {
+  fill: var(--crest);
+  stroke: var(--ink);
+  stroke-width: 3.8;
+  stroke-linejoin: round;
+}
+
+/* Foreground chrome: brand, animated hero stage, and deep-sea copy dock */
+.chrome {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding-top: max(clamp(8px, 1.8dvh, 26px), env(safe-area-inset-top));
+  will-change: transform, opacity;
+}
+
+/* Real King of the Seas stacked title treatment (uppercase, tilted & skewed, thick ink stroke) */
+.brand {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(4px, 0.9dvh, 14px) max(16px, env(safe-area-inset-right)) clamp(4px, 0.9dvh, 12px)
+    max(16px, env(safe-area-inset-left));
+}
+
+.brandTitle {
+  text-align: center;
+  text-transform: uppercase;
+  font: 400 clamp(32px, min(10.5vw, 5.6dvh), 72px) / 0.95 var(--heavy);
+  letter-spacing: -0.05em;
+  transform: rotate(-3deg) skewX(-7deg);
+  transform-origin: center center;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.145em var(--ink);
+  text-shadow: 0.055em 0.085em 0 var(--ink);
+  user-select: none;
+}
+
+.brandTop {
+  display: block;
+  color: var(--foam);
+}
+
+.brandBottom {
+  display: block;
+  color: var(--gold);
+}
+
+/* Hero stage: phone floats in layered waves with intentional vertical breathing room */
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.waveBackWrap,
+.waveMidWrap,
+.waveFrontWrap {
+  position: absolute;
+  left: 0;
+  width: 200%;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Wave heights mathematically locked to the phone's waterline on every aspect ratio */
+.waveBackWrap {
+  bottom: -2px;
+  height: calc(50% - var(--ph) * 0.14);
+  z-index: 1;
+  animation: driftLeft 13s linear infinite;
+}
+
+.waveMidWrap {
+  bottom: -2px;
+  height: calc(50% - var(--ph) * 0.28);
+  z-index: 2;
+  animation: driftRight 9.2s linear infinite;
+}
+
+.waveFrontWrap {
+  bottom: -4px;
+  height: calc(50% - var(--ph) * 0.41);
+  z-index: 6;
+  animation: driftLeft 7.2s linear infinite;
+}
+
+.waveStrip {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.waveBackFill {
+  fill: var(--sea-far);
+  stroke: none;
+}
+
+.waveBackSheen {
+  fill: none;
+  stroke: var(--sea-far-hi);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  opacity: 0.72;
+}
+
+.waveBackStroke {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.waveMidFill {
+  fill: var(--sea-mid);
+  stroke: none;
+}
+
+.waveMidFoam {
+  fill: var(--crest);
+  stroke: none;
+  opacity: 0.92;
+}
+
+.waveMidStroke {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.waveFrontFill {
+  fill: var(--sea-deep);
+  stroke: none;
+}
+
+.waveFrontSheen {
+  fill: var(--sea-deep-hi);
+  stroke: none;
+}
+
+.waveFrontFoam {
+  fill: var(--crest);
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.waveFrontStroke {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Reduced-motion upright ghost reference (hidden during live animation) */
+.ghost {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  width: var(--pw);
+  height: var(--ph);
+  border-radius: calc(var(--pw) * 0.16);
+  border: 3px dashed var(--foam);
+  opacity: 0.45;
+  transform: translateY(4%);
+}
+
+/* Curved gold nautical direction cue */
+.cue {
+  position: absolute;
+  z-index: 5;
+  width: calc(var(--ph) * 0.5);
+  height: calc(var(--ph) * 0.46);
+  transform: translate(calc(var(--ph) * -0.26), calc(var(--ph) * -0.24));
+  pointer-events: none;
+  animation: cuePulse var(--loop) linear infinite;
+  will-change: transform, opacity;
+}
+
+.cueTrail {
+  stroke: var(--foam);
+  stroke-width: 3;
+  opacity: 0.85;
+}
+
+.cueShaft {
+  stroke: var(--ink);
+  stroke-width: 14;
+}
+
+.cueHighlight {
+  stroke: var(--gold);
+  stroke-width: 7;
+}
+
+.cueHead {
+  fill: var(--gold);
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+
+/* Phone buoyancy wrapper (translate) + phone slab (pure rotate, canceled by .world) */
+.buoy {
+  position: relative;
+  z-index: 4;
+  transform: translateY(4%);
+  animation: phoneFloat var(--loop) infinite;
+  will-change: transform;
+}
+
+.phone {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--pw);
+  height: var(--ph);
+  border-radius: calc(var(--pw) * 0.16);
+  border: 3px solid var(--ink);
+  background: var(--wood);
+  box-shadow:
+    inset 3px 3px 0 var(--wood-hi),
+    inset -3px -3px 0 var(--wood-lo);
+  animation: phoneTurn var(--loop) infinite;
+  will-change: transform;
+}
+
+/* Side brass phone buttons */
+.btnVolUp,
+.btnVolDown,
+.btnPower {
+  position: absolute;
+  width: 6px;
+  background: var(--brass);
+  border: 2.5px solid var(--ink);
+  border-radius: 3px;
+}
+
+.btnVolUp {
+  left: -6px;
+  top: 22%;
+  height: 12%;
+}
+
+.btnVolDown {
+  left: -6px;
+  top: 37%;
+  height: 12%;
+}
+
+.btnPower {
+  right: -6px;
+  top: 28%;
+  height: 16%;
+}
+
+/* Riveted brass corner brackets strictly on the outer bezel */
+.frameArt {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--pw) * 0.14);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.brackets {
+  fill: var(--brass);
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+
+.rivets {
+  fill: var(--gold-hi);
+  stroke: var(--ink);
+  stroke-width: 1.8;
+}
+
+/* Phone speaker slot, spyglass camera lens, and brass home bar */
+.speaker {
+  position: absolute;
+  top: 2.9%;
+  left: 50%;
+  z-index: 3;
+  width: 26%;
+  height: 1.4%;
+  min-height: 4px;
+  transform: translateX(-50%);
+  border-radius: 99px;
+  background: var(--ink);
+  box-shadow: 0 1.5px 0 var(--brass);
+}
+
+.camera {
+  position: absolute;
+  top: 2.2%;
+  right: 21%;
+  z-index: 3;
+  width: max(8px, calc(var(--pw) * 0.066));
+  height: max(8px, calc(var(--pw) * 0.066));
+  border-radius: 50%;
+  background: var(--ink);
+  border: 2px solid var(--brass);
+  box-shadow: inset 2px 2px 0 0 #8ee5ff;
+}
+
+.homeBar {
+  position: absolute;
+  bottom: 2.4%;
+  left: 50%;
+  z-index: 3;
+  width: 32%;
+  height: 1.5%;
+  min-height: 4px;
+  transform: translateX(-50%);
+  border-radius: 99px;
+  background: var(--brass);
+  border: 1.8px solid var(--ink);
+}
+
+/* Glass window: centered symmetrically so its pivot matches .phone, sitting cleanly above .frameArt */
+.glass {
+  position: absolute;
+  box-sizing: border-box;
+  top: 6.8%;
+  bottom: 6.8%;
+  left: 7.2%;
+  right: 7.2%;
+  z-index: 2;
+  overflow: hidden;
+  border-radius: calc(var(--pw) * 0.1);
+  border: 2.5px solid var(--ink);
+  background: var(--world-sky);
+  box-shadow: 0 0 0 2px var(--brass);
+}
+
+/* Level world square >= glass diagonal; pure counter-rotation cancels .phone exactly */
+.world {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--world-s);
+  height: var(--world-s);
+  margin: calc(var(--world-s) / -2) 0 0 calc(var(--world-s) / -2);
+  background: linear-gradient(to bottom, var(--world-sky) 0 50%, var(--world-sea) 50% 100%);
+  animation: worldTurn var(--loop) infinite;
+  will-change: transform;
+}
+
+/* Going Merry scene: tight figurehead crop upright, full ship wide */
+.cam {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--img-w);
+  height: var(--img-h);
+  margin: calc(var(--img-h) / -2) 0 0 calc(var(--img-w) / -2);
+  background: var(--scene) center / 100% 100% no-repeat;
+  animation: camCrop var(--loop) infinite;
+  will-change: transform;
+}
+
+/* Single small cel specular glint near the top-left corner of the glass */
+.glint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 36%;
+  height: 22%;
+  pointer-events: none;
+}
+
+/* Proper breaking wave as tall as half the phone, rolling in from the right to tip it */
+.pusherWave {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(50% - var(--ph) * 0.5);
+  width: calc(var(--ph) * 0.88);
+  height: calc(var(--ph) * 0.56);
+  pointer-events: none;
+  opacity: 0;
+  animation: wavePush var(--loop) linear infinite;
+  will-change: transform, opacity;
+}
+
+.pusherBody {
+  fill: var(--sea-mid);
+  stroke: var(--ink);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+
+.pusherSheen {
+  fill: var(--sea-far);
+  stroke: none;
+}
+
+.pusherShadow {
+  fill: var(--sea-deep);
+  stroke: none;
+}
+
+.pusherFoam,
+.pusherSpray {
+  fill: var(--crest);
+  stroke: var(--ink);
+  stroke-width: 3.6;
+  stroke-linejoin: round;
+}
+
+.pusherCurlLine {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+/* Cel splash crowns erupting around both ends when the phone lands flat */
+.splash {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(50% - var(--ph) * 0.52);
+  width: calc(var(--ph) * 1.32);
+  height: calc(var(--ph) * 0.52);
+  pointer-events: none;
+  opacity: 0;
+  fill: var(--crest);
+  stroke: var(--ink);
+  stroke-width: 3.6;
+  stroke-linejoin: round;
+  animation: splashBurst var(--loop) linear infinite;
+  will-change: transform, opacity;
+}
+
+/* Deep-sea copy & controls dock seamlessly continuing from the front wave */
+.dock {
+  flex: 0 0 auto;
+  position: relative;
+  /* Laps over the front wave so no hairline shows between them */
+  margin-top: -3px;
+  z-index: 7;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background: linear-gradient(to bottom, var(--sea-deep) 0%, var(--sea-abyss) 100%);
+  gap: clamp(6px, 1.4dvh, 16px);
+  padding: clamp(10px, 1.9dvh, 26px) max(18px, env(safe-area-inset-right))
+    max(clamp(10px, 1.8dvh, 26px), env(safe-area-inset-bottom))
+    max(18px, env(safe-area-inset-left));
+}
+
+.deepDetails {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.deepCurrent {
+  fill: none;
+  stroke: var(--deep-fish);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0.45;
+}
+
+.deepFish {
+  fill: var(--deep-fish);
+  opacity: 0.65;
+}
+
+.deepBubbles {
+  fill: var(--deep-bubble);
+  fill-opacity: 0.14;
+  stroke: var(--deep-bubble);
+  stroke-opacity: 0.34;
+  stroke-width: 1.4;
+  animation: bubbleDrift 9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.title,
+.why,
+.actions,
+.help {
+  position: relative;
+  z-index: 1;
+}
+
+.title {
+  margin: 0;
+  max-width: min(100%, 24ch);
+  font: 400 clamp(21px, min(6.9vw, 3.9dvh), 46px) / 1.08 var(--heavy);
+  letter-spacing: -0.04em;
+  color: var(--foam);
+  text-wrap: balance;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.14em var(--ink);
+  text-shadow: 0 3px 0 var(--ink);
+}
+
+.why {
+  margin: 0;
+  max-width: min(100%, 36ch);
+  font: 650 clamp(15px, min(4.2vw, 2.2dvh), 25px) / 1.34 var(--display);
+  color: #eef7ff;
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(4px, 1dvh, 10px);
+  margin-top: clamp(2px, 0.7dvh, 10px);
+  width: min(100%, 360px);
+}
+
+.back:focus-visible {
+  outline: 4px solid #22e2ff;
+  outline-offset: 3px;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  color: var(--foam);
+  font: 800 clamp(15px, min(4vw, 2.1dvh), 22px) / 1 var(--display);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 2px;
+  touch-action: manipulation;
+}
+
+.backArrow {
+  flex: none;
+  width: 1.05em;
+  height: 1.05em;
+}
+
+/* Always reserves 2 lines so nothing jumps when rotation-lock help arrives */
+.help {
+  margin: 0;
+  max-width: min(100%, 42ch);
+  min-height: 2.56em;
+  font: 600 clamp(15px, min(3.7vw, 1.95dvh), 21px) / 1.28 var(--display);
+  letter-spacing: -0.008em;
+  color: #ffe89e;
+  text-wrap: balance;
+}
+
+@media (max-height: 600px) {
+  .chrome {
+    padding-top: max(6px, env(safe-area-inset-top));
+  }
+  .brand {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  .dock {
+    gap: 4px;
+    padding-top: 6px;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .why {
+    font-size: 15px;
+    line-height: 1.26;
+  }
+  .actions {
+    margin-top: 0;
+  }
+  .help {
+    line-height: 1.24;
+    min-height: 2.48em;
+  }
+}
+
+/* =========================================================
+   LEAVING TRANSITION (landscape viewport, <= 620ms total)
+   Covers 100% of landscape viewport at start; finishes at 580ms.
+   ========================================================= */
+.root[data-leaving="true"] .chrome {
+  animation: fadeOutFast 0.1s ease-out forwards;
+}
+
+.root[data-leaving="true"] .curtain {
+  animation: curtainSweep 0.58s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.root[data-leaving="true"] .washWave {
+  animation: waveSurge 0.58s cubic-bezier(0.22, 0.65, 0.25, 1) forwards;
+}
+
+@keyframes fadeOutFast {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+}
+
+@keyframes curtainSweep {
+  0% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  94% {
+    opacity: 1;
+    transform: translateX(calc(-100% - min(34vw, 58dvh)));
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(calc(-100% - min(36vw, 60dvh)));
+  }
+}
+
+@keyframes waveSurge {
+  0% {
+    opacity: 1;
+    transform: translateX(min(18vw, 30dvh));
+  }
+  15% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* =========================================================
+   MAIN 5.4s STORY LOOP
+   phoneTurn & worldTurn share identical stops + easings so
+   rotation cancels to 0deg on every single frame.
+   ========================================================= */
+@keyframes phoneTurn {
+  0% {
+    transform: rotate(0deg);
+    animation-timing-function: ease-in-out;
+  }
+  10% {
+    transform: rotate(2deg);
+    animation-timing-function: ease-in-out;
+  }
+  20% {
+    transform: rotate(-1.5deg);
+    animation-timing-function: ease-in-out;
+  }
+  24% {
+    transform: rotate(0deg);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
+  }
+  28% {
+    transform: rotate(7deg);
+    animation-timing-function: cubic-bezier(0.32, 0.04, 0.18, 1);
+  }
+  36.5% {
+    transform: rotate(-95deg);
+    animation-timing-function: cubic-bezier(0.25, 0.6, 0.35, 1);
+  }
+  39.5% {
+    transform: rotate(-88.5deg);
+    animation-timing-function: ease-out;
+  }
+  41.5% {
+    transform: rotate(-90deg);
+    animation-timing-function: ease-in-out;
+  }
+  52% {
+    transform: rotate(-91.5deg);
+    animation-timing-function: ease-in-out;
+  }
+  64% {
+    transform: rotate(-88.5deg);
+    animation-timing-function: ease-in-out;
+  }
+  75% {
+    transform: rotate(-91.2deg);
+    animation-timing-function: ease-in-out;
+  }
+  85.5% {
+    transform: rotate(-90deg);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+  }
+  96% {
+    transform: rotate(2.5deg);
+    animation-timing-function: ease-out;
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes worldTurn {
+  0% {
+    transform: rotate(0deg);
+    animation-timing-function: ease-in-out;
+  }
+  10% {
+    transform: rotate(-2deg);
+    animation-timing-function: ease-in-out;
+  }
+  20% {
+    transform: rotate(1.5deg);
+    animation-timing-function: ease-in-out;
+  }
+  24% {
+    transform: rotate(0deg);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
+  }
+  28% {
+    transform: rotate(-7deg);
+    animation-timing-function: cubic-bezier(0.32, 0.04, 0.18, 1);
+  }
+  36.5% {
+    transform: rotate(95deg);
+    animation-timing-function: cubic-bezier(0.25, 0.6, 0.35, 1);
+  }
+  39.5% {
+    transform: rotate(88.5deg);
+    animation-timing-function: ease-out;
+  }
+  41.5% {
+    transform: rotate(90deg);
+    animation-timing-function: ease-in-out;
+  }
+  52% {
+    transform: rotate(91.5deg);
+    animation-timing-function: ease-in-out;
+  }
+  64% {
+    transform: rotate(88.5deg);
+    animation-timing-function: ease-in-out;
+  }
+  75% {
+    transform: rotate(91.2deg);
+    animation-timing-function: ease-in-out;
+  }
+  85.5% {
+    transform: rotate(90deg);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+  }
+  96% {
+    transform: rotate(-2.5deg);
+    animation-timing-function: ease-out;
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+/* Vertical + horizontal buoyancy: bottom edge stays immersed IN the front wave both upright and sideways */
+@keyframes phoneFloat {
+  0% {
+    transform: translate(0, 4%);
+    animation-timing-function: ease-in-out;
+  }
+  10% {
+    transform: translate(0, 1%);
+    animation-timing-function: ease-in-out;
+  }
+  20% {
+    transform: translate(0, 6%);
+    animation-timing-function: ease-in-out;
+  }
+  24% {
+    transform: translate(0, 4%);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1);
+  }
+  28% {
+    transform: translate(4px, -1.5%);
+    animation-timing-function: cubic-bezier(0.32, 0.04, 0.18, 1);
+  }
+  36.5% {
+    transform: translate(-4px, 29%);
+    animation-timing-function: cubic-bezier(0.25, 0.6, 0.35, 1);
+  }
+  39.5% {
+    transform: translate(-1px, 23%);
+    animation-timing-function: ease-out;
+  }
+  41.5% {
+    transform: translate(0, 25.5%);
+    animation-timing-function: ease-in-out;
+  }
+  52% {
+    transform: translate(0, 24%);
+    animation-timing-function: ease-in-out;
+  }
+  64% {
+    transform: translate(0, 27%);
+    animation-timing-function: ease-in-out;
+  }
+  75% {
+    transform: translate(0, 24.5%);
+    animation-timing-function: ease-in-out;
+  }
+  85.5% {
+    transform: translate(0, 25.5%);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+  }
+  96% {
+    transform: translate(0, 2.5%);
+    animation-timing-function: ease-out;
+  }
+  100% {
+    transform: translate(0, 4%);
+  }
+}
+
+/* Upright: tight figurehead crop. Wide: full Going Merry sailing across the horizon. */
+@keyframes camCrop {
+  0%,
+  24% {
+    transform: scale(1.42) translate(-18%, 0%);
+    animation-timing-function: cubic-bezier(0.32, 0.04, 0.18, 1);
+  }
+  28% {
+    transform: scale(1.4) translate(-18%, 0.6%);
+    animation-timing-function: cubic-bezier(0.32, 0.04, 0.18, 1);
+  }
+  39% {
+    transform: scale(1) translate(-7.2%, -2%);
+    animation-timing-function: ease-in-out;
+  }
+  52% {
+    transform: scale(1) translate(-6.8%, -3%);
+    animation-timing-function: ease-in-out;
+  }
+  64% {
+    transform: scale(1) translate(-7.5%, -1.2%);
+    animation-timing-function: ease-in-out;
+  }
+  75% {
+    transform: scale(1) translate(-6.9%, -2.7%);
+    animation-timing-function: ease-in-out;
+  }
+  85.5% {
+    transform: scale(1) translate(-7.2%, -2%);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+  }
+  97%,
+  100% {
+    transform: scale(1.42) translate(-18%, 0%);
+  }
+}
+
+/* Towering breaking wave rolls in from right, crests against the phone to tip it, then clears left */
+@keyframes wavePush {
+  0%,
+  17% {
+    opacity: 0;
+    transform: translate(125%, 22%) scale(0.84);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(62%, 8%) scale(0.96);
+  }
+  27.5% {
+    opacity: 1;
+    transform: translate(28%, -4%) scale(1.04);
+  }
+  32.5% {
+    opacity: 1;
+    transform: translate(-4%, -2%) scale(1.06);
+  }
+  37.5% {
+    opacity: 1;
+    transform: translate(-38%, 40%) scale(1);
+  }
+  42.9% {
+    opacity: 1;
+    transform: translate(-70%, 118%) scale(0.96);
+  }
+  43%,
+  100% {
+    opacity: 0;
+    transform: translate(-70%, 118%) scale(0.96);
+  }
+}
+
+/* Drawn cel splash crowns erupt right at 36.5% when the phone lands flat */
+@keyframes splashBurst {
+  0%,
+  34.2% {
+    opacity: 0;
+    transform: translateY(40%) scale(0.55);
+  }
+  34.3% {
+    opacity: 1;
+    transform: translateY(40%) scale(0.55);
+  }
+  36.5% {
+    opacity: 1;
+    transform: translateY(0%) scale(1.02);
+    animation-timing-function: ease-out;
+  }
+  39.5% {
+    opacity: 1;
+    transform: translateY(-9%) scale(1.12);
+    animation-timing-function: ease-in;
+  }
+  /* Falls back solid behind the front wave, never fading over the ship */
+  45.9% {
+    opacity: 1;
+    transform: translateY(108%) scale(1.04);
+  }
+  46%,
+  100% {
+    opacity: 0;
+    transform: translateY(108%) scale(1.04);
+  }
+}
+
+/* Direction cue visible upright and while turning, hidden during wide hold */
+@keyframes cuePulse {
+  0% {
+    opacity: 0.96;
+    transform: translate(calc(var(--ph) * -0.25), calc(var(--ph) * -0.24)) scale(1);
+  }
+  13% {
+    opacity: 1;
+    transform: translate(calc(var(--ph) * -0.27), calc(var(--ph) * -0.26)) scale(1.05);
+  }
+  26% {
+    opacity: 1;
+    transform: translate(calc(var(--ph) * -0.25), calc(var(--ph) * -0.24)) scale(1);
+  }
+  35% {
+    opacity: 1;
+    transform: translate(calc(var(--ph) * -0.29), calc(var(--ph) * -0.2)) rotate(-12deg) scale(0.96);
+  }
+  40%,
+  86% {
+    opacity: 1;
+    transform: translate(calc(var(--ph) * -0.3), calc(var(--ph) * -0.18)) rotate(-16deg) scale(0);
+  }
+  94%,
+  100% {
+    opacity: 0.96;
+    transform: translate(calc(var(--ph) * -0.25), calc(var(--ph) * -0.24)) scale(1);
+  }
+}
+
+@keyframes bubbleDrift {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes driftLeft {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes driftRight {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* =========================================================
+   REDUCED MOTION: already sideways, upright ghost + arrow,
+   and a short fade out when leaving.
+   ========================================================= */
+@media (prefers-reduced-motion: reduce) {
+  .skyWisps,
+  .cumulus,
+  .cloudIsles,
+  .waveBackWrap,
+  .waveMidWrap,
+  .waveFrontWrap,
+  .buoy,
+  .phone,
+  .world,
+  .cam,
+  .pusherWave,
+  .splash,
+  .cue,
+  .deepBubbles {
+    animation: none;
+  }
+
+  .ghost {
+    display: block;
+  }
+
+  .buoy {
+    transform: translateY(25.5%);
+  }
+
+  .phone {
+    transform: rotate(-90deg);
+  }
+
+  .world {
+    transform: rotate(90deg);
+  }
+
+  .cam {
+    transform: scale(1) translate(-7.2%, -2%);
+  }
+
+  .pusherWave,
+  .splash {
+    display: none;
+  }
+
+  .cue {
+    opacity: 1;
+    transform: translate(calc(var(--ph) * -0.26), calc(var(--ph) * -0.25));
+  }
+
+  .root[data-leaving="true"] {
+    animation: reduceFade 0.22s ease-out forwards;
+  }
+
+  .root[data-leaving="true"] .chrome,
+  .root[data-leaving="true"] .curtain,
+  .root[data-leaving="true"] .washWave {
+    animation: none;
+  }
+
+  @keyframes reduceFade {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+}

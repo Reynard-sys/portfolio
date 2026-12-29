@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { BookOpen, Crosshair, Flag, Flame, Heart, Maximize2, Minus, Pin, Plus, Skull, Star } from "lucide-react";
 import { allies, depthAtY, kit, SEA_Y, world, WORLD_H, WORLD_W, type Item, type Zone } from "./world";
+import { onTurn, upright } from "../../turn/turn";
 import type { Run } from "./run";
 import { charted, inkRegion, noise, objectiveOf, regionAt, regions, route, rumours, vellum, type Ink } from "./atlasInk";
 export { objectiveOf };
@@ -229,6 +230,7 @@ export function Atlas({ g, actions, reduce }: { g: Run; actions: ReactNode; redu
   const [off, setOff] = useState<ReadonlySet<Layer>>(new Set());
   const [picked, setPicked] = useState<string>("");
   const [grabbing, setGrabbing] = useState(false);
+  const hands = useRef(new Map<number, { x: number; y: number }>());
   const cam = useRef<Cam>({ x: g.x, y: g.y, k: 0.2 });
   const goal = useRef<Cam>({ x: g.x, y: g.y, k: 0.2 });
   const size = useRef({ w: 0, h: 0 });
@@ -288,7 +290,7 @@ export function Atlas({ g, actions, reduce }: { g: Run; actions: ReactNode; redu
     };
     const frame = (ms: number) => {
       raf = 0;
-      if (document.hidden) return;
+      if (document.hidden || upright()) return;
       if (born < 0) born = ms;
       const dt = last ? Math.min(0.05, (ms - last) / 1000) : 0.016;
       last = ms;
@@ -315,7 +317,7 @@ export function Atlas({ g, actions, reduce }: { g: Run; actions: ReactNode; redu
       }
     };
     const ask = () => {
-      if (document.hidden) return;
+      if (document.hidden || upright()) return;
       if (idleTimer) (clearTimeout(idleTimer), (idleTimer = 0));
       if (!raf) raf = requestAnimationFrame(frame);
     };
@@ -332,6 +334,7 @@ export function Atlas({ g, actions, reduce }: { g: Run; actions: ReactNode; redu
     wake.current = ask;
     let opened = false;
     const fit = () => {
+      if (upright()) return;
       const w = el.clientWidth, h = el.clientHeight;
       if (!w || !h) return;
       ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -346,6 +349,17 @@ export function Atlas({ g, actions, reduce }: { g: Run; actions: ReactNode; redu
       }
       aim({});
     };
+    const unlisten = onTurn((up) => {
+      if (!up) return fit();
+      stop();
+      last = 0;
+      // A cancelled drag must not become a flick or leave half a pinch behind.
+      for (const id of hands.current.keys()) {
+        if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
+      }
+      hands.current.clear();
+      setGrabbing(false);
+    });
     const watch = new ResizeObserver(fit);
     watch.observe(el);
     fit();
@@ -359,6 +373,7 @@ export function Atlas({ g, actions, reduce }: { g: Run; actions: ReactNode; redu
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => {
+      unlisten();
       stop();
       document.removeEventListener("visibilitychange", onVis);
       watch.disconnect();
@@ -389,7 +404,6 @@ export function Atlas({ g, actions, reduce }: { g: Run; actions: ReactNode; redu
   }, [aim, locate, toObjective, whole, zoom]);
 
   // ---------------------------------------------------------------- fingers and mouse
-  const hands = useRef(new Map<number, { x: number; y: number }>());
   const drag = useRef({ moved: false, dist: 0, at: 0, vx: 0, vy: 0 });
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -426,13 +440,13 @@ export function Atlas({ g, actions, reduce }: { g: Run; actions: ReactNode; redu
   const up = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!hands.current.delete(e.pointerId) || hands.current.size) return;
     setGrabbing(false);
+    if (e.type !== "pointerup" || upright()) return;
     const d = drag.current, t = goal.current;
     if (d.moved) {
       const calm = reduceRef.current ?? window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (e.timeStamp - d.at < 60 && !calm) aim({ x: t.x + (d.vx * 130) / t.k, y: t.y + (d.vy * 130) / t.k });
       return;
     }
-    if (e.type !== "pointerup") return;
     const box = e.currentTarget.getBoundingClientRect(), { x, y, k } = cam.current;
     const wx = x + (e.clientX - box.left - box.width / 2) / k, wy = y + (e.clientY - box.top - box.height / 2) / k;
     if (pinning) {
