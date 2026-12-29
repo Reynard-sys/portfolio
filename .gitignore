@@ -49,6 +49,7 @@ next-env.d.ts
 /supabase/.temp/
 /supabase/.branches/
 # dev-only links to the portfolio art
+/apps/admin/public/fonts
 /apps/admin/public/images
 /apps/admin/public/textures
 /apps/admin/tsconfig.tsbuildinfo

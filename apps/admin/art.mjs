@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = join(dirname(fileURLToPath(import.meta.url)), "public");
-for (const name of ["images", "textures"]) {
+for (const name of ["fonts", "images", "textures"]) {
   const link = join(here, name);
   if (existsSync(link)) continue;
   rmSync(link, { force: true });

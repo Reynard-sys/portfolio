@@ -116,7 +116,7 @@ export function Today({ say }: { say: (text: string) => void }) {
       {notes.length > 0 && (
         <section aria-labelledby="notes" className="border-t-2 border-line pt-5">
           <h2 id="notes" className="font-bold">New comments and tips</h2>
-          <p className="text-sm text-muted">Already public under See all. Feature the ones you want up front.</p>
+          <p className="text-sm text-muted">Already public. Feature the ones you want on the stream or lantern.</p>
           <Notes notes={notes} asking say={say} />
         </section>
       )}

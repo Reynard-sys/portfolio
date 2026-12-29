@@ -3,6 +3,7 @@
 import { ArrowLeft, Ellipsis, Moon, Sparkles, Sun } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContentRow } from "@/lib/content/types";
+import { SECTION_IDS, type WordingKey } from "@/lib/content/wording";
 import { db, siteUrl, studio } from "~/lib/db";
 import { newEvent } from "~/lib/events";
 import { addPicture, heldFiles } from "~/lib/files";
@@ -144,6 +145,17 @@ function Conflict({ kind, id, mine, theirs }: { kind: ItemKind; id: string; mine
   );
 }
 
+const SECTION_PAGES: Record<WordingKey, string> = {
+  hero: "", projects: "", logbook: "", contact: "", details: "",
+  hackathons: "honors", certificates: "honors",
+  voyage: "voyage", goals: "voyage",
+  nakama: "crew", comments: "crew",
+};
+const SECTION_ANCHORS: Partial<Record<WordingKey, string>> = {
+  contact: "gl-contact",
+  ...Object.fromEntries(Object.entries(SECTION_IDS).map(([anchor, key]) => [key, anchor])),
+};
+
 interface Version { id: string; published_at: string; data: Attributes }
 function More({ kind, id, open, onClose, back, say }: { kind: ItemKind; id: string; open: boolean; onClose: () => void; back: string; say: Say }) {
   const s = useStore();
@@ -157,12 +169,15 @@ function More({ kind, id, open, onClose, back, say }: { kind: ItemKind; id: stri
     if (open) void db.from("content_versions").select("id, published_at, data").eq("item_id", id).order("published_at", { ascending: false }).limit(20).then(({ data }) => setVersions((data as Version[] | null) ?? []));
   }, [open, id]);
   const live = Boolean(at?.row?.published);
-  const page = { project: "", logbook_page: "", hackathon: "honors", certificate: "honors", event: "voyage", goal: "voyage", nakama: "crew", section: "" }[kind];
+  const sectionKey = kind === "section" ? PARTS[id]?.key : undefined;
+  const page = sectionKey
+    ? `${SECTION_PAGES[sectionKey]}${SECTION_ANCHORS[sectionKey] ? `#${SECTION_ANCHORS[sectionKey]}` : ""}`
+    : { project: "", logbook_page: "", hackathon: "honors", certificate: "honors", event: "voyage", goal: "voyage", nakama: "crew", section: "" }[kind];
   return (
     <Sheet open={open} title="More" onClose={onClose}>
       <div className="grid gap-2.5">
         {live && siteUrl && <a className="press inline-flex min-h-12 items-center justify-center rounded-xl border-2 border-edge bg-surface px-4 font-bold" href={`${siteUrl}/${page}`} target="_blank" rel="noreferrer">See it on the site</a>}
-        {live && (
+        {live && (kind !== "section" || at!.row!.hidden) && (
           <Button onClick={async () => { const next = !at!.row!.hidden; say((await hide(id, next)) ? (next ? "Hidden from the site" : "Back on the site") : offline); onClose(); }}>
             {at!.row!.hidden ? "Show on the site again" : "Hide from the site"}
           </Button>
@@ -194,11 +209,11 @@ function More({ kind, id, open, onClose, back, say }: { kind: ItemKind; id: stri
   );
 }
 
-/** A finished goal keeps its scroll, stamped, and can start a project or a certificate. */
+/** A finished goal keeps its lantern, stamped Claimed, and can start a project or a certificate. */
 function Claim({ id, data, say }: { id: string; data: Attributes; say: Say }) {
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState<string[]>([]);
-  if (data.claimed) return <Button className="justify-self-start" onClick={() => edit(id, "goal", { ...data, claimed: false })}>Put back on the board</Button>;
+  if (data.claimed) return <Button className="justify-self-start" onClick={() => edit(id, "goal", { ...data, claimed: false })}>Mark as open again</Button>;
   const claim = async () => {
     const title = text(data.title);
     edit(id, "goal", { ...data, claimed: true });
@@ -212,7 +227,7 @@ function Claim({ id, data, say }: { id: string; data: Attributes; say: Say }) {
     <>
       <Button className="justify-self-start" disabled={!text(data.title).trim()} onClick={() => setOpen(true)}>Mark as claimed</Button>
       <Sheet open={open} title="Goal claimed" onClose={() => setOpen(false)}>
-        <p className="text-muted">It gets a CLAIMED stamp and moves under the Claimed filter. Start a draft from it too?</p>
+        <p className="text-muted">Its lantern gets a Claimed stamp and moves under the Claimed filter. Start a draft from it too?</p>
         {[["project", "Project"], ["certificate", "Certificate"]].map(([key, name]) => (
           <label key={key} className="flex min-h-14 items-center gap-3 border-b-2 border-line font-semibold">
             <input type="checkbox" className="size-6 accent-accent" checked={to.includes(key)} onChange={(e) => setTo(e.target.checked ? [...to, key] : to.filter((x) => x !== key))} />

@@ -102,11 +102,27 @@ export function useSite() {
   return site;
 }
 
-const STILL = { isDark: false, gearMode: 2, setSail: () => {} } as unknown as SiteContextValue;
+const noop = () => {};
+const STILL: SiteContextValue = {
+  isDark: false,
+  gearMode: 0,
+  soundOn: false,
+  armamentOn: false,
+  observationOn: false,
+  conquerorOn: false,
+  obsBurstKey: 0,
+  setHoverReadout: noop,
+  openProject: noop,
+  openEvent: noop,
+  triggerImpact: noop,
+  releaseWave: noop,
+  setSail: noop,
+};
+const STILL_DARK: SiteContextValue = { ...STILL, isDark: true };
 /** Lets the admin app draw a piece of the site on its own, where its links lead nowhere. */
-export function StillSite({ children }: { children: ReactNode }) {
+export function StillSite({ isDark = false, children }: { isDark?: boolean; children: ReactNode }) {
   return (
-    <SiteContext.Provider value={STILL}>
+    <SiteContext.Provider value={isDark ? STILL_DARK : STILL}>
       <div className="contents" onClickCapture={(e) => { if ((e.target as Element).closest('a[href^="/"], a[href^="#"]')) { e.preventDefault(); e.stopPropagation(); } }}>
         {children}
       </div>
