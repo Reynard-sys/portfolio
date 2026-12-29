@@ -518,11 +518,12 @@ const recipes: Record<Exclude<Voice, WindVoice | `strike:${Crest}` | `strong:${C
     crackle(k, 8, 0.14, 2150, 0.28);
     chord(k, "sine", [740, 784, 1568], 0.74, 0.052, { at: 0.03, lp: 3600, wet: 0.6 });
   },
+  // The boom lands with the blow, and the air rushes out after it
   haki: (k) => {
-    k.noise("bandpass", 3600, 210, 2, 0.22, 0.32, { attack: 0.18, pink: true });
-    sub(k, 96, 0.96, 0.74, 0.2);
-    k.tone("sawtooth", 56, 41, 0.86, 0.2, { at: 0.2, lp: 400, flutter: 19, drive: true });
-    crackle(k, 14, 0.58, 3200, 0.22, 0.2);
+    sub(k, 96, 0.96, 0.74, 0.02);
+    k.noise("bandpass", 3600, 210, 2, 0.3, 0.32, { attack: 0.02, pink: true });
+    k.tone("sawtooth", 56, 41, 0.86, 0.2, { at: 0.02, lp: 400, flutter: 19, drive: true });
+    crackle(k, 14, 0.58, 3200, 0.22, 0.03);
   },
   "heal:charge": (k, step) => {
     const len = step > 0 ? step : 0.9;

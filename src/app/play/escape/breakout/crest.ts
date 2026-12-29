@@ -164,8 +164,9 @@ export function castArt(g: Run, aim: number) {
     // Conqueror's Haki needs no target
     g.ring(g.x, y, "#ffda78", 300);
     g.addTrauma(0.7);
-    g.freeze = Math.max(g.freeze, 8);
+    g.hitStop(6);
     g.burstAt = g.time;
+    g.burstClock = g.clock;
     g.spawnBurst(g.x, y, 26, "#2a0a18", { speed: 420, up: 60, kind: "silk", gravity: 60 });
     g.cue("slam");
     for (const b of g.bolts) if (!b.friendly && b.kind !== "pool" && Math.hypot(b.x - g.x, b.y - g.y) < 320) b.life = 0;

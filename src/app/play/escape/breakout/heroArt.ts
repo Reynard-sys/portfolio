@@ -965,30 +965,48 @@ function drawDash(c: Pen, g: Run, a: PrisonArt, m: Mem, reduce: boolean) {
   c.restore();
 }
 
+/** Drawings in one release of Haki, at 30 a second. */
+const HAKI = 18;
+type HakiCel = { star?: Path2D; wind?: Path2D; bolts: Path2D; chips?: Path2D; w: number };
+const hakiCels = new Map<string, HakiCel>();
+/**
+ * The shapes of one drawing, kept as paths. They span most of the screen, so as bitmaps the set outgrew the cel
+ * cache, and every cast inked them all again and threw out the room's scenery with them.
+ */
+function hakiCel(f: number, front: boolean) {
+  const key = `${front}-${f}`, had = hakiCels.get(key);
+  if (had) return had;
+  // The shapes were timed on twelve drawings. The spread is smooth, the crackle still changes ten times a second
+  const n = (f * 12) / HAKI, beat = Math.floor(n), boil = beat >> 1, w = 1 - n / 12, out = 1 - (1 - (n + 1) / 12) ** 3;
+  const made: HakiCel = {
+    w,
+    bolts: path((p) => {
+      for (let k = 0; k < (front ? 4 : 9); k++) {
+        const a = (k / (front ? 4 : 9)) * TAU + rnd(k + boil * 5 + (front ? 40 : 0)) * 0.6;
+        const d = 24 + 150 * unit((n - 3) / 9);
+        fork(p, Math.cos(a) * d, Math.sin(a) * d * 0.8, a, (300 - d) * (0.65 + rnd(k) * 0.35) * Math.min(1, 0.5 + n * 0.25), (front ? 9 : 15) * w + 1.5, k * 7 + boil * 13, 2);
+      }
+    }),
+  };
+  if (!front) {
+    if (n < 5) made.star = path((p) => star(p, 150 * out + 40, 120 * out + 30, 13, 0.52, 3 + boil));
+    made.wind = path((p) => { for (let k = 0; k < 10; k++) { const s = k % 2 ? 1 : -1; lick(p, s * (40 + out * 190 * rnd(k + 3)), 34 - (k >> 1) * 7, s > 0 ? -0.06 : Math.PI + 0.06, 110 * w, 5 * w, 0, 0.3); } });
+  }
+  if (n < 8) made.chips = path((p) => { for (let k = 0; k < 5; k++) { const a = rnd(k + beat) * TAU, d = 90 + rnd(k * 3 + beat) * 170 * out; fork(p, Math.cos(a) * d, Math.sin(a) * d * 0.8, a + 1, 46 * w, 3, k + beat * 9, 0); } });
+  hakiCels.set(key, made);
+  return made;
+}
 /** Conqueror's Haki: black lightning with a red edge, and a wind along the floor. */
 function drawHaki(c: Pen, u: number, front: boolean, reduce: boolean) {
   if (u < 0 || u > 0.6) return;
-  const i = Math.min(11, Math.floor(u * 20)), f = reduce ? Math.min(11, i - (i % 3)) : i;
-  stamp(c, cel(`haki-${front}-${f}`, [-330, -330, 330, 190], (g) => {
-    const w = 1 - f / 12, out = 1 - (1 - (f + 1) / 12) ** 3;
-    g.translate(0, -36);
-    if (!front) {
-      if (f < 5) paint(g, path((p) => star(p, 150 * out + 40, 120 * out + 30, 13, 0.52, 3 + (f >> 1))), "#13030c", 2.4 * w, "", "#ff2a44");
-      paint(g, path((p) => { for (let k = 0; k < 10; k++) { const s = k % 2 ? 1 : -1; lick(p, s * (40 + out * 190 * rnd(k + 3)), 34 - (k >> 1) * 7, s > 0 ? -0.06 : Math.PI + 0.06, 110 * w, 5 * w, 0, 0.3); } }), "#2a0a18", 0, "#ff5a6a");
-    }
-    const bolts = path((p) => {
-      for (let k = 0; k < (front ? 4 : 9); k++) {
-        const a = (k / (front ? 4 : 9)) * TAU + rnd(k + (f >> 1) * 5 + (front ? 40 : 0)) * 0.6;
-        const d = 24 + 150 * unit((f - 3) / 9);
-        fork(p, Math.cos(a) * d, Math.sin(a) * d * 0.8, a, (300 - d) * (0.65 + rnd(k) * 0.35) * Math.min(1, 0.5 + f * 0.25), (front ? 9 : 15) * w + 1.5, k * 7 + (f >> 1) * 13, 2);
-      }
-    });
-    paint(g, bolts, "#0a0207", 1.6 * w + 0.6, "", "#ff2f4b");
-    if (f < 8) {
-      g.fillStyle = "#ffd9dc";
-      g.fill(path((p) => { for (let k = 0; k < 5; k++) { const a = rnd(k + f) * TAU, d = 90 + rnd(k * 3 + f) * 170 * out; fork(p, Math.cos(a) * d, Math.sin(a) * d * 0.8, a + 1, 46 * w, 3, k + f * 9, 0); } }));
-    }
-  }, 1.25));
+  const i = Math.min(HAKI - 1, Math.floor(u * 30 + 1e-6)), k = hakiCel(reduce ? i - (i % 5) : i, front);
+  c.save();
+  c.translate(0, -36);
+  if (k.star) paint(c, k.star, "#13030c", 2.4 * k.w, "", "#ff2a44");
+  if (k.wind) paint(c, k.wind, "#2a0a18", 0);
+  paint(c, k.bolts, "#0a0207", 1.6 * k.w + 0.6, "", "#ff2f4b");
+  if (k.chips) paint(c, k.chips, "#ffd9dc", 0);
+  c.restore();
 }
 
 /** What gathers round the fist while a strike is held, by fruit. Origin on the fist. */
@@ -1302,7 +1320,7 @@ export function drawHero(c: Pen, g: Run, a: PrisonArt & StoryProps, _t: number, 
     m.path.push({ x: g.x, y: g.y, pose });
     if (m.path.length > 10) m.path.shift();
   }
-  const since = g.time - g.burstAt;
+  const since = g.clock - g.burstClock;
   drawHaki(c, since, false, reduce);
   drawDash(c, g, a, m, reduce);
   if (g.time - m.slamAt < 0.3) drawSlam(c, g.time - m.slamAt);
