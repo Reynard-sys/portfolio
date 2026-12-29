@@ -1,0 +1,82 @@
+/* Everything follows --df-p: 0 is light, 1 is dark, and a drag moves it by hand. It is
+   registered in globals.css so it can animate. */
+.switch {
+  --df-p: 0;
+  --travel: 40px;
+  position: relative;
+  display: inline-block;
+  width: 84px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 2.5px solid var(--color-stroke-ink);
+  border-radius: 999px;
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-control);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+  transition: --df-p 280ms var(--ease-out);
+}
+.switch[aria-checked="true"] {
+  --df-p: 1;
+}
+.switch[data-dragging] {
+  cursor: grabbing;
+  transition: none;
+}
+.switch:focus-visible {
+  outline: 2.5px solid var(--color-accent-secondary);
+  outline-offset: 3px;
+}
+
+.knob {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 39px;
+  height: 39px;
+  transform: translateX(calc(var(--df-p) * var(--travel)));
+}
+.sun,
+.moon,
+.knob svg {
+  position: absolute;
+  inset: 0;
+}
+.sun {
+  fill: #ffb800;
+  opacity: calc((0.62 - var(--df-p)) * 6);
+}
+.moon {
+  fill: #ffedb8;
+  opacity: calc((var(--df-p) - 0.38) * 6);
+}
+.fruit {
+  position: absolute;
+  inset: 0;
+  width: 25px;
+  height: 25px;
+  max-width: none;
+  margin: auto;
+}
+.sun .fruit {
+  transform: rotate(calc(var(--df-p) * 140deg));
+}
+.moon .fruit {
+  translate: 4px -2px;
+  transform: rotate(calc((var(--df-p) - 1) * 140deg));
+}
+
+/* Phones, and small tablets where the page links join the header, have no room to slide */
+@media (width < 30rem), (40rem <= width < 48rem) {
+  .switch {
+    --travel: 0px;
+    width: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch {
+    transition: none;
+  }
+}

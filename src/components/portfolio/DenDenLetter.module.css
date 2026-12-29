@@ -1,0 +1,220 @@
+/* Ink on the scroll's own paper, or gold on black once Armament hardens it */
+.letter {
+  --line: rgba(90, 62, 30, 0.55);
+  --ink: #1a1006;
+  --soft: #463119;
+  --hint: #6b5336;
+  --field: rgba(255, 253, 246, 0.82);
+  --red: #8a2413;
+  --picked: #fff3d2;
+  container-type: inline-size;
+  color: var(--ink);
+}
+.hard {
+  --line: rgba(251, 191, 36, 0.55);
+  --ink: #fff;
+  --soft: rgba(255, 255, 255, 0.82);
+  --hint: rgba(255, 255, 255, 0.6);
+  --field: rgba(0, 0, 0, 0.65);
+  --red: #fde047;
+  --picked: #2a2008;
+}
+.form {
+  display: grid;
+  gap: 16px;
+}
+.pair {
+  display: grid;
+  gap: 16px;
+}
+@container (width >= 26rem) {
+  .pair {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.field {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--field);
+  border: 2px solid var(--line);
+  border-radius: 8px;
+}
+.field::placeholder {
+  color: var(--hint);
+  opacity: 1;
+}
+.field:focus {
+  outline: 2px solid var(--red);
+  outline-offset: 0;
+  border-color: var(--red);
+}
+textarea.field {
+  min-height: 118px;
+  resize: vertical;
+}
+.select {
+  position: relative;
+}
+.select select {
+  padding-right: 44px;
+  appearance: none;
+  cursor: pointer;
+}
+.select option {
+  color: #1a1006;
+  background: #fffdf6;
+}
+.select svg {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  width: 20px;
+  height: 20px;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+.own {
+  margin-top: 10px;
+}
+
+.apps {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@container (width >= 26rem) {
+  .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.tile {
+  position: relative;
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
+  background: var(--field);
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.tile input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.tile svg {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+.tile strong,
+.tile small {
+  display: block;
+  line-height: 1.2;
+}
+.tile strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+.tile small {
+  font-size: 12.5px;
+  color: var(--soft);
+}
+.tile:has(:checked) {
+  background: var(--picked);
+  border-color: var(--red);
+  box-shadow: inset 0 0 0 1px var(--red);
+}
+.tile:has(:focus-visible) {
+  outline: 2.5px solid var(--red);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover {
+    border-color: var(--red);
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.go,
+.plain {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 20px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  border: 2.5px solid #2a1a0a;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.go {
+  color: #fff4dd;
+  background: #a3302a;
+  box-shadow: inset 0 2px 0 rgba(255, 214, 190, 0.4), 0 10px 14px -7px rgba(42, 26, 10, 0.7);
+}
+.go:hover {
+  background: #8a2413;
+}
+.plain {
+  color: #1a1006;
+  background: #fff8e7;
+}
+.plain:hover {
+  background: #fbeccb;
+}
+.note {
+  flex: 1 1 13rem;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--soft);
+}
+
+.done h3 {
+  font-family: var(--font-wanted);
+  font-size: 28px;
+  line-height: 1.15;
+}
+.done h3:focus {
+  outline: none;
+}
+.done p {
+  margin-top: 8px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--soft);
+}
+.done .actions {
+  margin-top: 18px;
+}

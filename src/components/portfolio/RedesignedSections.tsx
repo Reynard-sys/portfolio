@@ -20,13 +20,13 @@ import {
   Github,
   MapPin,
   Maximize2,
-  Sparkles,
   Terminal,
   Trophy,
 } from "lucide-react";
 import { saveData, whenIdle } from "@/lib/calm";
 import { useContent } from "@/lib/content/ContentProvider";
 import { bold, useWording } from "@/lib/content/wording";
+import { DenDenLetter, EMPTY_DRAFT } from "./DenDenLetter";
 import { logbookSpreads } from "./logbookPages";
 import { ProjectMark } from "./ProjectMark";
 import {
@@ -961,7 +961,6 @@ export const DispatchDeskContactSection = memo(
     armamentOn = false,
     observationOn = false,
     obsBurstKey = 0,
-    onImpact,
   }: {
     sectionId: string;
     isDark: boolean;
@@ -969,15 +968,11 @@ export const DispatchDeskContactSection = memo(
     armamentOn?: boolean;
     observationOn?: boolean;
     obsBurstKey?: number;
-    onImpact?: (el: Element | null, label: string) => void;
   }) {
     const details = useWording("details");
     const words = useWording("contact");
-    const [name, setName] = useState("");
-    const [message, setMessage] = useState("");
-    const [sent, setSent] = useState(false);
+    const [draft, setDraft] = useState(EMPTY_DRAFT);
     const [copiedEmail, setCopiedEmail] = useState(false);
-    const [copiedMessage, setCopiedMessage] = useState(false);
     const [inputFocused, setInputFocused] = useState(false);
     const [manualRinging, setManualRinging] = useState(false);
     const snailRinging = inputFocused || manualRinging;
@@ -1016,18 +1011,6 @@ export const DispatchDeskContactSection = memo(
       };
     }, []);
 
-    const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-      e.preventDefault();
-      if (!name.trim() || !message.trim()) return;
-      // There is no mail server behind this site, so the visitor's own email app sends it
-      window.location.href = `mailto:${details.email}?subject=${encodeURIComponent(
-        `Portfolio message from ${name.trim()}`
-      )}&body=${encodeURIComponent(`${message.trim()}\n\n${name.trim()}`)}`;
-      setSent(true);
-      triggerManualRing(1800);
-      onImpact?.(e.currentTarget, "PURU PURU PURU!");
-    };
-
     const handleCopyEmail = (e: React.MouseEvent<HTMLButtonElement>) => {
       try {
         navigator.clipboard?.writeText(details.email);
@@ -1039,10 +1022,6 @@ export const DispatchDeskContactSection = memo(
       if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => setCopiedEmail(false), 1600);
     };
-
-  const inputClass = armamentOn
-    ? "w-full rounded-xl border-[2.5px] border-[#FBBF24]/55 bg-black/65 px-3.5 py-2.5 text-base font-medium text-white placeholder:text-white/55 focus:border-[#FDE047] focus:outline-none"
-    : "w-full rounded-lg border-2 border-[#5a3e1e]/55 bg-[#fffdf6]/82 px-3.5 py-2.5 text-base font-medium text-[#1a1006] placeholder:text-[#6b5336]/75 focus:border-[#5b21b6] focus:bg-[#fffdf8] focus:outline-none";
 
   return (
     <section
@@ -1069,7 +1048,7 @@ export const DispatchDeskContactSection = memo(
           </div>
         </RubberScrollReveal>
 
-        <div className="grid grid-cols-1 items-end gap-8 lg:grid-cols-12 lg:items-center lg:gap-10">
+        <div data-clear-corner="" className="grid grid-cols-1 items-end gap-8 lg:grid-cols-12 lg:items-center lg:gap-10">
           {/* Left: Full-Size Custom Stylized Den Den Mushi resting directly on the ship deck */}
           <RubberScrollReveal direction="left" delayMs={40} className="lg:col-span-6">
             <div className="relative mx-auto flex w-full max-w-[440px] flex-col items-center justify-end lg:max-w-none">
@@ -1136,158 +1115,42 @@ export const DispatchDeskContactSection = memo(
               obsBurstKey={obsBurstKey}
             >
               <div>
-                {sent ? (
-                  <div
-                    className={`rounded-xl border-2 border-emerald-700/60 p-6 text-center ${
-                      armamentOn ? "bg-black/65" : "bg-[#fffdf6]/80"
+                <DenDenLetter
+                  to={details.email}
+                  draft={draft}
+                  onDraft={setDraft}
+                  hardened={armamentOn}
+                  onTyping={setInputFocused}
+                  onRing={triggerManualRing}
+                />
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 mt-4 border-t border-dashed pt-3 font-mono text-xs font-bold ${
+                    armamentOn
+                      ? "border-[#FBBF24]/35 text-[#C4B5FD]"
+                      : "border-[#5a3e1e]/35 text-[#463119]"
+                  }`}
+                >
+                  <span className={armamentOn ? "text-white" : "text-[#1a1006]"}>
+                    {details.fullName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyEmail}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 underline-offset-4 hover:underline ${
+                      armamentOn ? "text-[#FDE047]" : "text-[#8a2413]"
                     }`}
                   >
-                    <Sparkles className="mx-auto h-8 w-8 text-emerald-700" />
-                    <h3
-                      className={`mt-3 font-wanted text-2xl font-normal tracking-[0.02em] ${
-                        armamentOn ? "text-white" : "text-[#1a1006]"
-                      }`}
-                    >
-                      Your email is ready to send
-                    </h3>
-                    <p
-                      className={`mt-2 text-sm ${
-                        armamentOn ? "text-white/80" : "text-[#463119]"
-                      }`}
-                    >
-                      Press send in your email app and it reaches me directly. If
-                      nothing opened, copy your message and email{" "}
-                      <a
-                        href={`mailto:${details.email}`}
-                        className="font-bold text-[#8a2413] underline"
-                      >
-                        {details.email}
-                      </a>
-                      .
-                    </p>
-                    <div className="mt-5 flex flex-wrap justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(message);
-                            setCopiedMessage(true);
-                            window.setTimeout(() => setCopiedMessage(false), 1600);
-                          } catch {
-                            setSent(false); // Back to the form, where the text can be selected
-                          }
-                        }}
-                        className="rubber-pill min-h-11 cursor-pointer rounded-lg border-2 border-[#2a1a0a] bg-[#a3302a] px-4 font-display text-sm font-extrabold text-[#fff4dd] hover:bg-[#8a2413]"
-                      >
-                        {copiedMessage ? "Message copied" : "Copy message"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSent(false)}
-                        className="rubber-pill min-h-11 cursor-pointer rounded-lg border-2 border-[#3d2b15] bg-[#fff8e7] px-4 font-display text-sm font-extrabold text-[#1a1006]"
-                      >
-                        Edit message
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <form onSubmit={handleSubmit} className="space-y-4">
-                    <div>
-                      <label
-                        htmlFor="contact-name"
-                        className={`mb-1.5 block font-mono text-xs font-extrabold uppercase tracking-wider ${
-                          armamentOn ? "text-[#FDE047]" : "text-[#2a1a0a]"
-                        }`}
-                      >
-                        Name
-                      </label>
-                      <input
-                        id="contact-name"
-                        autoComplete="name"
-                        type="text"
-                        required
-                        value={name}
-                        onFocus={() => setInputFocused(true)}
-                        onClick={() => {
-                          setInputFocused(true);
-                          triggerManualRing(1200);
-                        }}
-                        onBlur={() => setInputFocused(false)}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="Your name or company"
-                        className={inputClass}
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="contact-message"
-                        className={`mb-1.5 block font-mono text-xs font-extrabold uppercase tracking-wider ${
-                          armamentOn ? "text-[#FDE047]" : "text-[#2a1a0a]"
-                        }`}
-                      >
-                        Message
-                      </label>
-                      <textarea
-                        id="contact-message"
-                        required
-                        rows={4}
-                        value={message}
-                        onFocus={() => setInputFocused(true)}
-                        onClick={() => {
-                          setInputFocused(true);
-                          triggerManualRing(1200);
-                        }}
-                        onBlur={() => setInputFocused(false)}
-                        onChange={(e) => setMessage(e.target.value)}
-                        placeholder="Tell me about the role, project, or collaboration..."
-                        className={inputClass}
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                      <button
-                        type="submit"
-                        className="rubber-pill cursor-pointer rounded-xl border-[2.5px] border-[#2a1a0a] bg-[#a3302a] px-6 py-2.5 font-display text-base font-extrabold text-[#fff4dd] shadow-[inset_0_2px_0_rgba(255,214,190,0.4),0_10px_14px_-7px_rgba(42,26,10,0.7)] hover:bg-[#8a2413]"
-                      >
-                        Write the email
-                      </button>
-
-                      <p className={`text-sm ${armamentOn ? "text-white/80" : "text-[#463119]"}`}>
-                        Opens in your email app, ready to send.
-                      </p>
-                    </div>
-
-                    <div
-                      className={`flex flex-wrap items-center justify-between gap-2 border-t border-dashed pt-3 font-mono text-xs font-bold ${
-                        armamentOn
-                          ? "border-[#FBBF24]/35 text-[#C4B5FD]"
-                          : "border-[#5a3e1e]/35 text-[#463119]"
-                      }`}
-                    >
-                      <span className={armamentOn ? "text-white" : "text-[#1a1006]"}>
-                        {details.fullName}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleCopyEmail}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 underline-offset-4 hover:underline ${
-                          armamentOn ? "text-[#FDE047]" : "text-[#8a2413]"
-                        }`}
-                      >
-                        {copiedEmail ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-emerald-700" /> Email copied
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" /> {details.email}
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </form>
-                )}
+                    {copiedEmail ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-700" /> Email copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" /> {details.email}
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </DispatchDeskContainer>
           </RubberScrollReveal>
